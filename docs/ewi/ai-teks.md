@@ -68,6 +68,8 @@ respons `POST /:id/complete` (`aiUsage`). Laporan biaya di panel Admin ETA belum
 | `AI_ALLOWED_REGIONS` | `ap-southeast-3,ap-southeast-1` | |
 | `AI_ALLOW_GLOBAL_PROFILE` | `true` bila `BEDROCK_MODEL_ID` profil `global.` | Opt-in per lingkungan (keputusan user 24 Nov, review PR #8). Tanpa `true`, ID `global.` ditolak saat boot. Tidak membuka `us.`/`eu.` dan tidak melonggarkan `AI_ALLOWED_REGIONS`. Prod hanya setelah DPIA dan persetujuan diperbarui |
 | `BEDROCK_MODEL_ID` | wajib untuk bedrock | Terpakai sejak 23 Nov: `global.anthropic.claude-sonnet-5-5` (ID inference profile, dipanggil dari endpoint Singapura). Bisa juga ID model in-region atau `apac.<id>` (langkah 2 di bawah) |
+| `BEDROCK_PROFILE_SCOPE` | wajib bila `BEDROCK_MODEL_ID` berupa ARN `application-inference-profile` | `global`, `apac`, atau `in-region` = cakupan profil sumber yang disalin (30 Nov: profil bertag Project=ELGOS untuk alokasi biaya di akun management). ARN tidak memuat awalan, jadi aturan PD-2b memakai nilai ini: `global` tetap butuh `AI_ALLOW_GLOBAL_PROFILE=true`. Region di ARN harus sama dengan `BEDROCK_REGION`. Ditolak bila diisi untuk ID model biasa |
+| `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY` | opsional, berpasangan | Kunci IAM yang hanya dipakai klien Bedrock (keputusan user 30 Nov 11.41 WIB: AI prod sementara di akun AWS management sampai kasus AWS Support ELGOS selesai; KMS dan SES tetap di akun ELGOS lewat `AWS_ACCESS_KEY_ID`). Kosong = rantai kredensial bawaan SDK seperti sebelumnya. Hanya satu yang diisi = boot ditolak |
 | `BEDROCK_EXTRA_FIELDS` | kosong | JSON `additionalModelRequestFields`, opsional |
 | `AI_MAX_QUESTIONS` | 8 | |
 | `AI_TIMEOUT_MS` | 30000 | per panggilan |
