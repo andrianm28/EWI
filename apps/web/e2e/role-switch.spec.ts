@@ -72,3 +72,38 @@ test('ganti peran ditolak API: tampilan tidak berubah', async ({ page }) => {
   await expect(views.getByRole('button', { name: 'HR / L&D' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/\/uji\/dash$/)
 })
+
+// poc30-pa A1: akun Atasan + Pimpinan. API mengirim peran urut database (pimpinan sebelum supervisor) dan menandai
+// peran bawaan tampilan (`viewDefault`); tombol Atasan harus mengaktifkan supervisor supaya Dashboard tim tidak 403.
+test('A1: Karyawan (saya) → Atasan mengaktifkan peran bawaan tampilan (supervisor), bukan pimpinan', async ({ page }) => {
+  const roles = [
+    { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
+    { role: 'pimpinan', view: 'atasan', label: 'Atasan' },
+    { role: 'supervisor', view: 'atasan', label: 'Atasan', viewDefault: true },
+  ]
+  const user = { id: 'u-2', tenantId: 't-1', email: 'kadiv@demo.test', roles: ['learner', 'pimpinan', 'supervisor'], tenantName: 'Demo Organisasi' }
+  const calls: unknown[] = []
+  let active = 'learner'
+  await page.addInitScript((r) => localStorage.setItem('elgos.test-routes', JSON.stringify(r)), ROUTES)
+  await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/auth\/methods(\?.*)?$/, (r) => r.fulfill({ json: { password: true, emailLink: true } }))
+  await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token: 'tok-learner', user: { ...user, role: 'learner' } } }))
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { user: { ...user, role: active } } }))
+  await page.route('**/api/me/access', (r) => r.fulfill({ json: { submodules: [], flags: {}, roles, role: active, view: active === 'learner' ? 'karyawan' : 'atasan' } }))
+  await page.route('**/api/auth/switch-role', (r) => {
+    const body = r.request().postDataJSON() as { role: string }
+    calls.push(body)
+    active = body.role
+    return r.fulfill({ json: { token: `tok-${body.role}`, user: { ...user, role: body.role, view: 'atasan' } } })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Email').fill('kadiv@demo.test')
+  await page.getByLabel('Kata sandi').fill('x')
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
+  const views = page.getByRole('group', { name: 'Tampilan' })
+  await expect(views.getByRole('button')).toHaveText(['Karyawan (saya)', 'Atasan'])
+  await views.getByRole('button', { name: 'Atasan' }).click()
+  await expect(page).toHaveURL(/\/uji\/dash$/)
+  expect(calls).toEqual([{ role: 'supervisor' }])
+})
