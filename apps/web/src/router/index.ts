@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory, loadRouteLocation, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 import { bindRoutes, useSessionStore, type Gates } from '@/stores/session'
 import type { SubmoduleKey } from '@/modules'
 import { VIEW_HOME, type ViewKey } from '@/shell/views'
@@ -110,11 +110,21 @@ export function homeFor(view: ViewKey, session: Session = useSessionStore()): st
 // di store, dan butir peralihan di menu. Rute bersifat statis (tidak ada addRoute saat runtime).
 bindRoutes((view, session) => homeFor(view, session) !== 'home')
 
+/**
+ * poc30-pa A6 (NFR-02): mulai unduh chunk layar tujuan bersamaan dengan GET /me/access, bukan sesudahnya (vue-router baru
+ * memuat komponen async setelah semua penjaga selesai). Hanya `import()` yang di-cache browser; gerbang rute tetap berlaku.
+ * Galat unduh ditelan di sini; vue-router memuat ulang dan melaporkan galatnya sendiri saat navigasi diselesaikan.
+ */
+function prefetchComponents(to: RouteLocationNormalized) {
+  loadRouteLocation(to).catch(() => {})
+}
+
 router.beforeEach(async (to) => {
   const session = useSessionStore()
   if (to.meta.public) return true
   if (!session.isAuthenticated) return { name: 'login' }
   if (!session.access) {
+    prefetchComponents(to)
     try { await session.loadAccess() } catch { session.clear(); return { name: 'login', query: { alasan: 'sesi-habis', ke: to.fullPath } } }
   }
 
