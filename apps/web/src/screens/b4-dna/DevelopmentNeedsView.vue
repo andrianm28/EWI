@@ -10,6 +10,8 @@ import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan,
 
 const session = useSessionStore()
 const isHr = computed(() => session.user?.role === 'hr_admin')
+// DN-7 (P-C): impor data asesmen ada di Konfigurasi (B11 `cfg`); tautan hanya bila salah satu tampilan akun boleh membukanya
+const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? { name: 'cfg' } : null))
 // "Buka wawancara AI" (mockup go.aiv, gap C7): daftar wawancara AI yang ada per tampilan aktif. HR/Super Admin ke tab
 // Wawancara AI Core Competencies (flag cca.interview), atasan ke /aiv. Wawancara validasi kamus khusus DNA (DN-1) belum diputuskan.
 const aivTo = computed(() => {
@@ -155,7 +157,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 
       <UiNote v-if="!job" tone="info" data-testid="dn-empty">
         Belum ada jabatan yang punya kamus kompetensi. Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.
-        <RouterLink :to="{ name: 'dna-poc' }">Buka impor dan data asesmen</RouterLink>
+        <RouterLink v-if="cfgTo" :to="cfgTo">Buka impor dan data asesmen</RouterLink>
       </UiNote>
 
       <template v-else>
@@ -196,7 +198,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               <UiButton variant="tonal" size="sm" @click="tab = 'kamus'">Buka kamus kompetensi</UiButton>
             </UiCard>
           </div>
-          <p style="margin-top:16px"><RouterLink :to="{ name: 'dna-poc' }">Impor data dan hasil asesmen per karyawan</RouterLink></p>
+          <p v-if="cfgTo" style="margin-top:16px"><RouterLink :to="cfgTo">Impor data dan hasil asesmen per karyawan</RouterLink></p>
         </div>
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
@@ -209,7 +211,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 :aria-pressed="f.id === jobFunctionId" @click="jobFunctionId = f.id === jobFunctionId ? null : f.id"
               >
                 <span style="font-weight:500">JF{{ f.order }}</span>
-                <span class="el-muted" style="font-size:13px">{{ f.name }} · {{ f.competencyCount }} kompetensi</span>
+                <span class="el-muted" style="font-size:13px">{{ f.name }}</span>
               </button>
             </UiCard>
             <div>
@@ -273,7 +275,8 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               <div class="el-grid el-grid-3" style="align-items:start">
                 <UiCard v-for="t in plan.tiers" :key="t.tier" tonal>
                   <h3 class="el-h3">{{ TIER_LABEL[t.tier] }}</h3>
-                  <p v-if="!t.modules.length" class="el-muted">Belum ada modul.</p>
+                  <!-- DN-15: kartu kosong seperti mockup; pembaca layar tetap tahu tingkat ini kosong -->
+                  <span v-if="!t.modules.length" class="el-sr-only">Belum ada modul.</span>
                   <div v-for="m in t.modules" :key="m.competencyId" class="dn-mod">
                     <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ m.code ?? '–' }}</span><UiChip :tone="moduleChip(m).tone">{{ moduleChip(m).label }}</UiChip></span>
                     <span style="font-weight:500">{{ m.name }}</span>
