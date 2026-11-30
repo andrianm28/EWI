@@ -107,7 +107,7 @@ Perilaku (modern-web-guidance `menu`, APG menu button):
 
 ### 3.6 B6 `UiSwitch` dan tata letak Tenant
 
-`UiSwitch` props `modelValue`, `label`, `disabled?`, `pending?` (`aria-disabled`, tetap terfokus); emit `update:modelValue`. Tombol `role="switch"` + `aria-checked` (APG, sesuai tiket dan `<button class="sw2">` mockup). Bukan `<input type="checkbox" switch>` (panduan `switch`): atribut `switch` hanya Safari, di Chromium tetap butuh peran manual. Tampilan `.sw2`: 40×22, radius 11, `surface-3`/`primary`, kenop 16px token `--el-thumb` (putih di mode terang) dengan `--el-shadow-sm`; transisi hanya bila `prefers-reduced-motion: no-preference`; fokus outline 2px; nonaktif opasitas 0.38. Atribut lain (mis. `aria-describedby`) diteruskan.
+`UiSwitch` props `modelValue`, `label`, `disabled?`, `pending?` (`aria-disabled`, tetap terfokus); emit `update:modelValue`. Tombol `role="switch"` + `aria-checked` (APG, sesuai tiket dan `<button class="sw2">` mockup). Bukan `<input type="checkbox" switch>` (panduan `switch`): atribut `switch` hanya Safari, di Chromium tetap butuh peran manual. Tampilan `.sw2`: 40×22, radius 11, `surface-3`/`primary`, kenop 16px dengan `--el-shadow-sm`; kenop mati `--el-outline` dan trek mati bergaris `--el-outline` (inset 1px), kenop menyala `--el-on-primary` (review egm integrasi 30 Nov, WCAG 1.4.11 kontras >= 3:1; token `--el-thumb` dihapus); transisi hanya bila `prefers-reduced-motion: no-preference`; fokus outline 2px; nonaktif opasitas 0.38. Atribut lain (mis. `aria-describedby`) diteruskan.
 
 `TenantsView.vue` (mockup 1205–1216):
 - Tabel: `selectedKey` = tenant terpilih (latar baris), klik baris memilih. Tombol "Modul" di kolom Aksi tetap sebagai cara papan ketik dan memberi `aria-pressed="true"` pada tenant terpilih, sehingga pilihan tidak hanya warna. Klik ulang baris terpilih memuat ulang modulnya.
@@ -175,7 +175,7 @@ E2E dijalankan dengan config lokal tak dikomit (port 4194, `reuseExistingServer:
 - [x] `apps/web/src/screens/b10-core-competencies/InterviewSession.vue`.
 - [x] `apps/web/src/screens/b3-dashboard/DashboardView.vue`.
 - [x] `apps/web/src/views/LoginView.vue`.
-- [x] `apps/web/src/style.css`: token `--el-thumb`, `--el-shadow-sm` (terang dan gelap; review standar).
+- [x] `apps/web/src/style.css`: token `--el-shadow-sm` (`--el-thumb` dihapus saat integrasi, kenop memakai `--el-outline`/`--el-on-primary`) (terang dan gelap; review standar).
 - [x] E2E (bagian 5) dan snapshot; `demo-alur.spec.ts` mengikuti kartu modul TEN-3/TEN-4.
 - [x] `CONTEXT.md` (istilah Akses awal), `docs/designs/b0-fondasi-ui.md` §4 (komponen baru), `docs/designs/paritas-mockup/gaps-*.md` (X-2, X-3, X-4, T3, IN-8, TEN-3, TEN-4, D4 → Ditutup; LG-01 di `gaps-shell.md`), `docs/designs/poc30-pb-pr.md`.
 

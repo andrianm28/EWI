@@ -63,8 +63,8 @@ async function seedDev(c, { password, stores, slug = 'demo', env = process.env }
     `INSERT INTO lna_job_roles (tenant_id, name, division) VALUES ($1, $2, $3)
      ON CONFLICT (tenant_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, [t.id, name, division])).rows[0].id;
   const role = { id: await jobRole('Service Delivery L1', 'Service Delivery') };
-  // poc30-pa A5 (UAT E-06): semua akun karyawan demo punya divisi (divisi = divisi jabatan). Kolom departemen milik paket
-  // P-C. COALESCE: jabatan yang sudah diubah lewat aplikasi di staging tidak ditimpa. Jabatan ini tanpa jenjang: Career &
+  // poc30-pa A5 (UAT E-06): semua akun karyawan demo punya divisi (divisi = divisi jabatan). Departemen diisi di blok
+  // "Integrasi poc30 (A5 + C4)" di bawah. COALESCE: jabatan yang sudah diubah lewat aplikasi di staging tidak ditimpa. Jabatan ini tanpa jenjang: Career &
   // Promotion menampilkan "belum ada jalur" untuknya. Cakupan wawancara TNA tetap Service Delivery L1 (interviewJobRoleId).
   const placeIn = async (emails, jobRoleId) => c.query('UPDATE users SET job_role_id = COALESCE(job_role_id, $3) WHERE tenant_id = $1 AND email = ANY($2)', [t.id, emails, jobRoleId]);
   await placeIn(['spv@demo.test', 'pimpinan@demo.test'], await jobRole('Service Delivery Lead', 'Service Delivery'));
