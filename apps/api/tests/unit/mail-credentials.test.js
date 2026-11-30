@@ -66,3 +66,14 @@ describe('klien SES memakai kunci terpisah dan meneruskan ConfigurationSetName',
     await p;
   });
 });
+
+describe('sesClientOptions', () => {
+  const { sesClientOptions } = require('../../src/integrations/mailer');
+  it('menyalin kunci ke objek baru; tanpa kunci hanya region', () => {
+    const credentials = Object.freeze({ accessKeyId: 'A', secretAccessKey: 'S' });
+    const opts = sesClientOptions({ region: 'ap-southeast-1', credentials });
+    expect(opts).toEqual({ region: 'ap-southeast-1', credentials: { accessKeyId: 'A', secretAccessKey: 'S' } });
+    expect(opts.credentials).not.toBe(credentials);
+    expect(sesClientOptions({ region: 'ap-southeast-1', credentials: null })).toEqual({ region: 'ap-southeast-1' });
+  });
+});

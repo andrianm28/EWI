@@ -23,6 +23,11 @@ function loadConfig(env = process.env) {
   // PK-07 / I-5 (PD-19 butir 1): staging hanya boleh mengirim email ke domain internal. Kosong di staging =
   // domain internal bawaan; '*' = tanpa batas (hanya untuk produksi, ditolak di staging).
   const appEnv = env.EWI_ENV || '';
+  const mailCredentials = loadKeyPair(env, 'MAIL_ACCESS_KEY_ID', 'MAIL_SECRET_ACCESS_KEY', errors);
+  const mailConfigurationSet = (env.MAIL_CONFIGURATION_SET || '').trim();
+  if (mailConfigurationSet && !/^[A-Za-z0-9_-]{1,64}$/.test(mailConfigurationSet)) {
+    errors.push('MAIL_CONFIGURATION_SET hanya boleh huruf, angka, _ dan -, maksimal 64 karakter');
+  }
   let allowedDomains = (env.MAIL_ALLOWED_DOMAINS || '').split(',').map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
   if (!allowedDomains.length && appEnv === 'staging') allowedDomains = [...STAGING_DEFAULT_MAIL_DOMAINS];
   if (allowedDomains.includes('*')) {
@@ -99,13 +104,15 @@ function loadConfig(env = process.env) {
     }),
     // B14: folder berkas dokumentasi pelatihan (volume di VPS). Kosong = unggah dimatikan (API menjawab 501).
     uploads: Object.freeze({ dir: env.EWI_UPLOAD_DIR || '', maxBytes: Math.round(uploadMaxMb * 1024 * 1024) }),
-    mail: Object.freeze({
+    mail: Object.freeze(Object.defineProperty({
       provider: mailProvider,
       from: env.MAIL_FROM || '',
       region: env.MAIL_REGION || env.AWS_REGION || 'ap-southeast-3',
       // kosong = semua domain boleh (produksi, dev dengan MAIL_PROVIDER=log)
       allowedDomains: Object.freeze(allowedDomains),
-    }),
+      // ConfigurationSetName SES (tag Project=ELGOS untuk alokasi biaya); kosong = tidak dikirim
+      configurationSet: mailConfigurationSet,
+    }, 'credentials', { value: mailCredentials, enumerable: false })),
     appEnv,
     db: Object.freeze({
       requireNonSuperuser: env.DB_REQUIRE_NON_SUPERUSER === 'true',
@@ -187,7 +194,7 @@ function loadAiConfig(env, errors) {
   const profile = appProfile
     ? (PROFILE_SCOPES.includes(scope) && scope !== 'in-region' ? scope : '')
     : ((modelId.match(PROFILE_PREFIX) || [])[1] || '').toLowerCase();
-  const credentials = loadBedrockCredentials(env, errors);
+  const credentials = loadKeyPair(env, 'BEDROCK_ACCESS_KEY_ID', 'BEDROCK_SECRET_ACCESS_KEY', errors);
   let extraFields = null;
   if (provider === 'bedrock') {
     if (!modelId) errors.push('BEDROCK_MODEL_ID wajib diisi untuk AI_PROVIDER=bedrock (ID model Claude, lihat docs/ewi/ai-teks.md)');
@@ -229,15 +236,16 @@ function loadAiConfig(env, errors) {
 }
 
 /**
- * Kredensial khusus klien Bedrock (keputusan user 30 Nov 11.41 WIB: AI prod sementara di akun AWS management,
- * KMS dan SES tetap di akun ELGOS). Keduanya diisi atau keduanya kosong; kosong = rantai bawaan SDK seperti sebelumnya.
+ * Pasangan access key opsional untuk satu klien AWS (Bedrock, SES). Keduanya diisi atau keduanya kosong;
+ * kosong = null (rantai kredensial bawaan SDK). Hanya satu terisi = galat konfigurasi (gagal tertutup).
+ * Bedrock dan SES sementara di akun AWS management (keputusan user 30 Nov 11.41 dan 12.58 WIB); KMS tetap di akun ELGOS.
  */
-function loadBedrockCredentials(env, errors) {
-  const accessKeyId = (env.BEDROCK_ACCESS_KEY_ID || '').trim();
-  const secretAccessKey = (env.BEDROCK_SECRET_ACCESS_KEY || '').trim();
+function loadKeyPair(env, idKey, secretKey, errors) {
+  const accessKeyId = (env[idKey] || '').trim();
+  const secretAccessKey = (env[secretKey] || '').trim();
   if (!accessKeyId && !secretAccessKey) return null;
   if (!accessKeyId || !secretAccessKey) {
-    errors.push('BEDROCK_ACCESS_KEY_ID dan BEDROCK_SECRET_ACCESS_KEY harus diisi keduanya atau dikosongkan keduanya');
+    errors.push(`${idKey} dan ${secretKey} harus diisi keduanya atau dikosongkan keduanya`);
     return null;
   }
   return Object.freeze({ accessKeyId, secretAccessKey });
