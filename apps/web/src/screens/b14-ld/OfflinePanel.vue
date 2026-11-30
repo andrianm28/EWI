@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client'
 import { UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiNote, type UiColumn } from '@/ui'
 import { ld, type AssessmentMode, type CheckKey, type Doc, type Options, type Participant, type Training, type TrainingDetail } from './api'
 import { ASSESSMENT, CHECK_LABEL, DOC_KIND_LABEL, groupLabel, tanggal, type Tone } from './labels'
+import { parseTanggal } from './tanggal'
 
 const props = defineProps<{ trainings: Training[] }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -18,6 +19,7 @@ const notice = ref('')
 const busy = ref(false)
 const form = reactive({ title: '', vendorName: '', startsOn: '', venue: '' })
 const formErrors = ref<{ message: string; fieldId: string }[]>([])
+const fieldError = (id: string) => formErrors.value.find((e) => e.fieldId === id)?.message
 const pick = reactive({ jobRoleId: '', userId: '' })
 const assessmentRef = ref('')
 const scores = reactive<Record<string, string>>({})
@@ -65,10 +67,13 @@ async function act(fn: () => Promise<unknown>, done = '') {
 async function add() {
   formErrors.value = []
   if (!form.title.trim()) formErrors.value.push({ message: 'Isi judul pelatihan', fieldId: 'ld-judul' })
-  if (!form.startsOn) formErrors.value.push({ message: 'Isi tanggal pelatihan', fieldId: 'ld-tanggal' })
+  // LD-10: tanggal diketik ("20 Jan 2027"), dikirim ke API sebagai YYYY-MM-DD
+  const startsOn = parseTanggal(form.startsOn)
+  if (!form.startsOn.trim()) formErrors.value.push({ message: 'Isi tanggal pelatihan', fieldId: 'ld-tanggal' })
+  else if (!startsOn) formErrors.value.push({ message: 'Tanggal tidak dikenali. Tulis seperti 20 Jan 2027.', fieldId: 'ld-tanggal' })
   if (formErrors.value.length) return
   await act(async () => {
-    const { data } = await ld.create({ title: form.title, vendorName: form.vendorName, startsOn: form.startsOn, venue: form.venue })
+    const { data } = await ld.create({ title: form.title, vendorName: form.vendorName, startsOn: startsOn!, venue: form.venue })
     selected.value = data.id
     Object.assign(form, { title: '', startsOn: '', venue: '' })
   }, 'Pelatihan ditambahkan.')
@@ -172,7 +177,7 @@ const asP = (r: Record<string, unknown>) => r as unknown as Participant
         <UiErrorSummary v-if="formErrors.length" :errors="formErrors" />
         <UiField id="ld-judul" v-slot="{ attrs }" label="Judul pelatihan"><input v-bind="attrs" v-model="form.title" class="el-input" type="text" placeholder="Judul pelatihan"></UiField>
         <UiField id="ld-vendor" v-slot="{ attrs }" label="Vendor atau penyedia"><input v-bind="attrs" v-model="form.vendorName" class="el-input" type="text" placeholder="Vendor atau penyedia"></UiField>
-        <UiField id="ld-tanggal" v-slot="{ attrs }" label="Tanggal"><input v-bind="attrs" v-model="form.startsOn" class="el-input" type="date"></UiField>
+        <UiField id="ld-tanggal" v-slot="{ attrs }" label="Tanggal" :error="fieldError('ld-tanggal')"><input v-bind="attrs" v-model="form.startsOn" class="el-input" type="text" autocomplete="off" placeholder="Tanggal, mis. 20 Jan 2027"></UiField>
         <UiField id="ld-tempat" v-slot="{ attrs }" label="Tempat"><input v-bind="attrs" v-model="form.venue" class="el-input" type="text" placeholder="Tempat"></UiField>
         <UiButton type="submit" :disabled="busy">Tambahkan</UiButton>
       </form>
