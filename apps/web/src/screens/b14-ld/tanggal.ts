@@ -1,0 +1,26 @@
+// P-D LD-10: tanggal pelatihan diketik bebas ("20 Jan 2027", placeholder mockup). Fungsi murni tanpa Date lokal,
+// jadi tidak ada geseran zona waktu. Hasil YYYY-MM-DD atau null bila tidak dikenali; tahun wajib empat digit.
+const MONTHS: Record<string, number> = {
+  jan: 1, januari: 1, feb: 2, februari: 2, mar: 3, maret: 3, apr: 4, april: 4, mei: 5, may: 5, jun: 6, juni: 6,
+  jul: 7, juli: 7, agu: 8, agt: 8, ags: 8, agustus: 8, aug: 8, sep: 9, sept: 9, september: 9,
+  okt: 10, oct: 10, oktober: 10, nov: 11, november: 11, des: 12, dec: 12, desember: 12,
+}
+
+function iso(y: number, m: number, d: number): string | null {
+  if (m < 1 || m > 12 || d < 1) return null
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]!
+  if (d > days) return null
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}
+
+export function parseTanggal(input: string): string | null {
+  const s = input.trim().toLowerCase()
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
+  if (m) return iso(Number(m[1]), Number(m[2]), Number(m[3]))
+  m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(s)
+  if (m) return iso(Number(m[3]), Number(m[2]), Number(m[1]))
+  m = /^(\d{1,2})\s+([a-z]+)\.?\s+(\d{4})$/.exec(s)
+  if (m && MONTHS[m[2]!]) return iso(Number(m[3]), MONTHS[m[2]!]!, Number(m[1]))
+  return null
+}
