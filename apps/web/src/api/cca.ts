@@ -80,10 +80,12 @@ export type LeaderRow = {
   status: AssignmentStatus; dueDate: string | null; teamTotal: number; teamAssigned: number; teamDone: number
 }
 export type TeamRow = { userId: string; name: string; jobRoleName: string | null; status: AssignmentStatus }
-export type Assignments =
+// questionCount: jumlah pertanyaan inti wawancara (P-C AIV-5), sama untuk ketiga peran
+export type Assignments = { questionCount?: number } & (
   | { role: 'hr'; mine: Mine; kpis: { leadersEligible: number; leadersAssigned: number; leadersCompleted: number; employeesAssigned: number; employeesCompleted: number }; leaders: LeaderRow[] }
   | { role: 'leader'; mine: Mine; canAssign: boolean; team: TeamRow[] }
   | { role: 'employee'; mine: Mine }
+)
 export interface AssignResult { tier: string; assigned: (Assignment & { assigneeId: string })[]; skipped: string[]; rejected: string[] }
 
 // --- B10 tahap 2: sesi wawancara peserta dan sintesis HR (spek bagian 11.4) ---

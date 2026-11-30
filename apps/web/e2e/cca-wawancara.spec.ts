@@ -140,7 +140,9 @@ test('P-C AIV-3/5: ditugaskan atasan dengan jumlah pertanyaan; tanpa penugasan t
   await expect(tunggu).toHaveAttribute('aria-disabled', 'true')
   await tunggu.focus()
   await expect(tunggu).toBeFocused()
-  await tunggu.click()
+  // Playwright menganggap aria-disabled tidak bisa diklik; force mensimulasikan klik/Enter pengguna
+  await tunggu.press('Enter')
+  await tunggu.click({ force: true })
   await expect(page.getByTestId('cc-sesi')).toHaveCount(0)
 })
 

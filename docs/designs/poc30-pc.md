@@ -122,7 +122,7 @@ Pemetaan asal → breadcrumb ditulis di layar masing-masing (dua entri per layar
 | `in_progress` | "Sedang berjalan" | sama dengan `assigned` | "Lanjutkan wawancara" |
 | `completed` | "Selesai" | sama dengan `assigned` | "Lihat ringkasan" |
 
-    Butir selalu tampil: (1) AIV-5 "Sekitar {durationMinutes ?? 10} menit, {questionCount} pertanyaan singkat." (tanpa `questionCount`: "Sekitar N menit."), (2) "Dipakai untuk rencana belajar, bukan penilaian kinerja.", (3) "Atasan hanya melihat status selesai atau belum.", (4) "Batas waktu {tanggal}." bila ada `dueDate`. Tombol nonaktif memakai `disabled` bawaan.
+    Butir selalu tampil: (1) AIV-5 "Sekitar {durationMinutes ?? 10} menit, {questionCount} pertanyaan singkat." (tanpa `questionCount`: "Sekitar N menit."), (2) "Dipakai untuk rencana belajar, bukan penilaian kinerja.", (3) "Atasan hanya melihat status selesai atau belum.", (4) "Batas waktu {tanggal}." bila ada `dueDate` dan status `assigned`/`in_progress`/`completed` (penugasan dibatalkan tidak menampilkan tenggat). Tombol nonaktif memakai `aria-disabled="true"` tanpa handler klik (bukan `disabled`), agar tetap bisa difokus dan pembaca layar mengumumkan alasannya (modern-web-guidance `accessibility`); `UiButton` tidak diubah, atribut diteruskan ke `<button>`, tampilan disamakan lewat `.cc-btn-wait` di `cc.css`.
 *   API: `GET /api/cca/assignments` menambah `questionCount: QUESTION_COUNT` (diimpor dari `cca/interview.js`, nilai 4) di ketiga bentuk respons. Triase zoom-out #7 (YAGNI, hanya respons karyawan) ditolak: kartu karyawan juga dirender untuk akun pimpinan/HR di tampilan karyawan (`InterviewAssignmentView.vue` cabang `v-else` memakai `mine.employee` apa pun `data.role`).
 
 ### 6.4 C4 Career & Promotion
