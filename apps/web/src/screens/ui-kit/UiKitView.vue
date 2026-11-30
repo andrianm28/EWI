@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { theme, toggleTheme } from '@/shell/theme'
 import {
-  UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiIcon, UiKpiCard, UiMenu, UiNote, UiProgressBar,
+  UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChatBubble, UiChip, UiChoiceGroup, UiDataTable, UiErrorSummary, UiField, UiIcon, UiKpiCard, UiMenu, UiNote, UiProgressBar,
   UiSegmented, UiSkipLink, UiStatus, UiStepper, UiSwitch, UiTabs, type UiColumn, type UiSortState,
 } from '@/ui'
 
@@ -48,6 +48,8 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'critical'> = { Mengua
 const switchOn = ref(false)
 const MENU_ITEMS = [{ value: 'in_progress', label: 'Berjalan' }, { value: 'done', label: 'Selesai' }, { value: 'rejected', label: 'Ditolak' }]
 const menuPick = ref('')
+const CHOICES = ['Pernah, sekali', 'Beberapa kali', 'Belum pernah']
+const choicePick = ref('')
 
 const agreed = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
@@ -177,6 +179,18 @@ function submit() {
       </div>
     </section>
 
+    <section aria-labelledby="k-chat">
+      <h2 id="k-chat" class="el-h2">Gelembung chat dan pilihan jawaban</h2>
+      <UiCard>
+        <div class="kit__chat">
+          <UiChatBubble from="ai" who="Pewawancara AI">Ceritakan satu insiden yang Anda tangani bulan ini.</UiChatBubble>
+          <UiChatBubble from="me">Server antrean berhenti, saya cek log dan menulis laporan akar masalah.</UiChatBubble>
+        </div>
+        <UiChoiceGroup :options="CHOICES" label="Contoh pilihan jawaban" @choose="(v) => (choicePick = v)" />
+        <span data-testid="kit-pilihan">{{ choicePick ? `Dipilih: ${choicePick}` : 'Belum ada pilihan' }}</span>
+      </UiCard>
+    </section>
+
     <section aria-labelledby="k-alur">
       <h2 id="k-alur" class="el-h2">Stepper, ringkasan galat, dan log audit</h2>
       <div class="el-grid el-grid-2">
@@ -219,4 +233,5 @@ function submit() {
 .kit__swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
 .kit__swatches > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; }
 .kit__swatches i { display: block; height: 48px; border-radius: 12px; border: 1px solid var(--el-outline-variant); }
+.kit__chat { display: grid; gap: 8px; }
 </style>
