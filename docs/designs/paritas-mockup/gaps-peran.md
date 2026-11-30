@@ -81,7 +81,7 @@ Catatan: aplikasi menambah langkah persetujuan sebelum chat (mockup langsung cha
 
 | ID | Layar/state | Jenis | Mockup | Aplikasi | File:baris | Bobot | Usulan perbaikan |
 |---|---|---|---|---|---|---|---|
-| JOB-1 | Daftar | copy | Subjudul diakhiri "Saat ini baru Engineer Service Delivery yang tersedia." | Kalimat itu tidak ada | `screens/b11-admin/JobsView.vue:87` | rendah | Kalimat dinamis dari jabatan berkamus "tersedia" · **Terbuka** (24 Nov): rendah, ditunda setelah demo |
+| JOB-1 | Daftar | copy | Subjudul diakhiri "Saat ini baru Engineer Service Delivery yang tersedia." | Kalimat itu tidak ada | `screens/b11-admin/JobsView.vue:87` | rendah | Kalimat dinamis dari jabatan berkamus "tersedia" · ~~Terbuka~~ (24 Nov): rendah, ditunda setelah demo · **Ditutup** (30 Nov, [poc30-pd.md](../poc30-pd.md) §3.3): kalimat dinamis dari jabatan berkamus tersedia |
 | JOB-2 | Daftar | token/copy | Angka mono rata kiri; jabatan tanpa kamus "—" | Rata kanan; "0" | `screens/b11-admin/JobsView.vue:28-29` | rendah | "—" bila `dictionary !== 'tersedia'`; perataan kiri seperti mockup · **Ditutup** ([p7-sisa.md](p7-sisa.md)) |
 | JOB-3 | Daftar | copy | Sumber abu "DACUM Service Delivery v2.1" / "Belum ada lokakarya DACUM" | "DACUM · DACUM_SD_v2.1.xlsx" / "Belum ada kamus" | `screens/b11-admin/JobsView.vue:34-37` | rendah | Teks kosong "Belum ada lokakarya DACUM"; warna muted · **Sebagian** ([p7-sisa.md](p7-sisa.md)): teks kosong "Belum ada lokakarya DACUM"; sumber terisi tetap "DACUM · nama berkas" |
 
@@ -89,10 +89,10 @@ Catatan: aplikasi menambah langkah persetujuan sebelum chat (mockup langsung cha
 
 | ID | Layar/state | Jenis | Mockup | Aplikasi | File:baris | Bobot | Usulan perbaikan |
 |---|---|---|---|---|---|---|---|
-| CFG-1 | Kartu 1 & 2 | komponen | Berkas di kotak `.mod` berbingkai: ikon (`table_chart`/`upload_file`) + nama berkas + chip kanan | Daftar bergaris pemisah tanpa ikon | `screens/b11-admin/ConfigView.vue:63-65,83-85` | rendah | Bungkus tiap baris dengan kotak berbingkai radius 12 + ikon · **Terbuka** (24 Nov): rendah, ditunda setelah demo |
+| CFG-1 | Kartu 1 & 2 | komponen | Berkas di kotak `.mod` berbingkai: ikon (`table_chart`/`upload_file`) + nama berkas + chip kanan | Daftar bergaris pemisah tanpa ikon | `screens/b11-admin/ConfigView.vue:63-65,83-85` | rendah | Bungkus tiap baris dengan kotak berbingkai radius 12 + ikon · ~~Terbuka~~ (24 Nov): rendah, ditunda setelah demo · **Ditutup** (30 Nov, [poc30-pd.md](../poc30-pd.md) §3.3): kotak berbingkai radius 12 + ikon + chip kanan |
 | CFG-2 | Integrasi | copy | "EliteMentor: tersambung (SSO · deep link · sync-back)" | "EliteMentor: Terkonfigurasi (SSO · sync-back)"; chip tambahan "Tujuan pembelajaran: …" | `screens/b11-admin/ConfigView.vue:45,104-105` | rendah | Pakai kata "tersambung" (huruf kecil) dan sebut deep link bila aktif · **Tidak dikerjakan** ([p7-sisa.md](p7-sisa.md)): B11 §7/§13 mewajibkan label "Terkonfigurasi" karena belum ada uji koneksi langsung; "tersambung" akan menyiratkan koneksi teruji |
-| CFG-3 | Kartu 1 & 2 | layout | Kartu ringkas, tanpa formulir | Formulir impor (`ImportFlow`) selalu terbuka di dalam kartu | `screens/b11-admin/ConfigView.vue:75,97` | rendah | Lipat di balik tombol "Impor berkas" · **Terbuka** (24 Nov): rendah, ditunda setelah demo |
-| CFG-4 | Kartu 2 | copy/token | Chip hijau "3 key result" | Chip kuning "3 target · 2 belum tercapai" | `screens/b11-admin/ConfigView.vue:85` | rendah | Chip sukses jumlah key result; info belum tercapai di teks · **Terbuka** (24 Nov): rendah, ditunda setelah demo |
+| CFG-3 | Kartu 1 & 2 | layout | Kartu ringkas, tanpa formulir | Formulir impor (`ImportFlow`) selalu terbuka di dalam kartu | `screens/b11-admin/ConfigView.vue:75,97` | rendah | Lipat di balik tombol "Impor berkas" · ~~Terbuka~~ (24 Nov): rendah, ditunda setelah demo · **Ditutup** (30 Nov, [poc30-pd.md](../poc30-pd.md) §3.3): formulir di lipatan "Impor berkas" |
+| CFG-4 | Kartu 2 | copy/token | Chip hijau "3 key result" | Chip kuning "3 target · 2 belum tercapai" | `screens/b11-admin/ConfigView.vue:85` | rendah | Chip sukses jumlah key result; info belum tercapai di teks · ~~Terbuka~~ (24 Nov): rendah, ditunda setelah demo · **Ditutup** (30 Nov, [poc30-pd.md](../poc30-pd.md) §3.3): chip sukses "N key result", belum tercapai di teks |
 
 ## Super Admin: Tenant (`/tenants`)
 

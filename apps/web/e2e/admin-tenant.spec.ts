@@ -108,6 +108,8 @@ test('Jabatan & kamus: daftar, nama kembar ditolak, lihat kamus', async ({ page 
   await login(page)
   await nav(page).getByRole('link', { name: 'Jabatan & kamus kompetensi' }).click()
   const row = (name: string) => page.getByRole('row').filter({ hasText: name })
+  // P-D JOB-1: kalimat mockup dari jabatan yang kamusnya tersedia
+  await expect(page.locator('.adm__lead')).toHaveText('Setiap jabatan memiliki kamus kompetensi dan kurikulum Basic · Intermediate · Advanced sendiri. Saat ini baru Engineer Service Delivery yang tersedia.')
   await expect(row('Engineer Service Delivery')).toContainText('Tersedia')
   await expect(row('Engineer Service Delivery')).toContainText('DACUM · DACUM_SD_v2.1.xlsx')
   await expect(row('Sales')).toContainText('Belum tersedia')
@@ -127,6 +129,19 @@ test('Jabatan & kamus: daftar, nama kembar ditolak, lihat kamus', async ({ page 
   await expect(page.getByTestId('job-kamus')).toContainText('Root Cause Analysis')
 })
 
+test('P-D JOB-1: banyak jabatan berkamus diurutkan, paling banyak tiga nama; tanpa jabatan berkamus kalimat tidak tampil', async ({ page }) => {
+  const job = (id: string, name: string, dictionary: 'tersedia' | 'belum_tersedia') => ({ ...JOBS[0], id, name, dictionary })
+  let data = [job('a', 'Teknisi', 'tersedia'), job('b', 'Analis Data', 'tersedia'), job('c', 'Sales', 'belum_tersedia'), job('d', 'Engineer Service Delivery', 'tersedia'), job('e', 'Penjualan Ritel', 'tersedia')]
+  await page.route('**/api/tenant-admin/**', (r) => json(r, new URL(r.request().url()).pathname.endsWith('/job-roles') ? { data } : { data: [], meta: { total: 0, sso: false } }))
+  await login(page)
+  await nav(page).getByRole('link', { name: 'Jabatan & kamus kompetensi' }).click()
+  await expect(page.locator('.adm__lead')).toContainText('Saat ini baru Analis Data, Engineer Service Delivery, Penjualan Ritel, dan 1 jabatan lain yang tersedia.')
+  data = [job('c', 'Sales', 'belum_tersedia')]
+  await page.reload()
+  await expect(page.getByRole('row').filter({ hasText: 'Sales' })).toBeVisible()
+  await expect(page.locator('.adm__lead')).toHaveText('Setiap jabatan memiliki kamus kompetensi dan kurikulum Basic · Intermediate · Advanced sendiri.')
+})
+
 test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan KPI, status integrasi', async ({ page }) => {
   const previews: unknown[] = []
   await page.route('**/api/tenant-admin/**', (r) => {
@@ -138,7 +153,8 @@ test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan K
           { jobRoleId: 'j-1', jobRoleName: 'Engineer Service Delivery', competencyCount: 12, status: 'terimpor', lastImport: { batchId: 'b-1', filename: 'DACUM_SD_v2.1.xlsx', source: 'dacum', uploadedAt: '2026-11-18T03:00:00Z', uploadedByName: 'Admin Satu', imported: 12 } },
           { jobRoleId: 'j-2', jobRoleName: 'Sales', competencyCount: 0, status: 'belum', lastImport: null },
         ],
-        performance: [{ period: '2026-Q4', records: 3, missed: 2, lastImport: { batchId: 'b-2', filename: 'okr_q4_2026.csv', source: 'berkas', uploadedAt: '2026-11-18T04:00:00Z', uploadedByName: null } }],
+        performance: [{ period: '2026-Q4', records: 3, missed: 2, lastImport: { batchId: 'b-2', filename: 'okr_q4_2026.csv', source: 'berkas', uploadedAt: '2026-11-18T04:00:00Z', uploadedByName: null } },
+          { period: '2026-Q3', records: 0, missed: 0, lastImport: null }],
         integrations: { elitementor: { status: 'terkonfigurasi', organizationMapped: true, sso: true, webhookSync: true }, lms: { targets: ['elitementor', 'moodle'], gapExport: true } },
       } })
     }
@@ -170,14 +186,39 @@ test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan K
   await expect(kamus).toContainText('DACUM · DACUM_SD_v2.1.xlsx')
   await expect(kamus).toContainText('Terimpor · 12 kompetensi')
   await expect(kamus).toContainText('Belum diimpor')
-  await expect(page.getByTestId('cfg-kpi')).toContainText('3 target · 2 belum tercapai')
-  await expect(page.getByTestId('cfg-kpi')).toContainText('Berkas · okr_q4_2026.csv')
+  // P-D CFG-4: chip sukses jumlah key result; belum tercapai pindah ke teks
+  const kpiCard = page.getByTestId('cfg-kpi')
+  await expect(kpiCard.locator('.el-chip', { hasText: '3 key result' })).toBeVisible()
+  await expect(kpiCard).not.toContainText('3 target')
+  await expect(kpiCard).toContainText('Berkas · okr_q4_2026.csv · 18 Nov 2026')
+  await expect(kpiCard).toContainText('2 belum tercapai')
+  // P-D CFG-1: tiap berkas di kotak berbingkai radius 12 dengan ikon dekoratif dan chip kanan
+  const files = page.locator('.adm__file')
+  await expect(files).toHaveCount(4)
+  await expect(kpiCard.locator('.el-chip', { hasText: '0 key result' })).toHaveClass(/el-chip--neutral/)
+  await expect(kpiCard.locator('.el-chip', { hasText: '3 key result' })).toHaveClass(/el-chip--success/)
+  await expect(files.first()).toHaveCSS('border-radius', '12px')
+  await expect(files.first().locator('svg[aria-hidden="true"]')).toHaveCount(1)
+  // P-D CFG-3: formulir impor dilipat di balik "Impor berkas"
+  await expect(page.getByLabel('Impor kamus untuk jabatan')).toBeHidden()
+  await expect(page.getByLabel('Periode')).toBeHidden()
+  // dua lipatan dengan nama aksesibel berbeda (teks tampak sama)
+  await expect(kamus.locator('summary')).toHaveText(/^Impor berkas\s*model kompetensi$/)
+  await expect(kpiCard.locator('summary')).toHaveText(/^Impor berkas\s*KPI dan OKR$/)
+  await kamus.locator('summary').click()
+  await expect(page.getByLabel('Impor kamus untuk jabatan')).toBeVisible()
+  await kpiCard.locator('summary').click()
   await expect(page.getByTestId('cfg-integrasi')).toContainText('EliteMentor: Terkonfigurasi (SSO · sync-back)')
   await expect(page.getByTestId('cfg-integrasi')).not.toContainText('deep link')
   await expect(page.getByTestId('cfg-integrasi')).toContainText('EliteMentor, Moodle')
 
   await page.getByLabel('Impor kamus untuk jabatan').selectOption('j-2')
   await kamus.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'kamus-sales.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Kompetensi\nNegosiasi\nProspek\n') })
+  await expect(page.getByTestId('impor-pemetaan-dna')).toContainText('kamus-sales.csv · 2 baris')
+  // lipatan ditutup lalu dibuka lagi: alur impor yang sedang berjalan tidak hilang
+  await kamus.locator('summary').click()
+  await expect(page.getByTestId('impor-pemetaan-dna')).toBeHidden()
+  await kamus.locator('summary').click()
   await expect(page.getByTestId('impor-pemetaan-dna')).toContainText('kamus-sales.csv · 2 baris')
   await kamus.getByRole('button', { name: 'Periksa' }).click()
   await expect(page.getByTestId('impor-pratinjau-dna')).toContainText('2 baris valid')
