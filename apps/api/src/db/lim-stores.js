@@ -310,8 +310,13 @@ function createLimStores(sequelize, { cipher } = {}) {
          WHERE r.tenant_id = :tenantId AND r.user_id = :userId AND r.status = 'completed'
          ORDER BY r.completed_at DESC NULLS LAST LIMIT 1`, { tenantId, userId });
       if (!ri) return null;
+      // Satu baris per kompetensi sesi (competency_ids); kompetensi tanpa baris ukur sesi ini tampil dengan skor kosong
+      // sehingga verdict menjadi "data belum lengkap" (review diff P-C), bukan terkonfirmasi.
       const rows = await select(`SELECT m.post_score::float8 AS "postScore", m.reinterview_score::float8 AS "reinterviewScore"
-          FROM lim_measurements m WHERE m.tenant_id = :tenantId AND m.user_id = :userId AND m.reinterview_session_id = :id`, { tenantId, userId, id: ri.id });
+          FROM lim_reinterviews r CROSS JOIN LATERAL unnest(r.competency_ids) AS c(competency_id)
+          LEFT JOIN lim_measurements m ON m.tenant_id = r.tenant_id AND m.user_id = r.user_id
+            AND m.competency_id = c.competency_id AND m.reinterview_session_id = r.id
+         WHERE r.tenant_id = :tenantId AND r.user_id = :userId AND r.id = :id`, { tenantId, userId, id: ri.id });
       return { completedAt: ri.completedAt, rows };
     },
     /** Wawancara selesai karyawan di satu rencana (atau semua rencana bila planId null), terbaru dulu, ringkasan dibuka. */
