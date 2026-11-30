@@ -203,6 +203,16 @@ test('menu: Tab tidak membuka, ArrowDown masuk, panah melingkar, Home/End, Enter
   expect(new Set(ids).size).toBe(ids.length)
 })
 
+// POC30 B4 (T3): gelembung chat mockup `.msg` dan pilihan jawaban `.acs/.ac`
+test('percakapan: gelembung AI dan saya, pilihan jawaban dalam grup berlabel', async ({ page }) => {
+  const sec = page.locator('section[aria-labelledby="k-chat"]')
+  await expect(sec.locator('.el-msg--ai')).toContainText('Ceritakan satu insiden')
+  await expect(sec.locator('.el-msg--me')).toContainText('Server antrean')
+  const grup = sec.getByRole('group', { name: 'Contoh pilihan jawaban' })
+  await grup.getByRole('button', { name: 'Pernah, sekali' }).click()
+  await expect(page.getByTestId('kit-pilihan')).toHaveText('Dipilih: Pernah, sekali')
+})
+
 test('referensi komponen: snapshot visual terang dan gelap', async ({ page }) => {
   await expect(page).toHaveScreenshot('ui-kit-terang.png', { fullPage: true })
   await page.getByTestId('kit-tema').click()
