@@ -55,6 +55,7 @@ test('POC30 IN-8: fokus tetap di chip status selama dan sesudah simpan', async (
   const chip = page.getByRole('button', { name: /^Status Forum umpan balik bulanan:/ })
   await chip.focus()
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Selesai' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(chip).toHaveAttribute('aria-disabled', 'true')
   await expect(chip).toBeFocused()
