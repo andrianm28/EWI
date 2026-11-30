@@ -95,7 +95,7 @@ User memilih "Terapkan semua rekomendasi" (23 Nov 2026). Semua butir **Diterapka
 | R13 | Pilihan jawaban di wawancara akar masalah | K-2 | Samakan gaya input saja; pilihan jawaban AI menunggu paket B6 | Diterapkan: input satu baris di IV; pilihan jawaban AIV bergaya `.ac` |
 | R14 | Galat persetujuan | K-4 | `UiErrorSummary` standar | Diterapkan (sudah sesuai) |
 | R15 | Breadcrumb karyawan "Training Needs ›" | K-5 | Ikuti mockup tanpa tautan bila menu tidak ada (sudah di sesi IV) | Diterapkan: breadcrumb daftar IV; tautan mengikuti menu |
-| R16 | "Lihat contoh rekomendasi" | K-6 | Hilangkan sampai ada halaman contoh | Diterapkan (sudah sesuai) |
+| R16 | "Lihat contoh rekomendasi" | K-6 | ~~Hilangkan sampai ada halaman contoh~~ Dibalik 30 Nov: tombol + halaman contoh statis | Diterapkan ([poc30-pc.md](../poc30-pc.md) 6.5) |
 | R17 | Teks undangan Hasil saya | K-7 | Ikuti fokus wawancara (KPI belum tercapai) | Diterapkan: undangan berfokus KPI |
 | R18 | ID model di konfigurasi platform | K-8 | Label produk "ELGOS-AI (POC)" untuk tenant; ID penyedia hanya untuk Super Admin | Diterapkan: kartu model Konfigurasi platform |
 | R19 | Peran saat mengundang | K-9 | Pertahankan perilaku aplikasi | Diterapkan (keputusan saja) |

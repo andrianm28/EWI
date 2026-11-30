@@ -58,7 +58,8 @@ test('kartu Rencana belajar saya: kosong memakai teks mockup; terisi menampilkan
   await masuk(page)
   const kartu = page.getByTestId('my-plan')
   await expect(kartu).toContainText('akan muncul di sini setelah HR menyetujui hasil wawancara')
-  await expect(kartu.getByRole('link')).toHaveCount(0)
+  // R16 dibalik 30 Nov: satu-satunya tautan di kartu kosong adalah halaman contoh
+  await expect(kartu.getByRole('link')).toHaveText(['Lihat contoh rekomendasi'])
 
   const lain = await page.context().newPage()
   await masuk(lain, 'karyawan', {}, { plan: { total: 3, byStatus: { new: 1, in_progress: 1, completed: 1 } } })
