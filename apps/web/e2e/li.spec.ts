@@ -638,3 +638,44 @@ test('P-D LI-29/31: draf yang menunggu tinjauan SME hanya bisa dibaca, tanpa tom
   await page.getByRole('button', { name: 'Lanjut: rancang materi' }).click()
   await expect(page.getByRole('button', { name: /^Ubah/ })).toHaveCount(0)
 })
+
+test('P-D triase review: dialog Ubah menolak teks kosong dan tombol Ubah nonaktif selama simpan berjalan', async ({ page }) => {
+  const calls: { method: string; url: string; body: unknown }[] = []
+  await setup(page, calls)
+  const release = await tahanPutDraf(page, calls)
+  try {
+    await page.goto('/req/draf/d-1')
+    await page.getByRole('button', { name: 'Ubah tujuan 1' }).click()
+    const d = page.getByRole('dialog', { name: 'Ubah tujuan terukur 1' })
+    await d.getByLabel('Tujuan terukur 1').fill('   ')
+    await d.getByRole('button', { name: 'Terapkan' }).click()
+    await expect(d).toBeVisible()
+    await expect(d.getByText('Isi teks lebih dulu')).toBeVisible()
+    await d.getByRole('button', { name: 'Batal' }).click()
+    await expect(page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })).toContainText('Menjelaskan konsep 5 Whys')
+    await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
+    await page.getByText('Kelola draf').click()
+    await page.getByRole('button', { name: 'Simpan perubahan' }).click()
+    await expect.poll(() => calls.filter((c) => c.method === 'PUT').length).toBe(1)
+    await expect(page.getByRole('button', { name: 'Ubah tujuan 1' })).toBeDisabled()
+  } finally { release() }
+  await expect(page.getByRole('button', { name: 'Ubah tujuan 1' })).toBeEnabled()
+})
+
+test('P-D triase review: Back peramban saat dialog Ubah terbuka menutup dialog itu sebelum menawarkan "Tinggalkan"', async ({ page }) => {
+  await setup(page)
+  await page.route('**/api/li/drafts/d-1', async (r: Route) => {
+    if (r.request().method() !== 'PUT') return r.fallback()
+    return r.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Penyimpanan draf sedang gangguan' } } })
+  })
+  await page.goto('/req')
+  await page.getByTestId('draf-ST-A2').getByRole('link', { name: 'Buka' }).click()
+  await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await page.getByRole('button', { name: 'Ubah tujuan 1' }).click()
+  await page.getByRole('dialog', { name: 'Ubah tujuan terukur 1' }).getByLabel('Tujuan terukur 1').fill('teks belum diterapkan')
+  await page.goBack()
+  await expect(page.getByRole('dialog', { name: 'Tinggalkan tanpa menyimpan?' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Ubah tujuan terukur 1' })).toHaveCount(0)
+  await page.getByRole('dialog', { name: 'Tinggalkan tanpa menyimpan?' }).getByRole('button', { name: 'Tetap di sini' }).click()
+  await expect(page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })).toContainText('Menjelaskan 5 Whys pada 4 dari 5 soal')
+})
