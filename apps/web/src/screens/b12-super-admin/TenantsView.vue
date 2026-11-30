@@ -5,7 +5,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import { platform, TENANT_STATUS, type PlatformTenant, type TenantList, type TenantModule } from '@/api/platform'
-import { UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiStatus, type UiColumn, type UiSortState } from '@/ui'
+import { UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiStatus, UiSwitch, type UiColumn, type UiSortState } from '@/ui'
 
 // P8 R3: nada TENANT_STATUS (UiStatus) dipetakan ke nada chip
 const CHIP_TONE = { success: 'success', info: 'training', neutral: 'neutral', warning: 'review' } as const
@@ -15,7 +15,9 @@ const loading = ref(true)
 const loadError = ref('')
 const notice = ref('')
 const noticeTone = ref<'success' | 'warning'>('success')
+// Galat aksi tabel (kirim ulang undangan) dan galat formulir Buat tenant dipisah: keduanya kini tampil bersamaan (POC30 TEN-3)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
+const formErrors = ref<{ message: string; fieldId?: string }[]>([])
 const sort = ref<UiSortState | null>(null)
 const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.')
 let autoOpened = false
@@ -56,18 +58,16 @@ async function act(fn: () => Promise<string>) {
 const reinvite = (t: PlatformTenant) => act(async () => { await platform.reinvite(t.id); return `Undangan dikirim ulang ke admin ${t.name}.` })
 
 // ---------- buat tenant ----------
-const formOpen = ref(false)
+// POC30 TEN-3 (mockup super--tenants): formulir selalu tampil di kartu kanan bawah tabel, dikosongkan setelah berhasil
 const busy = ref(false)
 const form = reactive({ name: '', adminEmail: '', adminName: '', id: '' })
 const checked = ref<{ slug: string; exists: boolean; for: string } | null>(null)
 const formKey = () => `${form.name.trim()}|${form.adminEmail.trim()}|${form.id.trim()}`
 
-function openForm() {
+function resetForm() {
   Object.assign(form, { name: '', adminEmail: '', adminName: '', id: '' })
   checked.value = null
-  errors.value = []
-  notice.value = ''
-  formOpen.value = true
+  formErrors.value = []
 }
 
 function validate() {
@@ -75,7 +75,7 @@ function validate() {
   if (!form.name.trim()) errs.push({ message: 'Isi nama perusahaan.', fieldId: 'tn-nama' })
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) errs.push({ message: 'Isi email admin tenant yang benar, misalnya admin@perusahaan.co.id.', fieldId: 'tn-email' })
   if (encryption.value === 'kms' && !form.id.trim()) errs.push({ message: 'Isi ID tenant dari infra (UUID di Terraform).', fieldId: 'tn-id' })
-  errors.value = errs
+  formErrors.value = errs
   return errs.length === 0
 }
 const input = () => ({ name: form.name.trim(), adminEmail: form.adminEmail.trim(), adminName: form.adminName.trim() || undefined, id: form.id.trim() || undefined })
@@ -87,7 +87,7 @@ async function check() {
     const res = await platform.checkTenant(input())
     checked.value = { slug: res.data.slug, exists: res.data.exists, for: formKey() }
   } catch (e) {
-    errors.value = [{ message: fail(e) }]
+    formErrors.value = [{ message: fail(e) }]
   } finally { busy.value = false }
 }
 const canCreate = computed(() => !!checked.value && checked.value.for === formKey() && !checked.value.exists)
@@ -97,17 +97,17 @@ async function create() {
   busy.value = true
   try {
     const res = await platform.createTenant(input())
-    formOpen.value = false
     noticeTone.value = res.data.invitation === 'sent' ? 'success' : 'warning'
     notice.value = res.data.invitation === 'sent'
       ? `Tenant ${res.data.tenant.name} dibuat. Undangan dikirim ke ${form.adminEmail.trim()} (berlaku 7 hari).`
       : `Tenant ${res.data.tenant.name} dibuat, tetapi email undangan gagal terkirim. Kirim ulang dari tabel.`
+    resetForm()
     await load()
     // modul tenant baru langsung bisa dinyalakan (gap C8)
     const created = list.value?.tenants.find((x) => x.id === res.data.tenant.id)
     if (created) openModules(created)
   } catch (e) {
-    errors.value = [{ message: fail(e) }]
+    formErrors.value = [{ message: fail(e) }]
   } finally { busy.value = false }
 }
 
@@ -133,14 +133,19 @@ async function openModules(t: PlatformTenant) {
     if (req === moduleRequest) modulesLoading.value = false
   }
 }
+// Sakelar tidak optimis: nonaktif selama PUT berjalan, nilai baru dari jawaban API; bila gagal nilai lama tetap dan galat tampil
+const saving = ref<string | null>(null)
 async function toggle(m: TenantModule, enabled: boolean) {
-  if (!selected.value) return
+  if (!selected.value || saving.value) return
   moduleError.value = ''
+  saving.value = m.key
+  // Token permintaan (review egm): bila pengguna pindah tenant sebelum jawaban datang, jawaban tenant lama tidak menimpa panel
+  const req = moduleRequest
   try {
     const row = (await platform.setModule(selected.value.id, m.key, enabled)).data
-    modules.value = modules.value.map((x) => (x.key === row.key ? row : x))
+    if (req === moduleRequest) modules.value = modules.value.map((x) => (x.key === row.key ? row : x))
     await load()
-  } catch (e) { moduleError.value = fail(e) }
+  } catch (e) { if (req === moduleRequest) moduleError.value = fail(e) } finally { saving.value = null }
 }
 function moduleStatus(m: TenantModule): { label: string; tone: 'success' | 'warning' | 'neutral' | 'info' } {
   if (m.killSwitch) return { label: 'Dimatikan darurat', tone: 'warning' }
@@ -166,13 +171,62 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
       </div>
 
       <div v-if="notice" class="sa__notice sa__section" role="status"><UiNote :tone="noticeTone">{{ notice }}</UiNote></div>
-      <UiErrorSummary v-if="!formOpen" :errors="errors" />
+      <UiErrorSummary :errors="errors" />
 
-      <UiCard v-if="formOpen" class="sa__section" data-testid="tn-form">
-        <h2 class="el-h3">Buat tenant baru</h2>
-        <form novalidate @submit.prevent="create">
-          <UiErrorSummary :errors="errors" />
-          <div class="el-grid el-grid-2">
+      <!-- POC30 TEN-3: baris bisa dipilih (latar baris terpilih mockup); tombol Modul tetap untuk papan ketik -->
+      <UiDataTable
+        v-model:sort="sort" :columns="COLUMNS" :rows="rows" row-key="id" caption="Daftar tenant" caption-hidden empty-text="Belum ada tenant."
+        class="sa__section" :selected-key="selected?.id ?? null" @select="(row) => openModules(asTenant(row))"
+      >
+        <template #toolbar>
+          <UiChip>{{ list.kpis.tenants }} tenant</UiChip>
+        </template>
+        <template #cell-name="{ row }"><b>{{ asTenant(row).name }}</b><br /><span class="el-muted sa__mono">{{ asTenant(row).slug }}</span></template>
+        <!-- P8 R3 (K-3): status tenant berupa chip terisi seperti mockup -->
+        <template #cell-status="{ row }"><UiChip :tone="CHIP_TONE[TENANT_STATUS[asTenant(row).status].tone]">{{ TENANT_STATUS[asTenant(row).status].label }}</UiChip></template>
+        <!-- TEN-5: "{aktif} / {tersedia}" -->
+        <template #cell-activeModules="{ row }"><span class="el-mono">{{ asTenant(row).activeModules }} / {{ list.kpis.modulesAvailable }}</span></template>
+        <template #cell-adminEmail="{ row }">{{ asTenant(row).adminEmail ?? 'Belum ada' }}</template>
+        <template #cell-aksi="{ row }">
+          <div class="sa__row">
+            <UiButton variant="text" size="sm" :aria-pressed="selected?.id === asTenant(row).id ? 'true' : 'false'" @click="openModules(asTenant(row))">Modul</UiButton>
+            <UiButton v-if="asTenant(row).status === 'pending_admin'" variant="text" size="sm" @click="reinvite(asTenant(row))">Kirim ulang undangan</UiButton>
+          </div>
+        </template>
+      </UiDataTable>
+
+      <!-- Wilayah live selalu ada (review egm): pilihan tenant pertama dan tenant baru ikut diumumkan -->
+      <p class="el-sr-only" aria-live="polite" data-testid="tn-terpilih">{{ selected ? `Modul untuk ${selected.name}` : '' }}</p>
+      <!-- POC30 TEN-3/TEN-4 (mockup super--tenants): dua kartu berdampingan di bawah tabel -->
+      <div class="el-grid el-grid-2 sa__section sa__cards">
+        <UiCard v-if="selected" as="section" :aria-label="`Modul untuk ${selected.name}`">
+          <h2 class="el-h3">Modul untuk {{ selected.name }}</h2>
+          <UiNote v-if="moduleError" tone="critical">{{ moduleError }}</UiNote>
+          <p v-if="modulesLoading" class="el-muted">Memuat modul…</p>
+          <p v-else-if="!moduleError && modules.length === 0" class="el-muted">Belum ada modul untuk tenant ini.</p>
+          <ul v-else-if="modules.length" class="sa__mods">
+            <li v-for="m in modules" :key="m.key" class="sa__mod">
+              <div class="sa__mod-text">
+                <span class="sa__mod-name">{{ m.name }} <UiChip v-if="m.earlyAccess" tone="review">Akses awal</UiChip></span>
+                <span :id="`mod-${m.key}-info`" class="sa__mod-meta"><span class="el-muted">{{ accessLabel(m) }} ·</span> <UiStatus :tone="moduleStatus(m).tone">{{ moduleStatus(m).label }}</UiStatus></span>
+              </div>
+              <UiSwitch
+                :model-value="m.flagOn" :label="`Aktifkan ${m.name}`" :aria-describedby="`mod-${m.key}-info`" :disabled="!m.available" :pending="saving !== null"
+                @update:model-value="(on) => toggle(m, on)"
+              />
+            </li>
+          </ul>
+          <UiNote class="sa__section">Menyalakan modul berlangganan menambah akses untuk tenant ini. Setiap perubahan dicatat di log audit tenant dan log audit platform.</UiNote>
+        </UiCard>
+        <UiCard v-else as="section" aria-label="Modul tenant">
+          <h2 class="el-h3">Modul tenant</h2>
+          <p class="el-muted">Pilih tenant di tabel untuk melihat modulnya.</p>
+        </UiCard>
+
+        <UiCard as="section" aria-label="Buat tenant baru" data-testid="tn-form">
+          <h2 class="el-h3">Buat tenant baru</h2>
+          <form novalidate @submit.prevent="create">
+            <UiErrorSummary :errors="formErrors" />
             <UiField id="tn-nama" v-slot="{ attrs }" label="Nama perusahaan" hint="Slug dibuat dari nama ini dan tidak bisa diganti setelah tenant dibuat.">
               <input v-bind="attrs" v-model="form.name" class="el-input" type="text" maxlength="255" autocomplete="off" placeholder="PT Contoh Sejahtera" />
             </UiField>
@@ -185,69 +239,19 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
             <UiField v-if="encryption === 'kms'" id="tn-id" v-slot="{ attrs }" label="ID tenant (dari infra)" hint="UUID yang sudah dibuat di Terraform (tenant_ids).">
               <input v-bind="attrs" v-model="form.id" class="el-input sa__mono" type="text" maxlength="36" autocomplete="off" />
             </UiField>
-          </div>
-          <p class="el-muted sa__section">Admin tenant menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.</p>
-          <p v-if="checked && checked.for === formKey()" class="sa__slug" data-testid="slug-hasil">
-            Slug: <code>{{ checked.slug }}</code>
-            <UiStatus v-if="checked.exists" tone="warning">Slug ini sudah dipakai tenant lain. Ganti nama perusahaan.</UiStatus>
-            <UiStatus v-else tone="success">Slug tersedia</UiStatus>
-          </p>
-          <div class="sa__row sa__section">
-            <UiButton variant="outlined" :disabled="busy" @click="check">Periksa</UiButton>
-            <UiButton type="submit" :disabled="busy || !canCreate">Buat tenant</UiButton>
-            <UiButton variant="text" @click="formOpen = false">Batal</UiButton>
-          </div>
-        </form>
-      </UiCard>
-
-      <UiDataTable v-model:sort="sort" :columns="COLUMNS" :rows="rows" row-key="id" caption="Daftar tenant" caption-hidden empty-text="Belum ada tenant." class="sa__section">
-        <template #toolbar>
-          <UiChip>{{ list.kpis.tenants }} tenant</UiChip>
-          <UiButton v-if="!formOpen" size="sm" @click="openForm">Buat tenant baru</UiButton>
-        </template>
-        <template #cell-name="{ row }"><b>{{ asTenant(row).name }}</b><br /><span class="el-muted sa__mono">{{ asTenant(row).slug }}</span></template>
-        <!-- P8 R3 (K-3): status tenant berupa chip terisi seperti mockup -->
-        <template #cell-status="{ row }"><UiChip :tone="CHIP_TONE[TENANT_STATUS[asTenant(row).status].tone]">{{ TENANT_STATUS[asTenant(row).status].label }}</UiChip></template>
-        <!-- TEN-5: "{aktif} / {tersedia}" -->
-        <template #cell-activeModules="{ row }"><span class="el-mono">{{ asTenant(row).activeModules }} / {{ list.kpis.modulesAvailable }}</span></template>
-        <template #cell-adminEmail="{ row }">{{ asTenant(row).adminEmail ?? 'Belum ada' }}</template>
-        <template #cell-aksi="{ row }">
-          <div class="sa__row">
-            <UiButton variant="text" size="sm" @click="openModules(asTenant(row))">Modul</UiButton>
-            <UiButton v-if="asTenant(row).status === 'pending_admin'" variant="text" size="sm" @click="reinvite(asTenant(row))">Kirim ulang undangan</UiButton>
-          </div>
-        </template>
-      </UiDataTable>
-
-      <section v-if="selected" class="sa__section" role="region" :aria-label="`Modul ${selected.name}`">
-        <UiCard>
-          <div class="sa__row sa__between">
-            <h2 class="el-h3">Modul {{ selected.name }}</h2>
-            <UiButton variant="text" size="sm" @click="selected = null">Tutup</UiButton>
-          </div>
-          <UiNote v-if="moduleError" tone="critical">{{ moduleError }}</UiNote>
-          <div class="sa__scroll" role="region" tabindex="0" aria-label="Daftar modul, dapat digulir ke samping">
-          <table class="sa__table">
-            <caption class="el-sr-only">Modul {{ selected.name }}</caption>
-            <thead><tr><th scope="col">Modul</th><th scope="col">Akses</th><th scope="col">Status</th><th scope="col">Nyalakan</th></tr></thead>
-            <tbody>
-              <tr v-if="modulesLoading"><td colspan="4" class="el-muted">Memuat modul…</td></tr>
-              <tr v-else-if="!moduleError && modules.length === 0"><td colspan="4" class="el-muted">Belum ada modul untuk tenant ini.</td></tr>
-              <tr v-for="m in modules" :key="m.key">
-                <th scope="row">{{ m.name }} <UiChip v-if="m.earlyAccess" tone="review">Akses awal</UiChip></th>
-                <td>{{ accessLabel(m) }}</td>
-                <td><UiStatus :tone="moduleStatus(m).tone">{{ moduleStatus(m).label }}</UiStatus></td>
-                <td>
-                  <input :id="`mod-${m.key}`" type="checkbox" :checked="m.flagOn" :disabled="!m.available" :aria-label="`Aktifkan ${m.name}`"
-                    @change="toggle(m, ($event.target as HTMLInputElement).checked)" />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          </div>
-          <UiNote class="sa__section">Menyalakan modul berlangganan menambah akses untuk tenant ini. Setiap perubahan dicatat di log audit tenant dan log audit platform.</UiNote>
+            <p v-if="checked && checked.for === formKey()" class="sa__slug" data-testid="slug-hasil">
+              Slug: <code>{{ checked.slug }}</code>
+              <UiStatus v-if="checked.exists" tone="warning">Slug ini sudah dipakai tenant lain. Ganti nama perusahaan.</UiStatus>
+              <UiStatus v-else tone="success">Slug tersedia</UiStatus>
+            </p>
+            <div class="sa__row sa__section">
+              <UiButton variant="outlined" :disabled="busy" @click="check">Periksa</UiButton>
+              <UiButton type="submit" :disabled="busy || !canCreate">Buat tenant</UiButton>
+            </div>
+            <p class="el-muted sa__small">Admin tenant menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.</p>
+          </form>
         </UiCard>
-      </section>
+      </div>
     </template>
   </AppShell>
 </template>
@@ -256,12 +260,15 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
 .sa__lead { margin: 0 0 16px; }
 .sa__section { margin-top: 16px; }
 .sa__row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.sa__between { justify-content: space-between; }
 .sa__notice { margin: 0 0 12px; }
 .sa__mono { font-family: var(--el-font-mono, monospace); font-size: 0.875rem; }
 .sa__slug { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }
-/* UAT NFR-01 (E-10): di ponsel tabel modul bergulir di dalam wadahnya, bukan melebarkan halaman */
-.sa__scroll { max-width: 100%; overflow-x: auto; }
-.sa__table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-.sa__table th, .sa__table td { text-align: left; padding: 8px; border-bottom: 1px solid var(--el-outline-variant, #ddd); }
+/* POC30 TEN-3/TEN-4: dua kartu rata atas; satu baris per modul (mockup: padding 8px 0, garis bawah) */
+.sa__cards { align-items: start; }
+.sa__mods { list-style: none; margin: 0; padding: 0; }
+.sa__mod { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--el-outline-variant); }
+.sa__mod-text { display: grid; gap: 2px; min-width: 0; }
+.sa__mod-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sa__mod-meta { font-size: 12px; display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.sa__small { font-size: 12px; margin: 8px 0 0; }
 </style>

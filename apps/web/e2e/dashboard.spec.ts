@@ -107,7 +107,8 @@ test('status modul: lima modul, status tertulis, Buka hanya ke layar yang bisa d
   await expect(mod.nth(0)).toContainText('Modul 1')
   await expect(mod.nth(0)).toContainText('Learning Needs Analysis')
   await expect(mod.nth(0)).toContainText('Aktif')
-  await expect(mod.nth(0)).toContainText('DNA · TNA')
+  // POC30 B7: LNA dengan angka memakai metrik pegawai dianalisis (kasus bagian-aktif diuji terpisah)
+  await expect(mod.nth(0)).toContainText('30 dari 42 pegawai dianalisis')
   // Keterangan modul sama dengan mockup final (Main.dc.html, daftar modules); nama vendor tidak di-hardcode (K4)
   await expect(mod.nth(0)).toContainText('Core Competencies, Developmental, Training, dan Improvement Needs')
   await expect(mod.nth(1)).toContainText('Library modul, program, dan permintaan modul baru')
@@ -122,6 +123,51 @@ test('status modul: lima modul, status tertulis, Buka hanya ke layar yang bisa d
   await expect(mod.nth(4).getByRole('link', { name: /Buka/ })).toHaveCount(0)
   await mod.nth(0).getByRole('link', { name: 'Buka Learning Needs Analysis' }).click()
   await expect(page).toHaveURL(/\/m\/dna$/)
+})
+
+// POC30 B7 (D4): kartu status modul seragam; batang hanya dari data nyata (docs/designs/poc30-pb.md 3.7)
+test('POC30 D4: batang LNA dari pegawai dianalisis, modul lain tanpa batang, tinggi kartu seragam, chip tanpa ikon', async ({ page }) => {
+  await loginAs(page)
+  const mod = page.getByTestId('modul')
+  await expect(mod).toHaveCount(5)
+  const bar = mod.nth(0).getByRole('progressbar', { name: 'Pegawai dianalisis' })
+  await expect(bar).toHaveAttribute('aria-valuenow', '71')
+  await expect(mod.nth(0)).toContainText('30 dari 42 pegawai dianalisis')
+  // modul aktif lain: tanpa batang, kalimat jujur
+  await expect(mod.nth(4).getByRole('progressbar')).toHaveCount(0)
+  await expect(mod.nth(4)).toContainText('Metrik modul belum tersedia di dashboard')
+  // belum aktif: tanpa batang
+  await expect(mod.nth(1).getByRole('progressbar')).toHaveCount(0)
+  await expect(mod.nth(1).getByTestId('modul-metrik')).toHaveText('Modul belum aktif')
+  // chip status hanya teks (mockup tanpa ikon)
+  await expect(mod.locator('.el-chip svg')).toHaveCount(0)
+  // tinggi seragam dan baris metrik sejajar di dasar kartu
+  const boxes = await mod.evaluateAll((els) => els.map((e) => {
+    const r = e.getBoundingClientRect()
+    const m = e.querySelector('[data-testid="modul-metrik"]')!.getBoundingClientRect()
+    return { h: Math.round(r.height), gap: Math.round(r.bottom - m.bottom) }
+  }))
+  expect(new Set(boxes.map((b) => b.h)).size).toBe(1)
+  expect(new Set(boxes.map((b) => b.gap)).size).toBe(1)
+})
+
+test('POC30 D4: LNA tanpa angka menampilkan bagian aktif tanpa batang', async ({ page }) => {
+  await loginAs(page, { dashboard: { ...HR_DATA, kpis: { ...HR_DATA.kpis, employeesAnalyzed: null } } })
+  const lna = page.getByTestId('modul').nth(0)
+  await expect(lna.getByRole('progressbar')).toHaveCount(0)
+  await expect(lna.getByTestId('modul-metrik')).toHaveText('DNA · TNA')
+})
+
+test('POC30 D4 review: LNA aktif tanpa angka dan tanpa bagian aktif tetap punya kalimat', async ({ page }) => {
+  const modules = HR_DATA.modules.map((m) => (m.key === 'lna' ? { ...m, parts: m.parts!.map((x) => ({ ...x, active: false })) } : m))
+  await loginAs(page, { dashboard: { ...HR_DATA, modules, kpis: { ...HR_DATA.kpis, employeesAnalyzed: null } } })
+  await expect(page.getByTestId('modul').nth(0).getByTestId('modul-metrik')).toHaveText('Belum ada bagian modul yang aktif')
+})
+
+test('POC30 D4: pegawai dianalisis melebihi jumlah pegawai dijepit 100%', async ({ page }) => {
+  await loginAs(page, { dashboard: { ...HR_DATA, people: 10, kpis: { ...HR_DATA.kpis, employeesAnalyzed: 12 } } })
+  const lna = page.getByTestId('modul').nth(0)
+  await expect(lna.getByRole('progressbar', { name: 'Pegawai dianalisis' })).toHaveAttribute('aria-valuenow', '100')
 })
 
 test('atasan: status modul hanya modul di menunya', async ({ page }) => {

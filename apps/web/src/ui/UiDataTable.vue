@@ -73,7 +73,7 @@ const linkKey = computed(() => props.rowLinkKey ?? props.columns[0]?.key)
 const targetOf = (row: Row) => props.rowTo?.(row) ?? null
 // Klik pada kontrol lain di dalam baris tidak mengikuti tautan baris. Jangan menaruh kontrol interaktif di sel
 // `rowLinkKey`: isi sel itu dibungkus RouterLink, jadi kontrol di sana bersarang di dalam tautan.
-const INTERACTIVE = 'a, button, input, select, textarea, label, summary, details, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [tabindex]:not([tabindex="-1"])'
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, details, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menu"], [popover], [tabindex]:not([tabindex="-1"])'
 function onRowClick(e: MouseEvent, row: Row) {
   if (selectable.value && !targetOf(row)) {
     if (e.button !== 0 || e.defaultPrevented || (e.target as Element | null)?.closest(INTERACTIVE)) return
