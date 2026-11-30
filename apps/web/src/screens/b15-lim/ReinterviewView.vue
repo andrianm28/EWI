@@ -3,7 +3,7 @@
 import { onMounted, ref } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
-import { UiButton, UiCard, UiNote, UiStatus } from '@/ui'
+import { UiButton, UiCard, UiChip, UiNote } from '@/ui'
 import { lim, type MyReinterview } from './api'
 import { tanggal } from './labels'
 import ReinterviewSession from './ReinterviewSession.vue'
@@ -12,7 +12,8 @@ import './lim.css'
 const list = ref<MyReinterview[] | null>(null)
 const open = ref<string | null>(null)
 const error = ref('')
-const STATUS = { open: { text: 'Siap dimulai', tone: 'info' }, in_progress: { text: 'Sedang berjalan', tone: 'warning' }, completed: { text: 'Selesai', tone: 'success' } } as const
+// POC30 B2 (X-2): chip terisi
+const STATUS = { open: { text: 'Siap dimulai', tone: 'training' }, in_progress: { text: 'Sedang berjalan', tone: 'review' }, completed: { text: 'Selesai', tone: 'success' } } as const
 
 async function load() {
   try { list.value = (await lim.mine()).data } catch (e) { error.value = e instanceof ApiError ? e.message : 'Wawancara ulang tidak bisa dimuat' }
@@ -43,7 +44,7 @@ function back() { open.value = null; load() }
             <p v-if="x.scheduledOn" class="el-muted lim-small">Dijadwalkan {{ tanggal(x.scheduledOn) }}. Anda boleh mulai lebih awal.</p>
           </div>
           <div class="lim-actions">
-            <UiStatus :tone="STATUS[x.status].tone">{{ STATUS[x.status].text }}</UiStatus>
+            <UiChip :tone="STATUS[x.status].tone">{{ STATUS[x.status].text }}</UiChip>
             <UiButton size="sm" :variant="x.status === 'completed' ? 'outlined' : 'filled'" @click="open = x.planId">
               {{ x.status === 'open' ? 'Mulai' : x.status === 'in_progress' ? 'Lanjutkan' : 'Lihat' }}
             </UiButton>

@@ -4,7 +4,7 @@
 // aturan di API (generatedBy 'rules'), jadi layar menulis "Rekomendasi" dan "Tingkat keyakinan" tanpa kata AI.
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
-import { UiAuditLine, UiButton, UiCard, UiNote, UiProgressBar, UiStatus, UiStepper } from '@/ui'
+import { UiAuditLine, UiButton, UiCard, UiChip, UiNote, UiProgressBar, UiStepper } from '@/ui'
 import { AI_PRODUCT_LABEL } from '@/api/ai'
 import { lim, type ReinterviewResults } from './api'
 import { APPLICATION, CONFIDENCE, COVERAGE, RETENTION, STRENGTH, score, withUnit } from './labels'
@@ -59,13 +59,13 @@ const bars = (b: { post: number | null; reinterview: number | null; performance:
           <div v-for="b in latest.benchmark" :key="b.competencyId" class="lim-stack">
             <h3 class="el-h3 lim-small">{{ b.name }}</h3>
             <div v-for="x in bars(b)" :key="x.label">
-              <div class="lim-row"><span class="lim-strong">{{ x.label }} <UiStatus tone="neutral">{{ x.source }}</UiStatus></span><span class="el-mono">{{ score(x.value) }}</span></div>
+              <div class="lim-row"><span class="lim-strong">{{ x.label }} <UiChip tone="neutral">{{ x.source }}</UiChip></span><span class="el-mono">{{ score(x.value) }}</span></div>
               <UiProgressBar :value="x.value ?? 0" :label="`${b.name}: ${x.label}`" />
             </div>
             <div class="lim-item"><div>{{ RETENTION[b.retention].title }}<div class="el-muted lim-small">Post-test {{ score(b.post) }} → wawancara ulang {{ score(b.reinterview) }}</div></div>
-              <UiStatus :tone="RETENTION[b.retention].tone">{{ RETENTION[b.retention].text }}</UiStatus></div>
+              <UiChip :tone="RETENTION[b.retention].tone">{{ RETENTION[b.retention].text }}</UiChip></div>
             <div class="lim-item"><div>{{ APPLICATION[b.application].title }}<div class="el-muted lim-small">Wawancara ulang {{ score(b.reinterview) }} → kinerja {{ score(b.performance) }}</div></div>
-              <UiStatus :tone="APPLICATION[b.application].tone">{{ APPLICATION[b.application].text }}</UiStatus></div>
+              <UiChip :tone="APPLICATION[b.application].tone">{{ APPLICATION[b.application].text }}</UiChip></div>
           </div>
           <div><UiButton @click="next('biz')">Lanjut ke hasil bisnis</UiButton></div>
         </template>
@@ -76,7 +76,7 @@ const bars = (b: { post: number | null; reinterview: number | null; performance:
           <p v-if="!data!.indicators.length" class="el-muted">Belum ada indikator tim untuk rencana ini.</p>
           <div v-for="i in data!.indicators" :key="i.id" class="lim-item">
             <div><b>{{ i.name }}</b><div class="el-muted lim-small">{{ withUnit(i.baseline, i.unit) }} → {{ withUnit(i.current, i.unit) }} · {{ i.source ?? 'Sumber belum diisi' }}</div></div>
-            <UiStatus :tone="STRENGTH[i.strength].tone">{{ STRENGTH[i.strength].text }}</UiStatus>
+            <UiChip :tone="STRENGTH[i.strength].tone">{{ STRENGTH[i.strength].text }}</UiChip>
           </div>
           <UiNote v-if="data!.factors.length" tone="warning">Faktor lain yang perlu dicek: {{ data!.factors.join('; ') }}</UiNote>
           <div><UiButton @click="next('sum')">Lihat ringkasan</UiButton></div>
@@ -87,7 +87,7 @@ const bars = (b: { post: number | null; reinterview: number | null; performance:
           <p class="el-muted lim-small" data-testid="wu-keyakinan">{{ name }} · tingkat keyakinan dari data pengukuran: <b>{{ CONFIDENCE[latest.confidence] }}</b></p>
           <div v-for="e in latest.chain" :key="e.key" class="lim-item">
             <div><b>{{ e.level }} · {{ e.label }}</b><div class="el-muted lim-small">{{ e.finding }}</div></div>
-            <UiStatus :tone="COVERAGE[e.coverage].tone">{{ COVERAGE[e.coverage].text }}</UiStatus>
+            <UiChip :tone="COVERAGE[e.coverage].tone">{{ COVERAGE[e.coverage].text }}</UiChip>
           </div>
           <h3 class="el-h3">Rekomendasi dari data pengukuran</h3>
           <p v-for="(r, i) in latest.recommendations" :key="i" class="lim-factor" data-testid="wu-rekomendasi">{{ r }}</p>
