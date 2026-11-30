@@ -61,12 +61,12 @@ Semua tahap P1–P7 plus layar B17 (Asisten) dan B7 (Tinjauan per gap) ada di PR
 
 | File | Baris | Ditutup | Diputuskan | Sebagian | Terbuka |
 | --- | --- | --- | --- | --- | --- |
-| gaps-shell.md | 21 | 15 | 2 | 0 | 4 |
-| gaps-lna.md | 83 | 56 | 19 | 6 | 2 (1 bukan gap) |
-| gaps-modul.md | 73 | 53 | 12 | 5 | 3 |
-| gaps-peran.md | 52 | 39 | 2 | 2 | 9 (1 tidak dikerjakan, 2 bukan gap) |
+| gaps-shell.md | 21 | 17 | 2 | 0 | 2 (S3 tidak dikerjakan, S6 dipertahankan) |
+| gaps-lna.md | 83 | 57 | 19 | 6 | 1 (bukan gap) |
+| gaps-modul.md | 73 | 60 | 11 | 2 | 0 |
+| gaps-peran.md | 52 | 45 | 2 | 2 | 3 (1 tidak dikerjakan, 2 bukan gap) |
 
-30 Nov (paket P-C, [../poc30-pc.md](../poc30-pc.md)): TD-1, DN-7, DN-8, DN-15, MY-4, AIV-3, AIV-5 (Terbuka), CP-4, CP-7, CP-9 (Sebagian), dan MY-5 (Diputuskan, R16 dibalik) menjadi Ditutup; hitungan di tabel sudah memuatnya. Paket lain 30 Nov memperbarui hitungannya sendiri.
+30 Nov (paket P-C, [../poc30-pc.md](../poc30-pc.md)): TD-1, DN-7, DN-8, DN-15, MY-4, AIV-3, AIV-5 (Terbuka), CP-4, CP-7, CP-9 (Sebagian), dan MY-5 (Diputuskan, R16 dibalik) menjadi Ditutup; Paket P-A, P-B, dan P-D ([../poc30-pa.md](../poc30-pa.md), [../poc30-pb.md](../poc30-pb.md), [../poc30-pd.md](../poc30-pd.md)) menutup baris sisanya. Hitungan di tabel dihitung ulang dari status terakhir tiap baris setelah keempat paket digabung (integrasi 30 Nov, branch kbo9sg). Sisa yang sengaja tidak dikerjakan: S3 (tenant_admin tanpa hr_admin, perluasan akses menunggu Andrian) dan S6 (butir menu hak data dipertahankan); penyimpangan sengaja 24 Nov tetap (keputusan user 30 Nov 10.52 WIB).
 
 Hitungan dikoreksi 24 Nov oleh P9 ([egm/pr39-full-code-review.md](egm/pr39-full-code-review.md), SP-1 sampai SP-3): AA-4, TN-10, IN-11, dan ADM-1 berpindah dari Ditutup ke Diputuskan (perilaku aplikasi dipertahankan); LI-14 dan LD-10 kembali Terbuka (chip "Contoh (dummy)" dan placeholder tanggal belum sama dengan mockup, alasannya di baris masing-masing). Selisih spek dan kode setelah P9: [egm/p9-drift.md](egm/p9-drift.md). 24 Nov: LI-14 menjadi Diputuskan (keputusan user: hijau bila kamus ada, netral bila belum).
 
