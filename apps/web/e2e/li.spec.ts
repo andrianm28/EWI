@@ -86,6 +86,15 @@ async function setup(page: Page, calls: { method: string; url: string; body: unk
   await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigasi utama' })
+// P-D LI-29/LI-31: tujuan, sesi, dan asesmen disunting lewat tombol "Ubah" yang membuka dialog
+async function ubah(page: Page, button: string, label: string, text: string) {
+  await page.getByRole('button', { name: button, exact: true }).click()
+  const d = page.getByRole('dialog')
+  await d.getByLabel(label, { exact: true }).fill(text)
+  await d.getByRole('button', { name: 'Terapkan' }).click()
+  await expect(d).toBeHidden()
+}
+const ubahTujuan = (page: Page, n: number, text: string) => ubah(page, `Ubah tujuan ${n}`, `Tujuan terukur ${n}`, text)
 
 test('menu Learning Intervention muncul saat flag module.li menyala; Library menampilkan KPI, Pareto, dan detail', async ({ page }) => {
   const calls: { method: string; url: string; body: unknown }[] = []
@@ -120,9 +129,11 @@ test('Kembangkan dengan ELGOS: draf melewati empat tahap, diajukan, lalu keputus
   await expect(page.getByText('1 dari 1 tujuan terukur.')).toBeVisible()
 
   // tujuan tanpa angka ditandai, dan tombol ajukan terkunci
-  await page.getByLabel('Tujuan terukur 1').fill('Memahami konsep akar masalah')
-  await expect(page.getByText('Tambahkan kriteria ukur berupa angka')).toBeVisible()
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys dengan benar pada 4 dari 5 soal')
+  await page.getByRole('button', { name: 'Ubah tujuan 1' }).click()
+  await page.getByRole('dialog').getByLabel('Tujuan terukur 1').fill('Memahami konsep akar masalah')
+  await expect(page.getByRole('dialog').getByText('Tambahkan kriteria ukur berupa angka')).toBeVisible()
+  await page.getByRole('dialog').getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys dengan benar pada 4 dari 5 soal')
+  await page.getByRole('dialog').getByRole('button', { name: 'Terapkan' }).click()
   for (const [next, label] of [['Lanjut: rancang materi', 'Rancangan materi'], ['Lanjut: asesmen', 'Asesmen'], ['Lanjut: tinjau dan ajukan', 'Tinjau dan ajukan']]) {
     await page.getByRole('button', { name: next }).click()
     await expect(page.getByRole('heading', { level: 2, name: label })).toBeVisible()
@@ -339,7 +350,7 @@ test('P6 Draf: Simpan perubahan, simpan otomatis saat pindah langkah dan keluar,
   const puts = () => calls.filter((c) => c.method === 'PUT')
 
   // M2: Simpan perubahan dari menu Kelola draf
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
   await page.getByText('Kelola draf').click()
   await page.getByRole('button', { name: 'Simpan perubahan' }).click()
   await expect(page.getByTestId('info')).toHaveText('Perubahan disimpan.')
@@ -349,7 +360,7 @@ test('P6 Draf: Simpan perubahan, simpan otomatis saat pindah langkah dan keluar,
   const before = puts().length
   await page.getByRole('button', { name: 'Lanjut: rancang materi' }).click()
   expect(puts().length).toBe(before)
-  await page.getByLabel('Isi sesi 1').fill('Relevansi dengan tugas harian')
+  await ubah(page, 'Ubah sesi 1', 'Isi sesi 1', 'Relevansi dengan tugas harian')
   await page.getByRole('button', { name: 'Lanjut: asesmen' }).click()
   await expect.poll(() => puts().length).toBe(before + 1)
   expect(puts().at(-1)?.body).toMatchObject({ sessions: [{ detail: 'Relevansi dengan tugas harian' }] })
@@ -357,7 +368,7 @@ test('P6 Draf: Simpan perubahan, simpan otomatis saat pindah langkah dan keluar,
   await expect(page.getByTestId('draf-konten')).toContainText('1 dari 1 tujuan tercakup')
 
   // M1: keluar lewat breadcrumb dengan perubahan → disimpan dulu
-  await page.getByLabel('Instrumen dan kriteria lulus Knowledge').fill('Tes tertulis 10 soal, lulus bila skor ≥ 80%.')
+  await ubah(page, 'Ubah asesmen Knowledge', 'Instrumen dan kriteria lulus Knowledge', 'Tes tertulis 10 soal, lulus bila skor ≥ 80%.')
   await page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Permintaan & pengembangan' }).click()
   await expect(page).toHaveURL(/\/req$/)
   expect(puts().at(-1)?.body).toMatchObject({ assessments: [{ detail: 'Tes tertulis 10 soal, lulus bila skor ≥ 80%.' }] })
@@ -392,7 +403,7 @@ test('P9 CD-1: tombol Keluar di layar draf dengan perubahan langsung ke login, t
   await setup(page, calls)
   await putDrafButuhToken(page, calls)
   await page.goto('/req/draf/d-1')
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
   await page.getByRole('button', { name: 'Keluar' }).click()
   await expect(page).toHaveURL(/\/login/)
   await expect(page.getByRole('button', { name: 'Keluar' })).toHaveCount(0)
@@ -404,7 +415,7 @@ test('P9 CD-1: sesi habis saat simpan otomatis waktu meninggalkan draf: tetap pi
   await setup(page, calls)
   await putDrafButuhToken(page, calls)
   await page.goto('/req/draf/d-1')
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
   await page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Permintaan & pengembangan' }).click()
   await expect(page).toHaveURL(/\/login\?alasan=sesi-habis/)
   // satu percobaan simpan dengan token; tidak ada percobaan ulang tanpa token
@@ -432,7 +443,7 @@ test('Draf: klik ganda Lanjut saat simpan otomatis hanya maju satu langkah dan m
   const release = await tahanPutDraf(page, calls)
   try {
     await page.goto('/req/draf/d-1')
-    await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+    await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
     const next = page.getByRole('button', { name: 'Lanjut: rancang materi' })
     await next.evaluate((b) => { const el = b as unknown as { click(): void }; el.click(); el.click() })
     await expect(next).toBeDisabled()
@@ -449,7 +460,7 @@ test('Draf: keluar saat simpan otomatis berjalan menunggu simpan itu lalu pindah
   const release = await tahanPutDraf(page, calls)
   try {
     await page.goto('/req/draf/d-1')
-    await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+    await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
     await page.getByRole('button', { name: 'Lanjut: rancang materi' }).click()
     await expect.poll(() => calls.filter((c) => c.method === 'PUT').length).toBe(1)
     await page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Permintaan & pengembangan' }).click()
@@ -472,7 +483,7 @@ test('Draf: Back peramban dengan simpan gagal: dialog memuat pesan API, Tinggalk
   await page.getByTestId('draf-ST-A2').getByRole('link', { name: 'Buka' }).click()
   await expect(page).toHaveURL(/\/req\/draf\/d-1$/)
   const panjang = await page.evaluate<number>('history.length')
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
   await page.goBack()
   const dialog = page.getByRole('dialog', { name: 'Tinggalkan tanpa menyimpan?' })
   await expect(dialog).toBeVisible()
@@ -495,7 +506,7 @@ test('Draf: simpan otomatis gagal saat keluar menawarkan "Tinggalkan tanpa menyi
     return r.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Draf tidak bisa disimpan' } } })
   })
   await page.goto('/req/draf/d-1')
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await ubahTujuan(page, 1, 'Menjelaskan 5 Whys pada 4 dari 5 soal')
   const crumb = page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Permintaan & pengembangan' })
   await crumb.click()
   const dialog = page.getByRole('dialog', { name: 'Tinggalkan tanpa menyimpan?' })
@@ -504,7 +515,7 @@ test('Draf: simpan otomatis gagal saat keluar menawarkan "Tinggalkan tanpa menyi
   // Tetap di sini: dialog tertutup, perubahan masih ada
   await dialog.getByRole('button', { name: 'Tetap di sini' }).click()
   await expect(dialog).toBeHidden()
-  await expect(page.getByLabel('Tujuan terukur 1')).toHaveValue('Menjelaskan 5 Whys pada 4 dari 5 soal')
+  await expect(page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })).toContainText('Menjelaskan 5 Whys pada 4 dari 5 soal')
   // coba lagi lalu tinggalkan: pindah tanpa simpan ulang
   await crumb.click()
   await expect(dialog).toBeVisible()
@@ -550,8 +561,8 @@ test('gap B1: draf lama berisi tujuan string dan asesmen tanpa hitungan tetap bi
     assessments: [{ kind: 'K', title: 'Knowledge', detail: 'Tes tertulis, lulus bila skor ≥ 80%.' }],
   } })
   await page.goto('/req/draf/d-1')
-  await expect(page.getByLabel('Tujuan terukur 1')).toHaveValue('Menjelaskan langkah 5 Whys pada insiden P2')
-  await page.getByLabel('Tujuan terukur 1').fill('Menjelaskan langkah 5 Whys pada 4 dari 5 insiden P2')
+  await expect(page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })).toContainText('Menjelaskan langkah 5 Whys pada insiden P2')
+  await ubahTujuan(page, 1, 'Menjelaskan langkah 5 Whys pada 4 dari 5 insiden P2')
   await page.getByRole('button', { name: 'Lanjut: rancang materi' }).click()
   await page.getByRole('button', { name: 'Lanjut: asesmen' }).click()
   await expect(page.getByText('1 dari 1 tujuan tercakup')).toBeVisible()
@@ -559,4 +570,71 @@ test('gap B1: draf lama berisi tujuan string dan asesmen tanpa hitungan tetap bi
   expect(errors).toEqual([])
   const put = calls.find((c) => c.method === 'PUT' && c.url === '/drafts/d-1')
   expect((put?.body as { objectives: { kind: string; text: string }[] }).objectives[0]).toMatchObject({ kind: 'K', text: 'Menjelaskan langkah 5 Whys pada 4 dari 5 insiden P2' })
+})
+
+test('P-D LI-29: langkah 1 berupa tabel baca seperti mockup; Ubah per baris membuka dialog yang aksesibel', async ({ page }) => {
+  await setup(page)
+  await page.goto('/req/draf/d-1')
+  const konten = page.getByTestId('draf-konten')
+  await expect(konten).toContainText('Tujuan umum modul (DACUM): Mampu menemukan akar masalah')
+  await expect(konten).toContainText('1 dari 1 tujuan terukur.')
+  const table = page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })
+  await expect(table.getByRole('columnheader')).toHaveText(['Tipe', 'Butir KSA (Tool 2)', 'Tujuan pembelajaran terukur', 'Asesmen', 'Status'])
+  const row = table.getByRole('row').nth(1)
+  await expect(row.getByRole('cell')).toHaveText(['Knowledge', 'Konsep 5 Whys', 'Menjelaskan konsep 5 Whys pada tes tertulis (skor ≥ 80%)', 'Tes tertulis', 'Terukur Ubah'])
+  await expect(konten.getByRole('textbox')).toHaveCount(0)
+
+  // Batal dan Esc tidak mengubah; fokus kembali ke tombol Ubah
+  const ubahBtn = page.getByRole('button', { name: 'Ubah tujuan 1' })
+  await expect(ubahBtn).toHaveText('Ubah')
+  await ubahBtn.click()
+  const d = page.getByRole('dialog', { name: 'Ubah tujuan terukur 1' })
+  await expect(d.getByLabel('Tujuan terukur 1')).toBeFocused()
+  await d.getByLabel('Tujuan terukur 1').fill('Memahami konsep')
+  await expect(d.getByText('Tambahkan kriteria ukur berupa angka')).toBeVisible()
+  await d.getByRole('button', { name: 'Batal' }).click()
+  await expect(d).toBeHidden()
+  await expect(ubahBtn).toBeFocused()
+  await expect(row).toContainText('Menjelaskan konsep 5 Whys pada tes tertulis (skor ≥ 80%)')
+  await ubahBtn.click()
+  await d.getByLabel('Tujuan terukur 1').fill('Memahami konsep')
+  await page.keyboard.press('Escape')
+  await expect(d).toBeHidden()
+  await expect(ubahBtn).toBeFocused()
+  await expect(row).toContainText('Terukur')
+
+  // Terapkan memperbarui tabel, chip status jujur, dan catatan hitungan
+  await ubahTujuan(page, 1, 'Memahami konsep')
+  await expect(row.getByRole('cell').nth(2)).toHaveText('Memahami konsep')
+  await expect(row.getByRole('cell').nth(4)).toContainText('Belum terukur')
+  await expect(konten).toContainText('0 dari 1 tujuan terukur.')
+})
+
+test('P-D LI-31: langkah 2 dan 3 berupa kartu baca dengan chip cakupan; sunting opsional lewat Ubah', async ({ page }) => {
+  await setup(page)
+  await page.goto('/req/draf/d-1')
+  await page.getByRole('button', { name: 'Lanjut: rancang materi' }).click()
+  const konten = page.getByTestId('draf-konten')
+  const sesi = konten.locator('.li-mod').first()
+  await expect(sesi).toContainText('1. Pembuka')
+  await expect(sesi).toContainText('Semua tujuan')
+  await expect(sesi).toContainText('Relevansi')
+  await expect(konten.getByRole('textbox')).toHaveCount(0)
+  await ubah(page, 'Ubah sesi 1', 'Isi sesi 1', 'Relevansi dengan tugas harian')
+  await expect(sesi).toContainText('Relevansi dengan tugas harian')
+  await page.getByRole('button', { name: 'Lanjut: asesmen' }).click()
+  const asesmen = konten.locator('.li-mod').first()
+  await expect(asesmen).toContainText('Knowledge')
+  await expect(asesmen).toContainText('1 dari 1 tujuan tercakup')
+  await expect(asesmen).toContainText('Tes tertulis, lulus bila skor ≥ 80%.')
+  await expect(page.getByRole('button', { name: 'Ubah asesmen Knowledge' })).toBeVisible()
+})
+
+test('P-D LI-29/31: draf yang menunggu tinjauan SME hanya bisa dibaca, tanpa tombol Ubah', async ({ page }) => {
+  await setup(page, [], { draft: { status: 'sme_review' } })
+  await page.goto('/req/draf/d-1')
+  await expect(page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })).toContainText('Terukur')
+  await expect(page.getByRole('button', { name: /^Ubah/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Lanjut: rancang materi' }).click()
+  await expect(page.getByRole('button', { name: /^Ubah/ })).toHaveCount(0)
 })

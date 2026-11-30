@@ -153,7 +153,7 @@ test('demo HR: Library ke Program & Course, Permintaan, draf modul, lalu Learnin
   await test.step('Permintaan & pengembangan: buka draf modul', async () => {
     await bukaMenu(page, 'Permintaan & pengembangan', page.getByRole('link', { name: 'Buka' }), 'Permintaan & pengembangan modul')
     await page.getByRole('link', { name: 'Buka' }).first().click()
-    await mendarat(page, 'Root Cause Analysis', page.getByRole('textbox', { name: 'Tujuan terukur 1' }))
+    await mendarat(page, 'Root Cause Analysis', page.getByRole('table', { name: 'Tujuan pembelajaran terukur' }))
   })
   await test.step('Learning Delivery: empat tab', async () => {
     await bukaMenu(page, 'Learning Delivery', page.getByText('ITIL Foundation'))
