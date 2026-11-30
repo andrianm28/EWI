@@ -22,7 +22,7 @@ const reviewerName = ref('')
 const reviewNote = ref('')
 // P-D LI-29/LI-31: target dialog Ubah (lihat openEdit/applyEdit di bawah)
 type EditTarget = 'objective' | 'session' | 'assessment'
-const editing = ref<{ what: EditTarget; index: number; text: string; empty?: boolean } | null>(null)
+const editing = ref<{ what: EditTarget; index: number; text: string; submittedEmpty?: boolean } | null>(null)
 const STEPS = [{ key: 'tujuan', label: 'Tujuan pembelajaran' }, { key: 'materi', label: 'Rancangan materi' }, { key: 'asesmen', label: 'Asesmen' }, { key: 'ajukan', label: 'Tinjau dan ajukan' }]
 // LI-33: label tombol lanjut menyebut langkah berikutnya (mockup)
 const NEXT_LABEL: Record<string, string> = { tujuan: 'Lanjut: rancang materi', materi: 'Lanjut: asesmen', asesmen: 'Lanjut: tinjau dan ajukan' }
@@ -158,38 +158,31 @@ const OBJ_COLUMNS: UiColumn[] = [
   { key: 'assessment', label: 'Asesmen' }, { key: 'status', label: 'Status' },
 ]
 const objRows = computed(() => (draft.value?.objectives ?? []).map((o, i) => ({ ...o, index: i, n: i + 1, status: measurable(o.text) })))
-const editTitle = computed(() => {
-  const e = editing.value
-  if (!e || !draft.value) return ''
-  if (e.what === 'objective') return `Ubah tujuan terukur ${e.index + 1}`
-  if (e.what === 'session') return `Ubah isi sesi ${e.index + 1}`
-  return `Ubah instrumen ${draft.value.assessments[e.index]!.title}`
-})
-const editLabel = computed(() => {
-  const e = editing.value
-  if (!e || !draft.value) return ''
-  if (e.what === 'objective') return `Tujuan terukur ${e.index + 1}`
-  if (e.what === 'session') return `Isi sesi ${e.index + 1}`
-  return `Instrumen dan kriteria lulus ${draft.value.assessments[e.index]!.title}`
-})
+// Satu peta per jenis yang disunting (judul dialog, label field, baca dan tulis teks); n mulai 1
+const EDIT: Record<EditTarget, { title: (d: Draft, i: number) => string; label: (d: Draft, i: number) => string; get: (d: Draft, i: number) => string; set: (d: Draft, i: number, v: string) => void }> = {
+  objective: { title: (_d, i) => `Ubah tujuan terukur ${i + 1}`, label: (_d, i) => `Tujuan terukur ${i + 1}`, get: (d, i) => d.objectives[i]!.text, set: (d, i, v) => { d.objectives[i]!.text = v } },
+  session: { title: (_d, i) => `Ubah isi sesi ${i + 1}`, label: (_d, i) => `Isi sesi ${i + 1}`, get: (d, i) => d.sessions[i]!.detail, set: (d, i, v) => { d.sessions[i]!.detail = v } },
+  assessment: {
+    title: (d, i) => `Ubah instrumen ${d.assessments[i]!.title}`, label: (d, i) => `Instrumen dan kriteria lulus ${d.assessments[i]!.title}`,
+    get: (d, i) => d.assessments[i]!.detail, set: (d, i, v) => { d.assessments[i]!.detail = v },
+  },
+}
+const editTitle = computed(() => (editing.value && draft.value ? EDIT[editing.value.what].title(draft.value, editing.value.index) : ''))
+const editLabel = computed(() => (editing.value && draft.value ? EDIT[editing.value.what].label(draft.value, editing.value.index) : ''))
 const editError = computed(() => {
   const e = editing.value
   if (!e) return undefined
-  if (e.empty && !e.text.trim()) return 'Isi teks lebih dulu'
+  if (e.submittedEmpty && !e.text.trim()) return 'Isi teks lebih dulu'
   return e.what === 'objective' && !measurable(e.text) ? 'Tambahkan kriteria ukur berupa angka' : undefined
 })
 function openEdit(what: EditTarget, index: number) {
-  const d = draft.value!
-  const text = what === 'objective' ? d.objectives[index]!.text : what === 'session' ? d.sessions[index]!.detail : d.assessments[index]!.detail
-  editing.value = { what, index, text }
+  editing.value = { what, index, text: EDIT[what].get(draft.value!, index) }
 }
 function applyEdit() {
   const e = editing.value
   if (!e || !draft.value || busy.value) return
-  if (!e.text.trim()) { e.empty = true; return }
-  if (e.what === 'objective') draft.value.objectives[e.index]!.text = e.text
-  else if (e.what === 'session') draft.value.sessions[e.index]!.detail = e.text
-  else draft.value.assessments[e.index]!.detail = e.text
+  if (!e.text.trim()) { e.submittedEmpty = true; return }
+  EDIT[e.what].set(draft.value, e.index, e.text)
   editing.value = null
 }
 const review = (decision: 'approved' | 'returned') => act(

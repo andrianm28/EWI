@@ -8,7 +8,7 @@ const { scopeFor } = require('../../core/rbac/scope');
 const { FLAGS } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { detectType, allowedFor, safeFilename, newKey } = require('../../integrations/storage');
-const { todayJakarta, decorate, kpis, buildInsights, readiness, INACTIVE_DAYS, REMINDER_GAP_MS, MESSAGE_KINDS } = require('./domain');
+const { todayJakarta, decorate, kpis, buildInsights, readiness, INACTIVE_DAYS, HR_MESSAGE_GAP_MS, MESSAGE_KINDS } = require('./domain');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,9 +32,10 @@ module.exports = {
     const inactiveBefore = () => new Date(Date.now() - INACTIVE_DAYS * 86400000);
     async function loadAll(tenantId) {
       await stores.ld.syncFromCatalog(tenantId);
-      const today = todayJakarta();
+      const now = new Date(); // satu jam untuk tanggal hari ini dan batas pesan HR (buildInsights)
+      const today = todayJakarta(now);
       const rows = (await stores.ld.listTrainings(tenantId, { inactiveBefore: inactiveBefore() })).map((t) => decorate(t, today));
-      return { rows, today };
+      return { rows, today, now };
     }
     async function loadOne(req) {
       const t = await stores.ld.getTraining(req.tenantId, req.params.id, { inactiveBefore: inactiveBefore() });
@@ -57,10 +58,10 @@ module.exports = {
 
     // --- Ringkasan ---
     r.get('/dashboard', wrap(async (req, res) => {
-      const { rows, today } = await loadAll(req.tenantId);
+      const { rows, today, now } = await loadAll(req.tenantId);
       const open = rows.filter((x) => x.group === 'running');
       const active = await stores.ld.countActiveLearners(req.tenantId, open.map((x) => x.id));
-      const { insights, actions } = buildInsights(rows, today);
+      const { insights, actions } = buildInsights(rows, today, now);
       res.json({ data: { kpis: kpis(rows, active), insights, actions, generatedBy: 'rules', today } });
     }));
 
@@ -282,7 +283,7 @@ module.exports = {
       if (kind === 'confirm' && !(t.mode === 'offline' && t.group === 'upcoming')) throw conflict('INVALID_STATE', 'Konfirmasi kehadiran hanya untuk pelatihan offline yang akan datang');
       const recipients = await stores.ld.reminderRecipients(req.tenantId, t.id, { pendingOnly: t.mode === 'online', nearlyDoneOnly: kind === 'invite' });
       if (!recipients.length) throw badRequest(kind === 'invite' ? 'Tidak ada peserta yang hampir selesai' : 'Tidak ada peserta yang perlu diingatkan');
-      if (!(await stores.ld.claimReminder(req.tenantId, t.id, new Date(Date.now() - REMINDER_GAP_MS)))) throw conflict('REMINDER_RECENT', 'Pesan HR untuk pelatihan ini (pengingat, ajakan, atau konfirmasi) sudah dikirim dalam 24 jam terakhir. Coba lagi besok.');
+      if (!(await stores.ld.claimReminder(req.tenantId, t.id, new Date(Date.now() - HR_MESSAGE_GAP_MS)))) throw conflict('REMINDER_RECENT', 'Pesan HR untuk pelatihan ini (pengingat, ajakan, atau konfirmasi) sudah dikirim dalam 24 jam terakhir. Coba lagi besok.');
       const when = t.mode === 'offline' ? `Tanggal: ${t.startsOn}${t.venue ? `, ${t.venue}` : ''}.` : (t.endsOn ? `Batas penyelesaian: ${t.endsOn}.` : '');
       const message = {
         remind: { subject: `Pengingat pelatihan: ${t.title}`, body: t.mode === 'offline' ? `Anda terdaftar sebagai peserta pelatihan "${t.title}".` : `Pelatihan "${t.title}" Anda belum selesai.` },

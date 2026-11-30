@@ -71,9 +71,9 @@ async function add() {
   const startsOn = parseTanggal(form.startsOn)
   if (!form.startsOn.trim()) formErrors.value.push({ message: 'Isi tanggal pelatihan', fieldId: 'ld-tanggal' })
   else if (!startsOn) formErrors.value.push({ message: 'Tanggal tidak dikenali. Tulis seperti 20 Jan 2027.', fieldId: 'ld-tanggal' })
-  if (formErrors.value.length) return
+  if (formErrors.value.length || !startsOn) return
   await act(async () => {
-    const { data } = await ld.create({ title: form.title, vendorName: form.vendorName, startsOn: startsOn!, venue: form.venue })
+    const { data } = await ld.create({ title: form.title, vendorName: form.vendorName, startsOn, venue: form.venue })
     selected.value = data.id
     Object.assign(form, { title: '', startsOn: '', venue: '' })
   }, 'Pelatihan ditambahkan.')

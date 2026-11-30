@@ -36,10 +36,11 @@ const rows = computed(() => jobs.value as unknown as Record<string, unknown>[])
 // Intl.ListFormat: Baseline luas sejak 2021; lib TypeScript proyek belum memuat tipenya (ES2021.Intl)
 type ListFormatCtor = new (locale: string, o: { type: 'conjunction' }) => { format(items: string[]): string }
 const LIST = new (Intl as typeof Intl & { ListFormat: ListFormatCtor }).ListFormat('id', { type: 'conjunction' })
+const MAX_NAMES = 3
 const availableSentence = computed(() => {
   const names = jobs.value.filter((j) => j.dictionary === 'tersedia').map((j) => j.name).sort((a, b) => a.localeCompare(b, 'id'))
   if (!names.length) return ''
-  const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} jabatan lain`] : names
+  const shown = names.length > MAX_NAMES ? [...names.slice(0, MAX_NAMES), `${names.length - MAX_NAMES} jabatan lain`] : names
   return `Saat ini baru ${LIST.format(shown)} yang tersedia.`
 })
 const asJob = (row: Record<string, unknown>) => row as unknown as JobRole
