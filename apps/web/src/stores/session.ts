@@ -150,11 +150,13 @@ export const useSessionStore = defineStore('session', () => {
 
 
   async function loadAccess() {
+    // Setelah muat ulang halaman: identitas diambil dari token (peran menentukan tampilan dashboard). poc30-pa A6: serentak
+    // dengan /me/access (satu RTT lebih cepat). Galat profil tetap ditelan (tetap tanpa profil); hanya galat akses yang
+    // menggagalkan loadAccess, seperti sebelumnya.
+    const me = user.value ? null : api<{ user: SessionUser }>('/auth/me', {}, token.value).then((r) => r.user, () => null)
     access.value = await api<Access>('/me/access', {}, token.value)
-    if (!user.value) {
-      // Setelah muat ulang halaman: ambil identitas dari token (peran menentukan tampilan dashboard)
-      try { user.value = (await api<{ user: SessionUser }>('/auth/me', {}, token.value)).user } catch { /* tetap tanpa profil */ }
-    }
+    const profile = await me
+    if (profile && !user.value) user.value = profile
   }
 
   const role = computed(() => user.value?.role ?? '')
