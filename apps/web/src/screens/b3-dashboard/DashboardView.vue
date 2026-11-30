@@ -96,13 +96,26 @@ const paretoTo = (r: { competencyId: string | null }) => (gapOpen.value && r.com
 
 const PART_LABEL: Record<string, string> = { cca: 'CCA', dna: 'DNA', tna: 'TNA', ina: 'INA' }
 
+// POC30 D4 (docs/designs/poc30-pb.md 3.7): batang hanya dari data nyata. Satu-satunya angka modul dari API adalah
+// pegawai dianalisis (LNA); modul lain tanpa batang dan tanpa kalimat berangka. Ruang kosong, bukan batang 0%.
+function moduleMetric(m: { key: string; active: boolean; parts?: { key: string; active: boolean }[] }) {
+  if (!m.active) return { bar: null, text: OFF }
+  const d = data.value!
+  const n = d.kpis.employeesAnalyzed
+  if (m.key === 'lna') {
+    if (n != null && d.people > 0) return { bar: Math.min(100, Math.round((n / d.people) * 100)), text: `${formatNumber(n)} dari ${formatNumber(d.people)} pegawai dianalisis` }
+    return { bar: null, text: (m.parts ?? []).filter((p) => p.active).map((p) => PART_LABEL[p.key] ?? p.key).join(' · ') }
+  }
+  return { bar: null, text: 'Metrik modul belum tersedia di dashboard' }
+}
+
 const modules = computed(() => (data.value?.modules ?? []).flatMap((m) => {
   const info = MODULE_INFO[m.key]
   if (!info) return [] // modul baru dari API sebelum layar mengenalnya
   return [{
     ...m,
     ...info,
-    parts: (m.parts ?? []).filter((p) => p.active).map((p) => PART_LABEL[p.key] ?? p.key).join(' · '),
+    metric: moduleMetric(m),
     open: m.active ? info.routes.find((r) => routeOpen(r, session.activeView, session)) : undefined,
   }]
 }))
@@ -120,18 +133,20 @@ const modules = computed(() => (data.value?.modules ?? []).flatMap((m) => {
 
     <template v-if="data">
       <h2 class="el-h2 dash-section">Status modul</h2>
-      <div class="el-grid el-grid-3">
+      <div class="el-grid el-grid-3 dash-mods">
         <UiCard v-for="m in modules" :key="m.key" data-testid="modul" class="dash-mod">
           <div class="dash-row">
-            <UiChip :tone="m.active ? 'success' : 'neutral'" :icon="m.active ? 'check_circle' : 'schedule'">{{ m.active ? 'Aktif' : 'Belum aktif' }}</UiChip>
+            <UiChip :tone="m.active ? 'success' : 'neutral'">{{ m.active ? 'Aktif' : 'Belum aktif' }}</UiChip>
             <span class="el-muted el-mono dash-small">Modul {{ m.no }}</span>
           </div>
           <div>
             <h3 class="el-h3 dash-flat">{{ m.name }}</h3>
             <div class="el-muted">{{ m.desc }}</div>
           </div>
-          <div class="dash-row">
-            <span class="el-muted dash-small">{{ m.parts }}</span>
+          <UiProgressBar v-if="m.metric.bar != null" :value="m.metric.bar" label="Pegawai dianalisis" />
+          <div v-else class="dash-bar-space" aria-hidden="true" />
+          <div class="dash-row dash-mod__foot">
+            <span class="el-muted dash-small" data-testid="modul-metrik">{{ m.metric.text }}</span>
             <UiButton v-if="m.open" variant="text" size="sm" :to="{ name: m.open }" :aria-label="`Buka ${m.name}`">Buka</UiButton>
           </div>
         </UiCard>
@@ -177,7 +192,10 @@ const modules = computed(() => (data.value?.modules ?? []).flatMap((m) => {
 <style>
 .dash-sub { margin: 0 0 20px; }
 .dash-section { margin-top: 28px; }
+.dash-mods { grid-auto-rows: 1fr; }
 .dash-mod { display: flex; flex-direction: column; gap: 10px; }
+.dash-mod__foot { margin-top: auto; }
+.dash-bar-space { height: 8px; }
 .dash-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 32px; }
 .dash-small { font-size: 12px; }
 .dash-label { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
