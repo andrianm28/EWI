@@ -103,6 +103,13 @@ async function seedDev(c, { password, stores, slug = 'demo', env = process.env }
       [t.id, `${key}@demo.test`, name, hash, spv.id, `D-${key.toUpperCase()}`, role.id, levelIds[lvl]]);
     members.push(m.id);
   }
+  // Integrasi poc30 (A5 + C4): departemen demo per akun. COALESCE: departemen yang diubah lewat impor di staging tidak ditimpa.
+  for (const [department, emails] of [
+    ['IT Service Desk', ['spv@demo.test', 'pimpinan@demo.test', 'learner@demo.test', 'dimas@demo.test', 'rina@demo.test', 'budi@demo.test']],
+    ['People Operations', ['hr@demo.test', 'admin@demo.test']],
+    ['Penjualan Korporat', ['sari@demo.test']],
+    ['Akuntansi', ['andi@demo.test']],
+  ]) await c.query('UPDATE users SET department = COALESCE(department, $3) WHERE tenant_id = $1 AND email = ANY($2)', [t.id, emails, department]);
   await c.query(`INSERT INTO lna_program_completions (tenant_id, user_id, program_tier, status, passed_at) VALUES
                  ($1, $2, 'basic', 'passed', now()), ($1, $3, 'basic', 'passed', now()), ($1, $3, 'intermediate', 'passed', now())
                  ON CONFLICT DO NOTHING`, [t.id, members[0], members[1]]);
