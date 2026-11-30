@@ -265,6 +265,10 @@ run('seed-dev: tenant demo untuk demo langsung (Postgres)', () => {
                                      WHERE u.tenant_id = $1 AND u.status = 'active' AND u.role <> 'eta_admin' ORDER BY u.email`, [ids.tenantId]);
     expect(rows.filter((r) => !r.division).map((r) => r.email)).toEqual([]);
     expect(rows.length).toBeGreaterThanOrEqual(9);
+    // HR-23: filter divisi Career & Promotion HR berisi beberapa divisi, tanpa "Tanpa divisi"
+    const map = (await get('hr', '/dna/career/map').expect(200)).body.data;
+    const divisions = [...new Set(map.employees.map((e) => e.division))].sort();
+    expect(divisions).toEqual(['Finance', 'Sales', 'Service Delivery']);
   });
 
   test('Super Admin tidak membaca isi karyawan walau tenant demo menyalakan semua modul', async () => {
