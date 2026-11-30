@@ -8,7 +8,7 @@ const { scopeFor } = require('../../core/rbac/scope');
 const { FLAGS } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { detectType, allowedFor, safeFilename, newKey } = require('../../integrations/storage');
-const { todayJakarta, decorate, kpis, buildInsights, readiness, INACTIVE_DAYS } = require('./domain');
+const { todayJakarta, decorate, kpis, buildInsights, readiness, INACTIVE_DAYS, REMINDER_GAP_MS, MESSAGE_KINDS } = require('./domain');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +17,6 @@ const conflict = (code, msg) => new HttpError(409, code, msg);
 const STATUSES = ['scheduled', 'running', 'done', 'cancelled'];
 const DOC_KINDS = ['material', 'photo', 'video'];
 const MAX_DOCS = 60;
-const REMINDER_GAP_MS = 24 * 3600 * 1000;
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 const validDate = (s) => DATE.test(String(s)) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
@@ -274,10 +273,9 @@ module.exports = {
 
     // --- Pengingat, ajakan, dan konfirmasi ke peserta (email), paling sering sekali per 24 jam per pelatihan ---
     // kind: remind (bawaan) | invite (online berjalan, peserta hampir selesai) | confirm (offline akan datang, konfirmasi kehadiran)
-    const KINDS = ['remind', 'invite', 'confirm'];
     r.post('/trainings/:id/reminders', idParam, wrap(async (req, res) => {
       const kind = req.body?.kind ?? 'remind';
-      if (!KINDS.includes(kind)) throw badRequest('Jenis pesan tidak dikenal. Pilih pengingat, ajakan, atau konfirmasi kehadiran.');
+      if (!MESSAGE_KINDS.includes(kind)) throw badRequest('Jenis pesan tidak dikenal. Pilih pengingat, ajakan, atau konfirmasi kehadiran.');
       const t = await loadOne(req);
       if (!['running', 'upcoming'].includes(t.group)) throw conflict('INVALID_STATE', 'Pengingat hanya untuk pelatihan yang berjalan atau akan datang');
       if (kind === 'invite' && !(t.mode === 'online' && t.group === 'running')) throw conflict('INVALID_STATE', 'Ajakan hanya untuk pelatihan online yang sedang berjalan');

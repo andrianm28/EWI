@@ -122,6 +122,9 @@ function kpis(rows, activeLearners = 0) {
   };
 }
 
+/** Batas pesan HR per pelatihan (pengingat, ajakan, konfirmasi): sekali per 24 jam lintas jenis. */
+const REMINDER_GAP_MS = 24 * 3600 * 1000;
+const MESSAGE_KINDS = ['remind', 'invite', 'confirm'];
 const SOURCE_LABEL = { elitementor: 'EliteMentor', lms: 'LMS klien', manual: 'Input manual' };
 const fmt = (d) => { const s = day(d); return s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : ''; };
 
@@ -129,12 +132,19 @@ const fmt = (d) => { const s = day(d); return s ? `${s.slice(8, 10)}/${s.slice(5
  * Insight dan saran tindakan dari aturan (bukan LLM). Return { insights, actions }.
  * action.kind: remind | invite | confirm (POST /trainings/:id/reminders dengan body kind) | open_training (buka detail pelatihan).
  * invite dan confirm hanya saran tindakan, tanpa insight (mockup ACT0 a3, a4).
+ * P-D LD-4: aksi pesan HR (remind, invite, confirm) tidak disarankan bila pelatihan menerima pesan HR kurang dari
+ * REMINDER_GAP_MS lalu (endpoint pengiriman akan menolak 409 REMINDER_RECENT); insight dan open_training tetap.
  */
-function buildInsights(rows, today) {
+function buildInsights(rows, today, now = new Date()) {
   const insights = []; const actions = [];
+  const messagedRecently = (r) => !!r.lastRemindedAt && now.getTime() - new Date(r.lastRemindedAt).getTime() < REMINDER_GAP_MS;
+  const push = (r, action) => {
+    if (MESSAGE_KINDS.includes(action.kind) && messagedRecently(r)) return;
+    actions.push({ key: `${action.kind}:${r.id}`, trainingId: r.id, ...action });
+  };
   const add = (r, key, title, detail, action) => {
     insights.push({ key: `${key}:${r.id}`, trainingId: r.id, title, detail, source: SOURCE_LABEL[r.source] || r.source });
-    if (action) actions.push({ key: `${action.kind}:${r.id}`, trainingId: r.id, ...action });
+    if (action) push(r, action);
   };
   for (const r of rows.filter((x) => ['running', 'upcoming'].includes(x.group))) {
     const pending = n(r.participants) - n(r.completed) - n(r.failed); // peserta gagal sudah tuntas, tidak diingatkan
@@ -163,10 +173,10 @@ function buildInsights(rows, today) {
     }
     if (r.mode === 'offline' && r.group === 'upcoming' && r.startsOn && daysBetween(today, day(r.startsOn)) <= INSIGHT_WINDOW_DAYS
       && n(r.participants) > 0 && n(r.attendanceRecorded) === 0) {
-      actions.push({ key: `confirm:${r.id}`, trainingId: r.id, kind: 'confirm', title: `Minta konfirmasi kehadiran peserta ${r.title} ${fmt(r.startsOn)}`, detail: `${n(r.participants)} peserta terdaftar, kehadiran belum dicatat` });
+      push(r, { kind: 'confirm', title: `Minta konfirmasi kehadiran peserta ${r.title} ${fmt(r.startsOn)}`, detail: `${n(r.participants)} peserta terdaftar, kehadiran belum dicatat` });
     }
     if (r.mode === 'online' && r.group === 'running' && r.health === 'ok' && n(r.inactive) === 0 && n(r.nearlyDone) > 0) {
-      actions.push({ key: `invite:${r.id}`, trainingId: r.id, kind: 'invite', title: `Dorong ${n(r.nearlyDone)} peserta ${r.title} yang hampir selesai`,
+      push(r, { kind: 'invite', title: `Dorong ${n(r.nearlyDone)} peserta ${r.title} yang hampir selesai`,
         detail: `Progres minimal ${NEARLY_DONE_PCT}%${r.endsOn ? `, batas ${fmt(r.endsOn)}` : ''}` });
     }
   }
@@ -222,6 +232,6 @@ function normalizeEvent(raw, now = new Date()) {
 }
 
 module.exports = {
-  WATCH_LAG, READY_WINDOW_DAYS, INACTIVE_DAYS, NEARLY_DONE_PCT, todayJakarta, day, progressOf, groupOf, assessmentStatus, readiness, upcomingChecks, health,
+  WATCH_LAG, READY_WINDOW_DAYS, INACTIVE_DAYS, NEARLY_DONE_PCT, REMINDER_GAP_MS, MESSAGE_KINDS, todayJakarta, day, progressOf, groupOf, assessmentStatus, readiness, upcomingChecks, health,
   decorate, kpis, buildInsights, normalizeEvent,
 };
