@@ -20,10 +20,11 @@ async function load() {
 }
 onMounted(load)
 
-// Klik baris (paritas P3, K-P3-4): ?ubah=<id> membuka panel ubah baris itu sampai CC-3 punya layar detail.
+// Klik baris (P-C TD-1, K-P5-1 diganti): membuka Detail gap persyaratan dengan asal tab ini.
+// ?ubah=<id> tetap membuka panel ubah (tombol "Ubah persyaratan" di Detail gap).
 const route = useRoute()
 const router = useRouter()
-const editTo = (r: Record<string, unknown>) => ({ query: { ...route.query, ubah: String(r.id) } })
+const gapTo = (r: Record<string, unknown>) => ({ name: 'cc-gap', query: { id: String(r.id), asal: isVm.value ? 'ccvm' : 'ccval' } })
 function openFromQuery() {
   const id = typeof route.query.ubah === 'string' ? route.query.ubah : ''
   const g = id ? data.value?.groups.find((x) => x.rows.some((r) => r.id === id)) : undefined
@@ -154,7 +155,7 @@ const setStatus = (r: OverviewRow, status: 'validated' | 'rejected') =>
         </div>
         <UiDataTable
           :columns="columns" :rows="g.rows" row-key="id" :caption="`${isVm ? 'Persyaratan kompetensi' : 'Indikator perilaku'}: ${g.title}`" caption-hidden
-          :empty-text="`Belum ada ${rowWord}.`" style="margin-top: 16px" :row-to="editTo" row-link-key="name"
+          :empty-text="`Belum ada ${rowWord}.`" style="margin-top: 16px" :row-to="gapTo" row-link-key="name"
         >
           <template #cell-name="{ row }"><span class="cc-name">{{ row.name }}</span></template>
           <template #cell-actualScore="{ row }">{{ fmt(asRow(row).actualScore) }}</template>

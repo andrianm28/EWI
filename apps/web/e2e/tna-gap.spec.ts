@@ -168,6 +168,7 @@ test('P3 TN-7: kolom Kode pertama; klik di mana pun pada baris membuka detail ga
 
 // P-C TD-1 (docs/designs/poc30-pc.md 6.1): asal Detail gap dari Dashboard utama; tanpa akses dasbor tanpa tautan
 test('P-C TD-1: Detail gap dari Dashboard utama menampilkan asal Dashboard utama; asal lain tetap Training Needs', async ({ page }) => {
+  await mockApi(page, penanganDashboardHr)
   await setup(page, { flags: { ...BOARD, 'dashboard.main': true } })
   await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=dash`)
   await expect(page.getByRole('heading', { level: 1, name: 'Analisis insiden' })).toBeVisible()

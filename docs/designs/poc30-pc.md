@@ -88,7 +88,7 @@ Sebelas baris gap paritas di layar LNA (Training Needs, Core Competencies, Devel
 
 Pemetaan asal → breadcrumb ditulis di layar masing-masing (dua entri per layar), bukan modul bersama: kedua layar tidak berbagi asal (triase zoom-out #8).
 
-**Detail gap TNA** (`TnaGapView.vue`): `asal` dari query; `dash` → label "Dashboard utama", tautan `{ name: 'dash' }` bila `routeOpen('dash', activeView)` (R15; selain itu label tanpa tautan); nilai lain atau kosong → "Training Needs" ke `{ name: 'tna', query: { tab } }` seperti sekarang. `DashboardView.vue` `paretoTo` menambah `asal: 'dash'` (satu baris). `TnaScreen.vue` tidak berubah.
+**Detail gap TNA** (`TnaGapView.vue`): `asal` dari query; `dash` → label "Dashboard utama" ("Dashboard tim" di tampilan atasan, label menu layar yang sama), tautan `{ name: 'dash' }` bila `routeOpen('dash', activeView)` (R15; selain itu label tanpa tautan); nilai lain atau kosong → "Training Needs" ke `{ name: 'tna', query: { tab } }` seperti sekarang. `DashboardView.vue` `paretoTo` menambah `asal: 'dash'` (satu baris). `TnaScreen.vue` tidak berubah.
 
 **Detail gap persyaratan CC** (rute baru `cc-gap`, `/cc/gap`, `meta: { views: ['hr'], submodule: 'cca', menuKey: 'cc', title: 'Detail gap' }`, komponen `screens/b10-core-competencies/RequirementGapView.vue`):
 

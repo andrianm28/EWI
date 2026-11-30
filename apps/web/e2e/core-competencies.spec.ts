@@ -116,7 +116,9 @@ test('HR: tab Vision & Mission menampilkan kesiapan dan gap; status validasi dan
   await expect(vision.getByRole('row', { name: /Otomasi/ })).toContainText('Belum diukur')
   await expect(panel.getByRole('note').last()).toContainText('2 persyaratan kompetensi menunggu validasi HR')
 
+  // P-C TD-1 (K-P5-1 diganti): klik baris membuka Detail gap; panel ubah lewat "Ubah persyaratan"
   await cloud.getByRole('cell').nth(2).click()
+  await page.getByRole('link', { name: 'Ubah persyaratan' }).click()
   await expect(page).toHaveURL(/ubah=r-1/)
   const editor = vision.getByTestId('cc-editor')
   await expect(editor).toContainText('Menunggu validasi HR')
@@ -125,7 +127,7 @@ test('HR: tab Vision & Mission menampilkan kesiapan dan gap; status validasi dan
   expect(sent).toContainEqual({ method: 'PATCH', path: '/requirements/r-1', body: { status: 'validated' } })
   await expect(page).not.toHaveURL(/ubah=/)
 
-  await vision.getByRole('row', { name: /Tata kelola layanan/ }).getByRole('cell').nth(1).click()
+  await page.goto('/cc?ubah=r-2')
   await expect(vision.getByTestId('cc-editor')).toContainText('Tervalidasi')
   await expect(vision.getByTestId('cc-editor').getByRole('button', { name: /^Validasi/ })).toHaveCount(0)
   // triase P5: Tolak minta konfirmasi di tempat dulu
@@ -251,12 +253,10 @@ test('P3 CC-1: tanpa flag cca.interview kartu tetap ada tanpa tombol', async ({ 
   await expect(vm.getByRole('button')).toHaveCount(0)
 })
 
-test('P3 CC-3 (klik baris): klik baris persyaratan membuka panel ubah baris itu', async ({ page }) => {
+test('P3 CC-3: ?ubah membuka panel ubah baris itu (sejak P-C TD-1 lewat "Ubah persyaratan" di Detail gap)', async ({ page }) => {
   await loginAs(page)
-  await page.goto('/cc')
+  await page.goto('/cc?ubah=r-1')
   const vision = page.getByTestId('cc-sumber-vision')
-  await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
-  await expect(page).toHaveURL(/ubah=r-1/)
   await expect(vision.getByRole('heading', { name: 'Ubah persyaratan kompetensi' })).toBeVisible()
   await expect(vision.getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
   await vision.getByRole('button', { name: 'Batal' }).click()
@@ -264,19 +264,17 @@ test('P3 CC-3 (klik baris): klik baris persyaratan membuka panel ubah baris itu'
   await expect(vision.getByLabel('Nama')).toHaveCount(0)
 })
 
-test('P3 review: klik baris lain dan Batal menjaga ?ubah selaras dengan panel', async ({ page }) => {
+test('P3 review: Batal dan "Ubah persyaratan" baris lain menjaga ?ubah selaras dengan panel', async ({ page }) => {
   await loginAs(page)
-  await page.goto('/cc')
+  await page.goto('/cc?ubah=r-1')
   const vision = page.getByTestId('cc-sumber-vision')
-  await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
-  await expect(page).toHaveURL(/ubah=r-1/)
-  await vision.getByRole('row', { name: /Tata kelola layanan/ }).getByRole('cell').nth(3).click()
-  await expect(page).toHaveURL(/ubah=r-2/)
-  await expect(vision.getByLabel('Nama')).toHaveValue('Tata kelola layanan')
+  await expect(vision.getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
   await vision.getByRole('button', { name: 'Batal' }).click()
   await expect(page).not.toHaveURL(/ubah=/)
-  await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
-  await expect(vision.getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
+  await vision.getByRole('row', { name: /Tata kelola layanan/ }).getByRole('cell').nth(3).click()
+  await page.getByRole('link', { name: 'Ubah persyaratan' }).click()
+  await expect(page).toHaveURL(/ubah=r-2/)
+  await expect(vision.getByLabel('Nama')).toHaveValue('Tata kelola layanan')
 })
 
 // Paritas P5 (docs/designs/paritas-mockup/p5-lna.md)
@@ -333,11 +331,12 @@ test('P5 AA-1: karyawan juga melihat breadcrumb Wawancara AI', async ({ page }) 
 })
 
 // Triase review independen P5
-test('P5 triase: membuka panel lewat klik baris memindah fokus ke judul panel; Tolak bisa dibatalkan', async ({ page }) => {
+test('P5 triase: membuka panel (Detail gap → Ubah persyaratan) memindah fokus ke judul panel; Tolak bisa dibatalkan', async ({ page }) => {
   const sent = await loginAs(page)
   await page.goto('/cc')
   const vision = page.getByTestId('cc-sumber-vision')
   await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
+  await page.getByRole('link', { name: 'Ubah persyaratan' }).click()
   await expect(vision.getByRole('heading', { name: 'Ubah persyaratan kompetensi' })).toBeFocused()
   const editor = vision.getByTestId('cc-editor')
   await editor.getByRole('button', { name: 'Tolak Arsitektur public cloud' }).click()
