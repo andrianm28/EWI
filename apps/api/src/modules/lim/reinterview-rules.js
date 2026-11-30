@@ -37,12 +37,19 @@ const RECS = {
  * indicators: [{ name, level, baseline, current }]
  * Return { benchmark: [{ ..., retention, application }], confidence: 'low'|'medium'|'high', recommendations: [teks] }
  */
+/** Temuan retensi satu kompetensi: skor wawancara ulang turun lebih dari GAP_THRESHOLD dari post-test atau tidak. */
+function retentionOf(post, reinterview) {
+  const r = gap(post, reinterview);
+  if (r === null) return 'missing';
+  return r > GAP_THRESHOLD ? 'retention_drop' : 'confirmed';
+}
+
 function employeeResult({ competencies, indicators }) {
   const benchmark = competencies.map((c) => {
-    const r = gap(c.post, c.reinterview); const a = gap(c.reinterview, c.performance);
+    const a = gap(c.reinterview, c.performance);
     return {
       ...c,
-      retention: r === null ? 'missing' : r > GAP_THRESHOLD ? 'retention_drop' : 'confirmed',
+      retention: retentionOf(c.post, c.reinterview),
       application: a === null ? 'missing' : a > GAP_THRESHOLD ? 'application_gap' : 'applied',
     };
   });
@@ -64,6 +71,17 @@ function employeeResult({ competencies, indicators }) {
   return { benchmark, confidence, recommendations: recs };
 }
 
+/**
+ * Verdict satu wawancara ulang untuk bukti Career & Promotion (P-C CP-7): turun bila satu kompetensi turun lebih dari
+ * GAP_THRESHOLD dari post-test, data belum lengkap bila ada skor kosong (atau tanpa baris), selain itu terkonfirmasi.
+ */
+function reinterviewVerdict(rows) {
+  const found = rows.map((x) => retentionOf(x.postScore, x.reinterviewScore));
+  if (found.includes('retention_drop')) return 'retention_drop';
+  if (!found.length || found.includes('missing')) return 'missing';
+  return 'confirmed';
+}
+
 const avg = (list) => Math.round(list.reduce((a, v) => a + v, 0) / list.length);
 /**
  * Rantai bukti satu karyawan: tingkat 2-4 dari rantai rencana (hitungan peserta) diganti skor orang itu sendiri
@@ -80,4 +98,4 @@ function personalChain(chain, competencies) {
   });
 }
 
-module.exports = { MAX_COMPETENCIES, MAX_TURNS, GAP_THRESHOLD, snapshot, questionPlan, questionCount, employeeResult, personalChain };
+module.exports = { MAX_COMPETENCIES, MAX_TURNS, GAP_THRESHOLD, snapshot, questionPlan, questionCount, employeeResult, personalChain, reinterviewVerdict };

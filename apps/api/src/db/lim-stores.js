@@ -300,6 +300,19 @@ function createLimStores(sequelize, { cipher } = {}) {
         return true;
       });
     },
+    /**
+     * P-C CP-7: wawancara ulang selesai terbaru karyawan (semua rencana) dengan skor post dan wawancara ulang per kompetensi
+     * dari lim_measurements. Ringkasan terenkripsi (alasan AI) tidak dibuka. null bila belum ada.
+     */
+    async latestReinterviewScores(tenantId, userId) {
+      const ri = await one(`SELECT r.id, r.completed_at AS "completedAt" FROM lim_reinterviews r
+         WHERE r.tenant_id = :tenantId AND r.user_id = :userId AND r.status = 'completed'
+         ORDER BY r.completed_at DESC NULLS LAST LIMIT 1`, { tenantId, userId });
+      if (!ri) return null;
+      const rows = await select(`SELECT m.post_score::float8 AS "postScore", m.reinterview_score::float8 AS "reinterviewScore"
+          FROM lim_measurements m WHERE m.tenant_id = :tenantId AND m.user_id = :userId AND m.reinterview_session_id = :id`, { tenantId, userId, id: ri.id });
+      return { completedAt: ri.completedAt, rows };
+    },
     /** Wawancara selesai karyawan di satu rencana (atau semua rencana bila planId null), terbaru dulu, ringkasan dibuka. */
     async completedReinterviews(tenantId, userId, { planId = null } = {}) {
       const rows = await select(`SELECT ${RI_COLS}, r.summary, p.title AS "planTitle" FROM lim_reinterviews r

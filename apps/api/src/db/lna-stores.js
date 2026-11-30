@@ -1852,7 +1852,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async people(tenantId, scope) {
       const rep = { tenantId, roles: ['learner', 'supervisor', 'role_leader', 'sme'] };
       let sql = `SELECT u.id, u.name, u.role, u.supervisor_id AS "supervisorId", s.role AS "supervisorRole",
-                        u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", jr.division
+                        u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", jr.division,
+                        u.department
                    FROM users u
                    LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id AND jr.tenant_id = u.tenant_id
                    LEFT JOIN users s ON s.id = u.supervisor_id AND s.tenant_id = u.tenant_id AND s.status <> 'disabled'

@@ -91,6 +91,8 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   const deps = {
     stores,
     flags,
+    // P-C CP-7: modul yang memeriksa modul lain (submoduleActive), mis. bukti promosi membaca LIM
+    entitlements,
     audit,
     settings,
     ai: ai || createAiProvider(config.ai || config.aiProvider),
