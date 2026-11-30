@@ -146,6 +146,28 @@ test('karyawan membuka menu Developmental Needs: diarahkan ke halaman POC, bukan
   await expect(page).toHaveURL(/\/m\/dna$/)
 })
 
+// Integrasi poc30 (drift P-A): b4Open memakai peran aktif tampilan, bukan semua peran akun (kelas celah yang sama dengan A1).
+// Akun HR yang juga role_leader di tampilan Atasan memakai token role_leader; API B4 menolaknya, jadi diarahkan ke POC.
+test('b4Open: HR + role_leader di tampilan Atasan diarahkan ke POC; di tampilan HR layar B4 terbuka', async ({ page }) => {
+  await mockDna(page)
+  await mockPocDna(page)
+  const state = { role: 'role_leader', view: 'atasan' }
+  const roles = [{ role: 'hr_admin', view: 'hr', label: 'HR / L&D' }, { role: 'role_leader', view: 'atasan', label: 'Atasan' }, { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' }]
+  await mockApi(page, (req) => {
+    if (cocok(req, 'GET /me/access')) return { json: { submodules: ['dna'], products: ['full_suite'], flags: { 'module.dna': true, 'dna.development': true }, roles, role: state.role, view: state.view } }
+    return undefined
+  })
+  await loginSebagai(page, 'hr', { ...B4, peranLain: ['atasan'] })
+  await page.goto('/dna')
+  await expect(page).toHaveURL(/\/m\/dna$/)
+
+  state.role = 'hr_admin'; state.view = 'hr'
+  await page.reload()
+  await page.goto('/dna')
+  await expect(page).toHaveURL(/\/dna$/)
+  await expect(page.getByTestId('dn-jobs')).toBeVisible()
+})
+
 // Paritas P3 (docs/designs/paritas-mockup/p3-komponen-bersama.md)
 test('P3 DN-1/DN-2: breadcrumb 12px; kartu Agen AI tanpa tombol bila daftar wawancara AI tertutup', async ({ page }) => {
   await mockDna(page)
