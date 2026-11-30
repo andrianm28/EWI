@@ -64,7 +64,7 @@ Flag baru `auth.multi_role` (default mati, per tenant): bila mati, `switchableRo
 
 ## Menu per peran
 
-`GET /api/me/access` ditambah `role`, `view`, `home`, `roles: [{ role, view, label }]`, dan `menu` untuk peran aktif. `menu` adalah daftar berurutan; tiap butir:
+`GET /api/me/access` ditambah `role`, `view`, `home`, `roles: [{ role, view, label }]`, dan `menu` untuk peran aktif. Sejak poc30-pa A1 ([poc30-pa.md](poc30-pa.md)): `roles` (juga `views` di `GET /users/:id/roles`) urut `ROLE_ORDER` (eta_admin, tenant_admin, hr_admin, supervisor, role_leader, pimpinan, learner, sme), dan bila satu tampilan dimiliki lebih dari satu peran, peran pertamanya membawa `viewDefault: true` (peran yang diaktifkan tombol tampilan; mis. supervisor sebelum pimpinan untuk Atasan). `menu` adalah daftar berurutan; tiap butir:
 
 ```json
 { "key": "tna", "label": "Training Needs", "icon": "fact_check", "level": 1, "group": null, "enabled": true }

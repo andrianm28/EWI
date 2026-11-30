@@ -6,8 +6,11 @@ Sumber: `/mnt/project-files/elgos-eksekusi/poc-selesai-30nov/daftar-sisa.md` (P-
 UAT `demo-25nov/uat/suite/temuan.json` (E-05, E-06, E-11, E-12), mockup `mockup-final-pak-eji/project/Main.dc.html`,
 `demo-25nov/aksi-mockup-per-layar.txt`, catatan commit PR #60 (`7de8c85`).
 
-Tidak ada migrasi dan tidak ada flag baru: semua butir perbaikan bug, data seed, atau kinerja (CLAUDE.md aturan 3 mewajibkan
-flag hanya untuk fitur baru). Reviewer wajib **Andrian** (CLAUDE.md aturan 7): auth (`core/rbac/roles.js`), kode bersama
+Tidak ada migrasi dan tidak ada flag baru. CLAUDE.md aturan 3 mewajibkan flag untuk fitur baru; butir P-A memperbaiki perilaku
+yang sudah ada dan rusak (UAT E-06, E-12, demo 26 Nov), tanpa layar atau kemampuan baru: `viewDefault` adalah field aditif yang
+membuat tombol tampilan yang sudah ada memilih peran yang benar; gerbang rute web dipersempit agar sama dengan API (tidak membuka
+apa pun); pemasangan ulang layar dan paralelisasi permintaan tidak mengubah apa yang boleh dilihat. Mematikan salah satunya lewat
+flag berarti mengembalikan bug, jadi flag tidak dipakai. Reviewer wajib **Andrian** (CLAUDE.md aturan 7): auth (`core/rbac/roles.js`), kode bersama
 (`stores/session.ts`, `router/index.ts`, `App.vue`).
 
 Legenda: `[⚠️ BELUM TERVERIFIKASI]` = asumsi belum dibuktikan, pemeriksa disebut; `[⏳ DITERIMA]` = risiko diterima paket ini,
@@ -69,8 +72,13 @@ Tenant, plus `supervisor`) tetap kena.
   selalu memuat `learner`; API lama (tanpa daftar peran) = semua peran (perilaku lama).
 - Web `router/index.ts` `passesGates(meta, params, session, view)`: gerbang `meta.roles` memakai `rolesFor(view)`. Tautan
   lintas tampilan dinilai untuk tampilan tujuan sebelum `setView`.
-- Web `App.vue`: `RouterView :key` = tampilan + peran aktif, sehingga HR → Atasan di rute yang sama (`/dashboard`) memasang
-  ulang layar dan memuat data dengan token peran baru (sebelumnya angka HR tetap tampil, "basi").
+- Web `App.vue`: `RouterView :key` = tampilan + peran aktif **saat navigasi selesai** (diperbarui di `router.afterEach`, yang juga
+  jalan untuk navigasi ke rute yang sama). HR → Atasan di `/dashboard` memasang ulang layar dan memuat data dengan token peran
+  baru (sebelumnya angka HR tetap tampil, "basi"). Kunci tidak diambil langsung dari peran aktif: itu memasang ulang layar LAMA
+  dengan token baru sebelum pindah rute (review diff: Atasan di /dashboard → Karyawan memanggil `/dashboard` dengan token learner
+  = 403). Pemasangan ulang juga mereset isi shell (mis. panel Asisten B17) saat ganti tampilan; diterima.
+- Efek sengaja urutan: tombol Tampilan akun Admin Tenant + HR kini HR/Admin Tenant/Karyawan menurut `ROLE_ORDER` (dulu
+  alfabetis hr_admin, learner, tenant_admin), lebih dekat ke urutan mockup (`shell/views.ts` `ORDER`).
 - **Akses tidak diperluas**: tidak ada peran baru; `requireRole`, `visibleEmployeeScope`, dan `sessions.switchRole` tidak berubah.
   Yang berubah: peran mana yang dipilih otomatis oleh tombol tampilan, dan gerbang web jadi lebih sempit (sesuai API).
 - Komentar seed PR #60 (`seed-dev.js`) diperbarui: pimpinan@ tetap supervisor saja (lihat ⏳ pertama).
@@ -110,6 +118,9 @@ giliran AI berturut-turut. Giliran karyawan memisahkan rangkaian. N = `questionL
 
 Sapaan pembuka tidak dihitung terpisah: di teks dan suara sapaan menjadi satu giliran AI bersama pertanyaan pertama.
 
+- `[⏳ DITERIMA]` Penyelaan karyawan yang berupa giliran tersimpan (mis. "maaf, bisa diulang?" lalu AI mengulang) menghitung
+  pertanyaan ulang sebagai rangkaian baru (+1). Chip bisa lebih tinggi dari pertanyaan berbeda yang sebenarnya; dibatasi N.
+  Klaim "benar untuk penyelaan nyata" hanya untuk penyelaan tanpa giliran karyawan (AI disela lalu bicara lagi).
 - `[⏳ DITERIMA — B19]` Chip dan kuota server memakai definisi berbeda (kuota = giliran AI tak disela, disengaja di B19 §6).
   Chip berhenti di N (`min`) walau server masih mengizinkan pertanyaan bila banyak giliran disela; biaya sesi tetap dibatasi
   `voiceTimeLimitMs`. Penutup AI sesudah jawaban terakhir dihitung satu rangkaian (aturan lama juga, bila tidak disela).
@@ -156,9 +167,11 @@ Perubahan `scripts/seed-dev.js` (setelah jabatan Service Delivery L1 dibuat):
 - Jabatan `HR & People` (divisi `Human Capital`) untuk `hr@`, `admin@` (K2). Keduanya tidak tampil di Career & Promotion
   (populasi tanpa HR/admin) tetapi tampil di daftar CC dan Admin Tenant.
 - Karyawan baru `sari@` (Sales Executive, divisi Sales) dan `andi@` (Finance Analyst, divisi Finance), peran learner, tanpa
-  atasan, supaya filter divisi HR berisi Finance, Sales, Service Delivery.
-- `UPDATE … SET job_role_id = COALESCE(job_role_id, …)`: jabatan yang diubah lewat aplikasi di staging tidak ditimpa; idempoten
-  (test "idempoten" hijau).
+  atasan, supaya filter divisi HR berisi Finance, Sales, Service Delivery. Efek: angka demo HR (jumlah karyawan di Dashboard,
+  CC, Admin Tenant) bertambah 2; perlu `seed:dev` ulang di stack demo (sesi induk/UAT).
+- `UPDATE … SET job_role_id = COALESCE(job_role_id, …)` (juga di jalur konflik `sari@`/`andi@`): jabatan yang diubah lewat
+  aplikasi di staging tidak ditimpa; upsert jabatan `ON CONFLICT DO UPDATE SET name = EXCLUDED.name` (tanpa menimpa divisi
+  yang diubah di staging); idempoten (test "idempoten" hijau).
 - Jabatan baru tanpa jenjang dan kamus: Career & Promotion memberi status `no_path` (`career-routes.js` `careerState`), DNA
   menampilkannya di daftar jabatan tanpa kompetensi. Cakupan wawancara TNA tetap Service Delivery L1.
 
@@ -217,6 +230,10 @@ menutup E-11** sampai gzip/Cloudflare diperiksa dan NFR-02 diukur ulang dari jar
 | A1 | e2e `role-switch.spec.ts` "sesi aktif pimpinan … tidak membuka rute khusus supervisor" | `a80ad80` → `7075f3d` |
 | A1 | e2e `role-switch.spec.ts` "HR → Atasan di /dashboard memuat ulang dashboard" | `9be0cca` → `8b99152` |
 | A2 | e2e `e2e/iv-suara.spec.ts` "A2: … walau AI disela" (1 lalu 2 dari 5) | `b49d641` → `8717fa9` |
+| A2 | e2e `iv-suara.spec.ts` "dua giliran AI tak disela berturut-turut … satu"; mode teks tetap diuji `e2e/iv.spec.ts` ("Pertanyaan 1 dari 5", "5 dari 5", tidak "6 dari 5") | karakterisasi (hijau sejak ditulis) |
+| A1 | e2e `role-switch.spec.ts` "Atasan di /dashboard → Karyawan (saya) tidak memanggil /dashboard dengan token learner" | `a5f1dff` → `280b20b` |
+| A1 | e2e `role-switch.spec.ts` "tautan ke layar khusus supervisor dari Karyawan tanpa peran itu" | karakterisasi |
+| A1 | unit `tests/unit/roles.test.js`: `ROLE_ORDER` memuat semua peran; `describeRoles` mengurutkan sendiri; role_leader + pimpinan; Admin Tenant + HR | `cb11317` (merah: `describeRoles` urut) → `d80101d`; sisanya karakterisasi |
 | A5 | integrasi `seed-dev.test.js` "A5 poc30": tanpa akun tanpa divisi; HR `/dna/career/map` = Finance, Sales, Service Delivery | `0fc24a5`, `caf3026` → `28f2cc7` |
 | A6 | e2e `role-switch.spec.ts` "A6": `/auth/me` datang saat `/me/access` ditahan; `/auth/me` 500 tetap di halaman | `d60d0f4` → `499827b` |
 
