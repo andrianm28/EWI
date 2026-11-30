@@ -195,14 +195,16 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
         </template>
       </UiDataTable>
 
+      <!-- Wilayah live selalu ada (review egm): pilihan tenant pertama dan tenant baru ikut diumumkan -->
+      <p class="el-sr-only" aria-live="polite" data-testid="tn-terpilih">{{ selected ? `Modul untuk ${selected.name}` : '' }}</p>
       <!-- POC30 TEN-3/TEN-4 (mockup super--tenants): dua kartu berdampingan di bawah tabel -->
       <div class="el-grid el-grid-2 sa__section sa__cards">
         <UiCard v-if="selected" as="section" :aria-label="`Modul untuk ${selected.name}`">
-          <h2 class="el-h3" aria-live="polite">Modul untuk {{ selected.name }}</h2>
+          <h2 class="el-h3">Modul untuk {{ selected.name }}</h2>
           <UiNote v-if="moduleError" tone="critical">{{ moduleError }}</UiNote>
           <p v-if="modulesLoading" class="el-muted">Memuat modul…</p>
           <p v-else-if="!moduleError && modules.length === 0" class="el-muted">Belum ada modul untuk tenant ini.</p>
-          <ul v-else class="sa__mods">
+          <ul v-else-if="modules.length" class="sa__mods">
             <li v-for="m in modules" :key="m.key" class="sa__mod">
               <div class="sa__mod-text">
                 <span class="sa__mod-name">{{ m.name }} <UiChip v-if="m.earlyAccess" tone="review">Akses awal</UiChip></span>
@@ -258,7 +260,6 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
 .sa__lead { margin: 0 0 16px; }
 .sa__section { margin-top: 16px; }
 .sa__row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.sa__between { justify-content: space-between; }
 .sa__notice { margin: 0 0 12px; }
 .sa__mono { font-family: var(--el-font-mono, monospace); font-size: 0.875rem; }
 .sa__slug { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }

@@ -2,7 +2,7 @@
 // B1: layar masuk mengikuti mockup Pak Eji (panel kepercayaan kiri, formulir kanan). Spek: docs/designs/b1-login.md.
 // PD-10: produksi hanya link email. Kata sandi tampil bila API mengizinkan (dev/staging), SSO bila flag tenant menyala.
 // Kartu "Masuk sebagai (khusus demo)" di mockup tidak dibangun (K4: data demo bukan bagian produk).
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
@@ -32,7 +32,7 @@ type SsoState = 'unknown' | 'on' | 'off'
 const ssoState = ref<SsoState>('unknown')
 const ssoInfo = computed(() => {
   if (ssoState.value === 'off') {
-    return `SSO perusahaan belum diaktifkan untuk organisasi ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
+    return `SSO perusahaan tidak aktif untuk kode organisasi ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
   }
   if (ssoState.value === 'unknown' && !tenant.value.trim()) return 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda.'
   return ''
@@ -67,7 +67,8 @@ async function loadSso() {
 
 onMounted(async () => {
   await loadMethods()
-  if (tenants.value.length === 1 && !tenant.value) tenant.value = tenants.value[0]!.slug
+  // Organisasi tunggal dari picker: pengamat `tenant` di bawah yang bertanya SSO (tanpa permintaan ganda)
+  if (tenants.value.length === 1 && !tenant.value) { tenant.value = tenants.value[0]!.slug; return }
   await loadSso()
 })
 
@@ -79,6 +80,7 @@ watch(tenant, () => {
   if (ssoTimer) clearTimeout(ssoTimer)
   ssoTimer = setTimeout(loadSso, 300)
 })
+onBeforeUnmount(() => { if (ssoTimer) clearTimeout(ssoTimer) })
 
 // Kembali ke halaman semula setelah sesi habis; hanya path internal
 function target() {

@@ -20,6 +20,8 @@ const props = defineProps<{
   pending?: boolean
 }>()
 const emit = defineEmits<{ select: [value: string] }>()
+// Komponen berakar ganda (pemicu + popover): atribut pemakai (class, data-testid) diteruskan ke pemicu
+defineOptions({ inheritAttrs: false })
 
 const uid = useId()
 const triggerId = `${uid}-pemicu`
@@ -40,6 +42,9 @@ function onTriggerClick(e: MouseEvent) {
   enterOnOpen = e.detail === 0
 }
 function onTriggerKeydown(e: KeyboardEvent) {
+  // Menu yang dibuka klik penunjuk tidak memindah fokus; Tab dari pemicu menutupnya dan fokus lanjut seperti biasa.
+  // Bukan focusout: klik padding menu di dalam baris tabel memindah fokus ke baris (leluhur) dan akan menutup menu.
+  if (e.key === 'Tab') { if (menuEl.value?.matches(':popover-open')) menuEl.value.hidePopover(); return }
   if (e.key !== 'ArrowDown' || props.disabled || props.pending) return
   e.preventDefault()
   if (open.value) { focusAt(0); return }
@@ -103,7 +108,7 @@ function choose(value: string) {
   <button
     :id="triggerId" ref="triggerEl" type="button" :class="['el-menu__trigger', chip && ['el-chip', `el-chip--${chip}`]]" :aria-label="label" aria-haspopup="menu"
     :aria-expanded="open ? 'true' : 'false'" :aria-controls="menuId" :popovertarget="menuId" :disabled="disabled"
-    :aria-disabled="pending ? 'true' : undefined" :style="{ anchorName: anchor }" @click="onTriggerClick" @keydown="onTriggerKeydown"
+    :aria-disabled="pending ? 'true' : undefined" :style="{ anchorName: anchor }" v-bind="$attrs" @click="onTriggerClick" @keydown="onTriggerKeydown"
   ><slot /><UiIcon v-if="chip" name="expand_more" :size="16" /></button>
   <div
     :id="menuId" ref="menuEl" popover="auto" role="menu" :aria-labelledby="triggerId" class="el-menu"
@@ -117,7 +122,10 @@ function choose(value: string) {
 </template>
 
 <style>
-.el-menu__trigger { border: 0; font: inherit; cursor: pointer; }
+.el-menu__trigger { border: 0; cursor: pointer; }
+/* Pemicu chip memakai huruf chip (12px/500); pemicu lain mewarisi huruf sekitarnya */
+.el-menu__trigger:not(.el-chip) { font: inherit; }
+.el-menu__trigger.el-chip { font-family: inherit; }
 .el-menu__trigger:disabled { cursor: not-allowed; opacity: 0.6; }
 .el-menu__trigger[aria-disabled="true"] { cursor: progress; opacity: 0.6; }
 .el-menu__trigger:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }

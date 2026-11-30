@@ -106,18 +106,21 @@ const asAction = (row: Record<string, unknown>) => row as unknown as InaAction
 const STATUS_TONE: Record<ActionStatus, ChipTone> = { new: 'training', in_progress: 'review', done: 'success', rejected: 'neutral' }
 const statusItems = (a: InaAction) => NEXT_STATUS[a.status].map((s) => ({ value: s, label: STATUS_LABEL[s] }))
 const statusSaving = ref<string | null>(null)
+// Galat ubah status tampil di halaman, terpisah dari ringkasan galat formulir yang mungkin sedang terbuka (review egm)
+const statusErrors = ref<{ message: string }[]>([])
 const formatDate = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Belum ditentukan')
 
 async function changeStatus(a: InaAction, status: ActionStatus) {
   if (statusSaving.value) return
   notice.value = ''
+  statusErrors.value = []
   statusSaving.value = a.id
   try {
     await ina.updateAction(a.id, { status })
     notice.value = `Status "${a.title}" diubah menjadi ${STATUS_LABEL[status]}.`
     await load()
   } catch (e) {
-    formErrors.value = [{ message: fail(e) }]
+    statusErrors.value = [{ message: fail(e) }]
   } finally {
     statusSaving.value = null
   }
@@ -276,6 +279,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 
     <template v-if="kpis && !loadError">
       <p v-if="notice" class="ina__notice" role="status" data-testid="ina-info">{{ notice }}</p>
+      <UiErrorSummary :errors="statusErrors" />
       <UiErrorSummary v-if="!formOpen" :errors="formErrors" />
 
       <div class="el-grid el-grid-4 ina__section" data-testid="ina-kpi">
@@ -418,7 +422,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 .ina__access { font-size: 13px; }
 /* IN-7: tujuh kolom muat di 1280-1440; teks kolom pendek tidak dilipat */
 .ina__table :deep(td), .ina__table :deep(th) { padding-left: 12px; padding-right: 12px; }
-/* Kategori dan Asal gap tidak dilipat (Status berupa select selebar tetap); Pemilik, Jabatan, dan Tenggat boleh,
+/* Kategori dan Asal gap tidak dilipat; Pemilik, Jabatan, dan Tenggat boleh,
    chip lewat tenggat turun ke baris baru. Kelas per kolom lewat slot sel, bukan nth-child (triase P5). */
 .ina__nowrap { white-space: nowrap; }
 .ina__overdue { margin-top: 4px; }

@@ -103,7 +103,8 @@ function moduleMetric(d: DashboardSummary, m: DashboardModule) {
   const n = d.kpis.employeesAnalyzed
   if (m.key === 'lna') {
     if (n != null && d.people > 0) return { bar: Math.min(100, Math.round((n / d.people) * 100)), text: `${formatNumber(n)} dari ${formatNumber(d.people)} pegawai dianalisis` }
-    return { bar: null, text: (m.parts ?? []).filter((p) => p.active).map((p) => PART_LABEL[p.key] ?? p.key).join(' · ') }
+    const parts = (m.parts ?? []).filter((p) => p.active).map((p) => PART_LABEL[p.key] ?? p.key).join(' · ')
+    return { bar: null, text: parts || 'Belum ada bagian modul yang aktif' }
   }
   return { bar: null, text: 'Metrik modul belum tersedia di dashboard' }
 }

@@ -157,7 +157,3 @@ const confirm = () => act(async () => { await cca.confirm(props.assignmentId); e
   </section>
 </template>
 
-<style>
-/* Jarak pilihan jawaban ke isian sama seperti `.iv-acs + .iv-answer` di iv.css (POC30 B4) */
-.el-acs + .iv-answer { margin-top: 0; }
-</style>

@@ -125,7 +125,3 @@ const retry = () => act(async () => { const r = await lim.turn(props.planId); if
   </section>
 </template>
 
-<style>
-/* Mockup 1081-1082: pilihan `.ac` (margin 16px 0 8px) langsung diikuti baris isian (POC30 B4) */
-.el-acs + .iv-answer { margin-top: 0; }
-</style>

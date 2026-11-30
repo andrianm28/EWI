@@ -8,7 +8,7 @@ const emit = defineEmits<{ choose: [option: string] }>()
 
 <template>
   <div class="el-acs" role="group" :aria-label="label">
-    <button v-for="o in options" :key="o" type="button" class="el-ac" :disabled="disabled" @click="emit('choose', o)">{{ o }}</button>
+    <button v-for="(o, i) in options" :key="`${i}-${o}`" type="button" class="el-ac" :disabled="disabled" @click="emit('choose', o)">{{ o }}</button>
   </div>
 </template>
 
@@ -20,5 +20,8 @@ const emit = defineEmits<{ choose: [option: string] }>()
 }
 .el-ac:hover:not(:disabled) { background: var(--el-surface-2); }
 .el-ac:disabled { color: var(--el-outline); cursor: not-allowed; }
+/* Isian jawaban wawancara (`.iv-answer`, iv.css) langsung setelah grup: jarak 8px dari margin bawah grup saja,
+   sama seperti `.iv-acs + .iv-answer` di iv.css. Satu tempat untuk CC dan LIM (POC30 B4). */
+.el-acs + .iv-answer { margin-top: 0; }
 .el-ac:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 </style>
