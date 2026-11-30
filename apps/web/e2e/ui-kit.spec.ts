@@ -138,6 +138,25 @@ test('tabel data: baris bisa diklik dan dibuka dengan keyboard; pengurutan tetap
   await expect(page.getByTestId('kit-terpilih')).toHaveText('Baris dipilih: ST-B1')
 })
 
+// POC30 B6 (TEN-4): sakelar mockup `.sw2`, pola APG switch
+test('sakelar: peran switch, aria-checked berubah lewat klik dan Space, nonaktif tidak berubah', async ({ page }) => {
+  const sw = page.getByRole('switch', { name: 'Contoh modul aktif' })
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  await expect(sw).toHaveCSS('width', '40px')
+  await expect(sw).toHaveCSS('height', '22px')
+  await sw.click()
+  await expect(sw).toHaveAttribute('aria-checked', 'true')
+  await expect(sw).toHaveCSS('background-color', 'rgb(11, 58, 110)')
+  await expect(page.getByTestId('kit-sakelar')).toHaveText('Sakelar: menyala')
+  await sw.focus()
+  await page.keyboard.press('Space')
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  const mati = page.getByRole('switch', { name: 'Contoh modul tidak tersedia' })
+  await expect(mati).toBeDisabled()
+  await mati.click({ force: true })
+  await expect(mati).toHaveAttribute('aria-checked', 'false')
+})
+
 test('referensi komponen: snapshot visual terang dan gelap', async ({ page }) => {
   await expect(page).toHaveScreenshot('ui-kit-terang.png', { fullPage: true })
   await page.getByTestId('kit-tema').click()
