@@ -72,13 +72,13 @@ function employeeResult({ competencies, indicators }) {
 }
 
 /**
- * Verdict satu wawancara ulang untuk bukti Career & Promotion (P-C CP-7): turun bila satu kompetensi turun lebih dari
- * GAP_THRESHOLD dari post-test, data belum lengkap bila ada skor kosong (atau tanpa baris), selain itu terkonfirmasi.
+ * Verdict satu wawancara ulang untuk bukti Career & Promotion (P-C CP-7) dari retentionOf per kompetensi. Urutan sama
+ * dengan keyakinan employeeResult: data belum lengkap (skor kosong atau tanpa baris) lebih dulu, lalu turun, lalu terkonfirmasi.
  */
 function reinterviewVerdict(rows) {
   const found = rows.map((x) => retentionOf(x.postScore, x.reinterviewScore));
-  if (found.includes('retention_drop')) return 'retention_drop';
   if (!found.length || found.includes('missing')) return 'missing';
+  if (found.includes('retention_drop')) return 'retention_drop';
   return 'confirmed';
 }
 

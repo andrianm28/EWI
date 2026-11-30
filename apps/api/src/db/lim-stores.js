@@ -301,11 +301,12 @@ function createLimStores(sequelize, { cipher } = {}) {
       });
     },
     /**
-     * P-C CP-7: wawancara ulang selesai terbaru karyawan (semua rencana) dengan skor post dan wawancara ulang per kompetensi
+     * P-C CP-7: wawancara ulang selesai terbaru karyawan (semua rencana aktif; rencana diarsipkan diabaikan) dengan skor post dan wawancara ulang per kompetensi
      * dari lim_measurements. Ringkasan terenkripsi (alasan AI) tidak dibuka. null bila belum ada.
      */
     async latestReinterviewScores(tenantId, userId) {
       const ri = await one(`SELECT r.id, r.completed_at AS "completedAt" FROM lim_reinterviews r
+          JOIN lim_plans p ON p.id = r.plan_id AND p.tenant_id = r.tenant_id AND p.status = 'active'
          WHERE r.tenant_id = :tenantId AND r.user_id = :userId AND r.status = 'completed'
          ORDER BY r.completed_at DESC NULLS LAST LIMIT 1`, { tenantId, userId });
       if (!ri) return null;
