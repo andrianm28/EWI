@@ -329,3 +329,32 @@ test('POC30 TEN-3: dua kartu berdampingan di bawah tabel; tenant pertama terpili
   await expect(table.locator('tr.is-selected')).toContainText('PT Tunggu')
   expect(sent.filter((s) => s.method !== 'GET')).toEqual([])
 })
+
+test('POC30 TEN-4 review: sakelar tenant A lalu pindah ke tenant B sebelum jawaban; panel B tidak ditimpa modul A', async ({ page }) => {
+  let lepas: () => void = () => {}
+  const tahan = new Promise<void>((r) => { lepas = r })
+  const put: string[] = []
+  await mockApi(page, async (req) => {
+    if (req.method === 'GET' && req.path === '/platform/tenants') {
+      return { json: { data: { kpis: { tenants: 2, activeTenants: 1, users: 43, modulesAvailable: 8 }, tenants: TENANTS.slice(0, 2) } } }
+    }
+    if (req.method === 'GET' && req.path === '/platform/settings') return { json: { data: SETTINGS } }
+    const g = cocok(req, 'GET /platform/tenants/:id/modules')
+    if (g?.id === 't-1') return { json: { data: [MODULES[2]] } }
+    if (g?.id === 't-2') return { json: { data: [{ ...MODULES[2], name: 'Training Needs B' }] } }
+    const m = cocok(req, 'PUT /platform/tenants/:id/modules/:key')
+    if (m) { put.push(m.id); await tahan; return { json: { data: { ...MODULES[2], flagOn: true, effective: true } } } }
+    return undefined
+  })
+  await loginSebagai(page, 'super', { flags: ON })
+  const a = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  await a.getByRole('switch', { name: 'Aktifkan Training Needs' }).click()
+  await expect(a.getByRole('switch', { name: 'Aktifkan Training Needs' })).toBeDisabled()
+  await page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('cell').first().click()
+  const b = page.getByRole('region', { name: 'Modul untuk PT Tunggu' })
+  await expect(b.getByRole('switch', { name: 'Aktifkan Training Needs B' })).toHaveAttribute('aria-checked', 'false')
+  lepas()
+  await page.waitForTimeout(300)
+  await expect(b.getByRole('switch', { name: 'Aktifkan Training Needs B' })).toHaveAttribute('aria-checked', 'false')
+  expect(put).toEqual(['t-1'])
+})
