@@ -124,7 +124,8 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
    * Khusus HR (gerbang sama dengan hasil HR LIM, requireRole(HR_ADMIN)): atasan selalu null (LIM-9/E-09, poc30-pc.md 13).
    */
   async function reinterviewOf(req, userId) {
-    if (![ROLES.HR_ADMIN, ROLES.ETA_ADMIN].includes(req.user.role)) return null;
+    // Super Admin tidak sampai sini (denyEmployeeContent di depan router modul), jadi cukup HR_ADMIN (review diff P-C)
+    if (req.user.role !== ROLES.HR_ADMIN) return null;
     if (!entitlements || !stores.lim) return null;
     if (!(await submoduleActive({ entitlements, flags }, req.tenantId, 'lim'))) return null;
     if (!(await flags.isEnabled(req.tenantId, FLAGS.LIM_REINTERVIEW))) return null;

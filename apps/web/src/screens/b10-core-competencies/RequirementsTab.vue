@@ -2,7 +2,7 @@
 // Persyaratan kompetensi per sumber (visi dan misi, atau nilai korporasi): KPI kesiapan, tabel gap, dan kelola oleh HR.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { cca, CLASS_LABEL, fmt, GAP_CRITICAL, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
+import { cca, CLASS_LABEL, CLASS_TONE, fmt, GAP_CRITICAL, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
 import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar, type UiColumn } from '@/ui'
 
 const props = defineProps<{ group: GroupKey }>()
@@ -167,7 +167,7 @@ const setStatus = (r: OverviewRow, status: 'validated' | 'rejected') =>
             <span v-else class="el-muted">-</span>
           </template>
           <template #cell-classification="{ row }">
-            <UiChip :tone="row.classification === 'perlu_ditinjau' ? 'review' : row.classification === 'dalam_batas' ? 'success' : 'neutral'">{{ CLASS_LABEL[asRow(row).classification] }}</UiChip>
+            <UiChip :tone="CLASS_TONE[asRow(row).classification]">{{ CLASS_LABEL[asRow(row).classification] }}</UiChip>
           </template>
         </UiDataTable>
 

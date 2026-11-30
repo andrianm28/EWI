@@ -558,9 +558,13 @@ test('P-C TD-1: baris visi & misi membuka Detail gap; breadcrumb Corporate Visio
   await expect(isi).toContainText('Skor asesmen 63 dari target 80.')
   await expect(isi.getByRole('list', { name: 'Hipotesis awal (belum terverifikasi)' }).getByRole('listitem')).toHaveCount(3)
   await expect(isi).toContainText('Gap hanya menunjukkan adanya masalah. Penyebabnya dicari lewat wawancara.')
+  // review diff: meninggalkan Detail gap tidak memicu muat ulang overview dari layar itu (hanya satu muat untuk /cc tab vm)
+  const overview: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/api/cca/overview')) overview.push(new URL(r.url()).search) })
   await isi.getByRole('link', { name: 'Ubah persyaratan' }).click()
   await expect(page).toHaveURL(/\/cc\?ubah=r-1$/)
   await expect(page.getByTestId('cc-sumber-vision').getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
+  expect(overview).toEqual(['?group=vm'])
 })
 
 test('P-C TD-1: baris nilai korporasi membuka Detail gap dengan asal Corporate Values; baris belum diukur dan id asing', async ({ page }) => {

@@ -160,6 +160,8 @@ export const CLASS_LABEL: Record<Classification, string> = {
   perlu_ditinjau: 'Perlu ditinjau HR',
   belum_diukur: 'Belum diukur',
 }
+/** Nada chip klasifikasi (tabel CC dan Detail gap persyaratan). */
+export const CLASS_TONE: Record<Classification, 'review' | 'success' | 'neutral'> = { perlu_ditinjau: 'review', dalam_batas: 'success', belum_diukur: 'neutral' }
 export const STATUS_LABEL: Record<AssignmentStatus, string> = {
   none: 'Belum ditugaskan',
   assigned: 'Ditugaskan',

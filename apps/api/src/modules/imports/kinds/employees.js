@@ -28,7 +28,7 @@ module.exports = {
     { key: 'jobRole', header: 'Job Role', aliases: ['jabatan', 'posisi', 'job role', 'role pekerjaan'], example: 'Service Delivery L1', help: 'Nama job role persis seperti di template Jenjang & program.' },
     { key: 'careerLevel', header: 'Jenjang', aliases: ['level', 'grade', 'jenjang karier'], example: 'Junior' },
     // P-C CP-4: departemen melekat pada karyawan; kolom tidak ada di berkas = nilai lama dibiarkan, sel kosong = dikosongkan
-    { key: 'department', header: 'Departemen', aliases: ['department', 'dept', 'unit kerja'], example: 'Platform & Migration' },
+    { key: 'department', header: 'Departemen', aliases: ['department', 'dept'], example: 'Platform & Migration' },
   ],
   async context({ stores, tenantId, rows }) {
     const ids = rows.map((r) => v.text(r.employeeId)).filter(Boolean);

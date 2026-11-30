@@ -148,7 +148,7 @@ Catatan: file `screens/b9-ina/ImprovementNeedsView.vue`.
 - **Tinjauan temuan AI per gap** (`review`, M:672-702): aplikasi hanya punya antrean POC lama (RV-1).
 - **Kartu "Agen AI · …"** sebagai komponen: tidak ada di CC-VM, CC-Values, DNA, TNA (P1).
 - **Sesi pratinjau wawancara pimpinan untuk HR** (`aivChat`/`aivDone` dengan role HR, "Pratinjau sesi pimpinan; tidak disimpan.") (AH-8).
-- **Detail gap dari tabel Core Competencies** (baris CC membuka `gap` dengan breadcrumb "Core Competencies") (CC-3, TD-1).
+- ~~**Detail gap dari tabel Core Competencies**~~ (baris CC membuka `gap` dengan breadcrumb "Corporate Vision & Mission" / "Corporate Values", koreksi `M:1774`) (CC-3, TD-1) · **Ditutup** 30 Nov ([poc30-pc.md](../poc30-pc.md) 6.1): `/cc/gap`.
 
 ## Perlu keputusan
 

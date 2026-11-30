@@ -3,7 +3,7 @@
 // Data dari GET /api/cca/overview yang sudah ada (HR saja, tenant dari sesi); persyaratan bukan data per karyawan.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { cca, CLASS_LABEL, fmt, GAP_CRITICAL, type Classification, type GroupKey, type OverviewGroup, type OverviewRow } from '@/api/cca'
+import { cca, CLASS_LABEL, CLASS_TONE, fmt, GAP_CRITICAL, type GroupKey, type OverviewGroup, type OverviewRow } from '@/api/cca'
 import AppShell from '@/components/AppShell.vue'
 import { EMPTY, UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiIcon, UiKpiCard } from '@/ui'
 import '../b5-tna/tna.css'
@@ -13,7 +13,6 @@ const GROUP_CRUMB: Record<GroupKey, { label: string; to: { name: string; query?:
   vm: { label: 'Corporate Vision & Mission', to: { name: 'cc' } },
   values: { label: 'Corporate Values', to: { name: 'cc', query: { tab: 'val' } } },
 }
-const CLASS_TONE: Record<Classification, 'review' | 'success' | 'neutral'> = { perlu_ditinjau: 'review', dalam_batas: 'success', belum_diukur: 'neutral' }
 const HYPOTHESES = [
   'Pengetahuan atau keterampilan belum cukup (kandidat pelatihan).',
   'Panduan, template, atau alat belum memadai (kandidat perbaikan).',
@@ -24,7 +23,10 @@ const found = ref<{ group: GroupKey; source: OverviewGroup; row: OverviewRow } |
 const loading = ref(true)
 const errors = ref<{ message: string }[]>([])
 
+// Penanda permintaan: hasil yang tiba setelah id/asal berganti diabaikan (review diff P-C)
+let seq = 0
 async function load() {
+  const mine = ++seq
   loading.value = true; errors.value = []; found.value = null
   const id = typeof route.query.id === 'string' ? route.query.id : ''
   // Grup pertama dari asal; bila baris tidak ada di sana, grup lain juga dicari
@@ -32,16 +34,18 @@ async function load() {
   try {
     for (const group of order) {
       const data = await cca.overview(group)
+      if (mine !== seq) return
       for (const source of data.groups) {
         const row = source.rows.find((r) => r.id === id)
         if (row) { found.value = { group, source, row }; return }
       }
     }
     errors.value = [{ message: 'Persyaratan tidak ditemukan. Buka dari tabel Core Competencies.' }]
-  } catch (e) { errors.value = [{ message: (e as Error).message }] } finally { loading.value = false }
+  } catch (e) { if (mine === seq) errors.value = [{ message: (e as Error).message }] } finally { if (mine === seq) loading.value = false }
 }
 onMounted(load)
-watch(() => [route.query.id, route.query.asal], load)
+// Hanya selama masih di layar ini: saat pindah ke /cc (Ubah persyaratan, breadcrumb) query berubah tanpa perlu memuat ulang
+watch(() => [route.query.id, route.query.asal], () => { if (route.name === 'cc-gap') void load() })
 
 const crumbs = computed(() => [
   found.value ? GROUP_CRUMB[found.value.group] : GROUP_CRUMB[route.query.asal === 'ccval' ? 'values' : 'vm'],

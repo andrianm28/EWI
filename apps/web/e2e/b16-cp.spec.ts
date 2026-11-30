@@ -206,6 +206,9 @@ test('P-C CP-4/7/9: kolom Divisi · Departemen, sub departemen di bukti dan Kepu
   await expect(ulang.locator('b')).toHaveText('Belum ada')
   await page.getByRole('button', { name: 'Pilih Cici' }).click()
   await expect(ulang.locator('b')).toHaveText('Terkonfirmasi')
+  reinterview.e2 = { verdict: 'missing', completedAt: '2026-11-22T03:00:00Z' }
+  await page.getByRole('button', { name: 'Pilih Budi' }).click()
+  await expect(ulang.locator('b')).toHaveText('Data belum lengkap')
 
   await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
   const dec = page.getByTestId('cp-dec').getByRole('table')
