@@ -1,7 +1,7 @@
 # POC 30 Nov · Paket P-C: layar LNA dan peran
 
 *   **Penulis:** sesi P-C (thread "Selesaikan POC ELGOS", subagen paket P-C)
-*   **Status:** Spek langkah 1, direvisi setelah review spek (langkah 2–3, bagian 13). Basis `origin/claude/project-thread-scbrmb` (f9d500b), branch lokal `poc30/pc`.
+*   **Status:** Diimplementasikan (langkah 4), review diff ditriase (bagian 14), drift diperbarui (bagian 15). Direvisi setelah review spek (langkah 2–3, bagian 13). Basis `origin/claude/project-thread-scbrmb` (f9d500b), branch lokal `poc30/pc`.
 *   **Tanggal:** 2026-11-30
 
 **Sumber.** Paket dan tiket: `/mnt/project-files/elgos-eksekusi/poc-selesai-30nov/brief-paket.md` (cara kerja paket P-A sampai P-D, gerbang, aturan) dan `daftar-sisa.md` (tiket C1–C5, keputusan user 30 Nov 10:52 WIB "Tutup sisa + R16 saja"). Baris gap: `docs/designs/paritas-mockup/gaps-lna.md` (TD-1, DN-7, DN-8, DN-15), `gaps-peran.md` (MY-4, MY-5, AIV-3, AIV-5), `gaps-modul.md` (CP-4, CP-7, CP-9). Keputusan lama: `paritas-mockup/p8-keputusan-r1-r22.md` (R16), `p5-lna.md` (K-P5-1, K-P5-6). Spek induk: `b4-developmental-needs.md`, `b5-training-needs.md`, `b8-karyawan.md`, `b10-core-competencies.md`, `b15-impact-measurement.md`, `b16-career-promotion.md`. Mockup final `/mnt/project-files/elgos-eksekusi/mockup-final-pak-eji/project/Main.dc.html` (baris disebut `M:<n>`). Istilah domain di `CONTEXT.md`: Persyaratan kompetensi inti, Indikator perilaku, Divisi, Departemen, Contoh rekomendasi.
@@ -211,7 +211,7 @@ Web (Playwright e2e, API mock; `apps/web` tidak punya runner test unit, jadi `em
 - [x] `apps/web/src/screens/b16-cp/CareerPromotionView.vue`, `api.ts`
 - [x] e2e 6–11
 - [x] `p8-keputusan-r1-r22.md` R16, `README.md` R16, `p5-lna.md` K-P5-1, `gaps-lna.md`/`gaps-peran.md`/`gaps-modul.md` → **Ditutup**
-- [ ] `docs/designs/poc30-pc-pr.md`
+- [x] `docs/designs/poc30-pc-pr.md`
 
 ## 11. Verifikasi
 
@@ -250,5 +250,36 @@ Review empat lensa oleh sesi induk (ikan mas). Rincian per temuan di `poc30-pc-p
 | R4 | readiness | Ringan | `withNulls`, impor konstanta, tipe `reinterview`, `completedAt` | PROPOSE FIX (department ditangani eksplisit `?? null` + penanda `keepDepartment`, karena undefined bermakna "biarkan") |
 | R5 | readiness | Ringan | Gap 0, rujukan mockup | PROPOSE FIX: "0"; rujukan `M:1882-1885` |
 | R6 | readiness | Ringan | Kalimat catatan kosong DN-7 tanpa akses | DECLINE sebagian: kalimat penjelasan tetap (berguna untuk HR), hanya tautan yang digerbang |
+
+## 14. Triase review diff (langkah 5, egm-resolve)
+
+Empat review atas `f8e65da` oleh sesi induk (ikan mas): egm-codebase-details, egm-implementation-readiness, dan dua sub-agen `mattpocock-skills:code-review` (Standards, Spec). Tidak ada temuan berat.
+
+| # | Sumber | Berat | Temuan | Keputusan |
+| --- | --- | --- | --- | --- |
+| CD-S1 | codebase-details | Sedang | Sesi dengan kompetensi tanpa baris ukur bisa "confirmed" | PROPOSE FIX (TDD c12e856 → 53bf8df): `latestReinterviewScores` satu baris per `unnest(competency_ids)` LEFT JOIN baris ukur; kosong → `missing`. Invarian `score()` (semua kompetensi wajib dinilai) tidak cukup karena `completeReinterview` hanya menulis baris yang belum `done`. |
+| CD-S2 | codebase-details | Sedang | Cabang `ETA_ADMIN` di `reinterviewOf` mati (`denyEmployeeContent`) | PROPOSE FIX: hanya `HR_ADMIN`, 6.4 diperbaiki (keputusan sesi induk) |
+| CD-S3 / IR-R2 | codebase-details, readiness | Sedang | Watcher Detail gap memuat saat meninggalkan layar | PROPOSE FIX: muat hanya bila `route.name === 'cc-gap'` + penanda permintaan; e2e menghitung satu muat overview. Catatan: perilaku lama tidak terulang di e2e (komponen dilepas sebelum watcher jalan), penjaga tetap dipasang |
+| IR-S1 | readiness | Sedang | "Terbaru dari semua rencana aktif" belum diuji | PROPOSE FIX: test sesi baru di rencana aktif lain (c12e856) |
+| R1 | tiga review | Ringan | Komentar migrasi "dan seed demo" | PROPOSE FIX: "seed demo diisi saat integrasi (sesi induk)" |
+| R2 | tiga review | Ringan | JSDoc `employeeResult` terpisah oleh `retentionOf` | PROPOSE FIX |
+| CD-R3 | codebase-details | Ringan | Sinonim "unit kerja" sering berarti divisi | PROPOSE FIX: dihapus |
+| SP-b1 / CD-R4 | spec, codebase-details | Ringan | `people.get` membawa departemen ke `GET /api/dna/employees/:id` | PROPOSE FIX: dicantumkan di 6.4 + test (scope RG-3 tetap) |
+| SP-a2 / IR-R3 | spec, readiness | Ringan | "Dashboard tim" untuk atasan tanpa e2e | PROPOSE FIX: varian atasan dihapus, label `BL` mockup "Dashboard utama" untuk semua (kembali ke spek awal) |
+| IR-R3 | readiness | Ringan | e2e verdict `missing` | PROPOSE FIX: b16-cp "Data belum lengkap" |
+| SP-c2 | spec | Ringan | Fallback kartu karyawan menutupi status baru | PROPOSE FIX: `CHIP: Record<AssignmentStatus, …>` lengkap (status baru wajib dipetakan) |
+| ST smells | standards | Ringan | `CRITICAL_GAP` ganda, `ACTION` ganda, bentuk person 3x, `CLASS_TONE` ganda | PROPOSE FIX: `GAP_CRITICAL`, `CLASS_TONE` di `@/api/cca`; `ACTION` diekspor `employee-card.ts`; `personRef` di `career-routes.js` |
+| ST smells | standards | Ringan | Format divisi/departemen beda di tiga tempat CP | DECLINE: tiga penyajian berbeda menurut mockup (sel dua baris, sub "Tanpa divisi · Dept", baris bukti dengan jabatan/jenjang) |
+| ST smells | standards | Ringan | `keepDepartment` tri-state undefined/null | DECLINE: semantik impor (kolom tidak ada = biarkan) sudah eksplisit di `employees.js` dan diuji; penanda baru menambah permukaan lintas lapisan |
+| ST smells | standards | Ringan | Penjaga `!entitlements \|\| !stores.lim`, `durationMinutes ?? 10`, impor `../b5-tna/tna.css` | DECLINE: penjaga murah untuk router yang dirakit tanpa dependensi; `?? 10` untuk kartu tanpa penugasan; impor CSS lintas layar punya preseden (b6-iv) |
+| ST-1 | standards | Judgement | Aturan 3: layar `cc-gap`, `my-contoh`, verdict CP-7 tanpa flag baru | ESCALATE ke Andrian di PR: paritas mockup (keputusan user 30 Nov "Tutup sisa + R16 saja"; P-B/P-D sama), layar tetap di balik gerbang submodul/flag yang ada (`cca`, `learner.home`, `lim.reinterview`) |
+| IR-R4 | readiness | Ringan | Kartu selesai "Lihat ringkasan" vs mockup "Sudah selesai" | DECLINE (ikut 6.3): tombol membuka ringkasan yang ada; dicatat di PR untuk Pak Eji |
+| IR-R5 | readiness | Ringan | `gaps-lna.md` daftar layar tidak ada | PROPOSE FIX: ditandai Ditutup |
+| CD-R5 | codebase-details | Ringan | `reviewTo` TnaGapView tidak membawa `asal` | DECLINE (di luar janji TD-1): tinjauan HR punya breadcrumb sendiri; dicatat |
+| SP-a1 / CD-R6 | spec, codebase-details | Ringan | Placeholder PR, checklist | PROPOSE FIX (langkah 7) |
+
+## 15. Drift (langkah 6, egm-drift-report)
+
+Spek dibandingkan dengan kode di head `poc30/pc` setelah triase. Selisih yang ditemukan dan sudah diselaraskan di spek ini: test 6 (`/dashboard`, bukan `/dash`); tombol AIV `aria-disabled` (6.3, bukan `disabled`); "Batas waktu" hanya untuk status aktif (6.3); verdict khusus `hr_admin` (6.4); satu baris per kompetensi sesi (6.4); sinonim impor (6.4); profil DNA memuat departemen (6.4); label "Dashboard utama" untuk semua tampilan (6.1). Konstanta bersama baru (tidak mengubah perilaku): `GAP_CRITICAL`, `CLASS_TONE` (`@/api/cca`), `ACTION` (`employee-card.ts`), `personRef` (`career-routes.js`). Sisa: tidak ada drift.
 
 *Drafted with EGM (egm-draft; gerbang persetujuan interaktif diganti brief paket dan keputusan sesi induk, karena paket berjalan sebagai subagen)*
