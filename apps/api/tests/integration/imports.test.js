@@ -228,6 +228,29 @@ run('Impor file R3-3 (Postgres)', () => {
     expect(bad.status).toBe(400);
   });
 
+  // P-C CP-4 (docs/designs/poc30-pc.md 6.4): kolom opsional Departemen di impor Karyawan
+  it('impor Karyawan mengisi departemen; sel kosong null; kolom tidak ada membiarkan nilai lama; lebih dari 255 karakter ditolak', async () => {
+    const up = await upload('dna', 'employees', 'dept.csv', csv([
+      'ID Karyawan,Nama,Email,Departemen',
+      'D-1,Dewi,dewi@imp.test,Platform & Migration',
+      'D-2,Doni,doni@imp.test,',
+      `D-3,Dina,dina@imp.test,${'x'.repeat(256)}`,
+    ]));
+    expect(up.body.data.mapping).toMatchObject({ department: 'Departemen' });
+    const prev = await request(app).post(`/api/dna/imports/batches/${up.body.data.id}/preview`).set(as('hr')).send({ mapping: up.body.data.mapping });
+    expect(prev.body.data.valid).toBe(2);
+    expect(prev.body.data.rejected).toEqual([expect.objectContaining({ row: 4, reason: 'Departemen maksimal 255 karakter' })]);
+    expect((await request(app).post(`/api/dna/imports/batches/${up.body.data.id}/commit`).set(as('hr')).send({})).status).toBe(200);
+    const [rows] = await db.query(`SELECT employee_id AS "employeeId", department FROM users WHERE employee_id IN ('D-1','D-2') ORDER BY employee_id`);
+    expect(rows).toEqual([{ employeeId: 'D-1', department: 'Platform & Migration' }, { employeeId: 'D-2', department: null }]);
+    // impor ulang tanpa kolom Departemen di berkas membiarkan nilai lama (sel kosong yang dipetakan = null, lihat D-2)
+    const again = await upload('dna', 'employees', 'ulang.csv', csv(['ID Karyawan,Nama,Email', 'D-1,Dewi,dewi@imp.test']));
+    await request(app).post(`/api/dna/imports/batches/${again.body.data.id}/preview`).set(as('hr')).send({ mapping: again.body.data.mapping });
+    expect((await request(app).post(`/api/dna/imports/batches/${again.body.data.id}/commit`).set(as('hr')).send({})).status).toBe(200);
+    const [[d1]] = await db.query(`SELECT department FROM users WHERE employee_id = 'D-1'`);
+    expect(d1.department).toBe('Platform & Migration');
+  });
+
   it('isolasi tenant dan validasi unggahan', async () => {
     const up = await upload('dna', 'employees', 'k.csv', csv(['ID Karyawan,Nama,Email', 'E-9,Nn,nn@imp.test']));
     // R2-3: baris mentah tersimpan terenkripsi
