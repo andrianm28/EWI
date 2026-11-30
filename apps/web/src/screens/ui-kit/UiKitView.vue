@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { theme, toggleTheme } from '@/shell/theme'
 import {
-  UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar,
+  UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiIcon, UiKpiCard, UiMenu, UiNote, UiProgressBar,
   UiSegmented, UiSkipLink, UiStatus, UiStepper, UiSwitch, UiTabs, type UiColumn, type UiSortState,
 } from '@/ui'
 
@@ -46,6 +46,8 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'critical'> = { Mengua
 
 // POC30 P-B: sakelar, menu, pilihan jawaban, gelembung chat (docs/designs/poc30-pb.md)
 const switchOn = ref(false)
+const MENU_ITEMS = [{ value: 'in_progress', label: 'Berjalan' }, { value: 'done', label: 'Selesai' }, { value: 'rejected', label: 'Ditolak' }]
+const menuPick = ref('')
 
 const agreed = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
@@ -167,6 +169,11 @@ function submit() {
         <UiSwitch v-model="switchOn" label="Contoh modul aktif" />
         <span data-testid="kit-sakelar">Sakelar: {{ switchOn ? 'menyala' : 'mati' }}</span>
         <UiSwitch :model-value="false" label="Contoh modul tidak tersedia" disabled />
+      </div>
+      <div class="kit__row">
+        <UiMenu :items="MENU_ITEMS" label="Contoh menu status" trigger-class="el-chip el-chip--training" @select="(v) => (menuPick = MENU_ITEMS.find((m) => m.value === v)?.label ?? '')">Baru<UiIcon name="expand_more" :size="16" /></UiMenu>
+        <span data-testid="kit-menu">{{ menuPick ? `Dipilih: ${menuPick}` : 'Belum ada pilihan' }}</span>
+        <UiMenu :items="MENU_ITEMS.slice(0, 1)" label="Contoh menu kedua" trigger-class="el-chip el-chip--review">Berjalan<UiIcon name="expand_more" :size="16" /></UiMenu>
       </div>
     </section>
 

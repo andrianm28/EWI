@@ -272,7 +272,7 @@ test('P5 IN-4..IN-9: subjudul dan note KPI mockup, h2 di luar tabel, tujuh kolom
   await expect(page.getByRole('heading', { level: 2, name: 'Tindakan perbaikan', exact: true })).toBeVisible()
   const table = page.getByRole('table', { name: 'Tindakan perbaikan' })
   await expect(table.getByRole('columnheader')).toHaveText(['Temuan', 'Kategori', 'Pemilik', 'Jabatan pemilik', 'Asal gap', 'Tenggat', 'Status'])
-  await expect(table.getByRole('button', { name: /Ubah|Verifikasi lewat AI/ })).toHaveCount(0)
+  await expect(table.getByRole('button', { name: /^(Ubah|Verifikasi lewat AI)$/ })).toHaveCount(0) // POC30 IN-8: chip status "… Ubah status" bukan tombol aksi baris
   await expect(page.locator('b', { hasText: 'Akses:' })).toBeVisible()
 })
 
