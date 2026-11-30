@@ -77,3 +77,43 @@ describe('ARN application inference profile', () => {
     expect(sent[0].input.modelId).toBe(arn);
   });
 });
+
+describe('review egm: ARN cacat, scope, dan jalur kunci ke klien', () => {
+  it.each([
+    'arn:aws-us-gov:bedrock:ap-southeast-1:123456789012:application-inference-profile/abc123',
+    'arn:aws:bedrock:ap-southeast-1:12345:application-inference-profile/abc123',
+    'arn:aws:bedrock:ap-southeast-1:123456789012:application-inference-profile/abc_123',
+  ])('ARN application-inference-profile cacat ditolak (gagal tertutup): %s', (modelId) => {
+    expect(() => loadConfig({ ...base, BEDROCK_MODEL_ID: modelId, BEDROCK_PROFILE_SCOPE: 'apac' })).toThrow(/format ARN application-inference-profile/);
+  });
+
+  it('scope tak sah hanya memberi satu galat yang jelas', () => {
+    const arn = 'arn:aws:bedrock:ap-southeast-1:123456789012:application-inference-profile/abc123';
+    let msg = '';
+    try { loadConfig({ ...base, BEDROCK_MODEL_ID: arn, BEDROCK_PROFILE_SCOPE: 'us' }); } catch (e) { msg = e.message; }
+    expect(msg).toMatch(/BEDROCK_PROFILE_SCOPE harus global, apac, atau in-region/);
+    expect(msg).not.toMatch(/profil lintas region "us\."/);
+  });
+
+  it('scope huruf besar diterima', () => {
+    const arn = 'arn:aws:bedrock:ap-southeast-1:123456789012:application-inference-profile/abc123';
+    expect(loadConfig({ ...base, BEDROCK_MODEL_ID: arn, BEDROCK_PROFILE_SCOPE: 'APAC' }).ai.processing).toBe('cross-region:apac');
+  });
+
+  it('rahasia tidak muncul di util.inspect', () => {
+    const util = require('node:util');
+    const ai = loadConfig({ ...base, BEDROCK_ACCESS_KEY_ID: 'AKIAUJI', BEDROCK_SECRET_ACCESS_KEY: 'rahasia-uji' }).ai;
+    expect(util.inspect(ai)).not.toMatch(/rahasia-uji/);
+  });
+
+  it('kunci sampai ke klien Bedrock lewat createAiProvider(config.ai)', () => {
+    let opts;
+    jest.isolateModules(() => {
+      const sdk = require('@aws-sdk/client-bedrock-runtime');
+      jest.spyOn(sdk, 'BedrockRuntimeClient').mockImplementation(function (o) { opts = o; this.send = async () => ({}); });
+      const { createAiProvider } = require('../../src/ai');
+      createAiProvider(loadConfig({ ...base, BEDROCK_ACCESS_KEY_ID: 'AKIAUJI', BEDROCK_SECRET_ACCESS_KEY: 'rahasia-uji' }).ai);
+    });
+    expect(opts).toMatchObject({ credentials: { accessKeyId: 'AKIAUJI', secretAccessKey: 'rahasia-uji' } });
+  });
+});
