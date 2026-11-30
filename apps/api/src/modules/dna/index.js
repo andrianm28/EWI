@@ -99,7 +99,7 @@ async function canSeePromotion(req, flags, settings) {
 module.exports = {
   key: 'dna',
   title: 'Development Need Analysis',
-  router({ stores, ai, aiConfig, settings, flags, audit, analysis } = {}) {
+  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -277,7 +277,7 @@ module.exports = {
     }));
 
     // B16 Career & Promotion (flag promotion.recommendation)
-    r.use('/career', careerRoutes({ stores, settings, flags, audit }));
+    r.use('/career', careerRoutes({ stores, settings, flags, audit, entitlements }));
 
     r.get('/promotion-candidates', requireFlag(flags, FLAGS.PROMOTION_RECOMMENDATION, 'Modul rekomendasi promosi belum diaktifkan'), wrap(async (req, res) => {
       if (!(await canSeePromotion(req, flags, settings))) {

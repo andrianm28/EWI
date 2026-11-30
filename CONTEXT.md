@@ -66,6 +66,32 @@ _Avoid_: call, panggilan
 Teks pengganti yang karyawan tulis untuk jawaban terakhirnya (salah dengar atau salah ketik). Ringkasan dan analisis memakai koreksi; teks asli tetap tersimpan.
 _Avoid_: edit transkrip
 
+### Core Competencies (CCA)
+
+**Persyaratan kompetensi inti**:
+Satu kemampuan yang diturunkan dari visi, misi, atau nilai korporasi tenant, dengan target dan nilai aktual tingkat perusahaan (bukan per karyawan). Selisihnya disebut gap persyaratan, berbeda dari **Gap kompetensi** jabatan.
+_Avoid_: kompetensi CC, gap CC per karyawan
+
+**Indikator perilaku**:
+Persyaratan kompetensi inti yang diturunkan dari satu nilai korporasi.
+_Avoid_: perilaku nilai, value item
+
+### Organisasi karyawan
+
+**Divisi**:
+Unit organisasi besar tempat sebuah jabatan berada; mengikuti jabatan karyawan.
+_Avoid_: departemen (itu unit di bawahnya), bagian
+
+**Departemen**:
+Unit kerja karyawan di bawah divisi; melekat pada karyawan, sehingga dua karyawan berjabatan sama bisa berbeda departemen.
+_Avoid_: tim, bagian, divisi
+
+### Hasil saya
+
+**Contoh rekomendasi**:
+Rencana belajar ilustratif yang sama untuk semua karyawan, ditampilkan agar karyawan tahu bentuk rekomendasi sebelum rencananya sendiri disetujui HR. Bukan data karyawan mana pun.
+_Avoid_: rencana contoh karyawan lain, preview rencana
+
 ### Platform
 
 **Tenant**:

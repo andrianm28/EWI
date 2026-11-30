@@ -92,7 +92,7 @@ const actions = computed(() => (data.value?.actions ?? []).flatMap((item) => {
 
 // D1 paritas: baris kompetensi membuka Detail gap bila layarnya bisa dibuka; temuan tanpa kompetensi tetap teks
 const gapOpen = computed(() => routeOpen('tna-gap', session.activeView, session))
-const paretoTo = (r: { competencyId: string | null }) => (gapOpen.value && r.competencyId ? { name: 'tna-gap', query: { kind: 'competency', competencyId: r.competencyId } } : undefined)
+const paretoTo = (r: { competencyId: string | null }) => (gapOpen.value && r.competencyId ? { name: 'tna-gap', query: { kind: 'competency', competencyId: r.competencyId, asal: 'dash' } } : undefined)
 
 const PART_LABEL: Record<string, string> = { cca: 'CCA', dna: 'DNA', tna: 'TNA', ina: 'INA' }
 

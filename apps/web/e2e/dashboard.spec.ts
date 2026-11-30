@@ -160,7 +160,8 @@ test('P3 D1: baris Pareto kompetensi menaut ke Detail gap bila papan gap terbuka
   await loginAs(page, { flags: { 'tna.gap_board': true } })
   const rows = page.getByTestId('pareto').getByTestId('pareto-baris')
   await expect(rows).toHaveCount(3)
-  await expect(rows.nth(0)).toHaveAttribute('href', '/tna/gap?kind=competency&competencyId=c1')
+  // P-C TD-1: asal=dash agar breadcrumb Detail gap kembali ke Dashboard utama
+  await expect(rows.nth(0)).toHaveAttribute('href', '/tna/gap?kind=competency&competencyId=c1&asal=dash')
   // review 24 Nov: tanpa aria-label yang menimpa teks tautan; nama aksesibel dari isi yang terlihat (label di depan)
   await expect(rows.nth(0)).not.toHaveAttribute('aria-label', /.*/)
   // nama penuh dan berjangkar: label, chip, angka mono, lalu nilai progres (50); teks tambahan membuat test gagal

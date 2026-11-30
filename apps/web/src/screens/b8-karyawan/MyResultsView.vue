@@ -87,7 +87,11 @@ const rows = computed(() => (res.value?.competencies?.items ?? []).map((c) => ({
       </UiDataTable>
       <UiCard v-if="res.plan" data-testid="my-plan" class="b8-gap">
         <h2 class="b8-h2">Rencana belajar saya</h2>
-        <p v-if="!res.plan.total" class="el-muted">Modul akan muncul di sini setelah HR menyetujui hasil wawancara.</p>
+        <template v-if="!res.plan.total">
+          <!-- MY-4 copy mockup; MY-5 tombol ke halaman contoh (R16 dibalik, keputusan user 30 Nov) -->
+          <p class="el-muted">Modul dari EliteMentor akan muncul di sini setelah HR menyetujui hasil wawancara.</p>
+          <UiButton v-if="routeOpen('my-contoh', session.activeView)" variant="outlined" size="sm" :to="{ name: 'my-contoh' }">Lihat contoh rekomendasi</UiButton>
+        </template>
         <template v-else>
           <p>{{ planSummary(res.plan.byStatus) }}</p>
           <UiButton v-if="routeOpen('li', session.activeView)" variant="outlined" size="sm" :to="{ name: 'li' }">Lihat rencana belajar</UiButton>

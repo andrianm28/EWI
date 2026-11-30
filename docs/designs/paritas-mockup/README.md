@@ -62,9 +62,11 @@ Semua tahap P1–P7 plus layar B17 (Asisten) dan B7 (Tinjauan per gap) ada di PR
 | File | Baris | Ditutup | Diputuskan | Sebagian | Terbuka |
 | --- | --- | --- | --- | --- | --- |
 | gaps-shell.md | 21 | 15 | 2 | 0 | 4 |
-| gaps-lna.md | 83 | 52 | 19 | 6 | 6 (1 bukan gap) |
-| gaps-modul.md | 73 | 50 | 12 | 8 | 3 |
-| gaps-peran.md | 52 | 35 | 3 | 2 | 12 (1 tidak dikerjakan, 2 bukan gap) |
+| gaps-lna.md | 83 | 56 | 19 | 6 | 2 (1 bukan gap) |
+| gaps-modul.md | 73 | 53 | 12 | 5 | 3 |
+| gaps-peran.md | 52 | 39 | 2 | 2 | 9 (1 tidak dikerjakan, 2 bukan gap) |
+
+30 Nov (paket P-C, [../poc30-pc.md](../poc30-pc.md)): TD-1, DN-7, DN-8, DN-15, MY-4, AIV-3, AIV-5 (Terbuka), CP-4, CP-7, CP-9 (Sebagian), dan MY-5 (Diputuskan, R16 dibalik) menjadi Ditutup; hitungan di tabel sudah memuatnya. Paket lain 30 Nov memperbarui hitungannya sendiri.
 
 Hitungan dikoreksi 24 Nov oleh P9 ([egm/pr39-full-code-review.md](egm/pr39-full-code-review.md), SP-1 sampai SP-3): AA-4, TN-10, IN-11, dan ADM-1 berpindah dari Ditutup ke Diputuskan (perilaku aplikasi dipertahankan); LI-14 dan LD-10 kembali Terbuka (chip "Contoh (dummy)" dan placeholder tanggal belum sama dengan mockup, alasannya di baris masing-masing). Selisih spek dan kode setelah P9: [egm/p9-drift.md](egm/p9-drift.md). 24 Nov: LI-14 menjadi Diputuskan (keputusan user: hijau bila kamus ada, netral bila belum).
 
@@ -95,7 +97,7 @@ User memilih "Terapkan semua rekomendasi" (23 Nov 2026). Semua butir **Diterapka
 | R13 | Pilihan jawaban di wawancara akar masalah | K-2 | Samakan gaya input saja; pilihan jawaban AI menunggu paket B6 | Diterapkan: input satu baris di IV; pilihan jawaban AIV bergaya `.ac` |
 | R14 | Galat persetujuan | K-4 | `UiErrorSummary` standar | Diterapkan (sudah sesuai) |
 | R15 | Breadcrumb karyawan "Training Needs ›" | K-5 | Ikuti mockup tanpa tautan bila menu tidak ada (sudah di sesi IV) | Diterapkan: breadcrumb daftar IV; tautan mengikuti menu |
-| R16 | "Lihat contoh rekomendasi" | K-6 | Hilangkan sampai ada halaman contoh | Diterapkan (sudah sesuai) |
+| R16 | "Lihat contoh rekomendasi" | K-6 | ~~Hilangkan sampai ada halaman contoh~~ Dibalik 30 Nov: tombol + halaman contoh statis | Diterapkan ([poc30-pc.md](../poc30-pc.md) 6.5) |
 | R17 | Teks undangan Hasil saya | K-7 | Ikuti fokus wawancara (KPI belum tercapai) | Diterapkan: undangan berfokus KPI |
 | R18 | ID model di konfigurasi platform | K-8 | Label produk "ELGOS-AI (POC)" untuk tenant; ID penyedia hanya untuk Super Admin | Diterapkan: kartu model Konfigurasi platform |
 | R19 | Peran saat mengundang | K-9 | Pertahankan perilaku aplikasi | Diterapkan (keputusan saja) |

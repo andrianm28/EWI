@@ -140,7 +140,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async get(tenantId, userId) {
       return one(`SELECT u.id, u.name, u.email, u.employee_id AS "employeeId", u.role, u.supervisor_id AS "supervisorId",
-                         u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName"
+                         u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", u.department
                     FROM users u LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id
                    WHERE u.tenant_id = :tenantId AND u.id = :userId`, { tenantId, userId });
     },
@@ -171,11 +171,12 @@ function createLnaStores(sequelize, { cipher } = {}) {
       try {
         let created = 0; let updated = 0;
         for (const r of rows) {
-          const rep = withNulls({ tenantId, ...r }, ['id', 'jobRoleId', 'careerLevelId']);
+          const rep = withNulls({ tenantId, ...r, department: r.department ?? null, keepDepartment: r.department === undefined }, ['id', 'jobRoleId', 'careerLevelId']);
           if (r.id) {
             await sequelize.query(
               `UPDATE users SET employee_id = :employeeId, name = :name, email = :email, role = :role,
-                      job_role_id = :jobRoleId, career_level_id = :careerLevelId, updated_at = now()
+                      job_role_id = :jobRoleId, career_level_id = :careerLevelId,
+                      department = CASE WHEN :keepDepartment THEN department ELSE :department END, updated_at = now()
                 WHERE tenant_id = :tenantId AND id = :id
                   AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.tenant_id = users.tenant_id AND ur.user_id = users.id
                                      AND ur.role IN (:privileged))`,
@@ -184,8 +185,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
             updated += 1;
           } else {
             await sequelize.query(
-              `INSERT INTO users (tenant_id, employee_id, name, email, role, status, job_role_id, career_level_id)
-               VALUES (:tenantId, :employeeId, :name, :email, :role, 'active', :jobRoleId, :careerLevelId)`,
+              `INSERT INTO users (tenant_id, employee_id, name, email, role, status, job_role_id, career_level_id, department)
+               VALUES (:tenantId, :employeeId, :name, :email, :role, 'active', :jobRoleId, :careerLevelId, :department)`,
               { replacements: rep, transaction: t },
             );
             created += 1;
@@ -1852,7 +1853,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async people(tenantId, scope) {
       const rep = { tenantId, roles: ['learner', 'supervisor', 'role_leader', 'sme'] };
       let sql = `SELECT u.id, u.name, u.role, u.supervisor_id AS "supervisorId", s.role AS "supervisorRole",
-                        u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", jr.division
+                        u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", jr.division,
+                        u.department
                    FROM users u
                    LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id AND jr.tenant_id = u.tenant_id
                    LEFT JOIN users s ON s.id = u.supervisor_id AND s.tenant_id = u.tenant_id AND s.status <> 'disabled'
