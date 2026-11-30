@@ -395,6 +395,14 @@ run('B16 Career & Promotion (Postgres)', () => {
     expect(new Date(ani.completedAt).toISOString()).toBe('2026-11-20T03:00:00.000Z');
     expect(await ev('budi')).toEqual({ verdict: 'retention_drop', completedAt: expect.any(String) });
     expect(await ev('cici')).toBeNull(); // belum pernah wawancara ulang
+    // sesi selesai tanpa baris ukur (skor tidak tercatat) = data belum lengkap
+    const [empty] = await q(`INSERT INTO lim_reinterviews (tenant_id, plan_id, user_id, status, consent_version, competency_ids, completed_at)
+      VALUES (:t, :p, :u, 'completed', 'v1', ARRAY[:ids]::uuid[], '2026-11-22T03:00:00Z') RETURNING id`, { t: tenant.id, p: plan.id, u: u.cici, ids: comps.map((c) => c.id) });
+    expect(await ev('cici')).toEqual({ verdict: 'missing', completedAt: expect.any(String) });
+    // rencana yang diarsipkan tidak dihitung: wawancara di rencana itu diabaikan
+    const [old] = await q(`INSERT INTO lim_plans (tenant_id, title, status) VALUES (:t, 'Rencana lama', 'archived') RETURNING id`, { t: tenant.id });
+    await q('UPDATE lim_reinterviews SET plan_id = :p WHERE id = :id', { p: old.id, id: empty.id });
+    expect(await ev('cici')).toBeNull();
     // tenant lain tidak membaca wawancara tenant ini
     expect((await get(`/employees/${u.ani}/evidence`, 'luar')).status).toBe(404);
   });

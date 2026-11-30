@@ -8,8 +8,8 @@ describe('reinterviewVerdict', () => {
   it('perlu penguatan bila satu kompetensi turun lebih dari 10 poin', () => {
     expect(reinterviewVerdict([{ postScore: 80, reinterviewScore: 69 }, { postScore: 60, reinterviewScore: 60 }])).toBe('retention_drop');
   });
-  it('turun menang atas data kosong', () => {
-    expect(reinterviewVerdict([{ postScore: 90, reinterviewScore: 50 }, { postScore: null, reinterviewScore: 70 }])).toBe('retention_drop');
+  it('data kosong menang atas turun, urutan yang sama dengan keyakinan employeeResult (missing lebih dulu)', () => {
+    expect(reinterviewVerdict([{ postScore: 90, reinterviewScore: 50 }, { postScore: null, reinterviewScore: 70 }])).toBe('missing');
   });
   it('data belum lengkap bila ada skor kosong atau tidak ada baris', () => {
     expect(reinterviewVerdict([{ postScore: null, reinterviewScore: 70 }])).toBe('missing');
