@@ -411,6 +411,23 @@ run('B16 Career & Promotion (Postgres)', () => {
     const [old] = await q(`INSERT INTO lim_plans (tenant_id, title, status) VALUES (:t, 'Rencana lama', 'archived') RETURNING id`, { t: tenant.id });
     await q('UPDATE lim_reinterviews SET plan_id = :p WHERE id = :id', { p: old.id, id: empty.id });
     expect(await ev('cici')).toBeNull();
+    // review diff: yang dipakai adalah sesi selesai TERBARU dari semua rencana aktif
+    const [plan2] = await q(`INSERT INTO lim_plans (tenant_id, title) VALUES (:t, 'Rencana uji 2') RETURNING id`, { t: tenant.id });
+    const session = async (who, planId, ids, rows, at) => {
+      const [ri] = await q(`INSERT INTO lim_reinterviews (tenant_id, plan_id, user_id, status, consent_version, competency_ids, completed_at)
+        VALUES (:t, :p, :u, 'completed', 'v1', ARRAY[:ids]::uuid[], :at) RETURNING id`, { t: tenant.id, p: planId, u: u[who], ids, at });
+      for (const [c, post, score] of rows) {
+        await q(`INSERT INTO lim_measurements (tenant_id, plan_id, user_id, competency_id, post_score, reinterview_status, reinterview_score, reinterview_session_id)
+          VALUES (:t, :p, :u, :c, :post, 'done', :score, :ri)`, { t: tenant.id, p: planId, u: u[who], c, post, score, ri: ri.id });
+      }
+    };
+    await session('ani', plan2.id, [comps[0].id], [[comps[0].id, 90, 70]], '2026-11-25T03:00:00Z');
+    const terbaru = await ev('ani');
+    expect(terbaru.verdict).toBe('retention_drop');
+    expect(new Date(terbaru.completedAt).toISOString()).toBe('2026-11-25T03:00:00.000Z');
+    // review diff: sesi dengan kompetensi yang tidak punya baris ukur = data belum lengkap, bukan terkonfirmasi
+    await session('cici', plan2.id, comps.map((c) => c.id), [[comps[0].id, 80, 78]], '2026-11-26T03:00:00Z');
+    expect((await ev('cici')).verdict).toBe('missing');
     // tenant lain tidak membaca wawancara tenant ini
     expect((await get(`/employees/${u.ani}/evidence`, 'luar')).status).toBe(404);
   });
