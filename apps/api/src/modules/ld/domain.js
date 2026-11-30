@@ -137,7 +137,8 @@ const fmt = (d) => { const s = day(d); return s ? `${s.slice(8, 10)}/${s.slice(5
  */
 function buildInsights(rows, today, now = new Date()) {
   const insights = []; const actions = [];
-  const messagedRecently = (r) => !!r.lastRemindedAt && now.getTime() - new Date(r.lastRemindedAt).getTime() < HR_MESSAGE_GAP_MS;
+  // sama dengan claimReminder: boleh kirim lagi hanya bila last_reminded_at < now - 24 jam (tepat 24 jam masih ditolak)
+  const messagedRecently = (r) => !!r.lastRemindedAt && now.getTime() - new Date(r.lastRemindedAt).getTime() <= HR_MESSAGE_GAP_MS;
   const suggest = (r, action) => {
     if (MESSAGE_KINDS.includes(action.kind) && messagedRecently(r)) return;
     actions.push({ key: `${action.kind}:${r.id}`, trainingId: r.id, ...action });
