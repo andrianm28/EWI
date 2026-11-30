@@ -33,7 +33,9 @@ const COLUMNS: UiColumn[] = [
 ]
 const rows = computed(() => jobs.value as unknown as Record<string, unknown>[])
 // P-D JOB-1: kalimat mockup "Saat ini baru {jabatan} yang tersedia." dari jabatan yang kamusnya tersedia (≤ 3 nama)
-const LIST = new Intl.ListFormat('id', { type: 'conjunction' })
+// Intl.ListFormat: Baseline luas sejak 2021; lib TypeScript proyek belum memuat tipenya (ES2021.Intl)
+type ListFormatCtor = new (locale: string, o: { type: 'conjunction' }) => { format(items: string[]): string }
+const LIST = new (Intl as typeof Intl & { ListFormat: ListFormatCtor }).ListFormat('id', { type: 'conjunction' })
 const availableSentence = computed(() => {
   const names = jobs.value.filter((j) => j.dictionary === 'tersedia').map((j) => j.name).sort((a, b) => a.localeCompare(b, 'id'))
   if (!names.length) return ''
