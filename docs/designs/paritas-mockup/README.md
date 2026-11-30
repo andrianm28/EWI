@@ -62,9 +62,11 @@ Semua tahap P1–P7 plus layar B17 (Asisten) dan B7 (Tinjauan per gap) ada di PR
 | File | Baris | Ditutup | Diputuskan | Sebagian | Terbuka |
 | --- | --- | --- | --- | --- | --- |
 | gaps-shell.md | 21 | 15 | 2 | 0 | 4 |
-| gaps-lna.md | 83 | 52 | 19 | 6 | 6 (1 bukan gap) |
-| gaps-modul.md | 73 | 50 | 12 | 8 | 3 |
-| gaps-peran.md | 52 | 35 | 3 | 2 | 12 (1 tidak dikerjakan, 2 bukan gap) |
+| gaps-lna.md | 83 | 56 | 19 | 6 | 2 (1 bukan gap) |
+| gaps-modul.md | 73 | 53 | 12 | 5 | 3 |
+| gaps-peran.md | 52 | 39 | 2 | 2 | 9 (1 tidak dikerjakan, 2 bukan gap) |
+
+30 Nov (paket P-C, [../poc30-pc.md](../poc30-pc.md)): TD-1, DN-7, DN-8, DN-15, MY-4, AIV-3, AIV-5 (Terbuka), CP-4, CP-7, CP-9 (Sebagian), dan MY-5 (Diputuskan, R16 dibalik) menjadi Ditutup; hitungan di tabel sudah memuatnya. Paket lain 30 Nov memperbarui hitungannya sendiri.
 
 Hitungan dikoreksi 24 Nov oleh P9 ([egm/pr39-full-code-review.md](egm/pr39-full-code-review.md), SP-1 sampai SP-3): AA-4, TN-10, IN-11, dan ADM-1 berpindah dari Ditutup ke Diputuskan (perilaku aplikasi dipertahankan); LI-14 dan LD-10 kembali Terbuka (chip "Contoh (dummy)" dan placeholder tanggal belum sama dengan mockup, alasannya di baris masing-masing). Selisih spek dan kode setelah P9: [egm/p9-drift.md](egm/p9-drift.md). 24 Nov: LI-14 menjadi Diputuskan (keputusan user: hijau bila kamus ada, netral bila belum).
 
