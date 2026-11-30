@@ -13,6 +13,8 @@ const props = defineProps<{
   label: string
   triggerClass?: string | string[] | Record<string, boolean>
   disabled?: boolean
+  /** Sedang menyimpan: menu tidak dibuka, pemicu tetap fokusable (`aria-disabled`, pola `pending` B0 §4). */
+  pending?: boolean
 }>()
 const emit = defineEmits<{ select: [value: string] }>()
 
@@ -30,9 +32,12 @@ const menuItems = () => [...(menuEl.value?.querySelectorAll<HTMLButtonElement>('
 const focusAt = (i: number) => { const list = menuItems(); list[(i + list.length) % list.length]?.focus({ preventScroll: true }) }
 
 // Klik dari Enter/Space punya detail 0: buka lewat papan ketik masuk ke menu; klik penunjuk tidak
-function onTriggerClick(e: MouseEvent) { enterOnOpen = e.detail === 0 }
+function onTriggerClick(e: MouseEvent) {
+  if (props.pending) { e.preventDefault(); return } // mencegah popovertarget membuka
+  enterOnOpen = e.detail === 0
+}
 function onTriggerKeydown(e: KeyboardEvent) {
-  if (e.key !== 'ArrowDown' || props.disabled) return
+  if (e.key !== 'ArrowDown' || props.disabled || props.pending) return
   e.preventDefault()
   if (open.value) { focusAt(0); return }
   enterOnOpen = true
@@ -95,7 +100,7 @@ function choose(value: string) {
   <button
     :id="triggerId" ref="triggerEl" type="button" :class="['el-menu__trigger', triggerClass]" :aria-label="label" aria-haspopup="menu"
     :aria-expanded="open ? 'true' : 'false'" :aria-controls="menuId" :popovertarget="menuId" :disabled="disabled"
-    :style="{ anchorName: anchor }" @click="onTriggerClick" @keydown="onTriggerKeydown"
+    :aria-disabled="pending ? 'true' : undefined" :style="{ anchorName: anchor }" @click="onTriggerClick" @keydown="onTriggerKeydown"
   ><slot /></button>
   <div
     :id="menuId" ref="menuEl" popover="auto" role="menu" :aria-labelledby="triggerId" class="el-menu"
@@ -111,6 +116,7 @@ function choose(value: string) {
 <style>
 .el-menu__trigger { border: 0; font: inherit; cursor: pointer; }
 .el-menu__trigger:disabled { cursor: not-allowed; opacity: 0.6; }
+.el-menu__trigger[aria-disabled="true"] { cursor: progress; opacity: 0.6; }
 .el-menu__trigger:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .el-menu {
   position: fixed; inset: auto; margin: 0; min-inline-size: 160px; padding: 4px 0;

@@ -209,7 +209,7 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
                 <span :id="`mod-${m.key}-info`" class="sa__mod-meta"><span class="el-muted">{{ accessLabel(m) }} ·</span> <UiStatus :tone="moduleStatus(m).tone">{{ moduleStatus(m).label }}</UiStatus></span>
               </div>
               <UiSwitch
-                :model-value="m.flagOn" :label="`Aktifkan ${m.name}`" :aria-describedby="`mod-${m.key}-info`" :disabled="!m.available || saving !== null"
+                :model-value="m.flagOn" :label="`Aktifkan ${m.name}`" :aria-describedby="`mod-${m.key}-info`" :disabled="!m.available" :pending="saving !== null"
                 @update:model-value="(on) => toggle(m, on)"
               />
             </li>

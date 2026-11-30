@@ -2,14 +2,16 @@
 // Sakelar mockup `.sw2` (POC30 B6, TEN-4): tombol `role="switch"` + `aria-checked` (pola APG switch).
 // Bukan `<input type="checkbox" switch>`: atribut `switch` hanya didukung Safari (modern-web-guidance `switch`),
 // sedangkan tiket meminta peran switch dan mockup memakai tombol. Spek: docs/designs/poc30-pb.md §3.6.
-const props = defineProps<{ modelValue: boolean; label: string; disabled?: boolean }>()
+// `pending` (mis. sedang menyimpan): tidak bisa diubah tetapi tetap fokusable lewat `aria-disabled`, bukan `disabled`,
+// supaya sakelar yang baru ditekan tidak kehilangan fokus (pola `pending` UiSegmented, B0 §4)
+const props = defineProps<{ modelValue: boolean; label: string; disabled?: boolean; pending?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
-const flip = () => { if (!props.disabled) emit('update:modelValue', !props.modelValue) }
+const flip = () => { if (!props.disabled && !props.pending) emit('update:modelValue', !props.modelValue) }
 </script>
 
 <template>
   <button
-    type="button" role="switch" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label" :disabled="disabled"
+    type="button" role="switch" :aria-checked="modelValue ? 'true' : 'false'" :aria-label="label" :disabled="disabled" :aria-disabled="pending ? 'true' : undefined"
     :class="['el-switch', { 'is-on': modelValue }]" @click="flip"
   ><i aria-hidden="true" /></button>
 </template>
@@ -27,5 +29,6 @@ const flip = () => { if (!props.disabled) emit('update:modelValue', !props.model
 .el-switch.is-on i { inset-inline-start: 21px; }
 .el-switch:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .el-switch:disabled { opacity: 0.38; cursor: not-allowed; }
+.el-switch[aria-disabled="true"] { opacity: 0.6; cursor: progress; }
 @media (prefers-reduced-motion: no-preference) { .el-switch i { transition: inset-inline-start 0.15s; } }
 </style>

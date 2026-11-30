@@ -364,7 +364,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiMenu
               v-if="manage && statusItems(asAction(row)).length" :items="statusItems(asAction(row))"
               :label="`Status ${asAction(row).title}: ${STATUS_LABEL[asAction(row).status]}. Ubah status`"
-              :trigger-class="['el-chip', `el-chip--${STATUS_TONE[asAction(row).status]}`]" :disabled="statusSaving !== null"
+              :trigger-class="['el-chip', `el-chip--${STATUS_TONE[asAction(row).status]}`]" :pending="statusSaving !== null"
               @select="(s) => changeStatus(asAction(row), s as ActionStatus)"
             >{{ STATUS_LABEL[asAction(row).status] }}<UiIcon name="expand_more" :size="16" /></UiMenu>
             <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
