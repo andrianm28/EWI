@@ -1,211 +1,237 @@
-# POC 30 Nov paket P-B: komponen bersama dan shell (B1–B8)
+# POC 30 Nov paket P-B: komponen bersama dan shell (tiket B1–B8)
 
-Status: spek paket, 30 Nov 2026. Branch lokal `poc30/pb` (basis scbrmb f9d500b + PR #69 `0ed75be` yang digabung atas permintaan sesi induk). Daftar tiket: `poc-selesai-30nov/daftar-sisa.md` paket P-B. Rincian gap: `paritas-mockup/gaps-shell.md` (T3, D4), `gaps-modul.md` (X-2, X-3, X-4), `gaps-lna.md` (IN-8), `gaps-peran.md` (TEN-3, TEN-4), UAT LG-01 (`demo-25nov/uat/hasil-uat.json`). Acuan layar: mockup final Pak Eji `project/Main.dc.html` (tidak di repo; nomor baris di bawah merujuk berkas itu).
+Status: spek paket, 30 Nov 2026, direvisi setelah review spek egm (bagian 10). Branch lokal `poc30/pb`.
+
+## 0. Konteks dan istilah
+
+- **Basis kode**: branch `claude/project-thread-scbrmb` ("scbrmb") commit f9d500b, ditambah PR #69 (`claude/project-thread-u6ix2m` head 0ed75be, NFR-01 ponsel 390 px) yang digabung ke `poc30/pb` atas permintaan sesi induk karena mengubah `TenantsView.vue`; sesi induk menggabungkan `poc30/pb` bersama paket lain ke `claude/project-thread-kbo9sg`.
+- **Sesi induk**: thread proyek yang membagi pekerjaan 30 Nov ke paket P-A..P-D dan menggabungkan hasilnya.
+- **Nama tiket vs folder**: B1–B8 di spek ini adalah nomor tiket paket P-B (`/mnt/project-files/elgos-eksekusi/poc-selesai-30nov/daftar-sisa.md`). Layar disebut dengan nama foldernya (`screens/b6-iv`, `screens/b15-lim`, …), yang berasal dari paket bangun 19 Nov (B0–B19) dan tidak berhubungan dengan nomor tiket.
+- **Sumber gap**: `docs/designs/paritas-mockup/gaps-shell.md` (T3, D4), `gaps-modul.md` (X-2, X-3, X-4), `gaps-lna.md` (IN-8), `gaps-peran.md` (TEN-3, TEN-4); UAT LG-01 di `/mnt/project-files/elgos-eksekusi/demo-25nov/uat/hasil-uat.json` (catatan "badge SSO perusahaan (mockup) tidak ditemukan").
+- **Mockup**: `/mnt/project-files/elgos-eksekusi/mockup-final-pak-eji/project/Main.dc.html` (tidak di repo; nomor baris di bawah merujuk berkas itu).
+- **Keputusan yang dirujuk**: R3 = chip terisi per layar, `UiStatus` global tetap ([p8-keputusan-r1-r22.md](paritas-mockup/p8-keputusan-r1-r22.md)); P7 = paket paritas sisa yang sudah memasang chip dan `UiField` di LD ([p7-sisa.md](paritas-mockup/p7-sisa.md)); PD-10 B = keputusan user 19 Nov: masuk produksi hanya lewat link email, SSO perusahaan di balik flag organisasi `auth.sso` ([b1-login.md](b1-login.md)); C8 = gap demo 25 Nov "modul tenant terlihat tanpa klik" ([demo-25nov-aksi-mockup.md](demo-25nov-aksi-mockup.md) §C8); K-D3 = metrik modul dashboard butuh data API (`gaps-shell.md`).
+- **modern-web-guidance**: panduan praktik web dari CLI `npx modern-web-guidance@latest retrieve <id>` (plugin `modern-web-guidance`); yang dipakai: `menu`, `switch`, `breadcrumbs`.
+- **Akses awal**: label modul tenant (lihat `CONTEXT.md`). **CC** = layar Core Competencies (`screens/b10-core-competencies`); CCA = submodul asesmennya.
+- Langkah 0–7 = alur egm di brief proyek (0 domain, 1 spek, 2 review spek, 3 triase, 4 TDD, 5 review diff, 6 drift, 7 badan PR).
 
 ## 1. Tujuan
 
-Menutup sisa gap komponen bersama dan shell supaya layar modul sama dengan mockup, tanpa mengubah perilaku data:
-
-| Tiket | Gap | Hasil yang diharapkan |
+| Tiket | Gap | Hasil |
 | --- | --- | --- |
-| B1 | X-3 | Semua layar modul yang di mockup punya breadcrumb memakai `UiBreadcrumb` (12px, pemisah chevron "›", induk berupa tautan, `nav` berlabel, `aria-current`). Sisa: LIM. |
-| B2 | X-2 | Status di LIM (daftar, tabel, hasil wawancara ulang) memakai chip terisi `UiChip` seperti mockup (`.chip c-ok/c-rv/c-n/c-er`); LD sudah (P7). |
-| B3 | X-4 | Label filter/form LIM yang membungkus `<select>`/`<input>` diganti `UiField` (label blok); LD sudah (P7). |
-| B4 | T3 | `UiChoiceGroup` (`.ac` mockup) dan `UiChatBubble` (`.msg.ai/.msg.me`) di `ui/`, menggantikan versi lokal `iv-ac`/`iv-msg` di B6, B10, B15 tanpa beda tampilan. |
-| B5 | IN-8 | Chip status INA yang bisa diklik membuka menu status berikut (`UiMenu`, pola menu button WAI-ARIA, keyboard penuh), menggantikan `select` native. |
-| B6 | TEN-4, TEN-3 | `UiSwitch` (`role="switch"`, `aria-checked`) di ui-kit; panel modul tenant memakai sakelar per modul + chip "Akses awal"; dua kartu berdampingan di bawah tabel ("Modul untuk {tenant}" dan "Buat tenant baru"); tenant pertama terpilih bawaan; baris tabel bisa dipilih. |
-| B7 | D4 | Kartu status modul Dashboard HR seragam: chip/Modul n · judul+deskripsi · batang · metrik + Buka. Batang dan metrik hanya dari data API yang ada; tanpa angka palsu. |
-| B8 | LG-01 | Halaman Masuk menampilkan informasi SSO perusahaan secara jujur; login tetap hanya link email (PD-10 B). |
+| B1 | X-3 | `UiBreadcrumb` di semua layar modul yang di mockup punya breadcrumb. Sisa satu-satunya: LIM. |
+| B2 | X-2 | Status di LIM memakai chip terisi `UiChip` seperti mockup. LD sudah (P7). |
+| B3 | X-4 | Label LIM yang membungkus `select`/`input` diganti `UiField`. LD sudah (P7). |
+| B4 | T3 | `UiChatBubble` (`.msg.ai/.msg.me`) dan `UiChoiceGroup` (`.ac`) di `ui/`, dipakai CC (`b10`) dan LIM (`b15`). `b6-iv` menyusul setelah P-A digabung (bagian 3.4). |
+| B5 | IN-8 | Chip status INA yang bisa diklik membuka menu status berikut (`UiMenu`, pola menu button WAI-ARIA), menggantikan `select` native. |
+| B6 | TEN-4, TEN-3 | `UiSwitch` (`role="switch"`, `aria-checked`); panel modul tenant dengan sakelar + chip "Akses awal"; dua kartu berdampingan di bawah tabel; tenant pertama terpilih; baris bisa dipilih. |
+| B7 | D4 | Kartu status modul Dashboard seragam 4 baris (chip/Modul n · judul+deskripsi · batang · metrik+Buka), tanpa angka palsu. |
+| B8 | LG-01 | Halaman Masuk memberi informasi SSO perusahaan secara jujur; login tetap hanya link email. |
 
-**Bukan sasaran:** API/migrasi baru (paket ini hanya `apps/web` + dokumen); B9/S3 (tidak dikerjakan, keputusan Andrian); layar EliteMentor mockup (baris 900, "Rencana belajar › EliteMentor") karena layar itu milik EliteMentor, bukan ELGOS; isi layar paket lain (P-A suara/check-in, P-C LNA/peran, P-D DraftView/LD-4/LD-10/Admin).
+**Bukan sasaran:** API, migrasi, flag baru; B9/S3; layar EliteMentor mockup baris 900 (milik EliteMentor); panel asisten B17 (`b17-msg`, mockup 1240–1242) dan percakapan verifikasi INA (`verif__turn`, `ActionVerificationView.vue`) untuk B4; isi layar paket lain (P-A suara/check-in, P-C LNA/peran, P-D DraftView/LD-4/LD-10/Admin).
 
-## 2. Baris mockup yang dicakup
+## 2. Baris mockup
 
-| Tiket | Baris mockup | Isi |
+| Tiket | Baris | Isi |
 | --- | --- | --- |
 | B1 | 1014 | `<div class="bc">Learning Impact Measurement</div>` |
-| B2 | 1029, 1042, 1050, 1064, 1088, 1090, 1097, 1105 | `<span class="chip {{ c.chip }}">` untuk Cakupan, Kesimpulan, Kekuatan bukti, status antrean (`QST`: `none` c-n, `sched` c-rv, `done` c-ok), temuan benchmark, ringkasan bukti |
-| B4 | CSS `.ac`, `.msg`, `.msg.ai`, `.msg.me`, `.chat`; 549–600, 1080–1083 | Gelembung chat dan tombol pilihan jawaban |
-| B5 | 719 (`inaItems`), 1790-an | `<button class="chip {{ i.chip }}" onClick="{{ i.toggle }}">` (Berjalan c-rv, Selesai c-ok) |
-| B6 | 1205–1216, CSS `.sw2` | Tabel tenant (baris `lk`, latar baris terpilih), grid `g2`: kartu modul dengan `sw2` + chip `c-rv` "Akses awal", kartu "Buat tenant baru" |
-| B7 | 244–253, `modules` 1783 | Kartu: chip + "Modul n", h3 + deskripsi, `.bar`, metrik + "Buka" |
-| B8 | 187 | `<button class="btn o"><span class="ms">badge</span>Masuk dengan SSO perusahaan</button>` |
+| B2 | 1029 (Cakupan), 1043 (Kesimpulan), 1051 (Kekuatan bukti), 1067 (status antrean), 1090/1091 (tag sumber + temuan benchmark), 1098 (indikator bisnis), 1106 (ringkasan bukti); data 1550–1588 | `.chip c-ok/c-rv/c-er/c-n` |
+| B4 | CSS `.msg`, `.msg.ai`, `.msg.me`, `.ac`; 1080–1081 (LIM) | Gelembung dan pilihan jawaban |
+| B5 | 717–718 (render), 1953–1955 (`inaItems`) | `<button class="chip {{ i.chip }}" onClick="{{ i.toggle }}">`: Berjalan c-rv ⇄ Selesai c-ok |
+| B6 | 1205–1216, CSS `.sw2` | Tabel tenant (baris `lk`), grid `g2`: kartu modul (`sw2` + `c-rv` "Akses awal"), kartu "Buat tenant baru" |
+| B7 | 244–253, 1783–1789 | Kartu modul: chip, h3+deskripsi, `.bar`, metrik + Buka |
+| B8 | 187 | Tombol outlined ikon `badge` "Masuk dengan SSO perusahaan" |
 
-## 3. Rancangan per tiket
+## 3. Rancangan
 
-### 3.1 B1 `UiBreadcrumb` (X-3)
+### 3.1 B1 breadcrumb LIM
 
-Kondisi kode: `ui/UiBreadcrumb.vue` sudah ada dan dipakai di CC, DNA, TNA (+ Kelola, Detail gap), IV, Tinjauan, INA, LI (Library, Program, Requests, Draft), LD, CP, Wawancara AI. LIM (`b15-lim/LearningImpactView.vue`) belum. Tidak ada lagi gaya lokal `cc-crumb`/`tna-bc`/`el-muted` untuk breadcrumb di `screens/` (diperiksa `grep`); penyatuan gaya cukup dengan menjadikan `UiBreadcrumb` satu-satunya sumber.
+`ui/UiBreadcrumb.vue` sudah dipakai di semua layar modul lain (CC, DNA, TNA, IV, Tinjauan, INA, LI ×4, LD, CP, Wawancara AI); tidak ada lagi gaya lokal `cc-crumb`/`tna-bc` di `screens/`. Perubahan hanya: LIM memakai `UiBreadcrumb` satu butir "Learning Impact Measurement" di atas H1 (mockup 1014 juga satu butir). Komponen tidak diubah (pemisah sudah `aria-hidden`).
 
-Perubahan:
-- LIM: `<UiBreadcrumb :items="[{ label: 'Learning Impact Measurement' }]" />` di atas H1 (mockup 1014).
-- Komponen (modern-web-guidance `breadcrumbs`): pemisah tidak lagi `<span>` di markup, tetapi CSS `li + li::before { content: "›" / ""; }` sehingga keluar dari pohon aksesibilitas tanpa `aria-hidden`; tampilan sama (12px, jarak 6px, warna `on-surface-variant`). Label `nav` tetap "Lokasi" (unik per halaman). Butir terakhir `aria-current="page"`; induk dengan `to` jadi tautan bergaris bawah.
-- Butir terakhir tetap teks (`span aria-current="page"`), bukan tautan seperti saran panduan: rute halaman sendiri tidak selalu punya alamat tunggal (tab/query), dan semua pemanggil memakai pola ini. [Penyimpangan kecil dari panduan, dicatat.]
+### 3.2 B2 chip status LIM
 
-### 3.2 B2 chip status LIM (X-2)
+Tipe nada di `screens/b15-lim/labels.ts` diganti `ChipTone` (tidak ada peta nada baru). Nilai per kunci, dari data mockup:
 
-- `b15-lim/labels.ts`: tipe nada `COVERAGE`, `VERDICT`, `STRENGTH`, `QUEUE_STATUS`, `RETENTION`, `APPLICATION`, `STATUS` (wawancara ulang karyawan, bila ada) diganti `ChipTone`. Pemetaan dari mockup: sukses → `success` (c-ok), sebagian/peringatan → `review` (c-rv), kritis → `critical` (c-er), tanpa data → `neutral` (c-n), info → `training` (c-tr). `QUEUE_STATUS` ikut `QST` mockup: `none` netral, `scheduled` review, `done` sukses.
-- `LearningImpactView.vue`, `ReinterviewResult.vue`, `ReinterviewView.vue`: `UiStatus` → `UiChip`.
-- Aksesibilitas: teks status tetap di dalam chip (bukan warna saja); chip tanpa ikon seperti mockup. Keputusan R3 (p8) tetap: `UiStatus` global tidak diubah.
-- Kontras: nada chip sudah dipakai LD/LI dan diuji di mode gelap lewat snapshot; tidak ada token baru.
+| Peta | Kunci → nada chip |
+| --- | --- |
+| `COVERAGE` | measured success (c-ok), partial review (c-rv), missing neutral |
+| `VERDICT` | terkonfirmasi success, retensi_turun critical (c-er), belum_diukur neutral (c-n) |
+| `STRENGTH` | strong success, moderate review (c-rv, "Indikasi sedang" 1563–1564), weak review, no_data neutral |
+| `QUEUE_STATUS` | none neutral (`QST` c-n; sebelumnya warning, berubah sengaja), scheduled review (c-rv), done success |
+| `RETENTION` | retention_drop critical, confirmed success, missing neutral |
+| `APPLICATION` | application_gap review, applied success, missing neutral |
+| `STATUS` (`ReinterviewView.vue`, daftar wawancara ulang karyawan) | open training, in_progress review, completed success |
+| tag sumber benchmark (`ReinterviewResult.vue`) | neutral (`chip c-n`, 1090) |
 
-### 3.3 B3 label LIM (X-4)
+`UiStatus` → `UiChip` di `LearningImpactView.vue`, `ReinterviewResult.vue`, `ReinterviewView.vue`. Teks status tetap di dalam chip. Kontras: nada chip yang sama sudah dipakai LI/LD; tidak ada token baru. [⏳ DITERIMA] kontras tidak diuji ulang otomatis (repo tidak memasang axe); risiko sama dengan chip LI/LD yang sudah ditinjau.
 
-- Pemilih rencana (`label.el-label` membungkus `select`, LIM baris 150) → `UiField id="lim-rencana" label="Rencana"`.
-- "Tanggal wawancara ulang" (baris 246) → `UiField id="lim-tanggal" label="Tanggal wawancara ulang"`.
-- `lim-row` tetap `align-items: end` sehingga tombol "Jadwalkan …" sejajar bawah dengan input.
-- `PlanForm.vue` memakai `legend.el-label` di `fieldset` (benar secara semantik) dan tidak diubah.
+### 3.3 B3 label LIM
 
-### 3.4 B4 `UiChoiceGroup` dan `UiChatBubble` (T3)
+- Pemilih rencana (tetap hanya bila `plans.length > 1`) → `UiField id="lim-rencana" label="Rencana"`; teks kecil `lim-small` dipertahankan di wadah. `.lim-plan` diganti `align-items: end` supaya tombol "Rencana baru" sejajar dengan select.
+- "Tanggal wawancara ulang" → `UiField id="lim-tanggal"`. `.lim-row` sudah `align-items: end`.
+- `PlanForm.vue` (`fieldset` + `legend`) tidak diubah.
 
-Antarmuka (modul kecil, perilaku di dalam):
-
-```
-UiChatBubble  props: from: 'ai' | 'me'; who?: string; pending?: boolean   slot: isi
-  → <div class="el-msg el-msg--ai|me [el-msg--pending]"><small v-if="who">{{who}}</small><slot/></div>
-UiChoiceGroup props: options: string[]; label: string; disabled?: boolean   emit: choose(option)
-  → <div class="el-acs" role="group" :aria-label="label"><button type="button" class="el-ac" …>
-```
-
-- CSS disalin persis dari `b6-iv/iv.css` (`.iv-msg*`, `.iv-acs`, `.iv-ac*`) ke komponen, dengan nama `el-*`. Kontainer `.iv-chat` (grid) tetap lokal karena tata letaknya milik layar.
-- Pemakai: B6 `PercakapanWawancara.vue` (gelembung + caption `pending`), B10 `InterviewSession.vue` (gelembung + pilihan jawaban), B15 `ReinterviewSession.vue` (gelembung). Tiga paket → memenuhi syarat "≥2 paket" di T3.
-- `data-testid` per gelembung tetap di pemanggil (diteruskan sebagai atribut, `inheritAttrs` bawaan).
-- Varian `.rad` (pilihan tunggal berbingkai) **tidak** dibuat: tidak ada pemakai di `screens/` saat ini (pola serupa `li-pick`/`aria-pressed` di LI/DNA bertata letak berbeda). Dicatat sebagai sisa T3.
-- `.sw2` diselesaikan di B6 (`UiSwitch`).
-- B17 `ShellExtra.vue` (`b17-msg`, panel asisten) tidak diubah: lebar maksimal 88% dan tata letak flex berbeda dari `.msg` layar.
-- Bukti "tanpa beda tampilan": e2e membandingkan gaya terhitung (`getComputedStyle`: radius, latar, padding, max-width) gelembung AI dan karyawan di halaman wawancara dengan nilai sebelum refaktor.
-
-### 3.5 B5 `UiMenu` + chip status INA (IN-8)
+### 3.4 B4 `UiChatBubble` dan `UiChoiceGroup`
 
 Antarmuka:
 
 ```
-UiMenu props: items: { value: string; label: string }[]; label: string (nama aksesibel tombol);
-       triggerClass?: string; disabled?: boolean
-       emit: select(value)      slot default: isi tombol pemicu
+UiChatBubble  props: from: 'ai' | 'me'; who?: string    slot: isi
+UiChoiceGroup props: options: string[]; label: string; disabled?: boolean    emit: choose(option)
+```
+
+- Gaya disalin dari `screens/b6-iv/iv.css` (`.iv-msg`, `.iv-msg--ai/--me`, `.iv-acs`, `.iv-ac`): gelembung radius 16 dengan sudut 4 di sisi pengirim, padding 12px 16px, max-width 78%, font 14px, `small` 11px; AI latar `surface-2`, karyawan latar `primary` teks `on-primary`; pilihan min-height 36, padding 8px 14px, radius 8, garis `outline`, latar `surface-card`.
+- Pemakai: CC `InterviewSession.vue` (gelembung + pilihan, ganti `iv-msg`/`iv-ac`) dan LIM `ReinterviewSession.vue` (gelembung, dan pilihan jawaban yang kini `UiButton outlined` menjadi `UiChoiceGroup` seperti `.ac` mockup 1081). Dua paket → syarat T3 "≥2 paket" terpenuhi.
+- `screens/b6-iv/PercakapanWawancara.vue` dan `iv.css` **tidak** diubah di paket ini: P-A sedang mengubah mode suara di berkas itu, dan iv.css punya selektor saudara (`.iv-acs + .iv-answer`, `.iv-chat + .iv-msg--pending`, `.iv-msg--pending.iv-msg--me`) serta tombol Ubah di dalam gelembung. [⏳ DITERIMA] gaya gelembung untuk sementara ada di dua tempat (iv.css untuk b6, `UiChatBubble` untuk b10/b15); migrasi b6 dicatat sebagai sisa T3 setelah P-A digabung.
+- `b10`/`b15` tetap mengimpor `../b6-iv/iv.css` untuk kelas tata letak lain (`iv-chat`, `iv-actions`, `iv-answer`). Karena `.iv-acs + .iv-answer` tidak lagi cocok di b10, `UiChoiceGroup` memberi margin bawah 8px dan `iv-answer` di b10/b15 tetap margin atas 16px seperti tanpa pilihan [ditimbang: selisih 8px di bawah grup pilihan b10, dicatat].
+- Varian `.rad` tidak dibuat (tidak ada pemakai). Bukti tanpa beda tampilan: test e2e membandingkan gaya terhitung dengan nilai literal di atas.
+
+### 3.5 B5 `UiMenu` dan chip status INA
+
+Mockup memakai chip toggle dua keadaan (Berjalan ⇄ Selesai). ELGOS punya empat status dengan 1–3 tujuan sah (`NEXT_STATUS`, `api/ina.ts`, sama dengan `TRANSITIONS` API), jadi toggle tidak cukup; daftar tiket meminta menu bersama (`daftar-sisa.md` P-B B5 "chip status INA dengan menu (komponen menu bersama)"). Karena itu chip membuka menu.
+
+Antarmuka:
+
+```
+UiMenu props: items: { value; label }[]; label (nama aksesibel pemicu dan menu); triggerClass?; disabled?
+       emit: select(value)   slot: isi pemicu
 ```
 
 Perilaku (modern-web-guidance `menu`, APG menu button):
-- Pemicu `<button type="button" aria-haspopup="menu" :aria-expanded>` dengan `commandfor`/`command="toggle-popover"`; menu `<div popover="auto" role="menu">` tepat setelah pemicu, berisi `<button role="menuitem" tabindex="-1">`.
-- `focusgroup` hanya didukung Chrome 150, jadi jalur cadangan panduan dipakai untuk semua peramban: peran `menu`/`menuitem` eksplisit dan skrip untuk ArrowUp/ArrowDown (melingkar), Home, End.
-- Buka dengan Enter/Space (native lewat invoker) → fokus ke butir pertama; ArrowDown pada pemicu membuka dan masuk; klik penunjuk membuka tanpa memindahkan fokus. Escape (light dismiss native) menutup dan fokus kembali ke pemicu. Tab menutup menu (`focusout` ke luar menu). Memilih butir: `emit('select')`, tutup, fokus ke pemicu.
-- `aria-expanded` disetel hanya di event `toggle`.
-- Posisi: CSS anchor positioning (`position-area: block-end span-inline-end` + `position-try-fallbacks: flip-block`), dibungkus `@supports (position-area: block-end)`; tanpa dukungan, posisi dihitung di event `toggle` (`position: fixed`, `left/top` di bawah pemicu, dijepit ke viewport). Menu berada di top layer, jadi tidak terpotong wadah tabel yang bergulir.
-- Tanpa animasi (opsional di panduan).
-- Pemanggil INA: `manage` → `UiMenu` dengan pemicu bergaya chip (`el-chip el-chip--{tone}` + ikon `expand_more`), `label="Status {judul}: {status}. Ubah status"`, item = `NEXT_STATUS[status]`. Bukan `manage` → `UiChip` (bukan lagi `UiStatus`) dengan nada yang sama. Nada: `new` training, `in_progress` review (c-rv mockup), `done` success (c-ok), `rejected` neutral.
-- `changeStatus(a, status)` menerima nilai langsung; galat → `formErrors` seperti sekarang (tidak ada `select` yang perlu dikembalikan).
-- KPI "klik status untuk ubah" tetap.
+- Pemicu `button[aria-haspopup=menu][aria-expanded][aria-controls]` dengan `popovertarget` (jalur cadangan panduan untuk invoker command; dukungan lebih panjang dari `commandfor`). Menu `div[popover=auto][role=menu]` tepat setelah pemicu, dinamai `aria-labelledby` pemicu; butir `button[role=menuitem][tabindex=-1]`. Id unik per instans dari `useId()`.
+- `focusgroup` baru di Chrome 150, jadi peran eksplisit dan skrip panah dipakai untuk semua peramban.
+- Papan ketik vs penunjuk: klik yang berasal dari Enter/Space punya `event.detail === 0` → menu dibuka dan fokus ke butir pertama di event `toggle`; klik penunjuk membuka tanpa memindah fokus. ArrowDown pada pemicu membuka (lewat `click()`) dan masuk. Di menu: ArrowUp/ArrowDown melingkar, Home, End; Tab menutup. Escape dan klik luar: light dismiss bawaan, fokus kembali ke pemicu. Memilih: `emit('select')`, tutup, fokus ke pemicu. `aria-expanded` disetel di event `toggle`. Fokus pindah ke luar menu (`focusout` dengan `relatedTarget` di luar) menutup menu; di Safari `relatedTarget` bisa null, menu lalu ditutup light dismiss saat klik berikutnya.
+- Posisi: anchor positioning dengan `anchor-name`/`position-anchor` unik per instans (gaya inline), dibungkus `@supports (position-area: block-end)`. Tanpa dukungan: posisi `fixed` dihitung saat dibuka dan menu ditutup bila halaman digulir. Menu di top layer, tidak terpotong wadah tabel.
+- `UiDataTable`: `[role="menu"]` dan `[popover]` ditambah ke daftar elemen interaktif supaya klik di menu (termasuk padding) tidak membuka formulir ubah baris INA.
+- INA: level `manage` → `UiMenu` dengan pemicu bergaya chip (`el-chip el-chip--{nada}` + ikon `expand_more`), label "Status {judul}: {status}. Ubah status", item `NEXT_STATUS[status]`; nonaktif selama `PATCH` berjalan. Level lain, atau status tanpa tujuan, → `UiChip` statis. Nada: new training, in_progress review (c-rv), done success (c-ok), rejected neutral.
+- [⏳ DITERIMA] Hanya Chromium yang terpasang untuk e2e; Firefox/WebKit tidak diuji otomatis (popover + `popovertarget` Baseline 2025).
 
-### 3.6 B6 `UiSwitch` + tata letak Tenant (TEN-4, TEN-3)
+### 3.6 B6 `UiSwitch` dan tata letak Tenant
 
-`UiSwitch`:
+`UiSwitch` props `modelValue`, `label`, `disabled?`; emit `update:modelValue`. Tombol `role="switch"` + `aria-checked` (APG, sesuai tiket dan `<button class="sw2">` mockup). Bukan `<input type="checkbox" switch>` (panduan `switch`): atribut `switch` hanya Safari, di Chromium tetap butuh peran manual. Tampilan `.sw2`: 40×22, radius 11, `surface-3`/`primary`, kenop putih 16px; transisi hanya bila `prefers-reduced-motion: no-preference`; fokus outline 2px; nonaktif opasitas 0.38. Atribut lain (mis. `aria-describedby`) diteruskan.
 
-```
-props: modelValue: boolean; label: string; disabled?: boolean   emit: update:modelValue(boolean)
-→ <button type="button" role="switch" :aria-checked="String(modelValue)" :aria-label="label" class="el-switch" :class="{ 'is-on': modelValue }"><i/></button>
-```
+`TenantsView.vue` (mockup 1205–1216):
+- Tabel: `selectedKey` = tenant terpilih (latar baris), klik baris memilih. Tombol "Modul" di kolom Aksi tetap sebagai cara papan ketik dan memberi `aria-pressed="true"` pada tenant terpilih, sehingga pilihan tidak hanya warna. Klik ulang baris terpilih memuat ulang modulnya.
+- Di bawah tabel `el-grid-2` rata atas (satu kolom di bawah 720px):
+  1. Kartu `section` "Modul untuk {nama}": judul `aria-live="polite"` (pergantian tenant diumumkan). Satu baris per modul: nama + chip `review` "Akses awal", baris kecil `{akses} · {status}` (status tetap `UiStatus` berikon agar "Dimatikan darurat" tetap bernada peringatan), sakelar di kanan (`label="Aktifkan {modul}"`, lebih deskriptif dari mockup yang memakai nama modul; `aria-describedby` ke baris kecil). Tanpa tenant: kartu "Modul tenant" berisi "Pilih tenant di tabel untuk melihat modulnya."
+  2. Kartu `section` "Buat tenant baru": formulir yang sama (nama, email, nama admin opsional, ID tenant bila KMS, Periksa → Buat tenant), selalu tampil; tombol "Buat tenant baru" dan "Batal" dihapus. Setelah berhasil formulir dikosongkan (`checked = null`).
+- Sakelar tidak optimis: semua sakelar nonaktif selama `PUT` berjalan; nilai baru dari jawaban API; galat → nilai lama tetap + `UiNote critical`. Token permintaan: bila tenant terpilih berganti sebelum jawaban, jawaban (dan galat) tidak ditulis ke panel tenant baru.
+- Galat formulir (`formErrors`) dan galat aksi tabel (`errors`, kirim ulang undangan) dipisah. Pesan bentuk data modul salah: "Data modul tidak bisa dibaca. Pilih tenant lagi atau muat ulang halaman." (tidak ada lagi tombol Tutup).
+- C8: tenant pertama terpilih bawaan dan tenant baru langsung terpilih (sudah ada, dipertahankan). Brief P-B "pertahankan centang 8 modul di form Buat tenant (gap C8)" dibaca sebagai perilaku C8 ini: spek demo 25 Nov §C8 mencatat form mockup tidak punya centang modul.
+- R8-1 di API dan `UsersView` tidak disentuh. NFR-01: wadah gulir tabel modul lama dihapus karena diganti daftar.
 
-- Tampilan `.sw2` mockup: 40×22, radius 11, latar `surface-3`, aktif `primary`, kenop putih 16px bergeser 3→21px (transisi hanya di `prefers-reduced-motion: no-preference`). Fokus `:focus-visible` outline 2px primary. Nonaktif: opasitas 0.38, `cursor: not-allowed`.
-- Pilihan tombol `role="switch"` (APG) dan bukan `<input type="checkbox" switch>` (panduan `switch`): atribut `switch` hanya didukung Safari, sehingga di Chromium tetap butuh polyfill/peran manual; tiket meminta `role="switch"` + `aria-checked` dan mockup memakai `<button>`. [Penyimpangan dari panduan, dicatat.]
+### 3.7 B7 kartu status modul Dashboard
 
-Tata letak `TenantsView.vue` (mockup 1205–1216):
-- Tabel tenant: `selectedKey` = id tenant terpilih; klik baris → pilih tenant (memuat modulnya). Kolom Aksi tetap ada: tombol "Modul" (cara papan ketik untuk memilih; di grid kecil diberi `aria-pressed` saat terpilih) dan "Kirim ulang undangan".
-- Di bawah tabel: `div.el-grid.el-grid-2` (rata atas) berisi dua `UiCard`:
-  1. "Modul untuk {nama}" (`section` berlabel): satu baris per modul: nama + chip `review` "Akses awal" (bila `earlyAccess`) dan teks kecil abu-abu `{akses} · {status}` (dipindah dari kolom tabel lama, tetap jujur soal "Menyala, menunggu langganan" dan "Dimatikan darurat"); `UiSwitch` di kanan, `label="Aktifkan {modul}"`, `modelValue = flagOn`, `disabled = !available`. Memuat → "Memuat modul…"; galat → `UiNote critical`; catatan audit tetap di bawah. Tombol "Tutup" dihapus (kartu selalu tampil seperti mockup).
-  2. "Buat tenant baru": formulir yang sekarang (nama, email admin, nama admin opsional, ID tenant bila KMS, Periksa → Buat tenant, hasil slug), selalu tampil; tombol "Buat tenant baru" di toolbar tabel dan "Batal" dihapus. Ringkasan galat formulir di dalam kartu ini; galat aksi tabel (kirim ulang) tetap di atas tabel.
-- Tenant pertama terpilih bawaan (sudah ada: `autoOpened`, gap C8) dan tenant yang baru dibuat langsung terpilih dan modulnya tampil (C8). "Pertahankan centang 8 modul (C8)" dibaca sebagai perilaku C8 ini: spek demo 25 Nov §C8 mencatat form mockup tidak punya centang modul; delapan sakelar modul tampil tanpa klik untuk tenant terpilih, termasuk tenant baru. Form tidak ditambah field.
-- R8-1 (Super Admin hanya memulihkan Admin Tenant) ada di API dan `UsersView`; tidak disentuh.
-- NFR-01 (PR #69): grid dua kolom menjadi satu kolom di bawah 720px (aturan `el-grid-2` yang ada); tabel tenant tetap di wadah gulir `UiDataTable`. Wadah gulir tabel modul `sa__scroll` dihapus karena tabel modul diganti daftar; `nfr-ponsel.spec.ts` harus tetap hijau (tanpa gulir horizontal halaman pada 390px).
+Batang di mockup adalah angka contoh (70/35/45/30/10) dengan kalimat kemampuan yang memuat angka contoh; API B3 hanya mengirim `active`, `parts` (LNA), `kpis.employeesAnalyzed`, `people`. Tiket meminta batang/metrik dari data yang ada dan baris konsisten tanpa angka palsu:
 
-### 3.7 B7 kartu status modul Dashboard (D4)
+| Kasus | Baris batang | Baris metrik |
+| --- | --- | --- |
+| LNA aktif, `employeesAnalyzed` ada, `people > 0` | `UiProgressBar` = min(100, round(employeesAnalyzed/people×100)), label "Pegawai dianalisis" | "{n} dari {people} pegawai dianalisis" |
+| LNA aktif tanpa angka | ruang kosong setinggi batang (`aria-hidden`) | bagian aktif ("CCA · DNA · TNA · INA") |
+| Modul lain aktif | ruang kosong | "Metrik modul belum tersedia di dashboard" |
+| Belum aktif | ruang kosong | "Modul belum aktif" |
 
-Data yang ada di `GET /api/dashboard`: `modules[].active`, `modules[].parts[]` (LNA: cca/dna/tna/ina aktif atau tidak), `kpis.employeesAnalyzed`, `people`. Tidak ada angka per modul untuk LI, LD, LIM, CP.
+Ruang kosong, bukan batang 0% (0% berarti angka nol). Kartu `display:flex; column`, baris metrik `margin-top:auto`, grid kartu `grid-auto-rows: 1fr` sehingga tinggi seragam. Ikon chip dihapus (mockup tanpa ikon; teks status tetap). Dashboard tim memakai kartu yang sama (`people` sudah dibatasi `visibleEmployeeScope()` di API).
 
-Susunan kartu (tinggi seragam, `UiCard` flex kolom; baris bawah `margin-top: auto`):
-1. Chip status + "Modul n" (sudah).
-2. Judul + deskripsi (sudah).
-3. Baris batang dengan tinggi tetap 8px:
-   - LNA aktif, `employeesAnalyzed` bukan null, `people > 0`: `UiProgressBar value = round(employeesAnalyzed / people × 100)`, label "Pegawai dianalisis".
-   - Selain itu: wadah kosong setinggi batang (`aria-hidden="true"`), **bukan** batang 0% (batang 0% berarti angka "nol", yang tidak benar).
-4. Metrik + Buka:
-   - LNA dengan angka: "{n} dari {people} pegawai dianalisis" (definisi sama dengan KPI "Pegawai dianalisis").
-   - Modul aktif lain: daftar bagian aktif bila ada (LNA tanpa angka: "CCA · DNA · TNA · INA"), selain itu "Belum ada metrik".
-   - Modul belum aktif: "Modul belum aktif".
-   - "Buka" di kanan bila rute bisa dibuka (sudah).
-- Nada chip tetap (aktif `success`, belum `neutral`); tidak ada status "Baru/Konsep" karena API tidak mengirimnya.
-- Dashboard tim (atasan) memakai kartu yang sama; `people` sudah dibatasi `visibleEmployeeScope()` di API.
+### 3.8 B8 informasi SSO di halaman Masuk
 
-### 3.8 B8 SSO di halaman Masuk (LG-01)
+Keadaan SSO tiga: `unknown` (organisasi kosong, sedang ditanya, atau API gagal), `on`, `off` (API menjawab `sso: false` untuk organisasi yang terisi).
 
-Kondisi: tombol "Masuk dengan SSO perusahaan" sudah ada di balik `ssoEnabled` (flag organisasi `auth.sso`, default mati; endpoint `/auth/sso/start` stub). Pada flag mati (semua tenant hari ini) tidak ada apa pun tentang SSO, sehingga UAT LG-01 mencatat "badge SSO perusahaan (mockup) tidak ditemukan".
+| Keadaan | Tampil |
+| --- | --- |
+| `on` | tombol outlined "Masuk dengan SSO perusahaan" (yang ada; endpoint masih stub, [⏳ DITERIMA] di luar paket) |
+| `off` | baris info berikon `badge`: "SSO perusahaan belum diaktifkan untuk organisasi ini. Masuk lewat link email." (mode kata sandi: "… Masuk dengan kata sandi atau link email.") |
+| `unknown` + organisasi kosong | baris info: "Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda." |
+| `unknown` lain (sedang ditanya / API gagal) | tidak ada |
 
-Keputusan (PD-10 B, tidak menambah tombol mati): bila `ssoEnabled` salah, tampilkan satu baris informasi di bawah tombol utama, dengan ikon `badge` seperti mockup:
-
-> "SSO perusahaan belum diaktifkan untuk organisasi Anda. Masuk lewat link email."
-
-- Bukan tombol, bukan tautan; `p` biasa dengan ikon dekoratif (`aria-hidden`). Tidak ada `role="status"` (bukan perubahan dinamis yang perlu diumumkan).
-- Bila `ssoEnabled` benar, tombol SSO outlined yang ada tampil dan baris informasi hilang.
-- Mode kata sandi (dev/staging) memakai aturan yang sama.
-- Alternatif yang ditolak: tombol SSO nonaktif (`disabled`) — terlihat seperti fitur rusak dan tidak terbaca pembaca layar di sebagian peramban; tombol aktif yang memunculkan galat — melanggar "jangan menambah tombol yang tidak berfungsi".
+Baris info `p` biasa di bawah tombol (sebelum teks bantuan link), ikon `aria-hidden`, tanpa `role="status"`: isinya keterangan sekunder yang terbaca berurutan, dan live region akan menyela setiap kali organisasi diketik. Tidak ada tombol SSO nonaktif atau tombol yang memunculkan galat. Catatan UAT LG-01: badge SSO mockup ditampilkan sebagai informasi, bukan tombol (PD-10 B).
 
 ## 4. Data, migrasi, endpoint, flag
 
-Tanpa migrasi, tanpa endpoint baru, tanpa flag baru (perubahan tata letak/komponen paritas, sesuai brief). Tidak ada query data bisnis yang berubah; aturan tenant, `requireSubmodule()`, `visibleEmployeeScope()` tidak tersentuh. Kode bersama yang disentuh (reviewer Andrian, aturan 7): `apps/web/src/ui/*`.
+Tanpa migrasi, endpoint, atau flag baru (perubahan tata letak/komponen paritas). Query dan aturan tenant, `requireSubmodule()`, `visibleEmployeeScope()` tidak tersentuh. Kode bersama yang disentuh (reviewer Andrian, CLAUDE.md aturan 7): `apps/web/src/ui/*` termasuk `UiDataTable.vue`.
 
-## 5. Aturan dan keputusan yang dirujuk
+## 5. Test (merah dulu, lalu hijau)
 
-- R3 (p8): chip terisi per layar, `UiStatus` global tetap.
-- PD-10 B: login hanya link email; SSO di balik flag `auth.sso`.
-- C8 (demo 25 Nov): panel modul selalu tampil untuk tenant pertama dan tenant baru; form tanpa centang.
-- R8-1: tidak disentuh.
-- B0 §4/§11: komponen bersama di `ui/`, ditampilkan di `/ui-kit`; sakelar ditunda B0 sampai paket pertama yang butuh (paket ini).
-- K-D3 (gaps-shell): metrik modul butuh data API; paket ini hanya memakai data yang ada.
+E2E Playwright, API di-mock (`page.route`):
+- `ui-kit.spec.ts`: sakelar (peran, `aria-checked` lewat klik dan Space, nonaktif); menu (Tab tidak membuka, ArrowDown membuka dan masuk, panah melingkar, Home/End, Enter memilih + fokus ke pemicu, Escape menutup + fokus ke pemicu, klik penunjuk membuka tanpa memindah fokus, dua menu di halaman yang sama punya id berbeda); gelembung dan pilihan jawaban (gaya terhitung = nilai literal 3.4).
+- `super-admin.spec.ts`: dua kartu berdampingan di bawah tabel; tenant pertama terpilih; klik baris memilih; sakelar memanggil `PUT`; nonaktif selama berjalan; jawaban tenant lama tidak menimpa tenant baru; chip Akses awal; formulir selalu tampil dan dikosongkan setelah berhasil; C8.
+- `improvement-needs.spec.ts`: chip membuka menu dengan transisi sah; klik pilihan → `PATCH`; keyboard; Escape; klik di menu tidak membuka formulir; level baca melihat chip statis.
+- `lim.spec.ts`: breadcrumb; status antrean chip; tanpa `.el-status`; `UiField` untuk Rencana dan Tanggal.
+- `lim-wawancara-ulang.spec.ts`, `cca-wawancara.spec.ts`: gelembung `UiChatBubble`; pilihan jawaban `UiChoiceGroup` (grup "Pilihan jawaban").
+- `dashboard.spec.ts`: empat kasus tabel 3.7; tinggi kartu seragam.
+- `login.spec.ts`: tiga keadaan tabel 3.8.
+- `nfr-ponsel.spec.ts` tetap hijau.
+- Snapshot yang diperbarui: `ui-kit-terang/gelap.png` (bagian baru), `dashboard-hr-terang/gelap.png` (kartu modul). Snapshot lain tidak boleh berubah.
 
-## 6. Test (ditulis dulu, merah lalu hijau)
+E2E dijalankan dengan config lokal tak dikomit (port 4194, `reuseExistingServer: false`) karena port 4174 dipakai worktree paket lain.
 
-E2E Playwright (API di-mock `page.route`):
-- `ui-kit.spec.ts`: (a) `UiSwitch` peran `switch`, `aria-checked` berubah lewat klik dan Space, nonaktif tidak berubah; (b) `UiMenu` keyboard: Tab ke pemicu tidak membuka, ArrowDown membuka dan fokus butir pertama, ArrowUp melingkar ke butir terakhir, End/Home, Enter memilih (hasil tampil) dan fokus kembali ke pemicu, Escape menutup dan fokus kembali, `aria-expanded` sinkron; klik penunjuk membuka; (c) `UiBreadcrumb` pemisah tidak ada di pohon aksesibilitas (tidak ada teks "›" di markup) dan butir terakhir `aria-current="page"`; (d) `UiChoiceGroup` + `UiChatBubble` tampil di ui-kit.
-- `lim.spec.ts`: breadcrumb "Learning Impact Measurement" (`nav` "Lokasi"); status antrean berupa chip (`.el-chip`) dengan teks; tidak ada `.el-status` di LIM; label "Tanggal wawancara ulang" dan "Rencana" memakai `UiField` (`label[for]`).
-- `improvement-needs.spec.ts`: HR membuka menu status lewat chip, memilih "Selesai" → `PATCH` dengan `status: done`; keyboard (ArrowDown, Enter); tanpa `select` status; non-manage melihat chip tanpa tombol.
-- `super-admin.spec.ts`: dua kartu berdampingan di bawah tabel; tenant pertama terpilih dan delapan sakelar `role="switch"` tampil tanpa klik; klik baris tenant kedua memilihnya (`aria-checked` mengikuti `flagOn`), sakelar memanggil `PUT` modul; chip "Akses awal"; formulir "Buat tenant baru" selalu tampil; tenant baru langsung terpilih (C8).
-- `dashboard.spec.ts`: kartu LNA menampilkan batang + "n dari m pegawai dianalisis"; modul tanpa data tidak punya `progressbar` dan menampilkan "Belum ada metrik"/"Modul belum aktif"; tinggi lima kartu sama.
-- `login.spec.ts`: flag SSO mati → teks "SSO perusahaan belum diaktifkan…" tampil, tidak ada tombol SSO; flag menyala → tombol SSO tampil, teks informasi tidak.
-- `iv.spec.ts` / `lim-wawancara-ulang.spec.ts` / `cca-wawancara.spec.ts`: gaya terhitung gelembung (`border-radius`, latar, `max-width`) sama dengan nilai sebelum refaktor; pilihan jawaban `.el-ac` tetap tombol dalam `role="group"` "Pilihan jawaban".
-- `nfr-ponsel.spec.ts` (PR #69) tetap hijau.
-- Snapshot visual: `ui-kit-*.png` dan `dashboard-hr-*.png` diperbarui (komponen baru; baris batang D4). Snapshot lain tidak boleh berubah.
+## 6. Daftar perubahan berkas
 
-## 7. Daftar perubahan berkas
-
-- [ ] `apps/web/src/ui/UiBreadcrumb.vue`: pemisah CSS.
-- [ ] `apps/web/src/ui/UiSwitch.vue` (baru).
-- [ ] `apps/web/src/ui/UiMenu.vue` (baru).
-- [ ] `apps/web/src/ui/UiChatBubble.vue` (baru).
-- [ ] `apps/web/src/ui/UiChoiceGroup.vue` (baru).
-- [ ] `apps/web/src/ui/index.ts`: ekspor empat komponen baru.
+- [ ] `apps/web/src/ui/UiSwitch.vue` (baru), `UiMenu.vue` (baru), `UiChatBubble.vue` (baru), `UiChoiceGroup.vue` (baru), `index.ts`, `UiDataTable.vue` (daftar elemen interaktif).
 - [ ] `apps/web/src/screens/ui-kit/UiKitView.vue`: contoh empat komponen baru.
-- [ ] `apps/web/src/screens/b15-lim/{LearningImpactView,ReinterviewResult,ReinterviewView,ReinterviewSession}.vue`, `labels.ts`: breadcrumb, chip, `UiField`, `UiChatBubble`.
-- [ ] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css`: `UiChatBubble`; hapus CSS gelembung/pilihan lokal yang sudah pindah.
-- [ ] `apps/web/src/screens/b10-core-competencies/InterviewSession.vue`: `UiChatBubble`, `UiChoiceGroup`.
-- [ ] `apps/web/src/screens/b9-ina/ImprovementNeedsView.vue`: `UiMenu` chip status.
-- [ ] `apps/web/src/screens/b12-super-admin/TenantsView.vue`: dua kartu, `UiSwitch`, baris bisa dipilih.
-- [ ] `apps/web/src/screens/b3-dashboard/DashboardView.vue`: kartu 3 baris + batang/metrik.
-- [ ] `apps/web/src/views/LoginView.vue`: informasi SSO.
-- [ ] E2E di bagian 6 + snapshot yang diperbarui.
-- [ ] `CONTEXT.md`: istilah "Akses awal" (langkah 0).
-- [ ] `docs/designs/paritas-mockup/gaps-*.md`: baris X-2, X-3, X-4, T3, IN-8, TEN-3, TEN-4, D4 → **Ditutup** (rujukan spek ini); LG-01 dicatat di `gaps-shell.md` bagian login.
-- [ ] `docs/designs/poc30-pb-pr.md`.
+- [ ] `apps/web/src/api/platform.ts`: pesan bentuk data modul.
+- [ ] `apps/web/src/screens/b12-super-admin/TenantsView.vue`.
+- [ ] `apps/web/src/screens/b9-ina/ImprovementNeedsView.vue`.
+- [ ] `apps/web/src/screens/b15-lim/{LearningImpactView,ReinterviewResult,ReinterviewView,ReinterviewSession}.vue`, `labels.ts`, `lim.css`.
+- [ ] `apps/web/src/screens/b10-core-competencies/InterviewSession.vue`.
+- [ ] `apps/web/src/screens/b3-dashboard/DashboardView.vue`.
+- [ ] `apps/web/src/views/LoginView.vue`.
+- [ ] E2E (bagian 5) dan snapshot.
+- [ ] `CONTEXT.md` (istilah Akses awal), `docs/designs/b0-fondasi-ui.md` §4 (komponen baru), `docs/designs/paritas-mockup/gaps-*.md` (X-2, X-3, X-4, T3, IN-8, TEN-3, TEN-4, D4 → Ditutup; LG-01 di `gaps-shell.md`), `docs/designs/poc30-pb-pr.md`.
 
-## 8. Asumsi dan risiko
+## 7. Asumsi dan risiko
 
-- [⚠️ BELUM TERVERIFIKASI] Chromium Playwright mendukung invoker command (`commandfor`); bila tidak, `UiMenu` memakai `popovertarget` (cadangan panduan). Diverifikasi oleh test keyboard ui-kit.
-- [⏳ DITERIMA] P-A mungkin mengubah `PercakapanWawancara.vue`/`iv.css` (mode suara). Perubahan B4 di berkas itu dibatasi pada elemen gelembung; konflik merge, bila ada, kecil dan diselesaikan sesi induk. Test: `iv.spec.ts`, `iv-suara.spec.ts`.
-- [⏳ DITERIMA] Snapshot visual `ui-kit` dan `dashboard-hr` diperbarui di mesin ini; toleransi 2% sama untuk CI.
-- [⏳ DITERIMA] Varian `.rad` T3 tidak dibuat (tanpa pemakai); T3 ditutup dengan catatan.
+- [⏳ DITERIMA] P-A mengubah `screens/b6-iv`; paket ini tidak menyentuh berkas itu (3.4).
+- [⏳ DITERIMA] Snapshot visual diperbarui di mesin ini; toleransi 2% di CI.
+- [⏳ DITERIMA] Firefox/WebKit tidak diuji otomatis (3.5).
+- [⏳ DITERIMA] Tombol SSO saat flag menyala masih memanggil stub (3.8, B1).
+
+## 8. Drift
+
+(diisi langkah 6)
 
 ## 9. Review egm
 
-(diisi langkah 2–3)
+### Review spek (ikan mas dijalankan sesi induk, 4 lensa, 30 Nov)
 
-## 10. Drift
+Sesi subagent P-B tidak punya tool Agent; sesi induk menjalankan subagent `egm-zoom-out`, `egm-comprehension`, `egm-design`, `egm-implementation-readiness` dengan bahan spek f6f6ae2, kode, mockup, dan dokumen sumber saja. Triase (`egm-resolve`):
 
-(diisi langkah 6)
+| # | Lensa | Temuan | Keputusan |
+| --- | --- | --- | --- |
+| Z1 | zoom-out (berat) | B5 `UiMenu` berlebihan; mockup chip toggle; pakai `select` bergaya chip | **Tolak (CONTEST)**: `daftar-sisa.md` P-B B5 meminta "chip status INA dengan menu (komponen menu bersama)"; ELGOS punya 4 status dengan 1–3 tujuan (`NEXT_STATUS`), toggle dua keadaan tidak cukup. Bagian yang sah diperbaiki: jalur `popovertarget` (D10/R1), rincian di komponen, alasan beda dari mockup ditulis di 3.5 |
+| Z2 | zoom-out (berat) | B4 `UiChoiceGroup` satu paket; konflik P-A di b6 | **Perbaiki sebagian**: b6 tidak disentuh (ditunda sampai P-A digabung); LIM memakai `UiChoiceGroup` untuk pilihan jawaban sesuai `.ac` mockup 1081 → dua paket |
+| Z3 | zoom-out (berat) | B7 batang mockup = tingkat kematangan, bukan metrik | **Perbaiki sebagian**: tiket meminta batang/metrik dari data API yang ada; satu-satunya data nyata (pegawai dianalisis) dipakai untuk LNA, modul lain tanpa batang dan tanpa kalimat berangka (tabel 3.7). Kalimat kemampuan mockup ditolak karena memuat angka contoh |
+| Z4/D17 | zoom-out, design | Tulis ulang pemisah breadcrumb tidak perlu | **Perbaiki**: komponen tidak diubah |
+| Z5/C1/D11/R9 | semua (berat di comprehension) | Kalimat SSO salah saat organisasi kosong/memuat/galat; mode sandi | **Perbaiki**: tiga keadaan (3.8). Alasan tanpa `role="status"` ditulis ulang |
+| Z6 | zoom-out | `input checkbox role=switch` | **Tolak**: mockup `<button>`, tiket meminta `aria-checked`; gaya `.sw2` langsung tanpa `appearance` |
+| Z7/C6/D3/R7 | semua | Reset formulir dan pisah galat | **Perbaiki** + test |
+| Z8/C3/C13/R13 | | Nomor baris dan letak `STATUS` | **Perbaiki** (bagian 2, 3.2) |
+| Z9 | | Rincian implementasi di spek | **Perbaiki sebagian**: markup dipindah ke komponen; nilai acuan test tetap di spek karena jadi sumber kebenaran test |
+| Z10/C7/D12/R10 | | Ikon chip dashboard, grid tinggi | **Perbaiki** (3.7) |
+| Z11 | | Jangan tambah peta nada | **Perbaiki** (3.2) |
+| Z12 | | Asisten juga pakai `.msg/.ac` | **Tolak**: tata letak panel beda (lebar 88%), di luar sasaran |
+| C2 | comprehension | Kode "B" ganda | **Perbaiki** (bagian 0) |
+| C4/D6/R5 | | LIM pilihan jawaban tidak konsisten | **Perbaiki**: diputuskan `UiChoiceGroup` |
+| C5/D1 | comprehension, design (berat) | Sakelar saat PUT berjalan/gagal; tanpa token, jawaban tenant A menimpa B | **Perbaiki**: tidak optimis, nonaktif saat berjalan, token permintaan; test merah f99d5ef |
+| C8/R2 | | Mekanisme Enter vs klik | **Perbaiki**: `event.detail === 0` |
+| C9 | | Hubungan PR #69 | **Perbaiki** (bagian 0) |
+| C10/C11/C20 | | Istilah dan path | **Perbaiki** (bagian 0) |
+| C12/D4/R8 | | `aria-pressed`, pilihan hanya warna, pengumuman | **Perbaiki**: `aria-pressed` di semua ukuran, judul `aria-live` |
+| C14/D7 | | Selektor saudara iv.css | **Perbaiki**: iv.css tidak diubah; selisih margin dicatat (3.4) |
+| C15/R6 | | Nilai acuan test gaya | **Perbaiki** (3.4) |
+| C16/D2 | comprehension, design (berat) | Klik di menu merambat ke baris INA | **Perbaiki**: `UiDataTable` INTERACTIVE + test |
+| C17 | | Menu beda dari toggle mockup | **Perbaiki** (3.5) |
+| C18 | | Nada "Dimatikan darurat" hilang | **Perbaiki**: status tetap `UiStatus` |
+| C19 | | `v-if` pemilih rencana | **Perbaiki** (3.3) |
+| D5 | design | Tanpa tenant; sakelar nonaktif keluar dari Tab; label | **Perbaiki sebagian**: kartu placeholder, `aria-describedby`; `disabled` tetap (sakelar nonaktif tidak bisa dipakai; keterangannya di teks baris); label dicatat |
+| D8 | | `anchor-name` unik | **Perbaiki** + test dua menu |
+| D9 | | busy saat PATCH, fokus setelah muat ulang, NEXT_STATUS kosong | **Perbaiki**: nonaktif saat berjalan, chip statis bila kosong; fokus kembali ke pemicu yang sama (baris berkunci id, komponen tidak dibuat ulang) |
+| D10/R1 | design, readiness (berat) | `commandfor` tanpa cadangan runtime | **Perbaiki**: `popovertarget` jalur utama; tutup saat gulir pada posisi cadangan |
+| D13 | | "12 dari 10", teks "Belum ada metrik" | **Perbaiki**: batang dijepit 100, teks baru |
+| D14 | | Nada `none` antrean berubah; klaim kontras snapshot | **Perbaiki**: perubahan dicatat; klaim kontras dicabut, risiko ⏳ |
+| D15 | | Tag sumber | **Perbaiki** (3.2) |
+| D16/R11 | | `.lim-plan` align | **Perbaiki** (3.3) |
+| D18/R14 | | Daftar snapshot dan berkas | **Perbaiki** (5, 6) |
+| D19 | | Tombol SSO stub | **Dicatat** ⏳ |
+| D20 | | Tanpa risiko multi-tenant lain | Diterima |
+| R3 | readiness | `STRENGTH.moderate` salah | **Perbaiki**: review (c-rv) |
+| R12 | | cadangan `content` | Gugur (Z4) |
