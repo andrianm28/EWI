@@ -144,8 +144,10 @@ describe('KPI dan insight', () => {
       expect(actions).toEqual([]);
       expect(insights.map((i) => i.key)).toEqual(['inactive:r']);
     });
-    it('menyarankan lagi setelah 24 jam', () => {
-      const old = { lastRemindedAt: '2026-12-09T05:00:00Z' }; // tepat 24 jam
+    it('menyarankan lagi setelah lewat 24 jam, sama dengan batas klaim REMINDER_RECENT (last < now - 24 jam)', () => {
+      const exact = { lastRemindedAt: '2026-12-09T05:00:00.000Z' }; // tepat 24 jam: klaim masih ditolak, jadi belum disarankan
+      expect(buildInsights([confirmRow(exact), inviteRow(exact), remindRow(exact)], TODAY, NOW).actions).toEqual([]);
+      const old = { lastRemindedAt: '2026-12-09T04:59:59.999Z' }; // 24 jam + 1 ms
       const { actions } = buildInsights([confirmRow(old), inviteRow(old), remindRow(old)], TODAY, NOW);
       expect(actions.map((a) => a.key)).toEqual(['confirm:k', 'invite:g', 'remind:r']);
     });
