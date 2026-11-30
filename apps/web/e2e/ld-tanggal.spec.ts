@@ -19,6 +19,8 @@ test('parseTanggal menerima format mockup (nama bulan Indonesia) dan ISO', () =>
 test('parseTanggal menolak tanggal yang tidak sah atau ambigu', () => {
   for (const s of ['', 'besok', '20 Jan', '20 Jan 27', '31 Feb 2027', '29 Feb 2027', '32 Jan 2027', '0 Jan 2027', '20 Janu 2027', '01/02', '20/13/2027', '2027-02-30', '20 Jan 2027 lagi',
     // triase review: format angka (hari/bulan ambigu) dan nama bulan Inggris ditolak
-    '20/01/2027', '01/02/2027', '20-1-2027', '5 Oct 2027', '24 Dec 2026', '1 May 2027', '17 Aug 2027'])
+    '20/01/2027', '01/02/2027', '20-1-2027', '5 Oct 2027', '24 Dec 2026', '1 May 2027', '17 Aug 2027',
+    // kunci bawaan objek bukan nama bulan
+    '20 constructor 2027', '20 tostring 2027', '20 __proto__ 2027'])
     expect(parseTanggal(s), s).toBeNull()
 })
