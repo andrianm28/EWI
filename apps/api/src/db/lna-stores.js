@@ -140,7 +140,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async get(tenantId, userId) {
       return one(`SELECT u.id, u.name, u.email, u.employee_id AS "employeeId", u.role, u.supervisor_id AS "supervisorId",
-                         u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName"
+                         u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", u.department
                     FROM users u LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id
                    WHERE u.tenant_id = :tenantId AND u.id = :userId`, { tenantId, userId });
     },
