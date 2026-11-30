@@ -32,6 +32,14 @@ const COLUMNS: UiColumn[] = [
   { key: 'aksi', label: 'Aksi' },
 ]
 const rows = computed(() => jobs.value as unknown as Record<string, unknown>[])
+// P-D JOB-1: kalimat mockup "Saat ini baru {jabatan} yang tersedia." dari jabatan yang kamusnya tersedia (≤ 3 nama)
+const LIST = new Intl.ListFormat('id', { type: 'conjunction' })
+const availableSentence = computed(() => {
+  const names = jobs.value.filter((j) => j.dictionary === 'tersedia').map((j) => j.name).sort((a, b) => a.localeCompare(b, 'id'))
+  if (!names.length) return ''
+  const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} jabatan lain`] : names
+  return `Saat ini baru ${LIST.format(shown)} yang tersedia.`
+})
 const asJob = (row: Record<string, unknown>) => row as unknown as JobRole
 const sourceText = (j: JobRole) => {
   if (!j.sources.length) return 'Belum ada lokakarya DACUM'
@@ -85,7 +93,7 @@ async function openDictionary(j: JobRole) {
   <AppShell>
     <AdminLinks current="jobs" />
     <h1 class="el-h1">Jabatan &amp; kamus kompetensi</h1>
-    <p class="el-muted adm__lead">Setiap jabatan memiliki kamus kompetensi dan kurikulum Basic · Intermediate · Advanced sendiri.</p>
+    <p class="el-muted adm__lead">Setiap jabatan memiliki kamus kompetensi dan kurikulum Basic · Intermediate · Advanced sendiri.{{ !loading && !loadError && availableSentence ? ` ${availableSentence}` : '' }}</p>
 
     <UiNote v-if="loadError" tone="critical">{{ loadError }}</UiNote>
     <p v-else-if="loading" class="el-muted">Memuat jabatan…</p>
