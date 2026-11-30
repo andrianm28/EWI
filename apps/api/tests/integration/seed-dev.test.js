@@ -240,6 +240,37 @@ run('seed-dev: tenant demo untuk demo langsung (Postgres)', () => {
     expect(antrean.find((x) => x.userId === ids.memberIds[1])).toMatchObject({ status: 'scheduled' });
   });
 
+  test('A1 poc30: Atasan Demo juga pimpinan; Karyawan (saya) → Atasan memilih supervisor, Dashboard tim 200', async () => {
+    const spv = (await c.query(`SELECT id FROM users WHERE tenant_id = $1 AND email = 'spv@demo.test'`, [ids.tenantId])).rows[0];
+    await c.query(`INSERT INTO user_roles (tenant_id, user_id, role, granted_by) VALUES ($1, $2, 'pimpinan', NULL) ON CONFLICT (user_id, role) DO NOTHING`, [ids.tenantId, spv.id]);
+    try {
+      const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+      const post = (token, role) => request(app).post('/api/auth/switch-role').set(bearer(token)).send({ role }).expect(200);
+      const start = await tokens.sign({ id: spv.id, tenantId: ids.tenantId, role: 'supervisor', email: 'spv@demo.test' });
+      const asLearner = (await post(start, 'learner')).body.token;
+      // aturan web (stores/session.ts setView): peran bertanda viewDefault, selain itu entri pertama tampilan itu
+      const { roles } = (await request(app).get('/api/me/access').set(bearer(asLearner)).expect(200)).body;
+      const atasan = roles.filter((r) => r.view === 'atasan');
+      const target = atasan.find((r) => r.viewDefault) ?? atasan[0];
+      expect(target.role).toBe('supervisor');
+      const back = (await post(asLearner, target.role)).body.token;
+      expect((await request(app).get('/api/dashboard').set(bearer(back))).status).toBe(200);
+    } finally {
+      await c.query(`DELETE FROM user_roles WHERE tenant_id = $1 AND user_id = $2 AND role = 'pimpinan'`, [ids.tenantId, spv.id]);
+    }
+  });
+
+  test('A5 poc30 (E-06): semua akun karyawan demo punya divisi', async () => {
+    const { rows } = await c.query(`SELECT u.email, jr.division FROM users u LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id AND jr.tenant_id = u.tenant_id
+                                     WHERE u.tenant_id = $1 AND u.status = 'active' AND u.role <> 'eta_admin' ORDER BY u.email`, [ids.tenantId]);
+    expect(rows.filter((r) => !r.division).map((r) => r.email)).toEqual([]);
+    expect(rows.length).toBeGreaterThanOrEqual(9);
+    // HR-23: filter divisi Career & Promotion HR berisi beberapa divisi, tanpa "Tanpa divisi"
+    const map = (await get('hr', '/dna/career/map').expect(200)).body.data;
+    const divisions = [...new Set(map.employees.map((e) => e.division))].sort();
+    expect(divisions).toEqual(['Finance', 'Sales', 'Service Delivery']);
+  });
+
   test('Super Admin tidak membaca isi karyawan walau tenant demo menyalakan semua modul', async () => {
     for (const path of ['/dashboard', '/tna/review', '/ina/access/me', '/ina/actions']) {
       const res = await get('eta', path);

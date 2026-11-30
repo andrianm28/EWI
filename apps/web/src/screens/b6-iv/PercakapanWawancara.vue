@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import { UiButton, UiChip } from '@/ui'
 import type { Mode, Turn } from './api'
 import './iv.css'
+import { questionTurnCount } from './turns'
 import { AI_NAME } from '@/api/ai'
 
 const props = withDefaults(defineProps<{
@@ -39,7 +40,8 @@ function saveEdit(t: Turn) {
   if (!v) return
   emit('edit', t, v, (ok) => { if (ok) editing.value = false })
 }
-const askedCount = computed(() => props.turns.filter((t) => t.speaker === 'ai' && !t.interrupted).length)
+// A2: per giliran pertanyaan AI, termasuk yang disela di mode suara (lihat turns.ts)
+const askedCount = computed(() => questionTurnCount(props.turns))
 </script>
 
 <template>
