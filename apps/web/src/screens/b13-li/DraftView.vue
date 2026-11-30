@@ -20,6 +20,9 @@ const busy = ref(false)
 const step = ref('tujuan')
 const reviewerName = ref('')
 const reviewNote = ref('')
+// P-D LI-29/LI-31: target dialog Ubah (lihat openEdit/applyEdit di bawah)
+type EditTarget = 'objective' | 'session' | 'assessment'
+const editing = ref<{ what: EditTarget; index: number; text: string; empty?: boolean } | null>(null)
 const STEPS = [{ key: 'tujuan', label: 'Tujuan pembelajaran' }, { key: 'materi', label: 'Rancangan materi' }, { key: 'asesmen', label: 'Asesmen' }, { key: 'ajukan', label: 'Tinjau dan ajukan' }]
 // LI-33: label tombol lanjut menyebut langkah berikutnya (mockup)
 const NEXT_LABEL: Record<string, string> = { tujuan: 'Lanjut: rancang materi', materi: 'Lanjut: asesmen', asesmen: 'Lanjut: tinjau dan ajukan' }
@@ -51,6 +54,7 @@ let popNav: { to: string; delta: number } | null = null
 const stopListen = router.options.history.listen((to, _from, info) => { popNav = { to, delta: info.delta } })
 onBeforeUnmount(stopListen)
 onBeforeRouteLeave(async (to) => {
+  editing.value = null // P-D: teks dialog Ubah yang belum diterapkan dibuang; tidak ada dua modal bertumpuk
   const delta = popNav && popNav.to === to.fullPath ? popNav.delta : null
   popNav = null
   if (discard || !session.isAuthenticated || to.meta.public) return true
@@ -148,8 +152,6 @@ async function remove() {
 // P-D LI-29/LI-31: langkah 1–3 dibaca seperti mockup; teks disunting satu per satu di dialog. "Terapkan" hanya mengubah
 // draf di layar (tujuan tanpa angka tetap ditulis dan tampil "Belum terukur", tombol kirim ke SME terkunci); penyimpanan
 // tetap lewat simpan otomatis saat pindah langkah atau keluar (K-P6-5) dan menu Kelola draf.
-type EditTarget = 'objective' | 'session' | 'assessment'
-const editing = ref<{ what: EditTarget; index: number; text: string } | null>(null)
 const OBJ_TONE = { K: 'training', S: 'improvement', A: 'review' } as const
 const OBJ_COLUMNS: UiColumn[] = [
   { key: 'kind', label: 'Tipe' }, { key: 'item', label: 'Butir KSA (Tool 2)' }, { key: 'text', label: 'Tujuan pembelajaran terukur' },
@@ -170,6 +172,12 @@ const editLabel = computed(() => {
   if (e.what === 'session') return `Isi sesi ${e.index + 1}`
   return `Instrumen dan kriteria lulus ${draft.value.assessments[e.index]!.title}`
 })
+const editError = computed(() => {
+  const e = editing.value
+  if (!e) return undefined
+  if (e.empty && !e.text.trim()) return 'Isi teks lebih dulu'
+  return e.what === 'objective' && !measurable(e.text) ? 'Tambahkan kriteria ukur berupa angka' : undefined
+})
 function openEdit(what: EditTarget, index: number) {
   const d = draft.value!
   const text = what === 'objective' ? d.objectives[index]!.text : what === 'session' ? d.sessions[index]!.detail : d.assessments[index]!.detail
@@ -177,7 +185,8 @@ function openEdit(what: EditTarget, index: number) {
 }
 function applyEdit() {
   const e = editing.value
-  if (!e || !draft.value) return
+  if (!e || !draft.value || busy.value) return
+  if (!e.text.trim()) { e.empty = true; return }
   if (e.what === 'objective') draft.value.objectives[e.index]!.text = e.text
   else if (e.what === 'session') draft.value.sessions[e.index]!.detail = e.text
   else draft.value.assessments[e.index]!.detail = e.text
@@ -301,12 +310,12 @@ const review = (decision: 'approved' | 'returned') => act(
     </template>
     <UiDialog :open="!!editing" :title="editTitle" @close="editing = null">
       <form v-if="editing" novalidate @submit.prevent="applyEdit">
-        <UiField id="draf-ubah" v-slot="{ attrs }" :label="editLabel" :error="editing.what === 'objective' && !measurable(editing.text) ? 'Tambahkan kriteria ukur berupa angka' : undefined">
+        <UiField id="draf-ubah" v-slot="{ attrs }" :label="editLabel" :error="editError">
           <textarea v-bind="attrs" v-model="editing.text" class="el-input" rows="4" />
         </UiField>
         <div class="li-actions">
           <UiButton variant="outlined" type="button" @click="editing = null">Batal</UiButton>
-          <UiButton type="submit">Terapkan</UiButton>
+          <UiButton type="submit" :disabled="busy">Terapkan</UiButton>
         </div>
       </form>
     </UiDialog>
