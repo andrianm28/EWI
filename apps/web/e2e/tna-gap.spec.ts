@@ -166,6 +166,26 @@ test('P3 TN-7: kolom Kode pertama; klik di mana pun pada baris membuka detail ga
   await expect(page).toHaveURL(/\/tna\/gap\?/)
 })
 
+// P-C TD-1 (docs/designs/poc30-pc.md 6.1): asal Detail gap dari Dashboard utama; tanpa akses dasbor tanpa tautan
+test('P-C TD-1: Detail gap dari Dashboard utama menampilkan asal Dashboard utama; asal lain tetap Training Needs', async ({ page }) => {
+  await setup(page, { flags: { ...BOARD, 'dashboard.main': true } })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=dash`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Analisis insiden' })).toBeVisible()
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText(/^\s*Dashboard utama\s*›\s*Detail gap\s*$/)
+  await expect(crumb.getByRole('link', { name: 'Dashboard utama' })).toHaveAttribute('href', '/dashboard')
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=lain`)
+  await expect(crumb.getByRole('link', { name: 'Training Needs' })).toHaveAttribute('href', '/tna?tab=kompetensi')
+})
+
+test('P-C TD-1: asal Dashboard utama tanpa akses dasbor tampil sebagai teks', async ({ page }) => {
+  await setup(page, { flags: BOARD })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=dash`)
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText(/^\s*Dashboard utama\s*›\s*Detail gap\s*$/)
+  await expect(crumb.getByRole('link')).toHaveCount(0)
+})
+
 test('P3 review: Ctrl-klik atau klik tengah di sel non-tautan membuka tab baru, halaman ini tetap', async ({ page, context }) => {
   await setup(page, { flags: BOARD })
   await page.goto('/tna?tab=kompetensi')
