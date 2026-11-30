@@ -245,3 +245,41 @@ test('review egm: rencana yang tiba belakangan tidak menimpa pegawai yang baru d
   await expect(page.getByTestId('dn-plan')).toContainText('Rencana pengembangan: Budi')
   await expect(page.getByRole('row', { name: /Budi/ })).toHaveClass(/is-selected/)
 })
+
+// P-C C2 (docs/designs/poc30-pc.md 6.2): DN-7 tautan impor ke Konfigurasi hanya bila boleh; DN-8 kartu JF kode + nama; DN-15 tingkat kosong tanpa teks
+test('P-C DN-7: tautan impor ke Impor data & integrasi hanya untuk akun yang punya tampilan Admin Tenant', async ({ page }) => {
+  const state = await mockDna(page)
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'admin.tenant': true, 'dashboard.main': true }, peranLain: ['admin'] })
+  const tampilan = page.getByRole('group', { name: 'Tampilan' })
+  await tampilan.getByRole('button', { name: 'HR / L&D' }).click()
+  await expect(tampilan.getByRole('button', { name: 'HR / L&D' })).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/dna')
+  await expect(page.getByRole('link', { name: 'Impor data dan hasil asesmen per karyawan' })).toHaveAttribute('href', '/admin/impor')
+  state.overview = { ...OVERVIEW, jobs: [OVERVIEW.jobs[1]], selectedJobRoleId: null }
+  await page.reload()
+  await expect(page.getByTestId('dn-empty').getByRole('link')).toHaveAttribute('href', '/admin/impor')
+
+  const lain = await page.context().newPage()
+  const s2 = await mockDna(lain)
+  await loginSebagai(lain, 'hr', { flags: { ...B4.flags, 'admin.tenant': true } })
+  await lain.goto('/dna')
+  await expect(lain.getByTestId('dn-dash')).toBeVisible()
+  await expect(lain.getByRole('link', { name: 'Impor data dan hasil asesmen per karyawan' })).toHaveCount(0)
+  s2.overview = { ...OVERVIEW, jobs: [OVERVIEW.jobs[1]], selectedJobRoleId: null }
+  await lain.reload()
+  await expect(lain.getByTestId('dn-empty')).toContainText('Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.')
+  await expect(lain.getByTestId('dn-empty').getByRole('link')).toHaveCount(0)
+})
+
+test('P-C DN-8/DN-15: kartu JF hanya kode + nama; kartu tingkat rencana tanpa modul kosong secara visual', async ({ page }) => {
+  await mockDna(page)
+  await loginSebagai(page, 'hr', B4)
+  await page.goto('/dna')
+  await page.getByRole('tab', { name: 'Kamus kompetensi' }).click()
+  const jf1 = page.getByTestId('dn-kamus').getByRole('button', { name: /JF1/ })
+  await expect(jf1).toHaveText(/^\s*JF1\s*Penanganan insiden\s*$/)
+  await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
+  const advanced = page.getByTestId('dn-plan').locator('.el-card').filter({ has: page.getByRole('heading', { name: 'Advanced' }) })
+  await expect(advanced.locator('p')).toHaveCount(0)
+  await expect(advanced.locator('.el-sr-only')).toHaveText('Belum ada modul.')
+})
