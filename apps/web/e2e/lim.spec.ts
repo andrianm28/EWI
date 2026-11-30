@@ -74,6 +74,19 @@ async function setup(page: Page, o: Opts = {}, calls: { method: string; url: str
 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigasi utama' })
 
+// POC30 X-4 review egm (S3): dua rencana memakai UiField "Rencana" berlabel blok
+test('POC30 X-4: dua rencana, pemilih Rencana berupa select berlabel blok', async ({ page }) => {
+  await setup(page, { plans: [
+    { id: 'p-1', title: 'Pilot L1', jobRoleName: null, moduleCount: 1, participantCount: 6 },
+    { id: 'p-2', title: 'Pilot L2', jobRoleName: null, moduleCount: 2, participantCount: 4 },
+  ] })
+  await nav(page).getByRole('link', { name: 'Learning Impact Measurement' }).click()
+  const rencana = page.getByLabel('Rencana')
+  await expect(rencana).toHaveJSProperty('tagName', 'SELECT')
+  await expect(rencana.locator('option')).toHaveText(['Pilot L1 · 6 peserta', 'Pilot L2 · 4 peserta'])
+  await expect(page.locator('label[for="lim-rencana"]')).toHaveCSS('display', 'block')
+})
+
 test('HR: Ringkasan memuat lima pertanyaan, rantai 6 tingkat, dan insight berbasis aturan', async ({ page }) => {
   await setup(page)
   await nav(page).getByRole('link', { name: 'Learning Impact Measurement' }).click()

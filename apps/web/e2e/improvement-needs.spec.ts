@@ -31,6 +31,56 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigasi utama
 const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, json: body })
 
 // POC30 IN-8 review self: selama PATCH chip tetap terfokus (aria-disabled, bukan disabled) dan pilihan kedua diabaikan
+// POC30 IN-8 review egm: galat ubah status tidak masuk ringkasan galat formulir; urut Status tetap memegang fokus
+test('POC30 IN-8: galat ubah status tampil di halaman, bukan di formulir yang terbuka', async ({ page }) => {
+  await page.route('**/api/ina/**', async (r) => {
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/ina/, '')
+    const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: ACTIONS, kpis: KPIS, meta: { level: 'manage', hiddenIndividual: 0 } })
+    if (path === '/actions/a-2' && method === 'PATCH') return json(r, { error: { code: 'X', message: 'Status gagal diubah.' } }, 500)
+    if (path === '/owners') return json(r, { data: [] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await nav(page).getByRole('link', { name: 'Improvement Needs' }).click()
+  await page.getByTestId('ina-tambah').click()
+  await expect(page.getByTestId('ina-form')).toBeVisible()
+  await page.getByRole('button', { name: /^Status Forum umpan balik bulanan:/ }).click()
+  await page.getByRole('menuitem', { name: 'Selesai' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Status gagal diubah.' })).toHaveCount(1)
+  await expect(page.getByTestId('ina-form').getByText('Status gagal diubah.')).toHaveCount(0)
+})
+
+test('POC30 IN-8: tabel diurutkan Status, baris pindah setelah simpan, fokus tetap di chip', async ({ page }) => {
+  let actions = structuredClone(ACTIONS)
+  await page.route('**/api/ina/**', async (r) => {
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/ina/, '')
+    const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: actions, kpis: KPIS, meta: { level: 'manage', hiddenIndividual: 0 } })
+    if (path === '/actions/a-2' && method === 'PATCH') {
+      actions = actions.map((a) => (a.id === 'a-2' ? { ...a, status: 'rejected' } : a))
+      return json(r, { data: actions[1] })
+    }
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await nav(page).getByRole('link', { name: 'Improvement Needs' }).click()
+  const table = page.getByRole('table', { name: 'Tindakan perbaikan' })
+  await table.getByRole('columnheader', { name: 'Status' }).getByRole('button').click()
+  const pertama = await table.getByRole('row').nth(1).textContent()
+  const chip = page.getByRole('button', { name: /^Status Forum umpan balik bulanan:/ })
+  await chip.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Selesai' })).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(chip).toHaveAccessibleName(/: Ditolak\. Ubah status$/)
+  expect(await table.getByRole('row').nth(1).textContent()).not.toBe(pertama)
+  await expect(chip).toBeFocused()
+})
+
 test('POC30 IN-8: fokus tetap di chip status selama dan sesudah simpan', async ({ page }) => {
   let actions = structuredClone(ACTIONS)
   let lepas: () => void = () => {}

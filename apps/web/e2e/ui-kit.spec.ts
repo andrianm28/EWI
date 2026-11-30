@@ -211,6 +211,25 @@ test('percakapan: gelembung AI dan saya, pilihan jawaban dalam grup berlabel', a
   const grup = sec.getByRole('group', { name: 'Contoh pilihan jawaban' })
   await grup.getByRole('button', { name: 'Pernah, sekali' }).click()
   await expect(page.getByTestId('kit-pilihan')).toHaveText('Dipilih: Pernah, sekali')
+  // nilai literal mockup `.msg.me`: latar primary navy, sudut kanan bawah 4px, 14px; label pengirim 11px
+  const me = sec.locator('.el-msg--me')
+  await expect(me).toHaveCSS('background-color', 'rgb(11, 58, 110)')
+  await expect(me).toHaveCSS('border-bottom-right-radius', '4px')
+  await expect(me).toHaveCSS('border-bottom-left-radius', '16px')
+  await expect(me).toHaveCSS('font-size', '14px')
+  await expect(sec.locator('.el-msg--ai small')).toHaveCSS('font-size', '11px')
+})
+
+// POC30 review egm: pemicu chip setipe chip statis; atribut diteruskan ke pemicu; Tab dari pemicu menutup menu
+test('menu: pemicu chip 12px/500 seperti UiChip, atribut ke pemicu, Tab dari pemicu menutup menu yang dibuka klik', async ({ page }) => {
+  const pemicu = page.getByTestId('kit-menu-pemicu')
+  await expect(pemicu).toHaveAccessibleName('Contoh menu status')
+  await expect(pemicu).toHaveCSS('font-size', '12px')
+  await expect(pemicu).toHaveCSS('font-weight', '500')
+  await pemicu.click()
+  await expect(page.getByRole('menu', { name: 'Contoh menu status' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('menu')).toHaveCount(0)
 })
 
 test('referensi komponen: snapshot visual terang dan gelap', async ({ page }) => {

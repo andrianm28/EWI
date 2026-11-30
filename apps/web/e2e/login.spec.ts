@@ -52,8 +52,8 @@ test('tanpa SSO: tombol SSO tidak ada; kolom kosong ditandai di ringkasan galat'
 })
 
 // POC30 B8 (LG-01): badge SSO mockup sebagai informasi jujur, bukan tombol (PD-10 B; docs/designs/poc30-pb.md 3.8)
-const SSO_OFF = 'SSO perusahaan belum diaktifkan untuk organisasi ini. Masuk lewat link email.'
-const SSO_OFF_PW = 'SSO perusahaan belum diaktifkan untuk organisasi ini. Masuk dengan kata sandi atau link email.'
+const SSO_OFF = 'SSO perusahaan tidak aktif untuk kode organisasi ini. Masuk lewat link email.'
+const SSO_OFF_PW = 'SSO perusahaan tidak aktif untuk kode organisasi ini. Masuk dengan kata sandi atau link email.'
 const SSO_HINT = 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda.'
 
 test('POC30 LG-01: organisasi kosong memberi keterangan SSO; organisasi tanpa SSO memberi alasan; tanpa tombol SSO', async ({ page }) => {

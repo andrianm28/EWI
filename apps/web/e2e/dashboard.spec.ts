@@ -158,6 +158,12 @@ test('POC30 D4: LNA tanpa angka menampilkan bagian aktif tanpa batang', async ({
   await expect(lna.getByTestId('modul-metrik')).toHaveText('DNA · TNA')
 })
 
+test('POC30 D4 review: LNA aktif tanpa angka dan tanpa bagian aktif tetap punya kalimat', async ({ page }) => {
+  const modules = HR_DATA.modules.map((m) => (m.key === 'lna' ? { ...m, parts: m.parts!.map((x) => ({ ...x, active: false })) } : m))
+  await loginAs(page, { dashboard: { ...HR_DATA, modules, kpis: { ...HR_DATA.kpis, employeesAnalyzed: null } } })
+  await expect(page.getByTestId('modul').nth(0).getByTestId('modul-metrik')).toHaveText('Belum ada bagian modul yang aktif')
+})
+
 test('POC30 D4: pegawai dianalisis melebihi jumlah pegawai dijepit 100%', async ({ page }) => {
   await loginAs(page, { dashboard: { ...HR_DATA, people: 10, kpis: { ...HR_DATA.kpis, employeesAnalyzed: 12 } } })
   const lna = page.getByTestId('modul').nth(0)

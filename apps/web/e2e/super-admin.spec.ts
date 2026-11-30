@@ -364,3 +364,46 @@ test('POC30 TEN-4 review: sakelar tenant A lalu pindah ke tenant B sebelum jawab
   await expect(b.getByRole('switch', { name: 'Aktifkan Training Needs B' })).toHaveAttribute('aria-checked', 'false')
   expect(put).toEqual(['t-1'])
 })
+
+// POC30 review egm (S2, S5, R7): galat PUT, tombol Modul terpilih, pengumuman tenant terpilih, tanpa daftar kosong saat galat
+test('POC30 TEN-4 review: PUT gagal tidak mengubah sakelar dan menampilkan galat; Modul terpilih aria-pressed', async ({ page }) => {
+  await mockApi(page, (req) => {
+    if (req.method === 'GET' && req.path === '/platform/tenants') {
+      return { json: { data: { kpis: { tenants: 2, activeTenants: 1, users: 43, modulesAvailable: 8 }, tenants: TENANTS.slice(0, 2) } } }
+    }
+    if (req.method === 'GET' && req.path === '/platform/settings') return { json: { data: SETTINGS } }
+    if (cocok(req, 'GET /platform/tenants/:id/modules')) return { json: { data: MODULES } }
+    if (cocok(req, 'PUT /platform/tenants/:id/modules/:key')) return { status: 500, json: { error: { code: 'X', message: 'Modul gagal diubah, coba lagi.' } } }
+    return undefined
+  })
+  await loginSebagai(page, 'super', { flags: ON })
+  const table = page.getByRole('table', { name: 'Daftar tenant' })
+  await expect(table.getByRole('row').filter({ hasText: 'PT Elitery' }).getByRole('button', { name: 'Modul' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(table.getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('button', { name: 'Modul' })).toHaveAttribute('aria-pressed', 'false')
+  // pengumuman tenant terpilih di wilayah live yang selalu ada
+  await expect(page.getByTestId('tn-terpilih')).toHaveText('Modul untuk PT Elitery')
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  const tna = panel.getByRole('switch', { name: 'Aktifkan Training Needs' })
+  await expect(tna).toHaveAttribute('aria-checked', 'false')
+  await tna.click()
+  await expect(panel.locator('.el-note--critical')).toContainText('Modul gagal diubah, coba lagi.')
+  await expect(tna).toHaveAttribute('aria-checked', 'false')
+  await expect(tna).not.toHaveAttribute('aria-disabled', 'true')
+  await table.getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('button', { name: 'Modul' }).click()
+  await expect(page.getByTestId('tn-terpilih')).toHaveText('Modul untuk PT Tunggu')
+})
+
+test('POC30 TEN-4 review: galat muat modul tanpa daftar kosong', async ({ page }) => {
+  await mockApi(page, (req) => {
+    if (req.method === 'GET' && req.path === '/platform/tenants') {
+      return { json: { data: { kpis: { tenants: 1, activeTenants: 1, users: 42, modulesAvailable: 8 }, tenants: TENANTS.slice(0, 1) } } }
+    }
+    if (req.method === 'GET' && req.path === '/platform/settings') return { json: { data: SETTINGS } }
+    if (cocok(req, 'GET /platform/tenants/:id/modules')) return { status: 500, json: { error: { code: 'X', message: 'Modul tidak bisa dimuat.' } } }
+    return undefined
+  })
+  await loginSebagai(page, 'super', { flags: ON })
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  await expect(panel).toContainText('Modul tidak bisa dimuat.')
+  await expect(panel.getByRole('list')).toHaveCount(0)
+})

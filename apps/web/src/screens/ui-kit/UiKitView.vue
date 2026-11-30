@@ -173,7 +173,7 @@ function submit() {
         <UiSwitch :model-value="false" label="Contoh modul tidak tersedia" disabled />
       </div>
       <div class="kit__row">
-        <UiMenu :items="MENU_ITEMS" label="Contoh menu status" chip="training" @select="(v) => (menuPick = MENU_ITEMS.find((m) => m.value === v)?.label ?? '')">Baru</UiMenu>
+        <UiMenu :items="MENU_ITEMS" label="Contoh menu status" data-testid="kit-menu-pemicu" chip="training" @select="(v) => (menuPick = MENU_ITEMS.find((m) => m.value === v)?.label ?? '')">Baru</UiMenu>
         <span data-testid="kit-menu">{{ menuPick ? `Dipilih: ${menuPick}` : 'Belum ada pilihan' }}</span>
         <UiMenu :items="MENU_ITEMS.slice(0, 1)" label="Contoh menu kedua" chip="review">Berjalan</UiMenu>
       </div>
