@@ -121,6 +121,7 @@ test('Pelatihan offline: validasi form, kehadiran, asesmen dari vendor, skor, da
   await page.getByRole('tab', { name: 'Pelatihan offline' }).click()
   await page.getByRole('button', { name: 'Tambahkan' }).click()
   await expect(page.getByRole('alert')).toContainText('Isi judul pelatihan')
+  await expect(page.getByRole('alert')).toContainText('Isi tanggal pelatihan')
   await expect(page.locator('#ld-vendor')).toHaveValue('Mahaka Institute')
   await page.locator('#ld-judul').fill('Kelas Komunikasi')
   // P-D LD-10: input teks berlabel dengan placeholder mockup dan parser tanggal Indonesia
