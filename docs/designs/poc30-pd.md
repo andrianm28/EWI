@@ -1,6 +1,6 @@
 # POC 30 Nov · Paket P-D: modul LI, LD, Admin Tenant
 
-Status: spek sesudah review ikan mas dan triase (langkah 3, §10). Basis `origin/claude/project-thread-scbrmb` (f9d500b). Branch lokal `poc30/pd`.
+Status: final sesudah review spek (§10), review diff dan code-review (§11), dan cek drift (langkah 6). Basis `origin/claude/project-thread-scbrmb` (f9d500b). Branch lokal `poc30/pd`.
 
 Sumber: `daftar-sisa.md` paket P-D (D1–D3, di folder proyek `elgos-eksekusi/poc-selesai-30nov/`), baris gap di `docs/designs/paritas-mockup/gaps-modul.md` (LI-29, LI-31, LD-4, LD-10) dan `gaps-peran.md` (JOB-1, CFG-1, CFG-3, CFG-4), spek induk `b13-learning-intervention.md`, `b14-learning-delivery.md`, `b11-admin-tenant.md`, `demo-25nov-aksi-mockup.md` (gap C6c), mockup final `Main.dc.html` (layar `lidev` baris 836–888 dan data 2071–2094, `ld` offline 975–990 dan saran tindakan `ACT0` 1486–1487, `cfg` 1188–1195, `jobs` 1177–1185).
 
@@ -48,9 +48,9 @@ Bukan tujuan: kepala halaman/breadcrumb dan chip status LD (P-B), komponen `ui/`
 ## 3. Rencana teknis
 
 ### 3.1 D1 DraftView (LI-29, LI-31)
-- Kontrak: dialog hanya mengubah salinan teks; "Terapkan" menulis ke `draft.objectives[i].text` / `sessions[i].detail` / `assessments[i].detail`. Simpan ke server tetap lewat jalur yang ada (simpan otomatis K-P6-5, penjaga keluar CD-1, menu "Kelola draf"). Satu keadaan `editing` dan satu `UiDialog` di `DraftView.vue`.
+- Kontrak: dialog hanya mengubah salinan teks; "Terapkan" menulis ke `draft.objectives[i].text` / `sessions[i].detail` / `assessments[i].detail`. Simpan ke server tetap lewat jalur yang ada (simpan otomatis K-P6-5, penjaga keluar CD-1, menu "Kelola draf"). Lokasi: satu keadaan `editing`, satu peta `EDIT` per jenis (judul, label, baca, tulis), dan satu `UiDialog` di `DraftView.vue`.
 - Nama (n mulai 1; {judul} = judul asesmen, satu per tipe K/S/A karena `generateDraft` di `li/design.js` membuat paling banyak satu asesmen per tipe): tombol tampak "Ubah" dengan nama aksesibel "Ubah tujuan {n}" / "Ubah sesi {n}" / "Ubah asesmen {judul}" (label-in-name); judul dialog "Ubah tujuan terukur {n}" / "Ubah isi sesi {n}" / "Ubah instrumen {judul}"; label textarea sama dengan label lama ("Tujuan terukur {n}", "Isi sesi {n}", "Instrumen dan kriteria lulus {judul}").
-- Validasi: teks kosong ditolak (galat "Isi teks lebih dulu", dialog tetap terbuka; server juga menolak draf kosong saat diajukan, `li/design.js` `validateDraft`). Tujuan tanpa angka **boleh diterapkan**: galat field "Tambahkan kriteria ukur berupa angka" tampil sebagai peringatan (sama dengan perilaku textarea lama), baris tabel menjadi "Belum terukur", catatan hitungan menjadi warning, dan "Kirim ke SME untuk tinjauan" terkunci (`vague > 0`, sudah ada).
+- Validasi: teks kosong ditolak setelah "Terapkan" (galat field "Isi teks lebih dulu" dengan `aria-invalid`, dialog tetap terbuka; server juga menolak draf kosong saat diajukan, `li/design.js` `validateDraft`). Teks yang diterapkan dipangkas spasinya. Tujuan tanpa angka **boleh diterapkan**: peringatan "Belum terukur. Tambahkan kriteria ukur berupa angka." tampil sebagai petunjuk field (tanpa `aria-invalid`), baris tabel menjadi "Belum terukur", catatan hitungan menjadi warning, dan "Kirim ke SME untuk tinjauan" terkunci (`vague > 0`, sudah ada). Aturan terukur web (`/\d/`) menyalin `isMeasurable` server (`li/design.js`); utang kecil.
 - "Ubah" dan "Terapkan" nonaktif selama tindakan berjalan (`busy`), supaya hasil PUT yang sedang berjalan tidak menimpa suntingan dialog. Teks yang belum diterapkan dibuang saat dialog ditutup (Batal, Esc, Tutup) dan saat navigasi keluar (`onBeforeRouteLeave` menutup dialog sunting lebih dulu).
 - `UiDialog` (dialog bawaan) mengurung fokus, Esc menutup, fokus kembali ke tombol "Ubah" (modern-web-guidance `dialog`: "DON'T write code to return focus on close. The browser returns it to the invoker.").
 - Tabel: `UiDataTable` caption tersembunyi "Tujuan pembelajaran terukur", baris = objective + indeks (`rowKey` indeks). Chip tipe K `training`, S `improvement`, A `review` (padanan `c-tr`/`c-no`/`c-rv`). Asesmen kosong (draf lama B1) tampil "–". Bentuk objek dan fallback string B1 tidak diubah. Pada 390 px tabel bergulir horizontal di dalam `.el-table__scroll` (pengecualian tabel data WCAG 1.4.10).
@@ -58,17 +58,17 @@ Bukan tujuan: kepala halaman/breadcrumb dan chip status LD (P-B), komponen `ui/`
 
 ### 3.2 D2 LD (LD-4, LD-10)
 - Sudah ada sebelum paket ini: `ld-stores.listTrainings` memilih `last_reminded_at AS "lastRemindedAt"` (`ld-stores.js` baris 12); `claimReminder` mengklaim jendela 24 jam secara atomik dan `releaseReminder` mengosongkannya bila tidak ada email terkirim.
-- Diubah: `buildInsights(rows, today, now = new Date())` di `ld/domain.js` tidak menambahkan aksi berjenis pesan (`remind`, `invite`, `confirm`) bila `now − lastRemindedAt < REMINDER_GAP_MS`. Insight tetap; `open_training` tidak terpengaruh. `REMINDER_GAP_MS` dan `MESSAGE_KINDS` dipindah dari `ld/index.js` ke `ld/domain.js` dan dipakai ulang oleh endpoint pengiriman, jadi jendela saran dan jendela penolakan satu konstanta.
+- Diubah: `buildInsights(rows, today, now = new Date())` di `ld/domain.js` tidak menyarankan aksi berjenis pesan (`remind`, `invite`, `confirm`) bila `now − lastRemindedAt ≤ HR_MESSAGE_GAP_MS` (operator sama dengan `claimReminder`: kirim ulang hanya bila `last_reminded_at < now − 24 jam`). Insight tetap; `open_training` tidak terpengaruh. Konstanta (dulu `REMINDER_GAP_MS` di `ld/index.js`) menjadi `HR_MESSAGE_GAP_MS` dan `MESSAGE_KINDS` di `ld/domain.js`, dipakai ulang endpoint pengiriman. Dasbor memakai satu jam (`now`) untuk tanggal hari ini dan batas pesan.
 - Web tidak berubah untuk LD-4 (`ACTION_LABEL` sudah memetakan empat label).
-- LD-10 `b14-ld/tanggal.ts` `parseTanggal(input): string | null` → `YYYY-MM-DD`. Diterima: `D Bulan YYYY` (spasi; huruf besar/kecil bebas; titik setelah singkatan boleh) dengan nama bulan Indonesia lengkap atau singkat (`Jan Feb Mar Apr Mei Jun Jul Agu/Agt/Ags Sep/Sept Okt Nov Des`), dan ISO `YYYY-MM-DD` (nilai tempel dari sistem lain). Ditolak: format angka `20/01/2027` (urutan hari/bulan ambigu), nama bulan Inggris yang berbeda dari Indonesia, tahun dua digit, tanggal kalender tidak sah (31 Feb, 29 Feb tahun bukan kabisat), teks tambahan. Daftar lengkap = `e2e/ld-tanggal.spec.ts`.
+- LD-10 `b14-ld/tanggal.ts` `parseTanggal(input): string | null` → `YYYY-MM-DD`. Diterima: `D Bulan YYYY` (spasi; huruf besar/kecil bebas; titik hanya setelah token ≤ 4 huruf, mis. "Sept.") dengan nama bulan Indonesia lengkap atau singkat (`Jan Feb Mar Apr Mei Jun Jul Agu/Agt/Ags Sep/Sept Okt Nov Des`; peta `Map` sehingga kunci bawaan objek tidak lolos), dan ISO `YYYY-MM-DD` dua digit (nilai tempel). Tahun empat digit 1000–9999. Ditolak: format angka `20/01/2027` (urutan hari/bulan ambigu), nama bulan Inggris, tahun dua digit atau < 1000, ISO satu digit, tanggal kalender tidak sah (31 Feb, 29 Feb tahun bukan kabisat), teks tambahan. Daftar lengkap = `e2e/ld-tanggal.spec.ts`.
 - `OfflinePanel.vue` form tambah: `<input type="text" placeholder="Tanggal, mis. 20 Jan 2027" autocomplete="off">` di dalam `UiField` label "Tanggal" (label tetap, tanpa petunjuk tambahan; placeholder berisi contoh). Saat "Tambahkan": kosong → "Isi tanggal pelatihan"; tidak dikenali → "Tanggal tidak dikenali. Tulis seperti 20 Jan 2027." (ringkasan galat + `aria-invalid` lewat `UiField`). Body POST tetap `startsOn` ISO.
 - Keputusan LD-10 (bukti modern-web-guidance `accessibility`): label tetap ditampilkan karena "Don't use placeholders as primary labels: Placeholders are not persistent labels. Only use placeholders to provide brief hints, such as an example of an appropriate input." `input type=date` tidak bisa menampilkan placeholder, jadi contoh mockup hanya bisa muncul di input teks. Ini membalik keputusan `b14-learning-delivery.md` §4 butir 1 (pemilih tanggal ISO); spek induk diperbarui.
 
 ### 3.3 D3 Admin Tenant
-- `JobsView.vue`: jabatan `dictionary === 'tersedia'` diurutkan `localeCompare('id')`, digabung `Intl.ListFormat('id', { type: 'conjunction' })`; paling banyak tiga nama, sisanya "{n} jabatan lain". Kalimat "Saat ini baru {daftar} yang tersedia." ditambahkan di akhir paragraf lead setelah data dimuat tanpa galat; nol jabatan berkamus → kalimat tidak ditampilkan (mockup tidak punya kalimat tepi).
-- `ConfigView.vue` CFG-1: tiap baris daftar menjadi `li.adm__file` berbingkai (border 1px, radius 12, padding 12px 14px) dengan `UiIcon` `table_chart` (kartu 1) / `upload_file` (kartu 2), juga untuk baris tanpa berkas (ikon menandai jenis data). Chip kartu 1 tetap "Terimpor · N kompetensi" / "Belum diimpor" (di luar CFG-1).
+- `JobsView.vue`: jabatan `dictionary === 'tersedia'` diurutkan `localeCompare('id')`, digabung `Intl.ListFormat('id', { type: 'conjunction' })` (tipe dideklarasikan lokal karena lib TypeScript proyek belum memuat ES2021.Intl; tsconfig bersama tidak diubah); paling banyak `MAX_NAMES` = 3 nama, sisanya "{n} jabatan lain". Kalimat "Saat ini baru {daftar} yang tersedia." ditambahkan di akhir paragraf lead setelah data dimuat tanpa galat; nol jabatan berkamus → kalimat tidak ditampilkan (mockup tidak punya kalimat tepi).
+- `ConfigView.vue` CFG-1: tiap baris daftar menjadi `li.adm__file` berbingkai (border 1px, radius 12, padding 12px 14px; teks `overflow-wrap: anywhere` untuk nama berkas panjang di 390 px) dengan `UiIcon` `table_chart` (kartu 1) / `upload_file` (kartu 2), juga untuk baris tanpa berkas (ikon menandai jenis data). Chip kartu 1 tetap "Terimpor · N kompetensi" / "Belum diimpor" (di luar CFG-1).
 - CFG-4: chip kartu 2 "{records} key result" (1 record = satu baris target kinerja periode itu), tone success bila `records > 0`, netral bila 0; teks muted ditambah " · {missed} belum tercapai" bila `missed > 0`. Label tetap "key result" untuk semua sumber (mockup).
-- CFG-3: lipatan bawaan `<details class="adm__fold"><summary>Impor berkas</summary>…</details>` (pola yang sudah dipakai `OfflinePanel.vue` dan "Kelola draf" `DraftView.vue`; status buka/tutup diumumkan peramban, tidak perlu `aria-controls`). Kartu 1: lipatan membungkus select "Impor kamus untuk jabatan" + `ImportFlow`, hanya ada bila ada jabatan (kalau tidak, kalimat "Belum ada jabatan. Tambah jabatan" seperti sekarang). Kartu 2: lipatan membungkus "Periode", "Sumber data kinerja", `ImportFlow`. Isi lipatan tidak di-unmount saat ditutup, jadi alur impor yang sedang berjalan tidak hilang. Fokus tidak dipindah saat dibuka (pola disclosure bawaan).
+- CFG-3: lipatan bawaan `<details class="adm__fold"><summary>Impor berkas <span class="el-sr-only">model kompetensi | KPI dan OKR</span></summary>…</details>` (dua lipatan bernama aksesibel berbeda) (pola yang sudah dipakai `OfflinePanel.vue` dan "Kelola draf" `DraftView.vue`; status buka/tutup diumumkan peramban, tidak perlu `aria-controls`). Kartu 1: lipatan membungkus select "Impor kamus untuk jabatan" + `ImportFlow`, hanya ada bila ada jabatan (kalau tidak, kalimat "Belum ada jabatan. Tambah jabatan" seperti sekarang). Kartu 2: lipatan membungkus "Periode", "Sumber data kinerja", `ImportFlow`. Isi lipatan tidak di-unmount saat ditutup, jadi alur impor yang sedang berjalan tidak hilang. Fokus tidak dipindah saat dibuka (pola disclosure bawaan).
 
 ## 4. Aturan arsitektur
 Tidak ada endpoint, migrasi, atau flag baru. LD-4 adalah perubahan perilaku API (`GET /api/ld/dashboard` mengirim lebih sedikit aksi) tanpa flag: alasannya aksi yang disembunyikan pasti ditolak 409 oleh endpoint pengiriman dalam jendela yang sama, jadi tidak ada kemampuan yang hilang. Rute tetap di balik `requireSubmodule('ld')` dan memfilter `req.tenantId`. Tidak ada data karyawan baru yang tampil.
@@ -83,31 +83,33 @@ Tidak ada endpoint, migrasi, atau flag baru. LD-4 adalah perubahan perilaku API 
 - CFG-3 tombol + `aria-expanded` + `aria-controls`: `<details>` memberi perilaku yang sama tanpa kode dan sudah dipakai di repo.
 
 ## 6. Test (test-first)
-- API unit `apps/api/tests/unit/ld-domain.test.js`: pesan HR < 24 jam → tanpa aksi `remind`/`invite`/`confirm` tetapi insight tetap; tepat 24 jam → aksi muncul; `open_training` tidak terpengaruh.
+- API unit `apps/api/tests/unit/ld-domain.test.js`: pesan HR < 24 jam → tanpa aksi `remind`/`invite`/`confirm` tetapi insight tetap; tepat 24 jam → belum disarankan, 24 jam + 1 ms → disarankan; `open_training` tidak terpengaruh.
 - API integrasi `ld.test.js`: sesudah `POST /trainings/:id/reminders` `kind: confirm`, dasbor tidak lagi memuat `confirm:{id}` (membuktikan `lastRemindedAt` ikut di baris dasbor).
-- Web e2e `li.spec.ts`: tabel lima kolom + chip "Terukur"; "Ubah tujuan 1" membuka dialog, fokus di textarea, Batal/Esc tidak mengubah dan fokus kembali ke tombol; tujuan tanpa angka diterapkan → "Belum terukur" + catatan "0 dari 1"; teks kosong ditolak; "Ubah" nonaktif selama simpan berjalan; draf `sme_review` tanpa "Ubah"; langkah 2/3 kartu baca + "Ubah sesi 1" / "Ubah asesmen Knowledge"; test lama memakai helper `ubah()`.
+- Web e2e `li.spec.ts`: tabel lima kolom + chip "Terukur"; dialog asesmen; body PUT memuat suntingan tujuan/sesi/asesmen; peringatan terukur tanpa `aria-invalid`; teks dipangkas; "Kirim ke SME" terkunci; "Ubah tujuan 1" membuka dialog, fokus di textarea, Batal/Esc tidak mengubah dan fokus kembali ke tombol; tujuan tanpa angka diterapkan → "Belum terukur" + catatan "0 dari 1"; teks kosong ditolak; "Ubah" nonaktif selama simpan berjalan; draf `sme_review` tanpa "Ubah"; langkah 2/3 kartu baca + "Ubah sesi 1" / "Ubah asesmen Knowledge"; test lama memakai helper `ubah()`.
 - Web e2e `demo-alur.spec.ts`: penanda mendarat di layar draf diganti dari textarea ke tabel "Tujuan pembelajaran terukur".
 - Web `ld-tanggal.spec.ts` (Playwright tanpa peramban): daftar terima/tolak §3.2. `ld.spec.ts`: input teks + placeholder; "31 Feb 2027" → galat + `aria-invalid`, tanpa POST; "20 Jan 2027" → POST `startsOn: '2027-01-20'`.
-- Web e2e `admin-tenant.spec.ts`: kalimat JOB-1 (satu jabatan; empat jabatan berkamus → tiga nama + "1 jabatan lain"); kotak berkas radius 12 + ikon `aria-hidden`; chip "3 key result" + teks "2 belum tercapai"; formulir tersembunyi sampai "Impor berkas" dibuka.
+- Web e2e `admin-tenant.spec.ts`: kalimat JOB-1 (satu jabatan; empat jabatan berkamus → tiga nama + "1 jabatan lain"); kotak berkas radius 12 + ikon `aria-hidden`; chip "3 key result" + teks "2 belum tercapai"; formulir tersembunyi sampai "Impor berkas" dibuka; dua lipatan bernama berbeda; alur impor bertahan saat lipatan ditutup-buka; "0 key result" netral; JOB-1 tanpa kamus → tanpa kalimat. `ld.spec.ts` juga galat "Isi tanggal pelatihan".
 
 ## 7. Checklist perubahan file
 - [x] `CONTEXT.md`: istilah Tujuan terukur, Saran tindakan, Pesan HR, Kamus tersedia (langkah 0).
-- [x] `apps/api/src/modules/ld/domain.js`: `REMINDER_GAP_MS`, `MESSAGE_KINDS`, penyaring 24 jam di `buildInsights`.
-- [x] `apps/api/src/modules/ld/index.js`: pakai konstanta dari domain.
+- [x] `apps/api/src/modules/ld/domain.js`: `HR_MESSAGE_GAP_MS`, `MESSAGE_KINDS`, penyaring 24 jam di `buildInsights`.
+- [x] `docs/designs/poc30-pd-pr.md` (badan PR).
+- Dirujuk, tidak diubah: `apps/api/src/db/ld-stores.js`, `apps/web/src/screens/b13-li/api.ts` (`normalizeDraft`), komponen `ui/`.
+- [x] `apps/api/src/modules/ld/index.js`: pakai konstanta dari domain; satu `now` untuk dasbor.
 - [x] `apps/api/tests/unit/ld-domain.test.js`, `apps/api/tests/integration/ld.test.js`.
-- [ ] `apps/web/src/screens/b13-li/DraftView.vue`: tabel baca, kartu baca, dialog sunting (+ triase: kosong ditolak, nonaktif saat busy, tutup saat keluar).
-- [ ] `apps/web/src/screens/b14-ld/tanggal.ts` (baru; + triase: format dipersempit), `OfflinePanel.vue`.
-- [ ] `apps/web/src/screens/b11-admin/JobsView.vue`, `ConfigView.vue`.
-- [ ] `apps/web/e2e/li.spec.ts`, `demo-alur.spec.ts`, `ld.spec.ts`, `ld-tanggal.spec.ts` (baru), `admin-tenant.spec.ts`.
-- [ ] `docs/designs/b14-learning-delivery.md` §4 butir 1 (tanggal teks) dan §4 butir 9 (aturan saran 24 jam); catatan silang di `demo-25nov-aksi-mockup.md` §C6c.
-- [ ] `docs/designs/paritas-mockup/gaps-modul.md`, `gaps-peran.md`: baris jadi **Ditutup** (rujuk spek ini).
+- [x] `apps/web/src/screens/b13-li/DraftView.vue`: tabel baca, kartu baca, dialog sunting (+ triase: kosong ditolak, nonaktif saat busy, tutup saat keluar).
+- [x] `apps/web/src/screens/b14-ld/tanggal.ts` (baru; + triase: format dipersempit), `OfflinePanel.vue`.
+- [x] `apps/web/src/screens/b11-admin/JobsView.vue`, `ConfigView.vue`.
+- [x] `apps/web/e2e/li.spec.ts`, `demo-alur.spec.ts`, `ld.spec.ts`, `ld-tanggal.spec.ts` (baru), `admin-tenant.spec.ts`.
+- [x] `docs/designs/b14-learning-delivery.md` §4 butir 1 (tanggal teks) dan §4 butir 9 (aturan saran 24 jam); catatan silang di `demo-25nov-aksi-mockup.md` §C6c.
+- [x] `docs/designs/paritas-mockup/gaps-modul.md`, `gaps-peran.md`: baris jadi **Ditutup** (rujuk spek ini).
 
 ## 8. Asumsi
 - ✅ (terverifikasi) `listTrainings` mengembalikan `lastRemindedAt` (`ld-stores.js` baris 12; test integrasi §6).
 - Keputusan: tujuan tak terukur diberi chip "Belum terukur" (tone review); mockup menampilkan "Terukur" secara statis (`Main.dc.html` baris 854) karena datanya selalu terukur.
 
 ## 9. Risiko diterima dan utang
-- [⏳ DITERIMA] Saran pesan HR muncul lagi setelah 24 jam walau peserta sudah menanggapi; ELGOS tidak menyimpan jawaban peserta (C6c). Test: unit "tepat 24 jam".
+- [⏳ DITERIMA] Saran pesan HR muncul lagi setelah 24 jam walau peserta sudah menanggapi; ELGOS tidak menyimpan jawaban peserta (C6c). Test: unit "24 jam + 1 ms".
 - [⏳ DITERIMA] Saran disembunyikan tanpa penjelasan di dasbor (teks waktu kirim ulang ditunda, §5). Bila pengiriman gagal total, `releaseReminder` mengosongkan klaim sehingga saran muncul lagi.
 - [⏳ DITERIMA] Jam server Node (`now` di `buildInsights`) dibandingkan dengan `now()` database yang mengisi `last_reminded_at`; selisih jam beberapa detik hanya menggeser batas 24 jam.
 - [⏳ DITERIMA] Form "Ubah data pelatihan" tetap `type=date`, jadi satu layar punya dua cara isi tanggal; tidak ada di mockup. Ditinjau bila user meminta.
@@ -148,3 +150,33 @@ Review ikan mas dijalankan sesi induk (subagent ini tidak punya tool Agent): len
 | Design 17: §4 perubahan perilaku API tanpa flag | P | §4 |
 | Readiness 9: tone chip tipe, `.li-mod` di mana | P | §0, §3.1 |
 | Readiness 11: border-top `.adm__list li` | P | diganti `.adm__file` berbingkai |
+
+## 11. Triase review diff dan code-review (langkah 5)
+
+Sumber: egm-codebase-details dan egm-implementation-readiness (sesi induk, head e953567), mattpocock-skills:code-review sumbu Spec dan Standards (sub-agent dijalankan sesi induk dengan prompt dari skill). Tidak ada temuan berat.
+
+| Temuan | Keputusan | Tindakan |
+| --- | --- | --- |
+| Spec (c), Readiness 6, Codebase R4: tahun < 1000, ISO satu digit, titik setelah nama bulan lengkap | P | parser diperketat + test (`ld-tanggal.spec.ts`) |
+| Codebase S1, Standards 3, Readiness 3: batas 24 jam saran `<` vs klaim SQL | P | domain `<=`, test "tepat 24 jam" dan "+1 ms" |
+| Codebase S2, Readiness 4: peringatan terukur lewat `:error` (`aria-invalid`) | P | jadi petunjuk field; galat hanya untuk teks kosong |
+| Readiness 1: dialog asesmen tak dibuka, body PUT sesi/asesmen, kirim ke SME terkunci | P | test baru `li.spec.ts` |
+| Readiness 2: galat tanggal kosong, chip netral 0, regresi lipatan | P | test baru `ld.spec.ts`, `admin-tenant.spec.ts` |
+| Readiness 5: `applyEdit` memangkas teks | P | `e.text.trim()` + test |
+| Codebase R1: dua "Impor berkas" bernama sama | P | teks sr-only per kartu |
+| Codebase R2: nama berkas panjang 390 px | P | `overflow-wrap: anywhere` |
+| Codebase R3: fallback `Intl.ListFormat` | T | Baseline luas sejak 2021 (default modern-web-guidance: Baseline widely available tanpa fallback) |
+| Codebase R5: `/\d/` menyalin aturan server | D | dicatat §3.1 sebagai utang kecil |
+| Codebase R6, Spec (a)1, Readiness 7: checklist §7 | P | dicentang; berkas yang hanya dirujuk dipisah |
+| Spec (a)2: `poc30-pd-pr.md` belum ada | P | ditulis |
+| Spec (a)3: "Terapkan" nonaktif saat busy tak dites | T | tidak bisa dicapai lewat UI: dialog modal membuat halaman inert dan "Ubah" nonaktif saat busy, jadi simpan tidak bisa mulai saat dialog terbuka; `:disabled` dibiarkan sebagai pengaman |
+| Standards 1: Repeated Switches di DraftView | P | peta `EDIT` |
+| Standards 2: nama `REMINDER_GAP_MS`, `push`, `empty` | P | `HR_MESSAGE_GAP_MS`, `suggest`, `submittedEmpty` |
+| Standards 4: CSS `.li-mod`/`.adm__file` | D | utang P-B (§9) |
+| Standards 5: dua jam di `buildInsights` | P | `loadAll` memberi satu `now` |
+| Standards 6: `startsOn!`, angka 3 | P | guard menyempitkan tipe; `MAX_NAMES` |
+| Standards 7: fungsi murni diuji lewat Playwright | T | web tidak punya runner unit (tanpa vitest); Playwright tanpa peramban cukup |
+| Standards 8: `ES2021.Intl` di tsconfig | T | tsconfig bersama lintas paket; tipe lokal kecil di JobsView |
+| Standards: perubahan perilaku API LD-4 tanpa flag | D | minta konfirmasi Andrian di PR (alasan §4) |
+| Readiness 8: config Playwright lokal tidak dikomit | P | `apps/web/playwright.pd.config.ts` di `info/exclude`, tidak ada di diff |
+| Readiness 9: teks dialog dibuang walau "Tetap di sini" | P (catat) | perilaku sengaja: penjaga keluar menutup dialog sunting sebelum menawarkan "Tinggalkan"; disebut di PR |
