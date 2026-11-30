@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import { DASHBOARD_HR } from './support/dashboard'
 
 // B2: ganti tampilan memakai peran aktif di API (POST /auth/switch-role). Spek: docs/designs/b2-peran.md.
 // Rute uji didaftarkan lewat localStorage (build VITE_UI_KIT=1), seperti e2e shell B0.
@@ -159,4 +160,44 @@ test('A6: muat ulang memanggil /me/access dan /auth/me serentak; /auth/me 500 ti
   await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
   await expect(page).toHaveURL(/\/uji\/dash$/)
   expect(meSaatAccessDitahan).toBe(true)
+})
+
+// poc30-pa A1 (review spek egm zoom-out #5): HR + Atasan pindah tampilan di rute yang sama (/dashboard). Layar dipasang
+// ulang untuk peran aktif baru sehingga data dimuat ulang dengan token baru, bukan angka HR yang basi.
+test('A1: HR → Atasan di /dashboard memuat ulang dashboard dengan token peran baru', async ({ page }) => {
+  const roles = [
+    { role: 'hr_admin', view: 'hr', label: 'HR / L&D' },
+    { role: 'supervisor', view: 'atasan', label: 'Atasan' },
+    { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
+  ]
+  const user = { id: 'u-4', tenantId: 't-1', email: 'hrspv@demo.test', roles: ['hr_admin', 'supervisor'], tenantName: 'Demo Organisasi' }
+  let active = 'hr_admin'
+  const dash: string[] = []
+  await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/auth\/methods(\?.*)?$/, (r) => r.fulfill({ json: { password: true, emailLink: true } }))
+  await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token: 'tok-hr_admin', user: { ...user, role: 'hr_admin' } } }))
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { user: { ...user, role: active } } }))
+  await page.route('**/api/me/access', (r) => r.fulfill({ json: {
+    submodules: ['dna', 'tna'], products: ['full_suite'], flags: { 'module.dna': true, 'module.tna': true, 'dashboard.main': true },
+    roles, role: active, view: active === 'hr_admin' ? 'hr' : 'atasan',
+  } }))
+  await page.route(/\/api\/(dna|tna)\//, (r) => r.fulfill({ json: { data: [] } }))
+  await page.route('**/api/dashboard', (r) => {
+    dash.push(bearer(r))
+    return r.fulfill({ json: { data: { ...DASHBOARD_HR, scope: active === 'hr_admin' ? 'all' : 'team' } } })
+  })
+  await page.route('**/api/auth/switch-role', (r) => {
+    active = (r.request().postDataJSON() as { role: string }).role
+    return r.fulfill({ json: { token: `tok-${active}`, user: { ...user, role: active, view: 'atasan' } } })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Email').fill('hrspv@demo.test')
+  await page.getByLabel('Kata sandi').fill('x')
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect.poll(() => dash).toEqual(['Bearer tok-hr_admin'])
+  await page.getByRole('group', { name: 'Tampilan' }).getByRole('button', { name: 'Atasan' }).click()
+  await expect(page.getByTestId('identitas')).toContainText('Atasan')
+  await expect.poll(() => dash).toEqual(['Bearer tok-hr_admin', 'Bearer tok-supervisor'])
 })
