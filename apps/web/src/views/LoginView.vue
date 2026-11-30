@@ -7,7 +7,7 @@ import { api } from '@/api/client'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import LoginLayout from '@/components/LoginLayout.vue'
-import { UiButton, UiErrorSummary, UiField, UiNote } from '@/ui'
+import { UiButton, UiErrorSummary, UiField, UiIcon, UiNote } from '@/ui'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -27,7 +27,15 @@ const stepHeading = ref<HTMLElement | null>(null)
 const tenants = ref<{ slug: string; name: string }[]>([])
 // Bila API tidak bisa ditanya, anggap link email saja (tanpa sandi, tanpa SSO)
 const passwordEnabled = ref(false)
-const ssoEnabled = ref(false)
+// POC30 LG-01 (docs/designs/poc30-pb.md 3.8): unknown = organisasi kosong, sedang ditanya, atau API gagal
+const ssoState = ref<'unknown' | 'on' | 'off'>('unknown')
+const ssoInfo = computed(() => {
+  if (ssoState.value === 'off') {
+    return `SSO perusahaan belum diaktifkan untuk organisasi ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
+  }
+  if (ssoState.value === 'unknown' && !tenant.value.trim()) return 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda.'
+  return ''
+})
 const expired = computed(() => route.query.alasan === 'sesi-habis' || route.query.alasan === 'sesi-diam')
 // B12 tahap 2: tanpa angka menit, karena pengguna biasa tidak bisa membaca konfigurasi platform
 const expiredText = computed(() => (route.query.alasan === 'sesi-diam'
@@ -45,10 +53,15 @@ async function loadMethods() {
     try { tenants.value = (await api<{ data: { slug: string; name: string }[] }>('/auth/tenants')).data } catch { tenants.value = [] }
   }
 }
+// Token permintaan: jawaban untuk organisasi lama tidak menimpa keadaan organisasi yang sedang diketik
+let ssoRequest = 0
 async function loadSso() {
+  const id = ++ssoRequest
   const slug = tenant.value.trim()
-  if (!slug) { ssoEnabled.value = false; return }
-  try { ssoEnabled.value = (await api<Methods>(`/auth/methods?tenant=${encodeURIComponent(slug)}`)).sso === true } catch { ssoEnabled.value = false }
+  if (!slug) { ssoState.value = 'unknown'; return }
+  let next: 'unknown' | 'on' | 'off' = 'unknown'
+  try { next = (await api<Methods>(`/auth/methods?tenant=${encodeURIComponent(slug)}`)).sso === true ? 'on' : 'off' } catch { /* tetap unknown */ }
+  if (id === ssoRequest) ssoState.value = next
 }
 
 onMounted(async () => {
@@ -60,6 +73,8 @@ onMounted(async () => {
 // SSO tergantung organisasi: tanya ulang setelah organisasi dipilih atau diketik
 let ssoTimer: ReturnType<typeof setTimeout> | null = null
 watch(tenant, () => {
+  ssoRequest++
+  ssoState.value = 'unknown'
   if (ssoTimer) clearTimeout(ssoTimer)
   ssoTimer = setTimeout(loadSso, 300)
 })
@@ -165,8 +180,9 @@ async function sso() {
       <div class="lg-actions">
         <UiButton type="submit" :disabled="loading">{{ loading ? 'Memproses…' : (passwordEnabled ? 'Masuk' : 'Kirim link masuk') }}</UiButton>
         <UiButton v-if="passwordEnabled" variant="text" :disabled="loading" @click="sendLink">Minta link lewat email</UiButton>
-        <UiButton v-if="ssoEnabled" variant="outlined" icon="badge" :disabled="loading" @click="sso">Masuk dengan SSO perusahaan</UiButton>
+        <UiButton v-if="ssoState === 'on'" variant="outlined" icon="badge" :disabled="loading" @click="sso">Masuk dengan SSO perusahaan</UiButton>
       </div>
+      <p v-if="ssoInfo" class="lg-sso" data-testid="sso-info"><UiIcon name="badge" :size="18" />{{ ssoInfo }}</p>
       <p v-if="!passwordEnabled" class="lg-help">Kami mengirim link masuk ke email Anda. Link berlaku 15 menit dan hanya bisa dipakai sekali.</p>
     </form>
 
@@ -187,5 +203,7 @@ async function sso() {
 .lg-w { width: 100%; }
 .lg-actions { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
 .lg-actions :deep(.el-btn) { justify-content: center; }
+.lg-sso { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--el-on-surface-variant); margin: 12px 0 0; }
+.lg-sso :deep(.el-icon) { margin-top: 1px; }
 .lg-help { font-size: 13px; color: var(--el-on-surface-variant); margin-top: 12px; }
 </style>
