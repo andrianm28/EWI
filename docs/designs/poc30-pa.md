@@ -1,76 +1,121 @@
 # POC30 paket P-A: bug dan alur (A1, A2, A4, A5, A6)
 
-Status: spek langkah 1, 30 Nov 2026. Branch lokal `poc30/pa` dari scbrmb `f9d500b`. A3 (PR #69) dikerjakan sesi induk.
-Sumber: `/mnt/project-files/elgos-eksekusi/poc-selesai-30nov/daftar-sisa.md` (P-A), UAT `uat/suite/temuan.json`
-(E-05, E-06, E-11, E-12), mockup `Main.dc.html`, `aksi-mockup-per-layar.txt`, catatan commit PR #60 (`7de8c85`).
+Status: dibangun, 30 Nov 2026. Branch lokal `poc30/pa`, basis `origin/claude/project-thread-scbrmb` (disebut "scbrmb",
+head `f9d500b`). A3 (gabung PR #69) dikerjakan sesi induk (thread yang membagi paket P-A..P-D dan menggabungkan branch).
+Sumber: `/mnt/project-files/elgos-eksekusi/poc-selesai-30nov/daftar-sisa.md` (P-A) dan `brief-paket.md` (brief paket),
+UAT `demo-25nov/uat/suite/temuan.json` (E-05, E-06, E-11, E-12), mockup `mockup-final-pak-eji/project/Main.dc.html`,
+`demo-25nov/aksi-mockup-per-layar.txt`, catatan commit PR #60 (`7de8c85`).
 
-Tidak ada migrasi dan tidak ada flag baru: semua butir adalah perbaikan bug, data seed, atau kinerja tanpa fitur baru
-(CLAUDE.md aturan 3 hanya mewajibkan flag untuk fitur baru).
+Tidak ada migrasi dan tidak ada flag baru: semua butir perbaikan bug, data seed, atau kinerja (CLAUDE.md aturan 3 mewajibkan
+flag hanya untuk fitur baru). Reviewer wajib **Andrian** (CLAUDE.md aturan 7): auth (`core/rbac/roles.js`), kode bersama
+(`stores/session.ts`, `router/index.ts`, `App.vue`).
+
+Legenda: `[⚠️ BELUM TERVERIFIKASI]` = asumsi belum dibuktikan, pemeriksa disebut; `[⏳ DITERIMA]` = risiko diterima paket ini,
+diserahkan ke pemilik yang disebut. Langkah 0–7 = aturan 11 brief 19 Nov (0 domain, 1 spek, 2 review spek, 3 triase, 4 TDD,
+5 review diff, 6 drift, 7 badan PR).
+
+Istilah: **peran** = kode otorisasi (`supervisor`, `pimpinan`, …); **tampilan** = lima nilai menu mockup (HR, Atasan,
+Karyawan, Admin Tenant, Super Admin), diturunkan dari peran (`roles.js viewOf`, B2). Akun multi-peran punya satu **peran
+aktif** per sesi; tombol "Tampilan" di top bar memanggil `POST /auth/switch-role`. `users.role` = peran utama; `user_roles` =
+semua peran akun (trigger `users_role_sync` menyalin peran utama). **K2** = keputusan "HR, Atasan, Admin Tenant juga
+karyawan" (API menambah `learner`). **Versi peran** = `rv` di JWT; token lama tidak berlaku setelah ganti peran.
 
 ## A1. Akun Atasan + Pimpinan: pindah Karyawan → Atasan ditolak 403
 
 ### Gejala
-Akun yang memegang `supervisor` dan `pimpinan` sekaligus, di tampilan "Karyawan (saya)", menekan "Atasan": Dashboard tim
-menampilkan galat "Peran Anda tidak punya akses ke fitur ini" (403 `ROLE_FORBIDDEN`) dan datanya kosong.
+Akun yang memegang `supervisor` dan `pimpinan`, di tampilan "Karyawan (saya)", menekan "Atasan": Dashboard tim menampilkan
+"Dashboard tidak bisa dimuat. Peran Anda tidak punya akses ke fitur ini" (403 `ROLE_FORBIDDEN`) tanpa angka.
 
-### Diagnosis (mattpocock-skills:diagnosing-bugs)
-Loop umpan balik: test unit `tests/unit/switch-role.test.js` blok "A1 poc30" (2 detik, deterministik). Akun
-`roles: ['learner','pimpinan','supervisor']` (urutan yang sama dengan database), ambil `/me/access`, pilih peran pertama
-yang tampilannya `atasan` (persis aturan web `stores/session.ts` `setView`), lalu ganti peran. Merah: peran terpilih
-`pimpinan`, bukan `supervisor`.
+### Diagnosis (skill `mattpocock-skills:diagnosing-bugs`)
+Loop umpan balik: test unit `apps/api/tests/unit/switch-role.test.js` blok "A1 poc30" (±2 detik, deterministik): akun
+`['learner','pimpinan','supervisor']` (urutan database), baca `/me/access`, pilih peran pertama bertampilan `atasan` (aturan web
+lama `setView`). Merah: `pimpinan`.
 
-Hipotesis, urut kemungkinan:
-1. **Urutan peran dari database alfabetis** (`ORDER BY ur.role` di `db/stores.js` `findActive`), `switchableRoles` dan
-   `describeRoles` mempertahankannya, dan web memilih entri pertama bertampilan Atasan, yaitu `pimpinan`. `GET /dashboard`
-   hanya menerima `hr_admin` dan `supervisor` (`requireRole` di `modules/dashboard/index.js`) → 403. Prediksi: bila
-   `supervisor` diletakkan lebih dulu, test hijau. **Terbukti** (lihat TDD).
-2. Web menurunkan tampilan dari peran tanpa tahu peran mana yang membuka beranda tampilan itu. Bagian dari sebab yang
-   sama: aturan "peran mana yang mewakili tampilan" tidak ada di satu tempat.
-3. Sesi menolak `supervisor` setelah kembali dari `learner` (versi peran). Ditolak: test seed-dev PR #60 sudah
-   menjalankan learner → supervisor → dashboard 200.
+Hipotesis (urut kemungkinan):
+1. **Urutan peran alfabetis** dari `ORDER BY ur.role` (`db/stores.js` `findActive`), diteruskan `switchableRoles` dan
+   `describeRoles`; web memilih entri pertama bertampilan Atasan = `pimpinan`; `GET /dashboard` hanya menerima `hr_admin` dan
+   `supervisor` (`requireRole`, `modules/dashboard/index.js:50`) → 403. Prediksi: `supervisor` didahulukan → hijau. **Terbukti**
+   (`0fc24a5` merah → `9bb1779` hijau).
+2. **Gerbang rute web memakai semua peran akun** (`passesGates`, `router/index.ts`): sesi yang aktif sebagai `pimpinan` tetap
+   lolos gerbang `meta.roles` Dashboard tim, jadi menu/beranda membuka layar yang ditolak API. Ditemukan review spek (zoom-out
+   #1). **Terbukti** (`a80ad80` merah → `7075f3d` hijau).
+3. Sesi menolak `supervisor` setelah kembali dari `learner`. Ditolak: test seed-dev PR #60 learner → supervisor → dashboard 200.
 
-PR #60 hanya menghindari gejala di seed (pimpinan@ dibuat supervisor saja); akun nyata hasil impor (`pimpinan` + atasan
-lewat `supervisor_id`) atau peran yang diberi Admin Tenant tetap kena.
+PR #60 hanya menghindari gejala di seed (pimpinan@ dibuat supervisor saja). Akun nyata (peran `pimpinan` dari impor atau Admin
+Tenant, plus `supervisor`) tetap kena.
 
-### Perbaikan (seam di API, web mematuhi)
-- `core/rbac/roles.js`: urutan peran tetap `ROLE_ORDER` (eta_admin, tenant_admin, hr_admin, supervisor, role_leader,
-  pimpinan, learner, sme). `switchableRoles` mengurutkan menurut daftar ini, dan `describeRoles` menandai **satu** peran
-  per tampilan dengan `viewDefault: true` (peran pertama tampilan itu menurut urutan). Untuk tampilan Atasan:
-  `supervisor` dulu karena layar beranda Atasan (Dashboard tim, Developmental Needs, Career & Promotion) memakai cakupan
-  RG-3 `supervisor`.
-- `apps/web/src/stores/session.ts` `setView`: peran tujuan = entri `viewDefault` tampilan itu; API lama tanpa tanda
-  memakai entri pertama (perilaku lama).
-- **Akses tidak diperluas**: tidak ada peran baru, `requireRole` dan `visibleEmployeeScope` tidak berubah. Akun tetap
-  hanya bisa mengaktifkan peran yang dimilikinya (`sessions.switchRole`). Yang berubah hanya peran mana yang dipilih
-  otomatis saat menekan tombol tampilan. ⚠️ Reviewer auth: **Andrian** (CLAUDE.md aturan 7).
+### Perbaikan
+- API `core/rbac/roles.js`: `ROLE_ORDER` (baru) = eta_admin, tenant_admin, hr_admin, supervisor, role_leader, pimpinan,
+  learner, sme (urutan tampilan sama dengan `ORDER` mockup di `shell/views.ts`: super, admin, hr, atasan, karyawan).
+  `switchableRoles` mengurutkan menurut daftar ini (termasuk `learner` tambahan K2). `describeRoles` (tidak mengurutkan sendiri;
+  memakai urutan masukan) memberi `viewDefault: true` pada peran **pertama** sebuah tampilan **hanya bila tampilan itu dimiliki
+  lebih dari satu peran**; tampilan berperan tunggal tidak diberi tanda (bentuk lama tetap). Atasan: `supervisor` sebelum
+  `role_leader` sebelum `pimpinan`, karena semua layar beranda Atasan (Dashboard tim, Developmental Needs, Career &
+  Promotion) memakai cakupan RG-3 `supervisor`; `role_leader` (validator DACUM) lebih dekat ke layar Atasan daripada
+  `pimpinan` (narasumber CC/penerima ringkasan INA).
+  `/me/access` (`app.js:183`) dan `GET /users/:id/roles` (`role-routes.js`) memakai fungsi yang sama. Urutan peran di token
+  tidak dipakai untuk otorisasi (sesi memeriksa keanggotaan).
 
-### Di luar cakupan [⏳ DITERIMA]
-- Akun yang **peran utamanya** (`users.role`) `pimpinan` tetapi juga `supervisor` masuk pertama kali dengan peran aktif
-  `pimpinan` (login memakai peran utama), jadi Dashboard tim tetap 403 sampai ia pindah tampilan. Mengubah peran aktif saat
-  login adalah perubahan sesi/auth yang lebih luas; dicatat untuk Andrian.
-- Pindah HR → Atasan pada rute yang sama (`/dash`) tidak memasang ulang `DashboardView`, sehingga angka HR bisa tampil
-  sampai muat ulang (gejala "basi"). Layar dashboard milik paket P-B (D4); dicatat, tidak diubah di sini.
+  ```json
+  // /me/access.roles sebelum (akun learner+pimpinan+supervisor)
+  [{"role":"learner","view":"karyawan","label":"Karyawan (saya)"},{"role":"pimpinan","view":"atasan","label":"Atasan"},
+   {"role":"supervisor","view":"atasan","label":"Atasan"}]
+  // sesudah
+  [{"role":"supervisor","view":"atasan","label":"Atasan","viewDefault":true},{"role":"pimpinan","view":"atasan","label":"Atasan"},
+   {"role":"learner","view":"karyawan","label":"Karyawan (saya)"}]
+  ```
+- Web `stores/session.ts`: `AccessRole.viewDefault?`; `roleForView(v)` = entri `viewDefault`, selain itu entri pertama tampilan
+  itu; dipakai `setView`. `rolesFor(v)` = peran aktif bila `v` tampilan aktif, selain itu peran `roleForView(v)`; Karyawan
+  selalu memuat `learner`; API lama (tanpa daftar peran) = semua peran (perilaku lama).
+- Web `router/index.ts` `passesGates(meta, params, session, view)`: gerbang `meta.roles` memakai `rolesFor(view)`. Tautan
+  lintas tampilan dinilai untuk tampilan tujuan sebelum `setView`.
+- Web `App.vue`: `RouterView :key` = tampilan + peran aktif, sehingga HR → Atasan di rute yang sama (`/dashboard`) memasang
+  ulang layar dan memuat data dengan token peran baru (sebelumnya angka HR tetap tampil, "basi").
+- **Akses tidak diperluas**: tidak ada peran baru; `requireRole`, `visibleEmployeeScope`, dan `sessions.switchRole` tidak berubah.
+  Yang berubah: peran mana yang dipilih otomatis oleh tombol tampilan, dan gerbang web jadi lebih sempit (sesuai API).
+- Komentar seed PR #60 (`seed-dev.js`) diperbarui: pimpinan@ tetap supervisor saja (lihat ⏳ pertama).
 
-## A2. Penghitung "Pertanyaan n dari 8" di mode suara (E-12)
+### Kasus tepi dan ⏳
+- `[⏳ DITERIMA — keputusan Andrian/sesi induk]` Akun supervisor + pimpinan tidak bisa mengaktifkan `pimpinan` lewat tombol
+  tampilan (satu tombol per tampilan). Wewenang khusus pimpinan yang hilang dari UI: ringkasan INA seluruh tenant
+  (`ina/access.js:20`). Sebelum A1 justru `supervisor` yang tak terjangkau dan beranda Atasan 403. Pemilih peran di dalam
+  tampilan Atasan = UI baru di luar mockup; tidak dibangun.
+- `[⏳ DITERIMA — Andrian]` Akun yang peran **utamanya** `pimpinan` tetapi juga `supervisor` masuk dengan peran aktif `pimpinan`
+  (login memakai peran utama). Kini gerbang web membawanya ke Beranda (bukan Dashboard tim 403), dan menekan "Atasan" tidak
+  berganti karena tampilan sama. Mengubah peran aktif saat login = perubahan sesi/auth; tidak di paket ini.
+- Akun `role_leader` + `pimpinan` tanpa `supervisor`: Atasan memakai `role_leader`; layar khusus supervisor tetap tertutup
+  (benar, tidak ada cakupan tim).
 
-### Gejala
-UAT INT-08: AI sudah bertanya 3 kali, chip tetap "Pertanyaan 0 dari 8". Semua giliran AI berakhiran "(disela)" karena
-suara masuk memotong AI.
+## A2. Penghitung "Pertanyaan n dari N" di mode suara (E-12)
 
-### Sebab
-`PercakapanWawancara.vue` menghitung giliran AI yang tidak `interrupted`. Ini disengaja di B19 §6 untuk **kuota** server
-(`modules/voice/session.js`), tetapi chip tampilan ikut aturan itu, sehingga giliran yang disela tidak pernah terhitung.
+### Gejala dan sebab
+UAT INT-08 (`temuan.json` E-12): AI bertanya 3 kali, chip tetap "Pertanyaan 0 dari 8". Semua giliran AI berakhiran "(disela)"
+karena audio **mikrofon palsu** UAT yang berulang memotong suara AI. `PercakapanWawancara.vue` menghitung giliran AI yang tidak
+`interrupted`, aturan yang di B19 §6 dibuat untuk **kuota** server (`modules/voice/session.js` `asked`), sehingga chip tidak
+pernah naik bila semua giliran disela. Penyelaan nyata (karyawan memotong AI, gema, derau) menghasilkan pola yang sama, jadi
+aturan tampilan juga harus benar untuk itu.
 
-### Aturan baru (tampilan saja; kuota server tidak berubah)
-"Giliran pertanyaan AI" = satu rangkaian giliran AI berturut-turut sebelum jawaban karyawan berikutnya. Chip menampilkan
-`min(jumlah rangkaian, batas)`.
-- Mode teks: AI tidak pernah disela dan selalu berselang dengan jawaban, jadi angkanya sama dengan aturan lama (e2e
-  `iv.spec.ts` "Pertanyaan 1 dari 5", "5 dari 5" tetap).
-- Mode suara: AI "(disela)" lalu jawaban karyawan = satu pertanyaan. AI disela lalu AI bicara lagi tanpa jawaban di antaranya
-  (mengulang pertanyaan) = tetap satu.
-- [⏳ DITERIMA] Penutup AI setelah jawaban terakhir dihitung sebagai satu rangkaian (aturan lama juga menghitungnya bila tidak
-  disela); dibatasi `min(…, batas)`. Kuota tidak terpengaruh.
-- Fungsi murni `questionTurnCount(turns)` di `screens/b6-iv/turns.ts`, dipakai `PercakapanWawancara.vue`.
+### Aturan baru (tampilan saja)
+`questionTurnCount(turns): number` (`screens/b6-iv/turns.ts`, angka mentah; pemanggil membatasi `min(n, N)`) = jumlah rangkaian
+giliran AI berturut-turut. Giliran karyawan memisahkan rangkaian. N = `questionLimit` sesi (bisa beda per sesi, B19 §6/`interviews/summary.js`).
+
+| Urutan giliran | Chip lama | Chip baru |
+| --- | --- | --- |
+| teks: AI (sapaan + pertanyaan 1) | 1 | 1 |
+| teks: AI, karyawan, AI | 2 | 2 |
+| suara: AI disela | 0 | 1 |
+| suara: AI disela, AI disela (mengulang tanpa jawaban) | 0 | 1 |
+| suara: AI disela, AI disela, karyawan, AI disela | 0 | 2 (diuji e2e) |
+| suara: AI, AI tak disela berturut (dua potong satu giliran) | 2 | 1 |
+
+Sapaan pembuka tidak dihitung terpisah: di teks dan suara sapaan menjadi satu giliran AI bersama pertanyaan pertama.
+
+- `[⏳ DITERIMA — B19]` Chip dan kuota server memakai definisi berbeda (kuota = giliran AI tak disela, disengaja di B19 §6).
+  Chip berhenti di N (`min`) walau server masih mengizinkan pertanyaan bila banyak giliran disela; biaya sesi tetap dibatasi
+  `voiceTimeLimitMs`. Penutup AI sesudah jawaban terakhir dihitung satu rangkaian (aturan lama juga, bila tidak disela).
+- `IvSessionView.vue:65` (penentu `aiDone` mode teks setelah muat ulang) tidak diubah: hanya berlaku mode teks, yang tidak punya
+  giliran disela.
+- Checklist UAT sesi induk: uji sekali dengan headset/suara manusia sungguhan sebelum demo (saran E-12).
 
 ## A4. Check-in ujian: tombol "Isi otomatis" kode sesi (E-05) — DITUNDA
 
@@ -78,94 +123,121 @@ Mockup (`Main.dc.html` baris 921, aksi `karyawan--em--ST-A2-checkin`): di bawah 
 "Demo: kode sesi RCA-0812. Isi otomatis".
 
 Bukti letak layar:
-- Keputusan R12/K-1 (`paritas-mockup/gaps-peran.md` K-1, `p8-keputusan-r1-r22.md`): layar EliteMentor (belajar online,
-  check-in offline) **tetap di produk EliteMentor** lewat LTI, bukan di shell ELGOS. ELGOS tidak punya layar check-in.
-- Layar check-in yang dipakai demo ada di simulasi `deploy/dev-worktree/em-sim/server.js` (`learnPage`, langkah `checkin`),
-  yang sudah menampilkan "Demo: kode sesi …" tanpa tombol isi.
-- Brief paket melarang menyentuh `deploy/`. Karena itu A4 **ditunda** dan diserahkan ke sesi induk.
+- Keputusan R12 (`paritas-mockup/p8-keputusan-r1-r22.md`) atas pertanyaan K-1 (`paritas-mockup/gaps-peran.md`): layar
+  EliteMentor (belajar online, check-in offline) **tetap di produk EliteMentor** lewat LTI; ELGOS tidak punya layar check-in.
+- Layar check-in demo ada di simulasi `deploy/dev-worktree/em-sim/server.js` (`learnPage`, langkah `checkin`), yang sudah
+  menampilkan "Demo: kode sesi …" tanpa tombol isi.
+- Brief paket melarang menyentuh `deploy/`. A4 **ditunda** dan diserahkan ke sesi induk.
 
-Keputusan keamanan (untuk sesi induk bila mengizinkan perubahan em-sim):
-- Sumber kode: `custom.session_code` di klaim LTI yang dikirim ELGOS (`modules/lti/domain.js` baris 81: `link.courseRef`
-  untuk pelatihan offline). Simulasi menampilkannya sebagai bantuan demo.
-- Kode check-in seharusnya rahasia dari karyawan (bukti hadir: kode dari instruktur). Tombol "Isi otomatis" hanya mengisi
-  kode yang **sudah** ditampilkan simulasi, jadi tidak membuka apa pun yang baru, dan hanya pantas di em-sim (demo). EliteMentor
-  produksi tidak boleh menampilkan atau mengisi kode.
-- ⚠️ Temuan untuk Andrian: karena `session_code` ikut di `id_token` LTI yang lewat browser karyawan (form POST), karyawan yang
-  membuka devtools bisa membaca kodenya. Check-in hanya membuktikan pemegang tautan, bukan kehadiran. Bila kehadiran harus
-  terbukti, kode jangan dikirim di klaim peluncuran (EliteMentor memeriksa kode lewat API server ke server atau kode harian
-  dari instruktur). Tidak diubah di paket ini.
-- Usulan patch em-sim (tidak diterapkan): tambah `<button class="o" name="aksi" value="isi_kode">Isi otomatis</button>` di
-  formulir check-in; `act` kasus `isi_kode` menyimpan `sess.prefill = sess.sessionCode`, dan `value` isian diisi `prefill`.
+Keputusan keamanan:
+- Sumber kode: `custom.session_code` di klaim LTI (`modules/lti/domain.js:81`) = `link.courseRef`, nilai yang **sama** dengan
+  `custom.course_code` dan `context.label` di klaim yang sama (baris 80, 91).
+- Kode check-in seharusnya rahasia dari karyawan (bukti hadir: kode dari instruktur). "Isi otomatis" hanya mengisi kode yang
+  sudah ditampilkan simulasi, jadi tidak membuka hal baru dan hanya pantas di em-sim. EliteMentor produksi tidak boleh
+  menampilkan atau mengisi kode.
+- ⚠️ Temuan untuk Andrian: kode check-in = kode kursus dan ikut di `id_token` yang lewat browser karyawan, jadi **tidak rahasia
+  sama sekali**; check-in hanya membuktikan pemegang tautan. Kode check-in harus nilai terpisah dari `courseRef`, tidak dikirim
+  di klaim peluncuran (EliteMentor memeriksanya server ke server, atau kode harian dari instruktur). Tidak diubah di paket ini.
+- Usulan patch em-sim (tidak diterapkan): `<button class="o" name="aksi" value="isi_kode">Isi otomatis</button>` di formulir
+  check-in; `act` kasus `isi_kode` menyimpan `sess.prefill = sess.sessionCode`, dan `value` isian diisi `prefill`.
 
 ## A5. Seed demo: semua akun karyawan punya divisi (E-06)
 
-Divisi karyawan diturunkan dari jabatannya (`users.job_role_id` → `lna_job_roles.division`); kolom departemen belum ada di
-skema basis (CP-4/CP-9 milik paket P-C), jadi hanya divisi yang diisi. [⚠️ BELUM TERVERIFIKASI] bila P-C menambah kolom
-departemen, seed departemen menjadi tugas P-C atau sesi induk saat menggabung.
+UAT HR-23 dan AT-08 (Career & Promotion): sebagian akun tampil "Tanpa divisi" dan filter divisi tipis (mockup memberi contoh
+beberapa divisi). Divisi karyawan = divisi jabatannya (`users.job_role_id` → `lna_job_roles.division`). Kolom departemen
+(`users.department`) milik paket P-C (migrasi `20261130030100`, keputusan sesi induk); P-A hanya mengisi divisi, sesi induk
+mengisi departemen seed setelah gabung bila perlu.
 
-Akun demo tanpa jabatan di basis: `hr@`, `admin@`, `spv@`, `pimpinan@` (tampil "Tanpa divisi" di Career & Promotion dan
-daftar pimpinan CC). `eta@` (Super Admin) bukan karyawan tenant dan tetap tanpa jabatan.
+Akun demo tanpa jabatan di scbrmb (seed-dev + seed-demo-data, yang mengisi jabatan `learner@` di `seed-demo-data.js:51`):
+`hr@`, `admin@`, `spv@`, `pimpinan@`. `eta@` (Super Admin) bukan karyawan tenant.
 
-Perubahan `scripts/seed-dev.js`:
-- Jabatan baru `Service Delivery Lead` (divisi `Service Delivery`) untuk `spv@` dan `pimpinan@`.
-- Jabatan baru `HR & People` (divisi `Human Capital`) untuk `hr@` dan `admin@` (K2: HR dan Admin Tenant juga karyawan).
-- `COALESCE(job_role_id, …)`: jabatan yang sudah diubah lewat aplikasi di staging tidak ditimpa; tetap idempoten.
-- Cakupan wawancara TNA (`interviewJobRoleId` = Service Delivery L1) tidak berubah, jadi jabatan baru tidak menambah
-  karyawan yang diwawancarai.
+Perubahan `scripts/seed-dev.js` (setelah jabatan Service Delivery L1 dibuat):
+- Jabatan `Service Delivery Lead` (divisi `Service Delivery`) untuk `spv@`, `pimpinan@`.
+- Jabatan `HR & People` (divisi `Human Capital`) untuk `hr@`, `admin@` (K2). Keduanya tidak tampil di Career & Promotion
+  (populasi tanpa HR/admin) tetapi tampil di daftar CC dan Admin Tenant.
+- Karyawan baru `sari@` (Sales Executive, divisi Sales) dan `andi@` (Finance Analyst, divisi Finance), peran learner, tanpa
+  atasan, supaya filter divisi HR berisi Finance, Sales, Service Delivery.
+- `UPDATE … SET job_role_id = COALESCE(job_role_id, …)`: jabatan yang diubah lewat aplikasi di staging tidak ditimpa; idempoten
+  (test "idempoten" hijau).
+- Jabatan baru tanpa jenjang dan kamus: Career & Promotion memberi status `no_path` (`career-routes.js` `careerState`), DNA
+  menampilkannya di daftar jabatan tanpa kompetensi. Cakupan wawancara TNA tetap Service Delivery L1.
 
 ## A6. Waktu muat < 3 detik (E-11 / NFR-02)
 
-### Ukuran sebelum (vite build, `f9d500b`)
-Entri `index-*.js` 131,76 kB (gzip 49,75 kB), CSS entri 17,32 kB (gzip 4,58 kB); 111 berkas, total gzip semua chunk
-257 kB. Isi entri hampir seluruhnya kerangka (`@vue/*` ±434 kB sumber, `vue-router` 107 kB, `pinia` 74 kB); kode aplikasi
-di entri hanya `session.ts`, `menu.ts`, `router/index.ts`, dan berkas `routes.ts`. Semua layar sudah `import()` dinamis.
-Ikon SVG inline, font Roboto lokal subset latin (5 berkas woff2, total 92 kB). Tidak ada impor berat yang bisa dibuang.
+### Baseline UAT
+E-11: diukur dari kontainer cloud di luar Indonesia, 7 dari 13 halaman butuh 3,0–3,8 detik sampai judul tampil (median 3,07
+detik); termasuk jarak jaringan, belum mewakili Jakarta.
 
-### Cache
-`deploy/dev-public/nginx.conf` (dipakai `apps/web/Dockerfile`) sudah: `/assets/` `Cache-Control: public, max-age=31536000,
-immutable`, `index.html` `no-cache`. Tidak ada konfigurasi nginx di `apps/web`. [⚠️ BELUM TERVERIFIKASI] nginx tidak
-menyalakan `gzip`; bila Cloudflare tidak mengompres, JS dikirim mentah (entri 132 kB, bukan 50 kB). Perubahan `gzip on`
-ada di `deploy/` (dilarang di paket ini), diusulkan ke sesi induk.
-
-### Sebab waktu muat yang bisa diperbaiki di web: air terjun permintaan
-Muat halaman pertama (token di sessionStorage): `index.html` → entri JS → penjaga rute memanggil `GET /me/access`,
-**lalu** `GET /auth/me` (berurutan), **lalu** vue-router baru mengunduh chunk layar (komponen async diselesaikan setelah
-`beforeEach`), lalu layar memanggil API datanya. Dari luar Indonesia (RTT ±250 ms) dua langkah berurutan itu memakan
-±0,5–0,8 detik.
-
-Perbaikan:
-1. `stores/session.ts` `loadAccess`: `/me/access` dan `/auth/me` paralel (`Promise.all`) bila profil belum ada.
-2. `router/index.ts` `beforeEach`: sebelum menunggu `loadAccess`, mulai unduh komponen async rute tujuan
-   (`to.matched[].components`) supaya chunk layar datang bersamaan dengan API akses. Hanya `import()` (cache modul
-   browser); gerbang rute dan otorisasi tidak berubah.
-
-Pengukuran: skrip `tools/ukur-muat/ukur.mjs` (Playwright, build `vite preview`, API di-mock dengan jeda 250 ms per
-panggilan, latensi jaringan CDP 100 ms) mengukur waktu sampai judul layar tampil untuk beberapa rute, sebelum dan
-sesudah. Angka di bagian TDD/bukti PR.
-
-## Test yang ditulis
-
-| Butir | Test | Merah dulu |
+### Ukuran bundel (vite build, gzip)
+| | Sebelum `f9d500b` | Sesudah |
 | --- | --- | --- |
-| A1 | unit `tests/unit/switch-role.test.js` "A1 poc30": peran Atasan bawaan = supervisor, switch 200 | ya |
-| A1 | integrasi `tests/integration/seed-dev.test.js`: Atasan Demo diberi `pimpinan` tambahan, learner → peran bawaan Atasan → `GET /dashboard` 200 | ya (403) |
-| A1 | e2e `e2e/role-switch.spec.ts`: `/me/access` mengirim `[learner, pimpinan, supervisor(viewDefault)]`, klik Atasan → body `{role:'supervisor'}` | ya |
-| A2 | e2e `e2e/iv-suara.spec.ts`: gateway mengirim AI disela, jawaban, AI disela → "Pertanyaan 2 dari N" | ya |
-| A5 | integrasi `seed-dev.test.js`: tidak ada akun karyawan aktif (selain eta_admin) tanpa divisi | ya |
-| A6 | e2e `e2e/role-switch.spec.ts` atau baru: muat ulang memanggil `/me/access` dan `/auth/me` serentak | ya |
+| Entri `index-*.js` | 131,76 kB (gzip 49,75 kB) | 132,73 kB (gzip 50,07 kB) |
+| CSS entri | 17,32 kB (gzip 4,58 kB) | sama |
+| Jumlah berkas / total gzip | 111 / 257,2 kB | 111 / 257,5 kB |
+| Chunk layar terbesar (gzip) | CoreCompetencies 13,96; LearningDelivery 10,57; IvSession 9,99 kB | sama |
+
+Isi entri hampir seluruhnya kerangka (`@vue/*`, `vue-router`, `pinia`); semua layar sudah `import()` dinamis, ikon SVG inline,
+font Roboto lokal subset latin (5 woff2, 92 kB). Tidak ada impor berat yang bisa dibuang; ukuran bukan penyebab utama.
+
+### Cache dan kompresi (terverifikasi, di luar paket)
+`deploy/dev-public/nginx.conf` (dipakai `apps/web/Dockerfile`): `/assets/` `Cache-Control: public, max-age=31536000,
+immutable`, `index.html` `no-cache` (sudah sesuai). **`gzip` tidak dinyalakan** dan bawaan `nginx:1.27-alpine` mati: JS dikirim
+mentah (entri 132 kB, bukan 50 kB) kecuali Cloudflare mengompres `[⚠️ BELUM TERVERIFIKASI — thread infra memeriksa header
+Content-Encoding di etavm2]`. Usulan prioritas ke thread infra di -pr.md (`deploy/` dilarang untuk paket ini).
+
+### Perbaikan web: air terjun permintaan
+Muat ulang halaman dengan token: `index.html` → entri JS → penjaga rute `GET /me/access` → (berurutan) `GET /auth/me` →
+(sesudah penjaga) chunk layar → API data layar.
+1. `stores/session.ts` `loadAccess`: `/auth/me` dimulai bersamaan dengan `/me/access`; galatnya tetap ditelan (tanpa profil),
+   hanya galat `/me/access` yang menggagalkan `loadAccess` (dan membawa ke login).
+2. `router/index.ts`: saat akses belum dimuat (setelah cek rute publik dan token), `loadRouteLocation(to)` dimulai sebelum
+   menunggu `loadAccess`; galat unduh ditelan (vue-router memuat ulang dan melaporkan galatnya sendiri). Rute `/` (Beranda)
+   tidak terbantu karena layar sebenarnya baru diketahui setelah akses (diterima).
+
+### Hasil ukur (skrip Playwright di luar repo, perintah di -pr.md)
+Build produksi `vite preview`, API tiruan jeda 250 ms per panggilan, latensi jaringan CDP 100 ms, 5 Mbps, 7 kali per rute,
+waktu dari navigasi sampai `judul-layar` tampil (median):
+
+| Rute | Sebelum | Hanya paralel | Paralel + prefetch |
+| --- | --- | --- | --- |
+| /dash | 1442 ms | 935 ms | 935 ms |
+| /tna | 1423 ms | 1422 ms | 921 ms |
+| /dna | 1440 ms | 1417 ms | 934 ms |
+
+Kriteria paket: median skenario tiruan turun ≥ 1 RTT API di ketiga rute (terpenuhi, −500 ms). Angka tiruan ≠ UAT: **A6 tidak
+menutup E-11** sampai gzip/Cloudflare diperiksa dan NFR-02 diukur ulang dari jaringan Jakarta (sesi induk/UAT).
+
+## Test
+
+| Butir | Test | Merah → hijau |
+| --- | --- | --- |
+| A1 | unit `tests/unit/switch-role.test.js` "A1 poc30" (urutan + `viewDefault`, bentuk lama tampilan tunggal) | `0fc24a5` → `9bb1779` |
+| A1 | integrasi `tests/integration/seed-dev.test.js` "A1 poc30": Atasan Demo + `pimpinan` sementara (dihapus di `finally`), learner → peran bawaan Atasan → `GET /dashboard` 200 | `0fc24a5` → `9bb1779` |
+| A1 | e2e `e2e/role-switch.spec.ts` "Karyawan (saya) → Atasan" body `{role:'supervisor'}` | `91a83d3` → `3b9499b` |
+| A1 | e2e `role-switch.spec.ts` "sesi aktif pimpinan … tidak membuka rute khusus supervisor" | `a80ad80` → `7075f3d` |
+| A1 | e2e `role-switch.spec.ts` "HR → Atasan di /dashboard memuat ulang dashboard" | `9be0cca` → `8b99152` |
+| A2 | e2e `e2e/iv-suara.spec.ts` "A2: … walau AI disela" (1 lalu 2 dari 5) | `b49d641` → `8717fa9` |
+| A5 | integrasi `seed-dev.test.js` "A5 poc30": tanpa akun tanpa divisi; HR `/dna/career/map` = Finance, Sales, Service Delivery | `0fc24a5`, `caf3026` → `28f2cc7` |
+| A6 | e2e `role-switch.spec.ts` "A6": `/auth/me` datang saat `/me/access` ditahan; `/auth/me` 500 tetap di halaman | `d60d0f4` → `499827b` |
 
 ## Checklist
 
-- [ ] A1 test unit merah → `roles.js` `ROLE_ORDER` + `viewDefault` → hijau
-- [ ] A1 test integrasi merah → hijau
-- [ ] A1 e2e merah → `session.ts` `setView` memakai `viewDefault` → hijau
-- [ ] A2 e2e merah → `turns.ts` `questionTurnCount` + `PercakapanWawancara.vue` → hijau
-- [ ] A5 test integrasi merah → `seed-dev.js` jabatan + divisi → hijau
-- [ ] A6 ukur sebelum → e2e paralel merah → `loadAccess` paralel + prefetch rute → hijau → ukur sesudah
-- [ ] A4 ditunda dengan bukti (bagian A4)
-- [ ] Baris gap paritas terkait diperbarui
-- [ ] Gerbang: lint api, test api, lint web, build web, e2e web
+- [x] A1 unit + integrasi merah → `roles.js` `ROLE_ORDER` + `viewDefault` → hijau
+- [x] A1 e2e merah → `session.ts` `roleForView` → hijau
+- [x] A1 gerbang `rolesFor` (review spek #1) merah → hijau
+- [x] A1 layar dipasang ulang saat peran aktif berganti (review spek #8) merah → hijau
+- [x] A2 e2e merah → `turns.ts` + `PercakapanWawancara.vue` → hijau
+- [x] A5 integrasi merah → `seed-dev.js` → hijau
+- [x] A6 ukur sebelum → e2e paralel merah → `loadAccess` paralel + prefetch → hijau → ukur sesudah
+- [x] A4 ditunda dengan bukti
+- [x] Baris gap paritas: tidak ada baris `gaps-*.md` untuk A1/A2/A5/A6/E-05 (dicek: `grep` E-05/E-06/E-11/E-12, "check-in", "divisi", "pimpinan" di `docs/designs/paritas-mockup/gaps-*.md`); IV-8 (format chip) sudah Ditutup. Tidak ada baris yang diubah.
+- [x] Gerbang: lint api, test api, lint web, build web, e2e web (angka di -pr.md)
+- [ ] (sesi induk) uji headset nyata A2; ukur ulang NFR-02 Jakarta; gzip nginx; keputusan ⏳ A1
 
-## Triase review spek (langkah 3)
+## Triase review spek (langkah 3, egm-resolve)
 
-(diisi setelah review)
+Laporan lengkap: [egm/poc30-pa-goldfish_review_report.md](egm/poc30-pa-goldfish_review_report.md). Empat lensa (zoom-out,
+comprehension, design, implementation-readiness) dijalankan sesi induk sebagai subagent baru. Berat: #1 gerbang rute
+(perbaiki), #2 pimpinan tak terjangkau (eskalasi, ⏳), #3 galat `/auth/me` (perbaiki). Sedang: `viewDefault` ganda (tolak
+sebagian, alasan di laporan), chip vs kuota (⏳), gzip (dokumen + usulan infra), dashboard basi (perbaiki di P-A, bukan P-B),
+A5 satu divisi (perbaiki: Sales, Finance), prefetch `/` (tolak), sisanya dokumen.
