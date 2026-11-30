@@ -86,8 +86,8 @@ Semua komponen: Vue 3 `<script setup lang="ts">`, tanpa pustaka komponen pihak k
 | `UiNote` | `.note` | `tone` = `info`\|`warning`\|`critical`\|`success` | `role="note"`; untuk galat pakai `UiErrorSummary` |
 | `UiProgressBar` | `.bar` | `value` 0–100, `tone?`, `label` | `role="progressbar"` + `aria-valuenow` |
 | `UiField` | `.lbl` + `.inp` | `id`, `label`, `hint?`, `error?`; slot menerima `{ attrs }` untuk di-`v-bind` ke input | label tertaut `for`; petunjuk dan galat tertaut `aria-describedby`; `aria-invalid` saat galat |
-| `UiSwitch` | `.sw2` (POC30 P-B) | `v-model` (boolean), `label`, `disabled?` | `<button role="switch" aria-checked>`; Space/Enter bawaan tombol; `aria-label` dari `label`; pemakai menautkan keterangan lewat `aria-describedby` |
-| `UiMenu` | menu chip (POC30 P-B, IN-8) | `items: {value,label}[]`, `label`, `triggerClass?`, `disabled?`; emit `select`; slot = isi pemicu | pola APG menu button: pemicu `aria-haspopup="menu"`/`aria-expanded`/`aria-controls`, menu `popover="auto"` + `role="menu"`; Enter/Space/ArrowDown membuka dan memfokus butir, panah melingkar, Home/End, Esc/Tab menutup, fokus kembali ke pemicu; posisi lewat anchor positioning dengan cadangan JS |
+| `UiSwitch` | `.sw2` (POC30 P-B) | `v-model` (boolean), `label`, `disabled?`, `pending?` (`aria-disabled`, tetap terfokus selama simpan) | `<button role="switch" aria-checked>`; Space/Enter bawaan tombol; `aria-label` dari `label`; pemakai menautkan keterangan lewat `aria-describedby` |
+| `UiMenu` | menu chip (POC30 P-B, IN-8) | `items: {value,label}[]`, `label`, `chip?` (nada `UiChip`: pemicu jadi chip terisi + ikon panah), `disabled?`, `pending?`; emit `select`; slot = isi pemicu | pola APG menu button: pemicu `aria-haspopup="menu"`/`aria-expanded`/`aria-controls`, menu `popover="auto"` + `role="menu"`; Enter/Space/ArrowDown membuka dan memfokus butir, panah melingkar, Home/End, Esc menutup dan fokus kembali ke pemicu; Tab menutup dan fokus lanjut ke elemen berikut; `pending` = `aria-disabled` (pemicu tetap terfokus, menu tidak dibuka); posisi lewat anchor positioning dengan cadangan JS |
 | `UiChatBubble` | `.msg.ai/.msg.me` (POC30 P-B, T3) | `from` = `ai`\|`me`, `who?`; slot = isi | teks biasa dalam urutan baca; tidak membawa makna lewat warna saja |
 | `UiChoiceGroup` | `.acs/.ac` (POC30 P-B, T3) | `options: string[]`, `label`, `disabled?`; emit `choose` | `role="group"` + `aria-label`; tiap pilihan `<button>` asli |
 | `UiDialog` | - (paritas P8, formulir sekunder) | `open`, `title`; emit `close`; slot isi (dirender hanya saat terbuka) | `<dialog>` bawaan dengan `showModal()`: latar inert, Esc menutup (emit `close`), judul `<h2>` tertaut `aria-labelledby`, tombol ikon "Tutup". Fokus awal di field pertama (tanpa field: perilaku bawaan), Tab berputar di dalam dialog, fokus kembali ke tombol pembuka saat ditutup. Latar `--el-scrim`. Ringkasan galat formulir diletakkan di dalam dialog |
@@ -291,7 +291,7 @@ Rincian:
 - Brief 19 Nov aturan 5: layar mengikuti mockup Pak Eji (struktur menu, istilah, teks Indonesia).
 - K2: lima peran, akun multi-peran bisa ganti tampilan.
 - CLAUDE.md aturan 3 dan 4: flag default mati; visibilitas data di API. Shell hanya menyembunyikan menu.
-- Prinsip mockup untuk perbankan: status selalu ikon + teks; merah hanya untuk kritis dan galat.
+- Prinsip mockup untuk perbankan: status selalu ikon + teks; merah hanya untuk kritis dan galat. Diperbarui (P8 R3, POC30 P-B): status di tabel dan kartu modul boleh berupa chip terisi `UiChip` tanpa ikon seperti mockup (`.chip`), karena teks status selalu ada sehingga makna tidak dibawa warna saja; `UiStatus` (ikon + teks) tetap untuk status yang berdiri sendiri.
 - PO-6: tidak relevan di B0 (tidak ada data individu).
 
 ## 8. Test

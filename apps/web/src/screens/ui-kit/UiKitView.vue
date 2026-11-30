@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { theme, toggleTheme } from '@/shell/theme'
 import {
-  UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChatBubble, UiChip, UiChoiceGroup, UiDataTable, UiErrorSummary, UiField, UiIcon, UiKpiCard, UiMenu, UiNote, UiProgressBar,
+  UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChatBubble, UiChip, UiChoiceGroup, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiMenu, UiNote, UiProgressBar,
   UiSegmented, UiSkipLink, UiStatus, UiStepper, UiSwitch, UiTabs, type UiColumn, type UiSortState,
 } from '@/ui'
 
@@ -173,9 +173,9 @@ function submit() {
         <UiSwitch :model-value="false" label="Contoh modul tidak tersedia" disabled />
       </div>
       <div class="kit__row">
-        <UiMenu :items="MENU_ITEMS" label="Contoh menu status" trigger-class="el-chip el-chip--training" @select="(v) => (menuPick = MENU_ITEMS.find((m) => m.value === v)?.label ?? '')">Baru<UiIcon name="expand_more" :size="16" /></UiMenu>
+        <UiMenu :items="MENU_ITEMS" label="Contoh menu status" chip="training" @select="(v) => (menuPick = MENU_ITEMS.find((m) => m.value === v)?.label ?? '')">Baru</UiMenu>
         <span data-testid="kit-menu">{{ menuPick ? `Dipilih: ${menuPick}` : 'Belum ada pilihan' }}</span>
-        <UiMenu :items="MENU_ITEMS.slice(0, 1)" label="Contoh menu kedua" trigger-class="el-chip el-chip--review">Berjalan<UiIcon name="expand_more" :size="16" /></UiMenu>
+        <UiMenu :items="MENU_ITEMS.slice(0, 1)" label="Contoh menu kedua" chip="review">Berjalan</UiMenu>
       </div>
     </section>
 

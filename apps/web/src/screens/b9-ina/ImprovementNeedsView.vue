@@ -11,7 +11,7 @@ import {
 } from '@/api/ina'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
-import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiIcon, UiKpiCard, UiMenu, UiNote, UiStatus, type ChipTone, type UiColumn, type UiSortState } from '@/ui'
+import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiMenu, UiNote, UiStatus, type ChipTone, type UiColumn, type UiSortState } from '@/ui'
 
 const session = useSessionStore()
 const aiOn = computed(() => session.access?.flags['ina.ai_verification'] === true)
@@ -364,9 +364,9 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiMenu
               v-if="manage && statusItems(asAction(row)).length" :items="statusItems(asAction(row))"
               :label="`Status ${asAction(row).title}: ${STATUS_LABEL[asAction(row).status]}. Ubah status`"
-              :trigger-class="['el-chip', `el-chip--${STATUS_TONE[asAction(row).status]}`]" :pending="statusSaving !== null"
+              :chip="STATUS_TONE[asAction(row).status]" :pending="statusSaving !== null"
               @select="(s) => changeStatus(asAction(row), s as ActionStatus)"
-            >{{ STATUS_LABEL[asAction(row).status] }}<UiIcon name="expand_more" :size="16" /></UiMenu>
+            >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
             <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
           </template>
         </UiDataTable>

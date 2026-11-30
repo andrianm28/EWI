@@ -23,7 +23,7 @@ const flip = () => { if (!props.disabled && !props.pending) emit('update:modelVa
 }
 .el-switch i {
   position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 16px; block-size: 16px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px #0004;
+  background: var(--el-thumb); box-shadow: var(--el-shadow-sm);
 }
 .el-switch.is-on { background: var(--el-primary); }
 .el-switch.is-on i { inset-inline-start: 21px; }

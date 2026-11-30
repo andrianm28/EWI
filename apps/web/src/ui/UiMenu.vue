@@ -4,14 +4,17 @@
 // ditangani light dismiss bawaan. `focusgroup` baru di Chrome 150, jadi jalur cadangan panduan dipakai untuk semua
 // peramban: peran menu/menuitem eksplisit dan skrip panah/Home/End. Pemicu memakai `popovertarget` (cadangan panduan
 // untuk invoker command, dukungan lebih panjang). Spek: docs/designs/poc30-pb.md §3.5.
-//   <UiMenu :items="[{ value: 'done', label: 'Selesai' }]" label="Ubah status" @select="pilih">Status</UiMenu>
+//   <UiMenu :items="[{ value: 'done', label: 'Selesai' }]" label="Ubah status" chip="review" @select="pilih">Berjalan</UiMenu>
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import UiIcon from './UiIcon.vue'
+import type { ChipTone } from './tones'
 
 const props = defineProps<{
   items: { value: string; label: string }[]
   /** Nama aksesibel tombol pemicu; juga menamai menu. */
   label: string
-  triggerClass?: string | string[] | Record<string, boolean>
+  /** Pemicu tampil sebagai chip terisi bernada ini + ikon panah (chip status yang bisa diubah, IN-8). */
+  chip?: ChipTone
   disabled?: boolean
   /** Sedang menyimpan: menu tidak dibuka, pemicu tetap fokusable (`aria-disabled`, pola `pending` B0 §4). */
   pending?: boolean
@@ -98,10 +101,10 @@ function choose(value: string) {
 
 <template>
   <button
-    :id="triggerId" ref="triggerEl" type="button" :class="['el-menu__trigger', triggerClass]" :aria-label="label" aria-haspopup="menu"
+    :id="triggerId" ref="triggerEl" type="button" :class="['el-menu__trigger', chip && ['el-chip', `el-chip--${chip}`]]" :aria-label="label" aria-haspopup="menu"
     :aria-expanded="open ? 'true' : 'false'" :aria-controls="menuId" :popovertarget="menuId" :disabled="disabled"
     :aria-disabled="pending ? 'true' : undefined" :style="{ anchorName: anchor }" @click="onTriggerClick" @keydown="onTriggerKeydown"
-  ><slot /></button>
+  ><slot /><UiIcon v-if="chip" name="expand_more" :size="16" /></button>
   <div
     :id="menuId" ref="menuEl" popover="auto" role="menu" :aria-labelledby="triggerId" class="el-menu"
     :style="{ positionAnchor: anchor }" @toggle="onToggle" @keydown="onMenuKeydown" @focusout="onFocusOut"
@@ -121,7 +124,7 @@ function choose(value: string) {
 .el-menu {
   position: fixed; inset: auto; margin: 0; min-inline-size: 160px; padding: 4px 0;
   border: 1px solid var(--el-outline-variant); border-radius: 8px; background: var(--el-surface-card); color: var(--el-on-surface);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
+  box-shadow: var(--el-shadow);
 }
 @supports (position-area: block-end) {
   .el-menu { margin-block-start: 4px; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }

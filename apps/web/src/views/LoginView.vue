@@ -28,7 +28,8 @@ const tenants = ref<{ slug: string; name: string }[]>([])
 // Bila API tidak bisa ditanya, anggap link email saja (tanpa sandi, tanpa SSO)
 const passwordEnabled = ref(false)
 // POC30 LG-01 (docs/designs/poc30-pb.md 3.8): unknown = organisasi kosong, sedang ditanya, atau API gagal
-const ssoState = ref<'unknown' | 'on' | 'off'>('unknown')
+type SsoState = 'unknown' | 'on' | 'off'
+const ssoState = ref<SsoState>('unknown')
 const ssoInfo = computed(() => {
   if (ssoState.value === 'off') {
     return `SSO perusahaan belum diaktifkan untuk organisasi ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
@@ -59,7 +60,7 @@ async function loadSso() {
   const id = ++ssoRequest
   const slug = tenant.value.trim()
   if (!slug) { ssoState.value = 'unknown'; return }
-  let next: 'unknown' | 'on' | 'off' = 'unknown'
+  let next: SsoState = 'unknown'
   try { next = (await api<Methods>(`/auth/methods?tenant=${encodeURIComponent(slug)}`)).sso === true ? 'on' : 'off' } catch { /* tetap unknown */ }
   if (id === ssoRequest) ssoState.value = next
 }

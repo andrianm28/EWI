@@ -7,7 +7,7 @@ import { EMPTY, formatNumber, formatPercent, UiButton, UiCard, UiChip, UiKpiCard
 import { ApiError } from '@/api/client'
 import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
-import { fetchDashboard, type ActionKey, type DashboardSummary } from '@/api/dashboard'
+import { fetchDashboard, type ActionKey, type DashboardModule, type DashboardSummary } from '@/api/dashboard'
 
 const session = useSessionStore()
 const data = ref<DashboardSummary | null>(null)
@@ -98,9 +98,8 @@ const PART_LABEL: Record<string, string> = { cca: 'CCA', dna: 'DNA', tna: 'TNA',
 
 // POC30 D4 (docs/designs/poc30-pb.md 3.7): batang hanya dari data nyata. Satu-satunya angka modul dari API adalah
 // pegawai dianalisis (LNA); modul lain tanpa batang dan tanpa kalimat berangka. Ruang kosong, bukan batang 0%.
-function moduleMetric(m: { key: string; active: boolean; parts?: { key: string; active: boolean }[] }) {
+function moduleMetric(d: DashboardSummary, m: DashboardModule) {
   if (!m.active) return { bar: null, text: OFF }
-  const d = data.value!
   const n = d.kpis.employeesAnalyzed
   if (m.key === 'lna') {
     if (n != null && d.people > 0) return { bar: Math.min(100, Math.round((n / d.people) * 100)), text: `${formatNumber(n)} dari ${formatNumber(d.people)} pegawai dianalisis` }
@@ -109,16 +108,20 @@ function moduleMetric(m: { key: string; active: boolean; parts?: { key: string; 
   return { bar: null, text: 'Metrik modul belum tersedia di dashboard' }
 }
 
-const modules = computed(() => (data.value?.modules ?? []).flatMap((m) => {
-  const info = MODULE_INFO[m.key]
-  if (!info) return [] // modul baru dari API sebelum layar mengenalnya
-  return [{
-    ...m,
-    ...info,
-    metric: moduleMetric(m),
-    open: m.active ? info.routes.find((r) => routeOpen(r, session.activeView, session)) : undefined,
-  }]
-}))
+const modules = computed(() => {
+  const d = data.value
+  if (!d) return []
+  return d.modules.flatMap((m) => {
+    const info = MODULE_INFO[m.key]
+    if (!info) return [] // modul baru dari API sebelum layar mengenalnya
+    return [{
+      ...m,
+      ...info,
+      metric: moduleMetric(d, m),
+      open: m.active ? info.routes.find((r) => routeOpen(r, session.activeView, session)) : undefined,
+    }]
+  })
+})
 </script>
 
 <template>
