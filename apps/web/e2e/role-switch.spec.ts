@@ -135,3 +135,28 @@ test('A1: sesi aktif pimpinan di tampilan Atasan tidak membuka rute khusus super
   await expect(page.getByTestId('identitas')).toContainText('Atasan')
   await expect(page).not.toHaveURL(/\/uji\/dash$/)
 })
+
+// poc30-pa A6 (NFR-02): muat ulang halaman memanggil /me/access dan /auth/me serentak, bukan berurutan (satu RTT lebih cepat).
+// /auth/me gagal tetap tidak mengeluarkan pengguna (galat profil ditelan seperti sebelumnya).
+test('A6: muat ulang memanggil /me/access dan /auth/me serentak; /auth/me 500 tidak mengeluarkan pengguna', async ({ page }) => {
+  await setup(page)
+  let lepas: () => void = () => {}
+  const tahan = new Promise<void>((ok) => { lepas = ok })
+  let accessSelesai = false
+  let meSaatAccessDitahan: boolean | null = null
+  await page.route('**/api/me/access', async (r) => {
+    await tahan
+    accessSelesai = true
+    return r.fulfill({ json: { submodules: [], flags: {}, roles: ROLES, role: 'hr_admin', view: 'hr' } })
+  })
+  await page.route('**/api/auth/me', (r) => {
+    if (meSaatAccessDitahan === null) meSaatAccessDitahan = !accessSelesai
+    lepas()
+    return r.fulfill({ status: 500, json: { error: { code: 'ERROR', message: 'galat' } } })
+  })
+  setTimeout(() => lepas(), 3000) // pengaman: versi berurutan tetap selesai, lalu asersi di bawah gagal
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
+  await expect(page).toHaveURL(/\/uji\/dash$/)
+  expect(meSaatAccessDitahan).toBe(true)
+})
