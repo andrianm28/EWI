@@ -113,6 +113,37 @@ test('P7 AIV-2/4/6/7/9: daftar ber-bullet, sesi di kartu mandiri, audit agen, ri
   await expect(page.getByTestId('cc-wawancara-karyawan')).toBeVisible()
 })
 
+// P-C AIV-3/AIV-5 (docs/designs/poc30-pc.md 6.3): label tampilan karyawan dan jumlah pertanyaan dari daftar
+test('P-C AIV-3/5: ditugaskan atasan dengan jumlah pertanyaan; tanpa penugasan tombol "Menunggu penugasan atasan" nonaktif', async ({ page }) => {
+  let mine: unknown = assignment('assigned')
+  await mockApi(page, (req) => (req.method === 'GET' && req.path === '/cca/assignments'
+    ? { json: { data: { role: 'employee', questionCount: 4, mine: { leader: null, employee: mine } } } } : undefined))
+  await loginSebagai(page, 'karyawan', { flags: FLAGS })
+  await page.goto('/aiv')
+  const kartu = page.getByTestId('cc-wawancara-karyawan')
+  await expect(kartu.getByText('Ditugaskan atasan', { exact: true })).toBeVisible()
+  await expect(kartu.locator('.cc-list li')).toHaveText([
+    'Sekitar 10 menit, 4 pertanyaan singkat.', 'Dipakai untuk rencana belajar, bukan penilaian kinerja.',
+    'Atasan hanya melihat status selesai atau belum.', 'Batas waktu 30 November 2026.',
+  ])
+  await expect(kartu.getByRole('button', { name: 'Mulai wawancara' })).toBeEnabled()
+
+  mine = null
+  await page.reload()
+  await expect(kartu.getByText('Belum ada penugasan', { exact: true })).toBeVisible()
+  await expect(kartu).toContainText('Atasan Anda belum menugaskan wawancara ini.')
+  await expect(kartu.locator('.cc-list li')).toHaveText([
+    'Sekitar 10 menit, 4 pertanyaan singkat.', 'Dipakai untuk rencana belajar, bukan penilaian kinerja.', 'Atasan hanya melihat status selesai atau belum.',
+  ])
+  // aria-disabled (bukan disabled): tetap bisa difokus sehingga pembaca layar mengumumkan alasannya
+  const tunggu = kartu.getByRole('button', { name: 'Menunggu penugasan atasan' })
+  await expect(tunggu).toHaveAttribute('aria-disabled', 'true')
+  await tunggu.focus()
+  await expect(tunggu).toBeFocused()
+  await tunggu.click()
+  await expect(page.getByTestId('cc-sesi')).toHaveCount(0)
+})
+
 test('karyawan: pertanyaan gagal dimuat bisa diminta ulang', async ({ page }) => {
   const tulis = await mockSesi(page, { aiGagalSekali: true })
   await loginSebagai(page, 'karyawan', { flags: FLAGS })
