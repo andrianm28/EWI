@@ -269,7 +269,7 @@ test('HR dengan peran dari API (B2) berganti ke Karyawan (saya) lewat switch-rol
 })
 
 // Paritas P8 (docs/designs/paritas-mockup/p8-keputusan-r1-r22.md)
-test('P8 R3/R16/R17: status titik + teks, undangan tentang KPI belum tercapai, tanpa "Lihat contoh rekomendasi"', async ({ page }) => {
+test('P8 R3/R17 + R16 dibalik 30 Nov (E-04, UAT KY-01): status titik + teks, undangan KPI, "Lihat contoh rekomendasi" membuka halaman contoh', async ({ page }) => {
   await masuk(page)
   const tabel = page.getByRole('table')
   const menguasai = tabel.getByRole('row', { name: /ST-B4/ }).getByRole('cell').last()
@@ -279,11 +279,35 @@ test('P8 R3/R16/R17: status titik + teks, undangan tentang KPI belum tercapai, t
   const undangan = page.getByTestId('my-invitations')
   await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja (KPI) Anda yang belum tercapai.')
   await expect(undangan).not.toContainText('hambatan kerja')
-  // triase #11: kartu rencana kosong (fixture bawaan) benar-benar tampil sebelum memeriksa tombolnya tidak ada
+  // MY-4: copy mockup persis; MY-5: tombol outlined ke halaman contoh (keputusan user 30 Nov "Tutup sisa + R16 saja")
   const rencana = page.getByTestId('my-plan')
-  await expect(rencana).toBeVisible()
-  await expect(rencana).toContainText('akan muncul di sini setelah HR menyetujui hasil wawancara')
-  await expect(rencana.getByRole('button', { name: 'Lihat contoh rekomendasi' })).toHaveCount(0)
+  await expect(rencana).toContainText('Modul dari EliteMentor akan muncul di sini setelah HR menyetujui hasil wawancara.')
+  const api: string[] = []
+  page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/api/')) api.push(new URL(r.url()).pathname) })
+  await rencana.getByRole('link', { name: 'Lihat contoh rekomendasi' }).click()
+  await expect(page).toHaveURL(/\/my\/contoh-rekomendasi$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Contoh rekomendasi' })).toBeVisible()
+  const lokasi = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(lokasi.getByRole('link', { name: 'Hasil saya' })).toHaveAttribute('href', '/my')
+  await expect(lokasi.getByText('Contoh rekomendasi')).toHaveAttribute('aria-current', 'page')
+  // Jelas berlabel contoh, bukan data karyawan mana pun; statis (tanpa permintaan API baru)
+  await expect(page.getByText('Ini contoh ilustratif')).toBeVisible()
+  await expect(page.getByText('bukan rencana belajar Anda dan bukan data karyawan lain')).toBeVisible()
+  const kartu = page.getByTestId('contoh-kartu')
+  await expect(kartu).toHaveCount(3)
+  for (const k of await kartu.all()) await expect(k.getByText('Contoh', { exact: true })).toBeVisible()
+  await expect(kartu.first()).toContainText('CONTOH-1')
+  await expect(page.getByTestId('contoh-kartu').getByRole('button')).toHaveCount(0)
+  await expect(page.getByTestId('contoh-kartu').getByRole('link')).toHaveCount(0)
+  expect(api).toEqual([])
+  await page.getByRole('link', { name: 'Kembali ke Hasil saya' }).click()
+  await expect(page).toHaveURL(/\/my$/)
+})
+
+test('R16: kartu Rencana belajar berisi tidak menampilkan "Lihat contoh rekomendasi"', async ({ page }) => {
+  await masuk(page, 'karyawan', {}, { plan: { total: 2, byStatus: { new: 1, completed: 1 } } })
+  const rencana = page.getByTestId('my-plan')
+  await expect(rencana.getByRole('link', { name: 'Lihat rencana belajar' })).toBeVisible()
   await expect(rencana.getByRole('link', { name: 'Lihat contoh rekomendasi' })).toHaveCount(0)
 })
 
