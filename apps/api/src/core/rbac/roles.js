@@ -57,15 +57,19 @@ function switchableRoles(roles) {
   const own = [...new Set((roles || []).filter((r) => ALL_ROLES.includes(r)))];
   if (own.includes(ROLES.ETA_ADMIN)) return [ROLES.ETA_ADMIN];
   if (own.some((r) => ALSO_EMPLOYEE_VIEWS.includes(viewOf(r))) && !own.some((r) => viewOf(r) === 'karyawan')) own.push(ROLES.LEARNER);
-  return own.sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
+  return byRoleOrder(own);
 }
+
+/** Urutkan menurut ROLE_ORDER (salinan baru). Test unit memastikan setiap peran ada di ROLE_ORDER. */
+const byRoleOrder = (roles) => [...roles].sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
 
 /**
  * Bentuk untuk web: [{ role, view, label, viewDefault? }]. Akun yang punya tampilan lain melihat Karyawan sebagai
- * "Karyawan (saya)". Bila satu tampilan dimiliki lebih dari satu peran, peran pertama (urutan masukan, yaitu ROLE_ORDER
- * dari switchableRoles) diberi `viewDefault: true`: web mengaktifkan peran itu saat tombol tampilan ditekan.
+ * "Karyawan (saya)". Keluaran urut ROLE_ORDER. Bila satu tampilan dimiliki lebih dari satu peran, peran pertamanya
+ * diberi `viewDefault: true`: web mengaktifkan peran itu saat tombol tampilan ditekan.
  */
-function describeRoles(roles) {
+function describeRoles(input) {
+  const roles = byRoleOrder(input);
   const multi = roles.length > 1;
   const count = {};
   for (const role of roles) count[viewOf(role)] = (count[viewOf(role)] || 0) + 1;
