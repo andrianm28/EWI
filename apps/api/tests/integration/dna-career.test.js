@@ -365,7 +365,7 @@ run('B16 Career & Promotion (Postgres)', () => {
   });
 
   // P-C CP-7: wawancara ulang dari hasil LIM (B15 tahap 3), hanya verdict, hanya bila modul LIM dan flag lim.reinterview aktif
-  it('bukti wawancara ulang dari LIM: verdict saja, di balik modul dan flag, per tenant', async () => {
+  it('bukti wawancara ulang dari LIM: verdict saja, khusus HR, di balik modul dan flag, per tenant', async () => {
     const comps = await q(`SELECT id, code FROM lna_competencies WHERE tenant_id = :t AND code IN ('TC-I1','TC-I2') ORDER BY code`, { t: tenant.id });
     const [plan] = await q(`INSERT INTO lim_plans (tenant_id, title) VALUES (:t, 'Rencana uji') RETURNING id`, { t: tenant.id });
     const reinterview = async (who, scores, at) => {
@@ -388,8 +388,10 @@ run('B16 Career & Promotion (Postgres)', () => {
     expect(await ev('ani')).toBeNull(); // flag lim.reinterview mati
     await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'lim.reinterview', true)`, { t: tenant.id });
 
-    const ani = await ev('ani', 'spv');
+    const ani = await ev('ani');
     expect(ani).toEqual({ verdict: 'confirmed', completedAt: expect.any(String) });
+    // Atasan tidak menerima hasil wawancara ulang (LIM-9/E-09: hasil LIM khusus HR; keputusan sesi induk 30 Nov)
+    expect(await ev('ani', 'spv')).toBeNull();
     expect(new Date(ani.completedAt).toISOString()).toBe('2026-11-20T03:00:00.000Z');
     expect(await ev('budi')).toEqual({ verdict: 'retention_drop', completedAt: expect.any(String) });
     expect(await ev('cici')).toBeNull(); // belum pernah wawancara ulang
