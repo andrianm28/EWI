@@ -181,14 +181,19 @@ function loadAiConfig(env, errors) {
   const modelId = (env.BEDROCK_MODEL_ID || '').trim();
   const appProfile = modelId.match(APP_PROFILE_ARN);
   const scope = (env.BEDROCK_PROFILE_SCOPE || '').trim().toLowerCase();
+  // ARN yang menyebut application-inference-profile tetapi tidak cocok pola ditolak (gagal tertutup), supaya profil
+  // global tidak lolos sebagai in-region. Scope tak sah tidak dipakai sebagai awalan profil (satu galat saja).
+  const malformedAppProfile = !appProfile && /application-inference-profile/i.test(modelId);
   const profile = appProfile
-    ? (scope === 'in-region' ? '' : scope)
+    ? (PROFILE_SCOPES.includes(scope) && scope !== 'in-region' ? scope : '')
     : ((modelId.match(PROFILE_PREFIX) || [])[1] || '').toLowerCase();
   const credentials = loadBedrockCredentials(env, errors);
   let extraFields = null;
   if (provider === 'bedrock') {
     if (!modelId) errors.push('BEDROCK_MODEL_ID wajib diisi untuk AI_PROVIDER=bedrock (ID model Claude, lihat docs/ewi/ai-teks.md)');
-    if (appProfile) {
+    if (malformedAppProfile) {
+      errors.push('BEDROCK_MODEL_ID tidak sesuai format ARN application-inference-profile: arn:aws:bedrock:<region>:<akun 12 digit>:application-inference-profile/<id alfanumerik>');
+    } else if (appProfile) {
       if (!scope) errors.push('BEDROCK_PROFILE_SCOPE wajib diisi (global, apac, atau in-region) untuk ARN application-inference-profile');
       else if (!PROFILE_SCOPES.includes(scope)) errors.push('BEDROCK_PROFILE_SCOPE harus global, apac, atau in-region');
       if (appProfile[1].toLowerCase() !== region) errors.push(`region ARN application-inference-profile (${appProfile[1]}) harus sama dengan BEDROCK_REGION (${region})`);
