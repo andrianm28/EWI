@@ -18,8 +18,12 @@ export interface SessionUser {
   tenantName?: string
 }
 
-/** B2: tampilan yang boleh dipakai akun ini, dari API (peran yang bisa dipilih lewat POST /auth/switch-role). */
-export interface AccessRole { role: string; view: ViewKey; label: string }
+/**
+ * B2: tampilan yang boleh dipakai akun ini, dari API (peran yang bisa dipilih lewat POST /auth/switch-role).
+ * `viewDefault` (poc30-pa A1): bila satu tampilan dimiliki beberapa peran (mis. supervisor + pimpinan), peran ini yang
+ * diaktifkan saat tombol tampilan ditekan. API menentukan pilihannya; web hanya mematuhinya.
+ */
+export interface AccessRole { role: string; view: ViewKey; label: string; viewDefault?: boolean }
 
 interface Access {
   submodules: SubmoduleKey[]
@@ -199,7 +203,9 @@ export const useSessionStore = defineStore('session', () => {
   const hasActiveRole = (list: readonly string[]) => activeRoles.value.some((r) => list.includes(r))
   async function setView(v: ViewKey) {
     if (!views.value.includes(v)) return
-    const target = apiRoles.value?.find((r) => r.view === v)
+    // Peran bawaan tampilan dari API; API lama tanpa tanda: entri pertama tampilan itu
+    const ofView = apiRoles.value?.filter((r) => r.view === v) ?? []
+    const target = ofView.find((r) => r.viewDefault) ?? ofView[0]
     if (target && v !== activeView.value) {
       // B2: ganti peran aktif di API. Token lama langsung tidak berlaku, jadi token baru dipakai sebelum memuat akses.
       const res = await api<{ token: string; user: SessionUser }>('/auth/switch-role', { method: 'POST', body: JSON.stringify({ role: target.role }) }, token.value)
