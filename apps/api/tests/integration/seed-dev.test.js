@@ -271,6 +271,13 @@ run('seed-dev: tenant demo untuk demo langsung (Postgres)', () => {
     expect(divisions).toEqual(['Finance', 'Sales', 'Service Delivery']);
   });
 
+  test('integrasi poc30 (A5 + C4): semua akun karyawan demo punya departemen, tampil di Career & Promotion', async () => {
+    const { rows } = await c.query(`SELECT email, department FROM users WHERE tenant_id = $1 AND status = 'active' AND role <> 'eta_admin' ORDER BY email`, [ids.tenantId]);
+    expect(rows.filter((r) => !r.department).map((r) => r.email)).toEqual([]);
+    const map = (await get('hr', '/dna/career/map').expect(200)).body.data;
+    expect(map.employees.every((e) => typeof e.department === 'string' && e.department.length > 0)).toBe(true);
+  });
+
   test('Super Admin tidak membaca isi karyawan walau tenant demo menyalakan semua modul', async () => {
     for (const path of ['/dashboard', '/tna/review', '/ina/access/me', '/ina/actions']) {
       const res = await get('eta', path);
