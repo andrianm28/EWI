@@ -169,12 +169,10 @@ const EDIT: Record<EditTarget, { title: (d: Draft, i: number) => string; label: 
 }
 const editTitle = computed(() => (editing.value && draft.value ? EDIT[editing.value.what].title(draft.value, editing.value.index) : ''))
 const editLabel = computed(() => (editing.value && draft.value ? EDIT[editing.value.what].label(draft.value, editing.value.index) : ''))
-const editError = computed(() => {
-  const e = editing.value
-  if (!e) return undefined
-  if (e.submittedEmpty && !e.text.trim()) return 'Isi teks lebih dulu'
-  return e.what === 'objective' && !measurable(e.text) ? 'Tambahkan kriteria ukur berupa angka' : undefined
-})
+// Galat hanya untuk teks kosong (Terapkan ditolak). Tujuan tanpa angka = peringatan lewat petunjuk field (tanpa
+// aria-invalid), karena tetap boleh diterapkan; draf baru terkunci saat diajukan ke SME.
+const editError = computed(() => (editing.value?.submittedEmpty && !editing.value.text.trim() ? 'Isi teks lebih dulu' : undefined))
+const editHint = computed(() => (editing.value?.what === 'objective' && !measurable(editing.value.text) ? 'Belum terukur. Tambahkan kriteria ukur berupa angka.' : undefined))
 function openEdit(what: EditTarget, index: number) {
   editing.value = { what, index, text: EDIT[what].get(draft.value!, index) }
 }
@@ -182,7 +180,7 @@ function applyEdit() {
   const e = editing.value
   if (!e || !draft.value || busy.value) return
   if (!e.text.trim()) { e.submittedEmpty = true; return }
-  EDIT[e.what].set(draft.value, e.index, e.text)
+  EDIT[e.what].set(draft.value, e.index, e.text.trim())
   editing.value = null
 }
 const review = (decision: 'approved' | 'returned') => act(
@@ -303,7 +301,7 @@ const review = (decision: 'approved' | 'returned') => act(
     </template>
     <UiDialog :open="!!editing" :title="editTitle" @close="editing = null">
       <form v-if="editing" novalidate @submit.prevent="applyEdit">
-        <UiField id="draf-ubah" v-slot="{ attrs }" :label="editLabel" :error="editError">
+        <UiField id="draf-ubah" v-slot="{ attrs }" :label="editLabel" :hint="editHint" :error="editError">
           <textarea v-bind="attrs" v-model="editing.text" class="el-input" rows="4" />
         </UiField>
         <div class="li-actions">

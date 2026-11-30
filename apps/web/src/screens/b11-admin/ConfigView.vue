@@ -71,7 +71,7 @@ const emDetail = computed(() => {
           <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan. <RouterLink :to="{ name: 'jobs' }">Tambah jabatan</RouterLink> lebih dulu.</p>
           <!-- P-D CFG-3: formulir impor dilipat (kartu mockup ringkas); isi tidak di-unmount saat ditutup -->
           <details v-else class="adm__fold">
-            <summary>Impor berkas</summary>
+            <summary>Impor berkas <span class="el-sr-only">model kompetensi</span></summary>
             <UiField id="cfg-jabatan" v-slot="{ attrs }" label="Impor kamus untuk jabatan" class="adm__section">
               <select v-bind="attrs" v-model="jobRoleId" class="el-input">
                 <option v-for="m in summary.competencyModel" :key="m.jobRoleId" :value="m.jobRoleId">{{ m.jobRoleName }}</option>
@@ -94,7 +94,7 @@ const emDetail = computed(() => {
           </ul>
           <p v-if="!summary.performance.length" class="el-muted">Belum ada data kinerja.</p>
           <details class="adm__fold">
-            <summary>Impor berkas</summary>
+            <summary>Impor berkas <span class="el-sr-only">KPI dan OKR</span></summary>
             <UiField id="cfg-periode" v-slot="{ attrs }" label="Periode" hint="Misalnya 2026-Q4. Dipakai untuk baris yang kolom Periode-nya kosong." class="adm__section">
               <input v-bind="attrs" v-model="period" class="el-input" type="text" maxlength="32" />
             </UiField>
@@ -128,7 +128,7 @@ const emDetail = computed(() => {
 .adm__row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .adm__list { list-style: none; margin: 12px 0 0; padding: 0; }
 .adm__file { display: flex; gap: 8px; align-items: center; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--el-outline-variant); border-radius: 12px; background: var(--el-surface-card); }
-.adm__file-text { flex: 1; min-width: 0; }
+.adm__file-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .adm__fold { margin-top: 8px; }
 .adm__fold summary { cursor: pointer; color: var(--el-primary); font-weight: 500; font-size: 14px; }
 </style>
