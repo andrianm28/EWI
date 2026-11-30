@@ -107,3 +107,31 @@ test('A1: Karyawan (saya) → Atasan mengaktifkan peran bawaan tampilan (supervi
   await expect(page).toHaveURL(/\/uji\/dash$/)
   expect(calls).toEqual([{ role: 'supervisor' }])
 })
+
+// poc30-pa A1 (review spek egm zoom-out #1): gerbang peran rute menilai peran aktif tampilan, bukan semua peran akun.
+// Sesi yang aktif sebagai pimpinan (peran utama akun) tidak dibawa ke layar yang hanya menerima supervisor (403 di API).
+test('A1: sesi aktif pimpinan di tampilan Atasan tidak membuka rute khusus supervisor', async ({ page }) => {
+  const roles = [
+    { role: 'supervisor', view: 'atasan', label: 'Atasan', viewDefault: true },
+    { role: 'pimpinan', view: 'atasan', label: 'Atasan' },
+    { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
+  ]
+  const user = { id: 'u-3', tenantId: 't-1', email: 'kadiv@demo.test', roles: ['pimpinan', 'supervisor'], tenantName: 'Demo Organisasi' }
+  await page.addInitScript((r) => localStorage.setItem('elgos.test-routes', JSON.stringify(r)), [
+    { name: 'my', views: ['karyawan'] }, { name: 'dash', views: ['atasan'], roles: ['supervisor'] },
+  ])
+  await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/auth\/methods(\?.*)?$/, (r) => r.fulfill({ json: { password: true, emailLink: true } }))
+  await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token: 'tok-pimpinan', user: { ...user, role: 'pimpinan' } } }))
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { user: { ...user, role: 'pimpinan' } } }))
+  await page.route('**/api/me/access', (r) => r.fulfill({ json: { submodules: [], flags: {}, roles, role: 'pimpinan', view: 'atasan' } }))
+  await page.goto('/login')
+  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Email').fill('kadiv@demo.test')
+  await page.getByLabel('Kata sandi').fill('x')
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
+  await expect(page.getByTestId('identitas')).toContainText('Atasan')
+  await page.goto('/uji/dash')
+  await expect(page.getByTestId('identitas')).toContainText('Atasan')
+  await expect(page).not.toHaveURL(/\/uji\/dash$/)
+})
