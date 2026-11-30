@@ -72,12 +72,14 @@ const router = createRouter({ history: createWebHistory(), routes })
 
 type Session = Gates
 
-function passesGates(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session): boolean {
+function passesGates(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session, view?: ViewKey): boolean {
   if (meta.flag && session.access?.flags[meta.flag] !== true) return false
   if (meta.flags && !meta.flags.every((f) => session.access?.flags[f] === true)) return false
   const key = (meta.submodule ?? (meta.submoduleParam ? params.key : undefined)) as SubmoduleKey | undefined
   if (key && !session.canOpen(key)) return false
-  if (meta.roles && !session.roles.some((r) => meta.roles!.includes(r))) return false
+  // poc30-pa A1: peran yang aktif di tampilan itu (mis. pimpinan aktif tidak membuka layar khusus supervisor)
+  const roles = view && session.rolesFor ? session.rolesFor(view) : session.roles
+  if (meta.roles && !roles.some((r) => meta.roles!.includes(r))) return false
   // Gagal-tertutup: API lama tanpa `products` berarti produk tidak diketahui, jadi modulnya disembunyikan
   if (meta.entitlement && !session.access?.products?.includes(meta.entitlement)) return false
   return true
@@ -92,7 +94,7 @@ export function routeOpen(name: string, view: ViewKey, session: Session = useSes
   let target: ReturnType<typeof router.resolve>
   try { target = router.resolve({ name }) } catch { return false }
   if (target.meta.views && !target.meta.views.includes(view)) return false
-  return passesGates(target.meta, target.params, session)
+  return passesGates(target.meta, target.params, session, view)
 }
 
 /**
@@ -122,14 +124,14 @@ router.beforeEach(async (to) => {
     const other = session.views.find((v) => allowed.includes(v))
     if (!other) return { name: homeFor(session.activeView, session) }
     // Tampilan baru pindah hanya bila gerbang rutenya lolos; navigasi yang ditolak tidak mengubah tampilan
-    if (!passesGates(to.meta, to.params, session)) return { name: homeFor(session.activeView, session) }
+    if (!passesGates(to.meta, to.params, session, other)) return { name: homeFor(session.activeView, session) }
     // B2: ganti tampilan bisa memanggil API (ganti peran aktif); bila ditolak, tetap di tampilan sekarang
     try { await session.setView(other) } catch { return { name: homeFor(session.activeView, session) } }
   }
 
   const home = homeFor(session.activeView, session)
   if (to.name === 'home') return home === 'home' ? true : { name: home }
-  if (!passesGates(to.meta, to.params, session)) return { name: home }
+  if (!passesGates(to.meta, to.params, session, session.activeView)) return { name: home }
   return true
 })
 

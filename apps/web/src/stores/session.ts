@@ -61,7 +61,11 @@ function readView(): string | null {
 // Apakah layar beranda sebuah tampilan sudah bisa dibuka (rute terdaftar dan gerbangnya lolos). Diisi router
 // saat dibuat (store tidak mengimpor router supaya tidak ada impor melingkar).
 /** Bagian sesi yang dibaca gerbang rute (flag, submodul, peran). */
-export interface Gates { access: Access | null; canOpen: (key: SubmoduleKey) => boolean; roles: string[] }
+export interface Gates {
+  access: Access | null; canOpen: (key: SubmoduleKey) => boolean; roles: string[]
+  /** poc30-pa A1: peran yang aktif bila tampilan `view` dipakai (gerbang `meta.roles`). API lama: semua peran akun. */
+  rolesFor?: (view: ViewKey) => string[]
+}
 /** Apakah layar beranda tampilan `view` sudah bisa dibuka untuk sesi ini. */
 export type HomeReadyCheck = (view: ViewKey, gates: Gates) => boolean
 let homeReadyFn: HomeReadyCheck = () => false
@@ -181,7 +185,21 @@ export const useSessionStore = defineStore('session', () => {
   })
   /** Layar beranda tampilan ini (dash, my, users, tenants) terpasang dan gerbangnya lolos. */
   function homeReady(v: ViewKey) {
-    return homeReadyFn(v, { access: access.value, canOpen, roles: roles.value })
+    return homeReadyFn(v, { access: access.value, canOpen, roles: roles.value, rolesFor })
+  }
+  /** Peran yang diaktifkan tombol tampilan `v`: bertanda viewDefault dari API, selain itu entri pertama tampilan itu. */
+  function roleForView(v: ViewKey): AccessRole | undefined {
+    const ofView = apiRoles.value?.filter((r) => r.view === v) ?? []
+    return ofView.find((r) => r.viewDefault) ?? ofView[0]
+  }
+  /**
+   * poc30-pa A1: peran yang dipakai sesi bila tampilan `v` aktif. Tampilan aktif = peran aktif API; tampilan lain = peran
+   * yang akan diaktifkan tombolnya. Tampilan Karyawan selalu memuat learner (K2). API lama (tanpa daftar peran): semua peran.
+   */
+  function rolesFor(v: ViewKey): string[] {
+    if (!apiRoles.value) return roles.value
+    const base = v === activeView.value && access.value?.role ? [access.value.role] : [roleForView(v)?.role].filter((r): r is string => !!r)
+    return v === 'karyawan' && !base.includes('learner') ? [...base, 'learner'] : base
   }
   const activeView = computed<ViewKey>(() => {
     // B2: tampilan aktif = peran aktif sesi di API
@@ -203,9 +221,7 @@ export const useSessionStore = defineStore('session', () => {
   const hasActiveRole = (list: readonly string[]) => activeRoles.value.some((r) => list.includes(r))
   async function setView(v: ViewKey) {
     if (!views.value.includes(v)) return
-    // Peran bawaan tampilan dari API; API lama tanpa tanda: entri pertama tampilan itu
-    const ofView = apiRoles.value?.filter((r) => r.view === v) ?? []
-    const target = ofView.find((r) => r.viewDefault) ?? ofView[0]
+    const target = roleForView(v)
     if (target && v !== activeView.value) {
       // B2: ganti peran aktif di API. Token lama langsung tidak berlaku, jadi token baru dipakai sebelum memuat akses.
       const res = await api<{ token: string; user: SessionUser }>('/auth/switch-role', { method: 'POST', body: JSON.stringify({ role: target.role }) }, token.value)
@@ -247,5 +263,5 @@ export const useSessionStore = defineStore('session', () => {
 
   if (token.value) { scheduleExpiry(); startHeartbeat() }
 
-  return { token, user, role, roles, hasAnyRole, activeRoles, hasActiveRole, views, activeView, setView, homeReady, access, isAuthenticated, canOpen, hasFlag, login, loginWithEmailLink, loadAccess, logout, clear, expire, setExpiredHandler }
+  return { token, user, role, roles, rolesFor, hasAnyRole, activeRoles, hasActiveRole, views, activeView, setView, homeReady, access, isAuthenticated, canOpen, hasFlag, login, loginWithEmailLink, loadAccess, logout, clear, expire, setExpiredHandler }
 })
