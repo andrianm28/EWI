@@ -67,3 +67,14 @@ describe('menu per tampilan (mockup fungsi N)', () => {
     expect(on('super', { ...full, flags: { 'platform.console': true } })).toEqual(['tenants', 'platform']);
   });
 });
+
+describe('poc30-pa A1: urutan peran dan peran bawaan tampilan', () => {
+  const { ROLE_ORDER, ALL_ROLES, describeRoles } = require('../../src/core/rbac/roles');
+  test('ROLE_ORDER memuat setiap peran tepat sekali (peran baru wajib diberi urutan)', () => {
+    expect([...ROLE_ORDER].sort()).toEqual([...ALL_ROLES].sort());
+  });
+  test('describeRoles mengurutkan sendiri, tidak bergantung urutan masukan', () => {
+    expect(describeRoles(['pimpinan', 'learner', 'supervisor']).map((r) => [r.role, !!r.viewDefault]))
+      .toEqual([['supervisor', true], ['pimpinan', false], ['learner', false]]);
+  });
+});
