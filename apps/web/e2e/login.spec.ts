@@ -51,6 +51,49 @@ test('tanpa SSO: tombol SSO tidak ada; kolom kosong ditandai di ringkasan galat'
   await expect(page.getByLabel('Email kerja')).toBeFocused()
 })
 
+// POC30 B8 (LG-01): badge SSO mockup sebagai informasi jujur, bukan tombol (PD-10 B; docs/designs/poc30-pb.md 3.8)
+const SSO_OFF = 'SSO perusahaan tidak aktif untuk kode organisasi ini. Masuk lewat link email.'
+const SSO_OFF_PW = 'SSO perusahaan tidak aktif untuk kode organisasi ini. Masuk dengan kata sandi atau link email.'
+const SSO_HINT = 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda.'
+
+test('POC30 LG-01: organisasi kosong memberi keterangan SSO; organisasi tanpa SSO memberi alasan; tanpa tombol SSO', async ({ page }) => {
+  await mockBase(page)
+  await page.goto('/login')
+  const info = page.getByTestId('sso-info')
+  await expect(info).toHaveText(SSO_HINT)
+  await expect(info.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+  await expect(info).not.toHaveAttribute('role', /.+/)
+  await page.getByLabel('Organisasi').fill('demo')
+  await expect(info).toHaveText(SSO_OFF)
+  await expect(page.getByRole('button', { name: /SSO/ })).toHaveCount(0)
+  await page.getByLabel('Organisasi').fill('')
+  await expect(info).toHaveText(SSO_HINT)
+})
+
+test('POC30 LG-01: mode kata sandi menyebut kata sandi; SSO menyala hanya tombol, tanpa keterangan', async ({ page }) => {
+  await mockBase(page, { password: true })
+  await page.goto('/login?org=demo')
+  await expect(page.getByTestId('sso-info')).toHaveText(SSO_OFF_PW)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await mockBase(page, { sso: true })
+  await page.goto('/login?org=demo')
+  await expect(page.getByRole('button', { name: 'Masuk dengan SSO perusahaan' })).toBeVisible()
+  await expect(page.getByTestId('sso-info')).toHaveCount(0)
+})
+
+test('POC30 LG-01: API metode gagal untuk organisasi terisi: tanpa keterangan dan tanpa tombol SSO', async ({ page }) => {
+  await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/auth\/methods(\?.*)?$/, (r) => (new URL(r.request().url()).searchParams.has('tenant')
+    ? r.fulfill({ status: 500, json: { error: { code: 'X', message: 'gangguan' } } })
+    : r.fulfill({ json: { password: false, emailLink: true } })))
+  const asked = page.waitForResponse(/\/api\/auth\/methods\?tenant=/)
+  await page.goto('/login?org=demo')
+  await expect(page.getByLabel('Organisasi')).toHaveValue('demo')
+  await asked
+  await expect(page.getByTestId('sso-info')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /SSO/ })).toHaveCount(0)
+})
+
 test('tanpa verifikasi dua langkah: link email yang ditukar langsung masuk, tanpa langkah kode', async ({ page }) => {
   await mockBase(page)
   await page.route('**/api/auth/email-link/verify', (r) => r.fulfill({ json: { token: 'tok', user } }))

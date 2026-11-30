@@ -12,8 +12,10 @@ const B4_VIEWS: ViewKey[] = ['hr', 'atasan', 'super']
  * R1/R2/R4 review egm: menu `dna` terbuka untuk semua tampilan (aturan B0 6), tetapi layar B4 hanya untuk
  * HR, atasan, dan Super Admin dengan flag `dna.development` menyala. Selain itu diarahkan ke halaman POC.
  */
-export function b4Open(session: { hasFlag: (k: string) => boolean; roles: string[]; activeView: ViewKey }): boolean {
-  return session.hasFlag('dna.development') && session.roles.some((r) => B4_ROLES.includes(r)) && B4_VIEWS.includes(session.activeView)
+export function b4Open(session: { hasFlag: (k: string) => boolean; hasActiveRole: (list: readonly string[]) => boolean; activeView: ViewKey }): boolean {
+  // Integrasi poc30 (drift P-A A1): peran aktif tampilan, bukan semua peran akun. HR + role_leader di tampilan Atasan
+  // memakai token role_leader yang ditolak API B4.
+  return session.hasFlag('dna.development') && session.hasActiveRole(B4_ROLES) && B4_VIEWS.includes(session.activeView)
 }
 
 export default [

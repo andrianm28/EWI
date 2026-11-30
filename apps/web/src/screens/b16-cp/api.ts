@@ -6,24 +6,26 @@ export type Tier = 'basic' | 'intermediate' | 'advanced'
 export type CareerStatus = 'no_path' | 'below_current' | 'top_level' | 'next_no_requirement' | 'eligible' | 'program_passed_okr_low' | 'program_passed_no_okr' | 'on_track'
 export type DecisionState = 'none' | 'supervisor_recommend' | 'supervisor_hold' | 'approved' | 'hold'
 export type Action = 'recommend' | 'hold' | 'approve'
+export type ReinterviewVerdict = 'confirmed' | 'retention_drop' | 'missing'
 export interface Ref { id: string; name: string }
 export interface NextLevel extends Ref { requiredProgramTier: Tier | null }
 export interface MapRow {
-  id: string; name: string | null; division: string | null; jobRoleId: string | null; jobRoleName: string | null
+  id: string; name: string | null; division: string | null; department?: string | null; jobRoleId: string | null; jobRoleName: string | null
   level: Ref | null; programs: { tier: Tier; passed: boolean }[]; okr: { achievement: number; period: string | null; count: number } | null
   status: CareerStatus; nextLevel: NextLevel | null; decisionState: DecisionState
 }
 export interface CareerMap { okrMin: number; kpi: { employees: number; divisions: number; eligible: number; awaitingDecision: number; belowCurrent: number }; divisions: string[]; employees: MapRow[] }
 export interface Evidence {
-  person: { id: string; name: string | null; division: string | null; jobRoleName: string | null; level: Ref | null }
+  person: { id: string; name: string | null; division: string | null; department?: string | null; jobRoleName: string | null; level: Ref | null }
   status: CareerStatus; nextLevel: NextLevel | null; programsPassed: Tier[]
   okr: { achievement: number; min: number; met: boolean; period: string | null; count: number } | null
-  reinterview: null; supervisorRecommendation: { decision: 'recommend' | 'hold'; byName: string | null; at: string } | null
+  /** CP-7: ringkasan wawancara ulang LIM terbaru; khusus HR (atasan selalu null). */
+  reinterview: { verdict: ReinterviewVerdict; completedAt: string } | null; supervisorRecommendation: { decision: 'recommend' | 'hold'; byName: string | null; at: string } | null
 }
 export interface Paths { jobRole: Ref | null; okrMin: number; levels: { id: string; order: number; name: string; requiredProgramTier: Tier | null; moduleCount: number; employees: number; readyForNext: number }[] }
 export interface Stage { decision: string; byName: string | null; at: string; note: string | null }
 export interface DecisionRow {
-  employee: { id: string; name: string | null; division: string | null; jobRoleName: string | null }
+  employee: { id: string; name: string | null; division: string | null; department?: string | null; jobRoleName: string | null }
   fromLevel: Ref | null; toLevel: Ref | null
   requirement: { programPassed: boolean; okr: { achievement: number; min: number; met: boolean } | null }
   eligible: boolean; supervisor: Stage | null; hr: Stage | null; actions: Action[]; blockedReason: string | null

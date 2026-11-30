@@ -74,6 +74,19 @@ async function setup(page: Page, o: Opts = {}, calls: { method: string; url: str
 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigasi utama' })
 
+// POC30 X-4 review egm (S3): dua rencana memakai UiField "Rencana" berlabel blok
+test('POC30 X-4: dua rencana, pemilih Rencana berupa select berlabel blok', async ({ page }) => {
+  await setup(page, { plans: [
+    { id: 'p-1', title: 'Pilot L1', jobRoleName: null, moduleCount: 1, participantCount: 6 },
+    { id: 'p-2', title: 'Pilot L2', jobRoleName: null, moduleCount: 2, participantCount: 4 },
+  ] })
+  await nav(page).getByRole('link', { name: 'Learning Impact Measurement' }).click()
+  const rencana = page.getByLabel('Rencana')
+  await expect(rencana).toHaveJSProperty('tagName', 'SELECT')
+  await expect(rencana.locator('option')).toHaveText(['Pilot L1 · 6 peserta', 'Pilot L2 · 4 peserta'])
+  await expect(page.locator('label[for="lim-rencana"]')).toHaveCSS('display', 'block')
+})
+
 test('HR: Ringkasan memuat lima pertanyaan, rantai 6 tingkat, dan insight berbasis aturan', async ({ page }) => {
   await setup(page)
   await nav(page).getByRole('link', { name: 'Learning Impact Measurement' }).click()
@@ -119,6 +132,14 @@ test('HR: Pengukuran AI menjadwalkan wawancara ulang per karyawan', async ({ pag
   await expect(q).toContainText('Karyawan A')
   await expect(q).toContainText('Belum dijadwalkan')
   await expect(q).toContainText('Selesai')
+  // POC30 B1/B2/B3 (X-3, X-2, X-4): breadcrumb, status chip terisi seperti mockup (QST: c-n, c-rv, c-ok), label blok UiField
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText('Learning Impact Measurement')
+  await expect(crumb.locator('[aria-current="page"]')).toHaveText('Learning Impact Measurement')
+  await expect(q.getByRole('row', { name: /Karyawan A/ }).locator('.el-chip--neutral')).toHaveText('Belum dijadwalkan')
+  await expect(q.locator('.el-chip--success').first()).toHaveText('Selesai')
+  await expect(page.locator('main .el-status')).toHaveCount(0)
+  await expect(page.locator('label[for="lim-tanggal"]')).toHaveText('Tanggal wawancara ulang')
   await page.getByLabel('Tanggal wawancara ulang').fill('2026-11-25')
   await q.getByRole('button', { name: 'Jadwalkan Karyawan A' }).click()
   await expect.poll(() => calls.find((c) => c.url === '/plans/p-1/queue/schedule')?.body).toEqual({ userIds: ['u-a'], date: '2026-11-25' })

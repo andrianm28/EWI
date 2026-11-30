@@ -5,7 +5,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { LIM_CONSENT_VERSION } from '@/content/consent'
-import { UiButton, UiChip, UiErrorSummary, UiNote } from '@/ui'
+import { UiButton, UiChatBubble, UiChip, UiChoiceGroup, UiErrorSummary, UiNote } from '@/ui'
 import { lim, type ReinterviewSession } from './api'
 import '../b6-iv/iv.css'
 import { AI_NAME } from '@/api/ai'
@@ -94,14 +94,14 @@ const retry = () => act(async () => { const r = await lim.turn(props.planId); if
         <UiChip>Pertanyaan {{ Math.min(s.answerCount + 1, s.questionCount) }} dari {{ s.questionCount }}</UiChip>
       </div>
       <div class="iv-chat" role="log" aria-live="polite" aria-label="Percakapan wawancara ulang">
-        <div v-for="t in s.turns" :key="t.position" :class="['iv-msg', t.role === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`wu-turn-${t.role}`">
-          <small>{{ t.role === 'ai' ? `${AI_NAME} · ${KIND[t.kind]}${t.competency ? ` · ${t.competency}` : ''}` : 'Anda' }}</small>{{ t.text }}
-        </div>
+        <!-- POC30 B4 (T3): gelembung dari ui/; pilihan jawaban `.ac` mockup 1081 (UiChoiceGroup) -->
+        <UiChatBubble
+          v-for="t in s.turns" :key="t.position" :from="t.role === 'ai' ? 'ai' : 'me'"
+          :who="t.role === 'ai' ? `${AI_NAME} · ${KIND[t.kind]}${t.competency ? ` · ${t.competency}` : ''}` : 'Anda'" :data-testid="`wu-turn-${t.role}`"
+        >{{ t.text }}</UiChatBubble>
       </div>
       <template v-if="pending">
-        <div v-if="pending.options?.length" class="lim-actions" role="group" aria-label="Pilihan jawaban">
-          <UiButton v-for="o in pending.options" :key="o" variant="outlined" size="sm" :disabled="busy" @click="answer(o)">{{ o }}</UiButton>
-        </div>
+        <UiChoiceGroup v-if="pending.options?.length" :options="pending.options" label="Pilihan jawaban" :disabled="busy" @choose="answer" />
         <form class="iv-answer" @submit.prevent="answer(text)">
           <label class="el-sr-only" for="wu-answer">Jawaban</label>
           <textarea id="wu-answer" v-model="text" rows="2" maxlength="2000" class="el-input iv-grow" placeholder="Atau ketik jawaban sendiri" />
@@ -124,3 +124,4 @@ const retry = () => act(async () => { const r = await lim.turn(props.planId); if
     </template>
   </section>
 </template>
+

@@ -11,7 +11,7 @@ import {
 } from '@/api/ina'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
-import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiStatus, type UiColumn, type UiSortState } from '@/ui'
+import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiMenu, UiNote, UiStatus, type ChipTone, type UiColumn, type UiSortState } from '@/ui'
 
 const session = useSessionStore()
 const aiOn = computed(() => session.access?.flags['ina.ai_verification'] === true)
@@ -102,20 +102,27 @@ const columns = computed<UiColumn[]>(() => [
 ])
 const rows = computed(() => actions.value as unknown as Record<string, unknown>[])
 const asAction = (row: Record<string, unknown>) => row as unknown as InaAction
-const STATUS_TONE: Record<ActionStatus, 'info' | 'warning' | 'success' | 'neutral'> = { new: 'info', in_progress: 'warning', done: 'success', rejected: 'neutral' }
+// POC30 IN-8: status berupa chip terisi (mockup: Berjalan c-rv, Selesai c-ok); pengelola membuka menu status berikut
+const STATUS_TONE: Record<ActionStatus, ChipTone> = { new: 'training', in_progress: 'review', done: 'success', rejected: 'neutral' }
+const statusItems = (a: InaAction) => NEXT_STATUS[a.status].map((s) => ({ value: s, label: STATUS_LABEL[s] }))
+const statusSaving = ref<string | null>(null)
+// Galat ubah status tampil di halaman, terpisah dari ringkasan galat formulir yang mungkin sedang terbuka (review egm)
+const statusErrors = ref<{ message: string }[]>([])
 const formatDate = (d: string | null) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Belum ditentukan')
 
-async function changeStatus(a: InaAction, ev: Event) {
-  const el = ev.target as HTMLSelectElement
-  const status = el.value as ActionStatus
+async function changeStatus(a: InaAction, status: ActionStatus) {
+  if (statusSaving.value) return
   notice.value = ''
+  statusErrors.value = []
+  statusSaving.value = a.id
   try {
     await ina.updateAction(a.id, { status })
     notice.value = `Status "${a.title}" diubah menjadi ${STATUS_LABEL[status]}.`
     await load()
   } catch (e) {
-    el.value = a.status
-    formErrors.value = [{ message: fail(e) }]
+    statusErrors.value = [{ message: fail(e) }]
+  } finally {
+    statusSaving.value = null
   }
 }
 
@@ -272,6 +279,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 
     <template v-if="kpis && !loadError">
       <p v-if="notice" class="ina__notice" role="status" data-testid="ina-info">{{ notice }}</p>
+      <UiErrorSummary :errors="statusErrors" />
       <UiErrorSummary v-if="!formOpen" :errors="formErrors" />
 
       <div class="el-grid el-grid-4 ina__section" data-testid="ina-kpi">
@@ -357,14 +365,13 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiChip v-if="asAction(row).overdue" tone="critical" class="ina__overdue">Lewat tenggat</UiChip>
           </template>
           <template #cell-status="{ row }">
-            <template v-if="manage">
-              <label class="el-sr-only" :for="`status-${asAction(row).id}`">Status {{ asAction(row).title }}</label>
-              <select :id="`status-${asAction(row).id}`" class="el-input ina__status" :value="asAction(row).status" @change="changeStatus(asAction(row), $event)">
-                <option :value="asAction(row).status">{{ STATUS_LABEL[asAction(row).status] }}</option>
-                <option v-for="s in NEXT_STATUS[asAction(row).status]" :key="s" :value="s">{{ STATUS_LABEL[s] }}</option>
-              </select>
-            </template>
-            <UiStatus v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiStatus>
+            <UiMenu
+              v-if="manage && statusItems(asAction(row)).length" :items="statusItems(asAction(row))"
+              :label="`Status ${asAction(row).title}: ${STATUS_LABEL[asAction(row).status]}. Ubah status`"
+              :chip="STATUS_TONE[asAction(row).status]" :pending="statusSaving !== null"
+              @select="(s) => changeStatus(asAction(row), s as ActionStatus)"
+            >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
+            <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
           </template>
         </UiDataTable>
 
@@ -415,7 +422,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 .ina__access { font-size: 13px; }
 /* IN-7: tujuh kolom muat di 1280-1440; teks kolom pendek tidak dilipat */
 .ina__table :deep(td), .ina__table :deep(th) { padding-left: 12px; padding-right: 12px; }
-/* Kategori dan Asal gap tidak dilipat (Status berupa select selebar tetap); Pemilik, Jabatan, dan Tenggat boleh,
+/* Kategori dan Asal gap tidak dilipat; Pemilik, Jabatan, dan Tenggat boleh,
    chip lewat tenggat turun ke baris baru. Kelas per kolom lewat slot sel, bukan nth-child (triase P5). */
 .ina__nowrap { white-space: nowrap; }
 .ina__overdue { margin-top: 4px; }
@@ -425,7 +432,6 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 .ina__sub { margin-top: 12px; }
 .ina__row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .ina__notice { margin: 0 0 12px; color: var(--el-success); font-weight: 500; }
-.ina__status { height: 36px; min-width: 120px; padding: 0 8px; }
 .ina__list { list-style: none; margin: 12px 0 0; padding: 0; }
 .ina__list li { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--el-outline-variant); }
 </style>

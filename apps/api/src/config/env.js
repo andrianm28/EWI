@@ -23,6 +23,11 @@ function loadConfig(env = process.env) {
   // PK-07 / I-5 (PD-19 butir 1): staging hanya boleh mengirim email ke domain internal. Kosong di staging =
   // domain internal bawaan; '*' = tanpa batas (hanya untuk produksi, ditolak di staging).
   const appEnv = env.EWI_ENV || '';
+  const mailCredentials = loadKeyPair(env, 'MAIL_ACCESS_KEY_ID', 'MAIL_SECRET_ACCESS_KEY', errors);
+  const mailConfigurationSet = (env.MAIL_CONFIGURATION_SET || '').trim();
+  if (mailConfigurationSet && !/^[A-Za-z0-9_-]{1,64}$/.test(mailConfigurationSet)) {
+    errors.push('MAIL_CONFIGURATION_SET hanya boleh huruf, angka, _ dan -, maksimal 64 karakter');
+  }
   let allowedDomains = (env.MAIL_ALLOWED_DOMAINS || '').split(',').map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
   if (!allowedDomains.length && appEnv === 'staging') allowedDomains = [...STAGING_DEFAULT_MAIL_DOMAINS];
   if (allowedDomains.includes('*')) {
@@ -99,13 +104,15 @@ function loadConfig(env = process.env) {
     }),
     // B14: folder berkas dokumentasi pelatihan (volume di VPS). Kosong = unggah dimatikan (API menjawab 501).
     uploads: Object.freeze({ dir: env.EWI_UPLOAD_DIR || '', maxBytes: Math.round(uploadMaxMb * 1024 * 1024) }),
-    mail: Object.freeze({
+    mail: Object.freeze(Object.defineProperty({
       provider: mailProvider,
       from: env.MAIL_FROM || '',
       region: env.MAIL_REGION || env.AWS_REGION || 'ap-southeast-3',
       // kosong = semua domain boleh (produksi, dev dengan MAIL_PROVIDER=log)
       allowedDomains: Object.freeze(allowedDomains),
-    }),
+      // ConfigurationSetName SES (tag Project=ELGOS untuk alokasi biaya); kosong = tidak dikirim
+      configurationSet: mailConfigurationSet,
+    }, 'credentials', { value: mailCredentials, enumerable: false })),
     appEnv,
     db: Object.freeze({
       requireNonSuperuser: env.DB_REQUIRE_NON_SUPERUSER === 'true',
@@ -157,6 +164,10 @@ const PROFILE_PREFIX = /(?:^|inference-profile\/)(global|apac|us|us-gov|eu|au|in
 // AI_ALLOW_GLOBAL_PROFILE=true per lingkungan (keputusan user 24 Nov, review PR #8): global. bisa memproses prompt di
 // luar APAC, jadi transfer lintas negara (UU PDP) harus selalu pilihan sadar di .env, bukan bawaan.
 const DEFAULT_ALLOWED_PROFILES = ['apac', 'global'];
+// Application inference profile (profil bertag untuk alokasi biaya, thread infra 30 Nov). ARN tidak memuat awalan
+// global./apac., jadi cakupan pemrosesannya dinyatakan lewat BEDROCK_PROFILE_SCOPE dan diperiksa dengan aturan yang sama.
+const APP_PROFILE_ARN = /^arn:aws:bedrock:([a-z0-9-]+):\d{12}:application-inference-profile\/[a-z0-9]+$/i;
+const PROFILE_SCOPES = ['global', 'apac', 'in-region'];
 
 function numberOr(raw, fallback, { min = 0 } = {}) {
   if (raw === undefined || raw === '') return fallback;
@@ -175,10 +186,27 @@ function loadAiConfig(env, errors) {
   const allowedRegions = (env.AI_ALLOWED_REGIONS || DEFAULT_AI_REGIONS.join(',')).split(',').map((r) => r.trim()).filter(Boolean);
   const region = env.BEDROCK_REGION || SINGAPORE;
   const modelId = (env.BEDROCK_MODEL_ID || '').trim();
-  const profile = ((modelId.match(PROFILE_PREFIX) || [])[1] || '').toLowerCase();
+  const appProfile = modelId.match(APP_PROFILE_ARN);
+  const scope = (env.BEDROCK_PROFILE_SCOPE || '').trim().toLowerCase();
+  // ARN yang menyebut application-inference-profile tetapi tidak cocok pola ditolak (gagal tertutup), supaya profil
+  // global tidak lolos sebagai in-region. Scope tak sah tidak dipakai sebagai awalan profil (satu galat saja).
+  const malformedAppProfile = !appProfile && /application-inference-profile/i.test(modelId);
+  const profile = appProfile
+    ? (PROFILE_SCOPES.includes(scope) && scope !== 'in-region' ? scope : '')
+    : ((modelId.match(PROFILE_PREFIX) || [])[1] || '').toLowerCase();
+  const credentials = loadKeyPair(env, 'BEDROCK_ACCESS_KEY_ID', 'BEDROCK_SECRET_ACCESS_KEY', errors);
   let extraFields = null;
   if (provider === 'bedrock') {
     if (!modelId) errors.push('BEDROCK_MODEL_ID wajib diisi untuk AI_PROVIDER=bedrock (ID model Claude, lihat docs/ewi/ai-teks.md)');
+    if (malformedAppProfile) {
+      errors.push('BEDROCK_MODEL_ID tidak sesuai format ARN application-inference-profile: arn:aws:bedrock:<region>:<akun 12 digit>:application-inference-profile/<id alfanumerik>');
+    } else if (appProfile) {
+      if (!scope) errors.push('BEDROCK_PROFILE_SCOPE wajib diisi (global, apac, atau in-region) untuk ARN application-inference-profile');
+      else if (!PROFILE_SCOPES.includes(scope)) errors.push('BEDROCK_PROFILE_SCOPE harus global, apac, atau in-region');
+      if (appProfile[1].toLowerCase() !== region) errors.push(`region ARN application-inference-profile (${appProfile[1]}) harus sama dengan BEDROCK_REGION (${region})`);
+    } else if (scope) {
+      errors.push('BEDROCK_PROFILE_SCOPE hanya untuk ARN application-inference-profile; untuk ID model biasa cakupan dibaca dari awalannya');
+    }
     if (!allowCrossRegion && !allowedRegions.includes(region)) {
       errors.push(`BEDROCK_REGION harus salah satu dari ${allowedRegions.join(', ')} (PD-2b)`);
     }
@@ -201,7 +229,26 @@ function loadAiConfig(env, errors) {
   for (const [k, v] of Object.entries(nums)) if (Number.isNaN(v)) errors.push(`Nilai ${k} untuk AI tidak valid`);
   // Lokasi pemrosesan untuk log dan DPIA: in-region atau profil lintas region (mis. global)
   const processing = profile ? `cross-region:${profile}` : `in-region:${region}`;
-  return Object.freeze({ provider, region, modelId, extraFields, allowCrossRegion, allowGlobalProfile, allowedRegions, processing, ...nums });
+  const out = { provider, region, modelId, extraFields, allowCrossRegion, allowGlobalProfile, allowedRegions, processing, ...nums };
+  // Tidak enumerable supaya kunci rahasia tidak ikut tercetak bila konfigurasi AI di-log atau di-JSON-kan.
+  Object.defineProperty(out, 'credentials', { value: credentials, enumerable: false });
+  return Object.freeze(out);
+}
+
+/**
+ * Pasangan access key opsional untuk satu klien AWS (Bedrock, SES). Keduanya diisi atau keduanya kosong;
+ * kosong = null (rantai kredensial bawaan SDK). Hanya satu terisi = galat konfigurasi (gagal tertutup).
+ * Bedrock dan SES sementara di akun AWS management (keputusan user 30 Nov 11.41 dan 12.58 WIB); KMS tetap di akun ELGOS.
+ */
+function loadKeyPair(env, idKey, secretKey, errors) {
+  const accessKeyId = (env[idKey] || '').trim();
+  const secretAccessKey = (env[secretKey] || '').trim();
+  if (!accessKeyId && !secretAccessKey) return null;
+  if (!accessKeyId || !secretAccessKey) {
+    errors.push(`${idKey} dan ${secretKey} harus diisi keduanya atau dikosongkan keduanya`);
+    return null;
+  }
+  return Object.freeze({ accessKeyId, secretAccessKey });
 }
 
 const VOICE_PROVIDERS = ['gemini-vertex', 'fake', 'none'];

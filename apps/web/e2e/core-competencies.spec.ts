@@ -116,7 +116,9 @@ test('HR: tab Vision & Mission menampilkan kesiapan dan gap; status validasi dan
   await expect(vision.getByRole('row', { name: /Otomasi/ })).toContainText('Belum diukur')
   await expect(panel.getByRole('note').last()).toContainText('2 persyaratan kompetensi menunggu validasi HR')
 
+  // P-C TD-1 (K-P5-1 diganti): klik baris membuka Detail gap; panel ubah lewat "Ubah persyaratan"
   await cloud.getByRole('cell').nth(2).click()
+  await page.getByRole('link', { name: 'Ubah persyaratan' }).click()
   await expect(page).toHaveURL(/ubah=r-1/)
   const editor = vision.getByTestId('cc-editor')
   await expect(editor).toContainText('Menunggu validasi HR')
@@ -125,7 +127,7 @@ test('HR: tab Vision & Mission menampilkan kesiapan dan gap; status validasi dan
   expect(sent).toContainEqual({ method: 'PATCH', path: '/requirements/r-1', body: { status: 'validated' } })
   await expect(page).not.toHaveURL(/ubah=/)
 
-  await vision.getByRole('row', { name: /Tata kelola layanan/ }).getByRole('cell').nth(1).click()
+  await page.goto('/cc?ubah=r-2')
   await expect(vision.getByTestId('cc-editor')).toContainText('Tervalidasi')
   await expect(vision.getByTestId('cc-editor').getByRole('button', { name: /^Validasi/ })).toHaveCount(0)
   // triase P5: Tolak minta konfirmasi di tempat dulu
@@ -251,12 +253,10 @@ test('P3 CC-1: tanpa flag cca.interview kartu tetap ada tanpa tombol', async ({ 
   await expect(vm.getByRole('button')).toHaveCount(0)
 })
 
-test('P3 CC-3 (klik baris): klik baris persyaratan membuka panel ubah baris itu', async ({ page }) => {
+test('P3 CC-3: ?ubah membuka panel ubah baris itu (sejak P-C TD-1 lewat "Ubah persyaratan" di Detail gap)', async ({ page }) => {
   await loginAs(page)
-  await page.goto('/cc')
+  await page.goto('/cc?ubah=r-1')
   const vision = page.getByTestId('cc-sumber-vision')
-  await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
-  await expect(page).toHaveURL(/ubah=r-1/)
   await expect(vision.getByRole('heading', { name: 'Ubah persyaratan kompetensi' })).toBeVisible()
   await expect(vision.getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
   await vision.getByRole('button', { name: 'Batal' }).click()
@@ -264,19 +264,17 @@ test('P3 CC-3 (klik baris): klik baris persyaratan membuka panel ubah baris itu'
   await expect(vision.getByLabel('Nama')).toHaveCount(0)
 })
 
-test('P3 review: klik baris lain dan Batal menjaga ?ubah selaras dengan panel', async ({ page }) => {
+test('P3 review: Batal dan "Ubah persyaratan" baris lain menjaga ?ubah selaras dengan panel', async ({ page }) => {
   await loginAs(page)
-  await page.goto('/cc')
+  await page.goto('/cc?ubah=r-1')
   const vision = page.getByTestId('cc-sumber-vision')
-  await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
-  await expect(page).toHaveURL(/ubah=r-1/)
-  await vision.getByRole('row', { name: /Tata kelola layanan/ }).getByRole('cell').nth(3).click()
-  await expect(page).toHaveURL(/ubah=r-2/)
-  await expect(vision.getByLabel('Nama')).toHaveValue('Tata kelola layanan')
+  await expect(vision.getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
   await vision.getByRole('button', { name: 'Batal' }).click()
   await expect(page).not.toHaveURL(/ubah=/)
-  await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
-  await expect(vision.getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
+  await vision.getByRole('row', { name: /Tata kelola layanan/ }).getByRole('cell').nth(3).click()
+  await page.getByRole('link', { name: 'Ubah persyaratan' }).click()
+  await expect(page).toHaveURL(/ubah=r-2/)
+  await expect(vision.getByLabel('Nama')).toHaveValue('Tata kelola layanan')
 })
 
 // Paritas P5 (docs/designs/paritas-mockup/p5-lna.md)
@@ -333,11 +331,12 @@ test('P5 AA-1: karyawan juga melihat breadcrumb Wawancara AI', async ({ page }) 
 })
 
 // Triase review independen P5
-test('P5 triase: membuka panel lewat klik baris memindah fokus ke judul panel; Tolak bisa dibatalkan', async ({ page }) => {
+test('P5 triase: membuka panel (Detail gap → Ubah persyaratan) memindah fokus ke judul panel; Tolak bisa dibatalkan', async ({ page }) => {
   const sent = await loginAs(page)
   await page.goto('/cc')
   const vision = page.getByTestId('cc-sumber-vision')
   await vision.getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(1).click()
+  await page.getByRole('link', { name: 'Ubah persyaratan' }).click()
   await expect(vision.getByRole('heading', { name: 'Ubah persyaratan kompetensi' })).toBeFocused()
   const editor = vision.getByTestId('cc-editor')
   await editor.getByRole('button', { name: 'Tolak Arsitektur public cloud' }).click()
@@ -539,4 +538,56 @@ test('paritas AH-4: selesai = "Lihat hasil" ke sintesis; ditugaskan = "Menunggu 
   await budi.getByText('Lainnya').click()
   await budi.getByRole('button', { name: 'Batalkan penugasan Budi Atasan' }).click()
   await expect.poll(() => sent).toContainEqual({ method: 'PATCH', path: '/assignments/a-u-l2', body: { status: 'cancelled' } })
+})
+
+// P-C TD-1 (docs/designs/poc30-pc.md 6.1): klik baris CC membuka Detail gap persyaratan dengan asal di breadcrumb (K-P5-1 diganti)
+test('P-C TD-1: baris visi & misi membuka Detail gap; breadcrumb Corporate Vision & Mission; Ubah persyaratan membuka panel', async ({ page }) => {
+  await loginAs(page)
+  await page.goto('/cc')
+  await page.getByTestId('cc-sumber-vision').getByRole('row', { name: /Arsitektur public cloud/ }).getByRole('cell').nth(2).click()
+  await expect(page).toHaveURL(/\/cc\/gap\?id=r-1&asal=ccvm$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Arsitektur public cloud' })).toBeVisible()
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText(/^\s*Corporate Vision & Mission\s*›\s*Detail gap\s*$/)
+  await expect(crumb.getByRole('link', { name: 'Corporate Vision & Mission' })).toHaveAttribute('href', '/cc')
+  const isi = page.getByRole('main')
+  await expect(isi.getByText('Gap visi & misi', { exact: true })).toBeVisible()
+  await expect(isi.getByText('Corporate Vision', { exact: true })).toBeVisible()
+  await expect(isi.getByText('Perlu ditinjau HR', { exact: true })).toBeVisible()
+  await expect(isi.getByTestId('cc-gap-kpi')).toContainText(['Target', '80', 'Aktual', '63', 'Gap', '−17'].join(''))
+  await expect(isi).toContainText('Skor asesmen 63 dari target 80.')
+  await expect(isi.getByRole('list', { name: 'Hipotesis awal (belum terverifikasi)' }).getByRole('listitem')).toHaveCount(3)
+  await expect(isi).toContainText('Gap hanya menunjukkan adanya masalah. Penyebabnya dicari lewat wawancara.')
+  // review diff: meninggalkan Detail gap tidak memicu muat ulang overview dari layar itu (hanya satu muat untuk /cc tab vm)
+  const overview: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/api/cca/overview')) overview.push(new URL(r.url()).search) })
+  await isi.getByRole('link', { name: 'Ubah persyaratan' }).click()
+  await expect(page).toHaveURL(/\/cc\?ubah=r-1$/)
+  await expect(page.getByTestId('cc-sumber-vision').getByLabel('Nama')).toHaveValue('Arsitektur public cloud')
+  expect(overview).toEqual(['?group=vm'])
+})
+
+test('P-C TD-1: baris nilai korporasi membuka Detail gap dengan asal Corporate Values; baris belum diukur dan id asing', async ({ page }) => {
+  await loginAs(page)
+  await page.goto('/cc?tab=val')
+  await page.getByRole('row', { name: /Serah terima rapi/ }).getByRole('cell').nth(1).click()
+  await expect(page).toHaveURL(/\/cc\/gap\?id=r-5&asal=ccval$/)
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText(/^\s*Corporate Values\s*›\s*Detail gap\s*$/)
+  await expect(crumb.getByRole('link', { name: 'Corporate Values' })).toHaveAttribute('href', '/cc?tab=val')
+  const isi = page.getByRole('main')
+  await expect(isi.getByText('Gap nilai korporasi', { exact: true })).toBeVisible()
+  await expect(isi.getByText('Nilai: Committed', { exact: true })).toBeVisible()
+  // gap 20 atau lebih: KPI Gap bernada critical (ambang yang sama dengan bar tabel CC-5)
+  await expect(isi.getByTestId('cc-gap-kpi').locator('.el-kpi__value--critical')).toHaveText('−20')
+  await expect(isi.getByRole('link', { name: 'Ubah persyaratan' })).toHaveAttribute('href', '/cc?tab=val&ubah=r-5')
+
+  // asal tidak cocok dengan grup: baris dicari di grup lain, breadcrumb mengikuti grup tempat baris ditemukan
+  await page.goto('/cc/gap?id=r-3&asal=ccval')
+  await expect(crumb).toHaveText(/^\s*Corporate Vision & Mission\s*›\s*Detail gap\s*$/)
+  await expect(isi.getByTestId('cc-gap-kpi')).toContainText(['Target', '75', 'Aktual', '–', 'Gap', '–'].join(''))
+  await expect(isi).toContainText('Nilai aktual belum diisi.')
+
+  await page.goto('/cc/gap?id=tidak-ada')
+  await expect(page.getByText('Persyaratan tidak ditemukan. Buka dari tabel Core Competencies.')).toBeVisible()
 })

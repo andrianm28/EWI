@@ -132,6 +132,30 @@ describe('KPI dan insight', () => {
     const recorded = decorate(offline({ id: 'n', attendanceRecorded: 2 }), TODAY);
     expect(buildInsights([far, empty, recorded], TODAY).actions.filter((a) => a.kind === 'confirm')).toEqual([]);
   });
+  // P-D LD-4: saran pesan HR hanya untuk pelatihan yang belum menerima pesan HR dalam 24 jam (batas REMINDER_RECENT)
+  describe('pesan HR dalam 24 jam terakhir', () => {
+    const NOW = new Date('2026-12-10T05:00:00Z');
+    const confirmRow = (o = {}) => decorate(offline({ id: 'k', startsOn: '2026-12-24', endsOn: '2026-12-24', participants: 4, attendanceRecorded: 0, ...o }), TODAY);
+    const inviteRow = (o = {}) => decorate(online({ id: 'g', title: 'DNA 5C', nearlyDone: 21, endsOn: '2026-12-31', ...o }), TODAY);
+    const remindRow = (o = {}) => decorate(online({ id: 'r', inactive: 2, ...o }), TODAY);
+    it('tidak menyarankan konfirmasi, ajakan, atau pengingat yang baru dikirim, tetapi insight tetap', () => {
+      const recent = { lastRemindedAt: '2026-12-09T06:00:00Z' }; // 23 jam lalu
+      const { insights, actions } = buildInsights([confirmRow(recent), inviteRow(recent), remindRow(recent)], TODAY, NOW);
+      expect(actions).toEqual([]);
+      expect(insights.map((i) => i.key)).toEqual(['inactive:r']);
+    });
+    it('menyarankan lagi setelah lewat 24 jam, sama dengan batas klaim REMINDER_RECENT (last < now - 24 jam)', () => {
+      const exact = { lastRemindedAt: '2026-12-09T05:00:00.000Z' }; // tepat 24 jam: klaim masih ditolak, jadi belum disarankan
+      expect(buildInsights([confirmRow(exact), inviteRow(exact), remindRow(exact)], TODAY, NOW).actions).toEqual([]);
+      const old = { lastRemindedAt: '2026-12-09T04:59:59.999Z' }; // 24 jam + 1 ms
+      const { actions } = buildInsights([confirmRow(old), inviteRow(old), remindRow(old)], TODAY, NOW);
+      expect(actions.map((a) => a.key)).toEqual(['confirm:k', 'invite:g', 'remind:r']);
+    });
+    it('buka pelatihan tidak terpengaruh pesan HR', () => {
+      const r = decorate(offline({ id: 'c', startsOn: '2026-12-12', endsOn: '2026-12-12', assessmentMode: null, participants: 0, lastRemindedAt: '2026-12-10T04:00:00Z' }), TODAY);
+      expect(buildInsights([r], TODAY, NOW).actions.map((a) => a.kind)).toEqual(['open_training']);
+    });
+  });
 });
 
 describe('normalizeEvent: waktu dan skor', () => {

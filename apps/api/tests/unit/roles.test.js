@@ -67,3 +67,29 @@ describe('menu per tampilan (mockup fungsi N)', () => {
     expect(on('super', { ...full, flags: { 'platform.console': true } })).toEqual(['tenants', 'platform']);
   });
 });
+
+describe('poc30-pa A1: urutan peran dan peran bawaan tampilan', () => {
+  const { ROLE_ORDER, ALL_ROLES, describeRoles } = require('../../src/core/rbac/roles');
+  test('ROLE_ORDER memuat setiap peran tepat sekali (peran baru wajib diberi urutan)', () => {
+    expect([...ROLE_ORDER].sort()).toEqual([...ALL_ROLES].sort());
+  });
+  test('describeRoles mengurutkan sendiri, tidak bergantung urutan masukan', () => {
+    expect(describeRoles(['pimpinan', 'learner', 'supervisor']).map((r) => [r.role, !!r.viewDefault]))
+      .toEqual([['supervisor', true], ['pimpinan', false], ['learner', false]]);
+  });
+});
+
+describe('poc30-pa A1: kasus tepi peran bawaan (review diff readiness R3)', () => {
+  const { describeRoles, switchableRoles } = require('../../src/core/rbac/roles');
+  test('role_leader + pimpinan tanpa supervisor: role_leader bawaan Atasan', () => {
+    expect(describeRoles(switchableRoles(['pimpinan', 'role_leader'])).map((r) => [r.role, !!r.viewDefault]))
+      .toEqual([['role_leader', true], ['pimpinan', false], ['learner', false]]);
+  });
+  test('Admin Tenant + HR: urutan tampilan admin, hr, karyawan (sama dengan ORDER mockup shell/views.ts); tanpa tanda', () => {
+    expect(describeRoles(switchableRoles(['hr_admin', 'tenant_admin']))).toEqual([
+      { role: 'tenant_admin', view: 'admin', label: 'Admin Tenant' },
+      { role: 'hr_admin', view: 'hr', label: 'HR / L&D' },
+      { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
+    ]);
+  });
+});

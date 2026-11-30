@@ -66,6 +66,32 @@ _Avoid_: call, panggilan
 Teks pengganti yang karyawan tulis untuk jawaban terakhirnya (salah dengar atau salah ketik). Ringkasan dan analisis memakai koreksi; teks asli tetap tersimpan.
 _Avoid_: edit transkrip
 
+### Core Competencies (CCA)
+
+**Persyaratan kompetensi inti**:
+Satu kemampuan yang diturunkan dari visi, misi, atau nilai korporasi tenant, dengan target dan nilai aktual tingkat perusahaan (bukan per karyawan). Selisihnya disebut gap persyaratan, berbeda dari **Gap kompetensi** jabatan.
+_Avoid_: kompetensi CC, gap CC per karyawan
+
+**Indikator perilaku**:
+Persyaratan kompetensi inti yang diturunkan dari satu nilai korporasi.
+_Avoid_: perilaku nilai, value item
+
+### Organisasi karyawan
+
+**Divisi**:
+Unit organisasi besar tempat sebuah jabatan berada; mengikuti jabatan karyawan.
+_Avoid_: departemen (itu unit di bawahnya), bagian
+
+**Departemen**:
+Unit kerja karyawan di bawah divisi; melekat pada karyawan, sehingga dua karyawan berjabatan sama bisa berbeda departemen.
+_Avoid_: tim, bagian, divisi
+
+### Hasil saya
+
+**Contoh rekomendasi**:
+Rencana belajar ilustratif yang sama untuk semua karyawan, ditampilkan agar karyawan tahu bentuk rekomendasi sebelum rencananya sendiri disetujui HR. Bukan data karyawan mana pun.
+_Avoid_: rencana contoh karyawan lain, preview rencana
+
 ### Platform
 
 **Tenant**:
@@ -83,6 +109,10 @@ _Avoid_: admin HR, admin klien
 **Modul tenant**:
 Satu dari delapan modul ELGOS (misalnya Training Needs) yang dinyalakan atau dimatikan Super Admin untuk satu tenant.
 _Avoid_: fitur, submodul (submodul adalah istilah lama untuk CCA/DNA/TNA/INA)
+
+**Akses awal**:
+Label pada modul tenant yang masih dalam tahap akses awal. Hanya label: tidak memberi atau menahan akses, dan tidak menggantikan langganan.
+_Avoid_: beta, pratinjau
 
 **Konfigurasi platform**:
 Kebijakan yang berlaku untuk semua tenant, misalnya batas waktu sesi dan target kesepakatan AI–HR.
@@ -127,3 +157,21 @@ _Avoid_: token login, SSO
 **AGS**:
 Layanan nilai LTI (Assignment and Grade Services) tempat tool mengirim progres dan skor kembali ke ELGOS.
 _Avoid_: webhook nilai, sync back
+
+### Learning Intervention dan Learning Delivery
+
+**Tujuan terukur**:
+Tujuan pembelajaran pada draf modul yang memuat kata kerja operasional, kondisi, dan kriteria ukur berupa angka; draf hanya bisa diajukan ke SME bila semua tujuannya terukur.
+_Avoid_: objective, sasaran
+
+**Saran tindakan**:
+Tindakan yang ELGOS sarankan ke HR di Learning Delivery, dihitung dari aturan atas data pelatihan (bukan AI): kirim pengingat, kirim ajakan, minta konfirmasi, atau buka pelatihan.
+_Avoid_: rekomendasi AI, insight (insight adalah temuan, saran tindakan adalah langkahnya)
+
+**Pesan HR**:
+Email HR ke peserta satu pelatihan: **pengingat** (belum selesai), **ajakan** (peserta online yang hampir selesai), atau **konfirmasi kehadiran** (peserta offline yang akan datang). Paling banyak satu pesan HR per pelatihan per 24 jam, apa pun jenisnya.
+_Avoid_: notifikasi, reminder (di teks UI)
+
+**Kamus tersedia**:
+Keadaan jabatan yang sudah punya minimal satu kompetensi di kamus kompetensinya.
+_Avoid_: jabatan aktif, kamus terimpor

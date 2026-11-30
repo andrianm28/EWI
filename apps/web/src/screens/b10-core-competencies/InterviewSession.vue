@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { cca, THEME_LABEL, type InterviewSession } from '@/api/cca'
 import { CCA_CONSENT_VERSION } from '@/content/consent'
-import { UiAuditLine, UiButton, UiChip, UiErrorSummary, UiNote } from '@/ui'
+import { UiAuditLine, UiButton, UiChatBubble, UiChip, UiChoiceGroup, UiErrorSummary, UiNote } from '@/ui'
 import '../b6-iv/iv.css'
 import { AI_NAME, AI_PRODUCT_LABEL } from '@/api/ai'
 
@@ -99,15 +99,15 @@ const confirm = () => act(async () => { await cca.confirm(props.assignmentId); e
         <UiChip>Pertanyaan {{ Math.min(s.answerCount + 1, s.questionCount) }} dari {{ s.questionCount }}</UiChip>
       </div>
       <div class="iv-chat" role="log" aria-live="polite" aria-label="Percakapan wawancara">
-        <div v-for="(t, i) in s.turns" :key="i" :class="['iv-msg', t.role === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`cc-turn-${t.role}`">
-          <small>{{ t.role === 'ai' ? `${AI_NAME} · ${THEME_LABEL[t.theme]}` : 'Anda' }}</small>{{ t.text }}
-        </div>
+        <!-- POC30 B4 (T3): gelembung dan pilihan jawaban dari ui/ -->
+        <UiChatBubble
+          v-for="(t, i) in s.turns" :key="i" :from="t.role === 'ai' ? 'ai' : 'me'" :who="t.role === 'ai' ? `${AI_NAME} · ${THEME_LABEL[t.theme]}` : 'Anda'"
+          :data-testid="`cc-turn-${t.role}`"
+        >{{ t.text }}</UiChatBubble>
       </div>
       <template v-if="pending">
         <!-- P8 R13 (AIV-8): pilihan jawaban bergaya `.ac` mockup; isian bebas input satu baris `.inp` -->
-        <div v-if="pending.options?.length" class="iv-acs" role="group" aria-label="Pilihan jawaban">
-          <button v-for="o in pending.options" :key="o" type="button" class="iv-ac" :disabled="busy" @click="answer(o)">{{ o }}</button>
-        </div>
+        <UiChoiceGroup v-if="pending.options?.length" :options="pending.options" label="Pilihan jawaban" :disabled="busy" @choose="answer" />
         <form class="iv-answer" @submit.prevent="answer(text)">
           <label class="el-sr-only" for="cc-answer">Jawaban</label>
           <input id="cc-answer" v-model="text" type="text" autocomplete="off" maxlength="2000" class="el-input iv-grow" :placeholder="pending.options?.length ? 'Atau ketik jawaban Anda sendiri' : 'Ketik jawaban Anda'" />
@@ -156,3 +156,4 @@ const confirm = () => act(async () => { await cca.confirm(props.assignmentId); e
     <UiNote v-else tone="warning">Penugasan ini sudah dibatalkan.</UiNote>
   </section>
 </template>
+
