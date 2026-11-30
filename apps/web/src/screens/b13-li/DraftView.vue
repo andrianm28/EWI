@@ -5,7 +5,7 @@ import { isNavigationFailure, onBeforeRouteLeave, useRoute, useRouter, type Rout
 import AppShell from '@/components/AppShell.vue'
 import './li.css'
 import { ApiError } from '@/api/client'
-import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDialog, UiErrorSummary, UiField, UiIcon, UiNote, UiStepper } from '@/ui'
+import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiDialog, UiErrorSummary, UiField, UiIcon, UiNote, UiStepper, type UiColumn } from '@/ui'
 import { useSessionStore } from '@/stores/session'
 import { li, type Draft } from './api'
 import { DRAFT_LABEL, KIND_LABEL, LEVEL_LABEL } from './labels'
@@ -145,6 +145,44 @@ async function remove() {
   }
   catch (e) { error.value = e instanceof ApiError ? e.message : 'Draf tidak bisa dihapus' } finally { busy.value = false }
 }
+// P-D LI-29/LI-31: langkah 1–3 dibaca seperti mockup; teks disunting satu per satu di dialog. "Terapkan" hanya mengubah
+// draf di layar (tujuan tanpa angka tetap ditulis dan tampil "Belum terukur", tombol kirim ke SME terkunci); penyimpanan
+// tetap lewat simpan otomatis saat pindah langkah atau keluar (K-P6-5) dan menu Kelola draf.
+type EditTarget = 'objective' | 'session' | 'assessment'
+const editing = ref<{ what: EditTarget; index: number; text: string } | null>(null)
+const OBJ_TONE = { K: 'training', S: 'improvement', A: 'review' } as const
+const OBJ_COLUMNS: UiColumn[] = [
+  { key: 'kind', label: 'Tipe' }, { key: 'item', label: 'Butir KSA (Tool 2)' }, { key: 'text', label: 'Tujuan pembelajaran terukur' },
+  { key: 'assessment', label: 'Asesmen' }, { key: 'status', label: 'Status' },
+]
+const objRows = computed(() => (draft.value?.objectives ?? []).map((o, i) => ({ ...o, index: i, n: i + 1, status: measurable(o.text) })))
+const editTitle = computed(() => {
+  const e = editing.value
+  if (!e || !draft.value) return ''
+  if (e.what === 'objective') return `Ubah tujuan terukur ${e.index + 1}`
+  if (e.what === 'session') return `Ubah isi sesi ${e.index + 1}`
+  return `Ubah instrumen ${draft.value.assessments[e.index]!.title}`
+})
+const editLabel = computed(() => {
+  const e = editing.value
+  if (!e || !draft.value) return ''
+  if (e.what === 'objective') return `Tujuan terukur ${e.index + 1}`
+  if (e.what === 'session') return `Isi sesi ${e.index + 1}`
+  return `Instrumen dan kriteria lulus ${draft.value.assessments[e.index]!.title}`
+})
+function openEdit(what: EditTarget, index: number) {
+  const d = draft.value!
+  const text = what === 'objective' ? d.objectives[index]!.text : what === 'session' ? d.sessions[index]!.detail : d.assessments[index]!.detail
+  editing.value = { what, index, text }
+}
+function applyEdit() {
+  const e = editing.value
+  if (!e || !draft.value) return
+  if (e.what === 'objective') draft.value.objectives[e.index]!.text = e.text
+  else if (e.what === 'session') draft.value.sessions[e.index]!.detail = e.text
+  else draft.value.assessments[e.index]!.detail = e.text
+  editing.value = null
+}
 const review = (decision: 'approved' | 'returned') => act(
   () => li.reviewDraft(draft.value!.id, { decision, note: reviewNote.value, reviewerName: reviewerName.value }),
   decision === 'approved' ? 'Persetujuan SME dicatat.' : 'Draf dikembalikan untuk diperbaiki.',
@@ -182,33 +220,35 @@ const review = (decision: 'approved' | 'returned') => act(
               <b>{{ draft.objectives.length - vague }} dari {{ draft.objectives.length }} tujuan terukur.</b>
               {{ vague ? 'Setiap tujuan perlu kata kerja operasional, kondisi, dan kriteria ukur berupa angka.' : 'Setiap tujuan KSA memiliki kata kerja operasional, kondisi, dan kriteria ukur.' }}
             </UiNote>
-            <div v-for="(o, i) in draft.objectives" :key="i" class="li-obj">
-              <p class="li-chips li-small"><UiChip :tone="o.kind === 'K' ? 'training' : o.kind === 'S' ? 'improvement' : 'review'">{{ KIND_LABEL[o.kind] }}</UiChip> Butir KSA: {{ o.item }} · Asesmen: {{ o.assessment }}</p>
-              <UiField :id="`tujuan-${i}`" v-slot="{ attrs }" :label="`Tujuan terukur ${i + 1}`" :error="measurable(o.text) ? undefined : 'Tambahkan kriteria ukur berupa angka'">
-                <textarea v-bind="attrs" v-model="o.text" class="el-input" rows="2" :readonly="!editable" />
-              </UiField>
-            </div>
+            <UiDataTable :columns="OBJ_COLUMNS" :rows="objRows" row-key="index" caption="Tujuan pembelajaran terukur" caption-hidden class="li-dev__block">
+              <template #cell-kind="{ row }"><UiChip :tone="OBJ_TONE[row.kind as keyof typeof OBJ_TONE]">{{ KIND_LABEL[row.kind as keyof typeof KIND_LABEL] }}</UiChip></template>
+              <template #cell-assessment="{ row }"><span class="el-muted">{{ row.assessment || '–' }}</span></template>
+              <template #cell-status="{ row }">
+                <span class="li-cell-actions">
+                  <UiChip :tone="row.status ? 'success' : 'review'">{{ row.status ? 'Terukur' : 'Belum terukur' }}</UiChip>
+                  <UiButton v-if="editable" variant="text" size="sm" :aria-label="`Ubah tujuan ${row.n}`" :disabled="busy" @click="openEdit('objective', row.index as number)">Ubah</UiButton>
+                </span>
+              </template>
+            </UiDataTable>
           </template>
 
           <template v-else-if="step === 'materi'">
             <h2 class="el-h2">Rancangan materi</h2>
             <p class="el-muted">Urutan sesi disusun mundur dari tujuan dan asesmen, sehingga setiap aktivitas melayani tujuan yang terukur.</p>
-            <div v-for="(s, i) in draft.sessions" :key="i" class="li-obj">
-              <p class="li-row"><b>{{ i + 1 }}. {{ s.title }}</b><UiChip>{{ s.covers }}</UiChip></p>
-              <UiField :id="`sesi-${i}`" v-slot="{ attrs }" :label="`Isi sesi ${i + 1}`">
-                <textarea v-bind="attrs" v-model="s.detail" class="el-input" rows="2" :readonly="!editable" />
-              </UiField>
+            <div v-for="(s, i) in draft.sessions" :key="i" class="li-mod">
+              <p class="li-mod__head"><b>{{ i + 1 }}. {{ s.title }}</b><UiChip>{{ s.covers }}</UiChip></p>
+              <p class="el-muted li-mod__text">{{ s.detail }}</p>
+              <UiButton v-if="editable" variant="text" size="sm" :aria-label="`Ubah sesi ${i + 1}`" :disabled="busy" @click="openEdit('session', i)">Ubah</UiButton>
             </div>
           </template>
 
           <template v-else-if="step === 'asesmen'">
             <h2 class="el-h2">Asesmen</h2>
             <p class="el-muted">Setiap tujuan memiliki instrumen dan kriteria lulus yang jelas.</p>
-            <div v-for="(a, i) in draft.assessments" :key="i" class="li-obj">
-              <p class="li-row"><b>{{ a.title }}</b><UiChip tone="success">{{ coverage(a) }}</UiChip></p>
-              <UiField :id="`asesmen-${i}`" v-slot="{ attrs }" :label="`Instrumen dan kriteria lulus ${a.title}`">
-                <textarea v-bind="attrs" v-model="a.detail" class="el-input" rows="2" :readonly="!editable" />
-              </UiField>
+            <div v-for="(a, i) in draft.assessments" :key="i" class="li-mod">
+              <p class="li-mod__head"><b>{{ a.title }}</b><UiChip tone="success">{{ coverage(a) }}</UiChip></p>
+              <p class="el-muted li-mod__text">{{ a.detail }}</p>
+              <UiButton v-if="editable" variant="text" size="sm" :aria-label="`Ubah asesmen ${a.title}`" :disabled="busy" @click="openEdit('assessment', i)">Ubah</UiButton>
             </div>
           </template>
 
@@ -259,6 +299,17 @@ const review = (decision: 'approved' | 'returned') => act(
         </UiCard>
       </div>
     </template>
+    <UiDialog :open="!!editing" :title="editTitle" @close="editing = null">
+      <form v-if="editing" novalidate @submit.prevent="applyEdit">
+        <UiField id="draf-ubah" v-slot="{ attrs }" :label="editLabel" :error="editing.what === 'objective' && !measurable(editing.text) ? 'Tambahkan kriteria ukur berupa angka' : undefined">
+          <textarea v-bind="attrs" v-model="editing.text" class="el-input" rows="4" />
+        </UiField>
+        <div class="li-actions">
+          <UiButton variant="outlined" type="button" @click="editing = null">Batal</UiButton>
+          <UiButton type="submit">Terapkan</UiButton>
+        </div>
+      </form>
+    </UiDialog>
     <UiDialog :open="!!leaveTarget" title="Tinggalkan tanpa menyimpan?" @close="stay">
       <p>Perubahan pada draf gagal disimpan. Bila Anda meninggalkan layar ini, perubahan tersebut hilang.</p>
       <UiNote tone="critical" class="li-dev__block">{{ leaveError }}</UiNote>
@@ -275,7 +326,10 @@ const review = (decision: 'approved' | 'returned') => act(
 @media (max-width: 900px) { .li-dev { grid-template-columns: minmax(0, 1fr); } }
 .li-dev__note { font-size: 12px; margin: 12px 0 0; }
 .li-dev__block { margin-bottom: 12px; }
-.li-obj { padding: 12px 0; border-bottom: 1px solid var(--el-outline-variant); }
+.li-mod { border: 1px solid var(--el-outline-variant); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; background: var(--el-surface-card); }
+.li-mod__head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 0; }
+.li-mod__text { margin: 4px 0 0; }
+.li-cell-actions { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .li-checks { list-style: none; margin: 0; padding: 0; }
 .li-checks li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--el-outline-variant); }
 .li-checks .is-ok .el-icon { color: var(--el-success); }

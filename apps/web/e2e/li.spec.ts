@@ -581,7 +581,7 @@ test('P-D LI-29: langkah 1 berupa tabel baca seperti mockup; Ubah per baris memb
   const table = page.getByRole('table', { name: 'Tujuan pembelajaran terukur' })
   await expect(table.getByRole('columnheader')).toHaveText(['Tipe', 'Butir KSA (Tool 2)', 'Tujuan pembelajaran terukur', 'Asesmen', 'Status'])
   const row = table.getByRole('row').nth(1)
-  await expect(row.getByRole('cell')).toHaveText(['Knowledge', 'Konsep 5 Whys', 'Menjelaskan konsep 5 Whys pada tes tertulis (skor ≥ 80%)', 'Tes tertulis', 'Terukur Ubah'])
+  await expect(row.getByRole('cell')).toHaveText(['Knowledge', 'Konsep 5 Whys', 'Menjelaskan konsep 5 Whys pada tes tertulis (skor ≥ 80%)', 'Tes tertulis', /^Terukur\s*Ubah$/])
   await expect(konten.getByRole('textbox')).toHaveCount(0)
 
   // Batal dan Esc tidak mengubah; fokus kembali ke tombol Ubah
