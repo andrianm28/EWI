@@ -87,12 +87,30 @@ test('HR: KPI, tabel tindakan, ubah status, tambah tindakan, dan akses atasan', 
   await expect(page.getByTestId('ina-verifikasi')).toContainText('Belum ada verifikasi')
   await expect(page.getByTestId('ina-tersembunyi')).toHaveText('Lihat 1 tindakan yang menyangkut individu')
 
-  // status hanya menawarkan transisi yang sah
-  const status = page.getByLabel('Status Perbarui SOP eskalasi insiden')
-  await expect(status.locator('option')).toHaveText(['Baru', 'Berjalan', 'Selesai', 'Ditolak'])
-  await status.selectOption('in_progress')
+  // POC30 IN-8: chip status membuka menu status berikut (hanya transisi yang sah), tanpa select native
+  await expect(page.getByRole('table', { name: 'Tindakan perbaikan' }).locator('select')).toHaveCount(0)
+  const status = page.getByRole('button', { name: 'Status Perbarui SOP eskalasi insiden: Baru. Ubah status' })
+  await expect(status).toHaveClass(/el-chip--training/)
+  await expect(status).toHaveAttribute('aria-haspopup', 'menu')
+  await expect(status).toHaveAttribute('aria-expanded', 'false')
+  await status.click()
+  await expect(status).toHaveAttribute('aria-expanded', 'true')
+  const menu = page.getByRole('menu', { name: 'Status Perbarui SOP eskalasi insiden: Baru. Ubah status' })
+  await expect(menu.getByRole('menuitem')).toHaveText(['Berjalan', 'Selesai', 'Ditolak'])
+  await menu.getByRole('menuitem', { name: 'Berjalan' }).click()
   await expect(page.getByTestId('ina-info')).toContainText('Berjalan')
   expect(sent[0]).toEqual({ status: 'in_progress' })
+  // keyboard: Enter membuka dan masuk ke butir pertama, ArrowDown pindah, Enter memilih, fokus kembali ke chip
+  const kedua = page.getByRole('button', { name: /^Status Forum umpan balik bulanan: Berjalan/ })
+  await expect(kedua).toHaveClass(/el-chip--review/)
+  await kedua.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Selesai' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Ditolak' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(kedua).toBeFocused()
 
   // formulir: validasi di layar dulu
   await page.getByTestId('ina-tambah').click()
@@ -271,8 +289,15 @@ test('P5 IN-7: tabel muat di 1440 dan 1280; klik baris membuka formulir ubah den
   await page.setViewportSize({ width: 1280, height: 900 })
   expect(await fits()).toBe(true)
 
-  // klik pada select status tidak membuka formulir
-  await page.getByLabel('Status Perbarui SOP eskalasi insiden').click()
+  // klik pada chip status (menu) tidak membuka formulir
+  await page.getByRole('button', { name: /^Status Perbarui SOP eskalasi insiden/ }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(page).not.toHaveURL(/ubah=/)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  // klik pada padding menu (bukan butir) juga tidak membuka formulir
+  await page.getByRole('button', { name: /^Status Perbarui SOP eskalasi insiden/ }).click()
+  await page.getByRole('menu').click({ position: { x: 4, y: 2 } })
   await expect(page).not.toHaveURL(/ubah=/)
   await page.keyboard.press('Escape')
   await table.getByRole('row').filter({ hasText: 'Perbarui SOP eskalasi insiden' }).getByRole('cell').nth(2).click()
@@ -341,6 +366,10 @@ test('P5 triase: level baca (atasan) tidak membuka formulir dan ?ubah dihapus', 
   await expect(page.getByRole('table', { name: 'Tindakan perbaikan' })).toContainText('Perbarui SOP eskalasi insiden')
   await expect(page).not.toHaveURL(/ubah=/)
   await expect(page.getByTestId('ina-form')).toHaveCount(0)
+  // POC30 IN-8: level baca melihat chip status terisi tanpa tombol menu
+  const row = page.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row').filter({ hasText: 'Perbarui SOP eskalasi insiden' })
+  await expect(row.locator('.el-chip--training')).toHaveText('Baru')
+  await expect(row.getByRole('button', { name: /^Status/ })).toHaveCount(0)
 })
 
 test('P5 triase: copy verifikasi kosong menunjuk klik baris', async ({ page }) => {
