@@ -200,7 +200,12 @@ export const useSessionStore = defineStore('session', () => {
    */
   function rolesFor(v: ViewKey): string[] {
     if (!apiRoles.value) return roles.value
-    const base = v === activeView.value && access.value?.role ? [access.value.role] : [roleForView(v)?.role].filter((r): r is string => !!r)
+    // access.view langsung (bukan activeView): activeView bisa bergantung pada views → homeReady → rolesFor
+    const base = v === access.value?.view && access.value?.role ? [access.value.role] : [roleForView(v)?.role].filter((r): r is string => !!r)
+    return withEmployee(v, base)
+  }
+  /** K2: tampilan Karyawan selalu memuat learner (HR, atasan, dan Admin Tenant juga karyawan). */
+  function withEmployee(v: ViewKey, base: string[]): string[] {
     return v === 'karyawan' && !base.includes('learner') ? [...base, 'learner'] : base
   }
   const activeView = computed<ViewKey>(() => {
@@ -216,8 +221,8 @@ export const useSessionStore = defineStore('session', () => {
    */
   const activeRoles = computed<string[]>(() => {
     if (!user.value) return []
-    const base = apiRoles.value && access.value?.role ? [access.value.role] : roles.value.filter((r) => viewOfRole(r) === activeView.value)
-    return activeView.value === 'karyawan' && !base.includes('learner') ? [...base, 'learner'] : base
+    if (apiRoles.value && access.value?.role) return rolesFor(activeView.value)
+    return withEmployee(activeView.value, roles.value.filter((r) => viewOfRole(r) === activeView.value))
   })
   /** Peran aktif sesi termasuk salah satu dari daftar ini. Penjaga UI saja; data tetap diotorisasi API. */
   const hasActiveRole = (list: readonly string[]) => activeRoles.value.some((r) => list.includes(r))

@@ -58,24 +58,24 @@ async function seedDev(c, { password, stores, slug = 'demo', env = process.env }
      ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role RETURNING id`, [t.id, hash]);
   // Atasan Demo dibuat seed tanpa atasan; guard IS NULL menjaga atasan yang sudah diatur manual di staging
   await c.query('UPDATE users SET supervisor_id = $3 WHERE tenant_id = $1 AND id = $2 AND supervisor_id IS NULL', [t.id, spv.id, head.id]);
-  const { rows: [role] } = await c.query(
-    `INSERT INTO lna_job_roles (tenant_id, name, division) VALUES ($1, 'Service Delivery L1', 'Service Delivery')
-     ON CONFLICT (tenant_id, name) DO UPDATE SET division = EXCLUDED.division RETURNING id`, [t.id]);
+  /** Jabatan demo (idempoten): id jabatan dengan nama itu. Divisi yang diubah lewat aplikasi di staging tidak ditimpa. */
+  const jobRole = async (name, division) => (await c.query(
+    `INSERT INTO lna_job_roles (tenant_id, name, division) VALUES ($1, $2, $3)
+     ON CONFLICT (tenant_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, [t.id, name, division])).rows[0].id;
+  const role = { id: await jobRole('Service Delivery L1', 'Service Delivery') };
   // poc30-pa A5 (UAT E-06): semua akun karyawan demo punya divisi (divisi = divisi jabatan). Kolom departemen milik paket
   // P-C. COALESCE: jabatan yang sudah diubah lewat aplikasi di staging tidak ditimpa. Jabatan ini tanpa jenjang: Career &
   // Promotion menampilkan "belum ada jalur" untuknya. Cakupan wawancara TNA tetap Service Delivery L1 (interviewJobRoleId).
-  const extraRole = async (name, division) => (await c.query(
-    `INSERT INTO lna_job_roles (tenant_id, name, division) VALUES ($1, $2, $3)
-     ON CONFLICT (tenant_id, name) DO UPDATE SET division = EXCLUDED.division RETURNING id`, [t.id, name, division])).rows[0].id;
   const placeIn = async (emails, jobRoleId) => c.query('UPDATE users SET job_role_id = COALESCE(job_role_id, $3) WHERE tenant_id = $1 AND email = ANY($2)', [t.id, emails, jobRoleId]);
-  await placeIn(['spv@demo.test', 'pimpinan@demo.test'], await extraRole('Service Delivery Lead', 'Service Delivery'));
-  await placeIn(['hr@demo.test', 'admin@demo.test'], await extraRole('HR & People', 'Human Capital'));
+  await placeIn(['spv@demo.test', 'pimpinan@demo.test'], await jobRole('Service Delivery Lead', 'Service Delivery'));
+  await placeIn(['hr@demo.test', 'admin@demo.test'], await jobRole('HR & People', 'Human Capital'));
   // Karyawan divisi lain supaya filter divisi HR di Career & Promotion berisi lebih dari satu divisi (mockup: beberapa divisi)
-  for (const [key, name, roleName, division] of [['sari', 'Sari', 'Sales Executive', 'Sales'], ['andi', 'Andi', 'Finance Analyst', 'Finance']]) {
+  for (const p of [{ key: 'sari', name: 'Sari', jobRole: 'Sales Executive', division: 'Sales' },
+    { key: 'andi', name: 'Andi', jobRole: 'Finance Analyst', division: 'Finance' }]) {
     await c.query(
       `INSERT INTO users (tenant_id, email, name, role, password_hash, status, employee_id, job_role_id) VALUES ($1, $2, $3, 'learner', $4, 'active', $5, $6)
-       ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
-      [t.id, `${key}@demo.test`, name, hash, `D-${key.toUpperCase()}`, await extraRole(roleName, division)]);
+       ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, job_role_id = COALESCE(users.job_role_id, EXCLUDED.job_role_id)`,
+      [t.id, `${p.key}@demo.test`, p.name, hash, `D-${p.key.toUpperCase()}`, await jobRole(p.jobRole, p.division)]);
   }
   const levelIds = [];
   for (const [i, [name, tier]] of [['Probation', 'basic'], ['Junior', 'basic'], ['Senior', 'intermediate'], ['Leader', 'advanced']].entries()) {
