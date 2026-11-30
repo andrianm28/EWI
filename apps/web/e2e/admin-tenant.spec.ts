@@ -129,6 +129,19 @@ test('Jabatan & kamus: daftar, nama kembar ditolak, lihat kamus', async ({ page 
   await expect(page.getByTestId('job-kamus')).toContainText('Root Cause Analysis')
 })
 
+test('P-D JOB-1: banyak jabatan berkamus diurutkan, paling banyak tiga nama; tanpa jabatan berkamus kalimat tidak tampil', async ({ page }) => {
+  const job = (id: string, name: string, dictionary: 'tersedia' | 'belum_tersedia') => ({ ...JOBS[0], id, name, dictionary })
+  let data = [job('a', 'Teknisi', 'tersedia'), job('b', 'Analis Data', 'tersedia'), job('c', 'Sales', 'belum_tersedia'), job('d', 'Engineer Service Delivery', 'tersedia'), job('e', 'Penjualan Ritel', 'tersedia')]
+  await page.route('**/api/tenant-admin/**', (r) => json(r, new URL(r.request().url()).pathname.endsWith('/job-roles') ? { data } : { data: [], meta: { total: 0, sso: false } }))
+  await login(page)
+  await nav(page).getByRole('link', { name: 'Jabatan & kamus kompetensi' }).click()
+  await expect(page.locator('.adm__lead')).toContainText('Saat ini baru Analis Data, Engineer Service Delivery, Penjualan Ritel, dan 1 jabatan lain yang tersedia.')
+  data = [job('c', 'Sales', 'belum_tersedia')]
+  await page.reload()
+  await expect(page.getByRole('row').filter({ hasText: 'Sales' })).toBeVisible()
+  await expect(page.locator('.adm__lead')).toHaveText('Setiap jabatan memiliki kamus kompetensi dan kurikulum Basic · Intermediate · Advanced sendiri.')
+})
+
 test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan KPI, status integrasi', async ({ page }) => {
   const previews: unknown[] = []
   await page.route('**/api/tenant-admin/**', (r) => {
