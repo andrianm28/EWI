@@ -15,12 +15,17 @@ function iso(y: number, m: number, d: number): string | null {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
 
+const YEAR = '([1-9]\\d{3})' // empat digit tanpa nol depan; tahun < 1000 ditolak API (validDate)
+const ISO = new RegExp(`^${YEAR}-(\\d{2})-(\\d{2})$`)
+const TEXT = new RegExp(`^(\\d{1,2})\\s+([a-z]+)(\\.?)\\s+${YEAR}$`)
+
 export function parseTanggal(input: string): string | null {
   const s = input.trim().toLowerCase()
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
+  let m = ISO.exec(s)
   if (m) return iso(Number(m[1]), Number(m[2]), Number(m[3]))
-  m = /^(\d{1,2})\s+([a-z]+)\.?\s+(\d{4})$/.exec(s)
+  m = TEXT.exec(s)
   const month = m ? MONTHS.get(m[2]!) : undefined
-  if (m && month) return iso(Number(m[3]), month, Number(m[1]))
-  return null
+  // titik hanya setelah singkatan ("Sept."), bukan setelah nama bulan lengkap
+  if (!m || !month || (m[3] && m[2]!.length > 4)) return null
+  return iso(Number(m[4]), month, Number(m[1]))
 }
