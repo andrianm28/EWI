@@ -127,3 +127,21 @@ _Avoid_: token login, SSO
 **AGS**:
 Layanan nilai LTI (Assignment and Grade Services) tempat tool mengirim progres dan skor kembali ke ELGOS.
 _Avoid_: webhook nilai, sync back
+
+### Learning Intervention dan Learning Delivery
+
+**Tujuan terukur**:
+Tujuan pembelajaran pada draf modul yang memuat kata kerja operasional, kondisi, dan kriteria ukur berupa angka; draf hanya bisa diajukan ke SME bila semua tujuannya terukur.
+_Avoid_: objective, sasaran
+
+**Saran tindakan**:
+Tindakan yang ELGOS sarankan ke HR di Learning Delivery, dihitung dari aturan atas data pelatihan (bukan AI): kirim pengingat, kirim ajakan, minta konfirmasi, atau buka pelatihan.
+_Avoid_: rekomendasi AI, insight (insight adalah temuan, saran tindakan adalah langkahnya)
+
+**Pesan HR**:
+Email HR ke peserta satu pelatihan: **pengingat** (belum selesai), **ajakan** (peserta online yang hampir selesai), atau **konfirmasi kehadiran** (peserta offline yang akan datang). Paling banyak satu pesan HR per pelatihan per 24 jam, apa pun jenisnya.
+_Avoid_: notifikasi, reminder (di teks UI)
+
+**Kamus tersedia**:
+Keadaan jabatan yang sudah punya minimal satu kompetensi di kamus kompetensinya.
+_Avoid_: jabatan aktif, kamus terimpor
