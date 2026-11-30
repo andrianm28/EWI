@@ -88,7 +88,7 @@ Sebelas baris gap paritas di layar LNA (Training Needs, Core Competencies, Devel
 
 Pemetaan asal → breadcrumb ditulis di layar masing-masing (dua entri per layar), bukan modul bersama: kedua layar tidak berbagi asal (triase zoom-out #8).
 
-**Detail gap TNA** (`TnaGapView.vue`): `asal` dari query; `dash` → label "Dashboard utama" ("Dashboard tim" di tampilan atasan, label menu layar yang sama), tautan `{ name: 'dash' }` bila `routeOpen('dash', activeView)` (R15; selain itu label tanpa tautan); nilai lain atau kosong → "Training Needs" ke `{ name: 'tna', query: { tab } }` seperti sekarang. `DashboardView.vue` `paretoTo` menambah `asal: 'dash'` (satu baris). `TnaScreen.vue` tidak berubah.
+**Detail gap TNA** (`TnaGapView.vue`): `asal` dari query; `dash` → label "Dashboard utama" (label `BL` mockup), tautan `{ name: 'dash' }` bila `routeOpen('dash', activeView)` (R15; selain itu label tanpa tautan); nilai lain atau kosong → "Training Needs" ke `{ name: 'tna', query: { tab } }` seperti sekarang. `DashboardView.vue` `paretoTo` menambah `asal: 'dash'` (satu baris). `TnaScreen.vue` tidak berubah.
 
 **Detail gap persyaratan CC** (rute baru `cc-gap`, `/cc/gap`, `meta: { views: ['hr'], submodule: 'cca', menuKey: 'cc', title: 'Detail gap' }`, komponen `screens/b10-core-competencies/RequirementGapView.vue`):
 
@@ -131,7 +131,7 @@ Pemetaan asal → breadcrumb ditulis di layar masing-masing (dua entri per layar
 
 **Masukan**: impor Karyawan menambah kolom opsional "Departemen" (sinonim `department`, `dept`, `unit kerja`). Kolom tidak ada di berkas → nilai lama dibiarkan; sel kosong yang dipetakan → null; lebih dari 255 karakter → galat baris "Departemen maksimal 255 karakter" (triase zoom-out #3, design #2, readiness #1).
 
-**API**: `promotion.people` dan `people.get` memilih `u.department`; `/map`, `/decisions` (`employee`), evidence (`person`), dan ekspor data karyawan (`profile`, hak subjek data PK-15) memuat `department`. Scope tetap `scopeFor` (RG-3), audit `readIndividual` tetap.
+**API**: `promotion.people` dan `people.get` memilih `u.department`; `/map`, `/decisions` (`employee`), evidence (`person`), profil DNA `GET /api/dna/employees/:userId` (`person` dari `people.get`, scope atasan tetap RG-3; review diff spek (b)1), dan ekspor data karyawan (`profile`, hak subjek data PK-15) memuat `department`. Scope tetap `scopeFor` (RG-3), audit `readIndividual` tetap.
 
 **CP-7 wawancara ulang**:
 *   Skor LIM berskala 0–100: `post_score` = asesmen pasca-pelatihan, `reinterview_score` = skor wawancara ulang AI per kompetensi (ditulis `completeReinterview` ke `lim_measurements` bersama `reinterview_session_id`).
@@ -185,7 +185,7 @@ API (Jest, Postgres `ewi_test_pc`):
 5. Migrasi naik-turun-naik.
 
 Web (Playwright e2e, API mock; `apps/web` tidak punya runner test unit, jadi `employee-card.ts`, `contoh.ts`, dan pemetaan asal diuji lewat e2e). E2E dijalankan dengan config lokal tak dikomit (port sendiri, `reuseExistingServer: false`) agar tidak menguji server worktree lain.
-6. `e2e/tna-gap.spec.ts`: `asal=dash` → "Dashboard utama" ke `/dash`; tanpa `asal` → "Training Needs".
+6. `e2e/tna-gap.spec.ts`: `asal=dash` → "Dashboard utama" ke `/dashboard` (tanpa akses dasbor: teks tanpa tautan); asal lain → "Training Needs". `dashboard.spec.ts` "P3 D1": href Pareto memuat `asal=dash`.
 7. `e2e/core-competencies.spec.ts`: klik nama persyaratan → `/cc/gap?id=…&asal=ccvm`, h1, chip, KPI, breadcrumb kembali ke `/cc`; tab nilai → "Corporate Values"; asal salah tetap menemukan baris; "Ubah persyaratan" membuka panel ubah; id tak dikenal → galat.
 8. `e2e/b4-dna.spec.ts`: DN-8 kartu JF tanpa "kompetensi"; DN-15 kartu tingkat kosong tanpa teks tampak; DN-7 tautan untuk akun bertampilan admin ke `/admin/impor`, tidak ada untuk HR murni.
 9. `e2e/b8-karyawan.spec.ts`: "P8 R3/R16/R17" menjadi "… dengan Lihat contoh rekomendasi (R16 dibalik 30 Nov, KY-01)": copy MY-4, tombol membuka halaman contoh berlabel "Ini contoh ilustratif", tiga kartu, tanpa permintaan `/api/` baru; kartu berisi rencana tanpa tombol contoh.
@@ -203,14 +203,14 @@ Web (Playwright e2e, API mock; `apps/web` tidak punya runner test unit, jadi `em
 - [x] `apps/api/src/modules/dna/career-routes.js`, `dna/index.js`, `app.js`
 - [x] `apps/api/src/modules/cca/index.js` `questionCount`
 - [x] test API (unit verdict, dna-career, cca, imports)
-- [ ] `apps/web/src/screens/b5-tna/TnaGapView.vue`, `b3-dashboard/DashboardView.vue`
-- [ ] `apps/web/src/screens/b10-core-competencies/RequirementGapView.vue` (baru), `routes.ts`, `RequirementsTab.vue`
-- [ ] `apps/web/src/screens/b10-core-competencies/employee-card.ts` (baru), `InterviewAssignmentView.vue`, `apps/web/src/api/cca.ts`
-- [ ] `apps/web/src/screens/b4-dna/DevelopmentNeedsView.vue`
-- [ ] `apps/web/src/screens/b8-karyawan/MyResultsView.vue`, `routes.ts`, `ContohRekomendasiView.vue`, `contoh.ts` (baru)
-- [ ] `apps/web/src/screens/b16-cp/CareerPromotionView.vue`, `api.ts`
-- [ ] e2e 6–11
-- [ ] `p8-keputusan-r1-r22.md` R16, `README.md` R16, `p5-lna.md` K-P5-1, `gaps-lna.md`/`gaps-peran.md`/`gaps-modul.md` → **Ditutup**
+- [x] `apps/web/src/screens/b5-tna/TnaGapView.vue`, `b3-dashboard/DashboardView.vue`
+- [x] `apps/web/src/screens/b10-core-competencies/RequirementGapView.vue` (baru), `routes.ts`, `RequirementsTab.vue`
+- [x] `apps/web/src/screens/b10-core-competencies/employee-card.ts` (baru), `InterviewAssignmentView.vue`, `apps/web/src/api/cca.ts`
+- [x] `apps/web/src/screens/b4-dna/DevelopmentNeedsView.vue`
+- [x] `apps/web/src/screens/b8-karyawan/MyResultsView.vue`, `routes.ts`, `ContohRekomendasiView.vue`, `contoh.ts` (baru)
+- [x] `apps/web/src/screens/b16-cp/CareerPromotionView.vue`, `api.ts`
+- [x] e2e 6–11
+- [x] `p8-keputusan-r1-r22.md` R16, `README.md` R16, `p5-lna.md` K-P5-1, `gaps-lna.md`/`gaps-peran.md`/`gaps-modul.md` → **Ditutup**
 - [ ] `docs/designs/poc30-pc-pr.md`
 
 ## 11. Verifikasi

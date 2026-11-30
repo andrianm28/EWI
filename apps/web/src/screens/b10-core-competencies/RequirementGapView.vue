@@ -3,7 +3,7 @@
 // Data dari GET /api/cca/overview yang sudah ada (HR saja, tenant dari sesi); persyaratan bukan data per karyawan.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { cca, CLASS_LABEL, fmt, type Classification, type GroupKey, type OverviewGroup, type OverviewRow } from '@/api/cca'
+import { cca, CLASS_LABEL, fmt, GAP_CRITICAL, type Classification, type GroupKey, type OverviewGroup, type OverviewRow } from '@/api/cca'
 import AppShell from '@/components/AppShell.vue'
 import { EMPTY, UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiIcon, UiKpiCard } from '@/ui'
 import '../b5-tna/tna.css'
@@ -19,8 +19,6 @@ const HYPOTHESES = [
   'Panduan, template, atau alat belum memadai (kandidat perbaikan).',
   'Beban kerja atau proses menghambat penerapan (kandidat perbaikan).',
 ]
-/** Ambang merah yang sama dengan bar gap tabel CC (CC-5). */
-const CRITICAL_GAP = 20
 
 const found = ref<{ group: GroupKey; source: OverviewGroup; row: OverviewRow } | null>(null)
 const loading = ref(true)
@@ -61,7 +59,7 @@ const kpis = computed(() => {
   return [
     { l: 'Target', v: fmt(r.targetScore), critical: false },
     { l: 'Aktual', v: fmt(r.actualScore), critical: false },
-    { l: 'Gap', v: gap, critical: (r.gap ?? 0) >= CRITICAL_GAP },
+    { l: 'Gap', v: gap, critical: (r.gap ?? 0) >= GAP_CRITICAL },
   ]
 })
 const evidence = computed(() => {

@@ -31,12 +31,6 @@ const RECS = {
   indicator: (name) => `Lengkapi data ${name} agar tingkat hasil bisnis lengkap.`,
 };
 
-/**
- * Hasil satu karyawan (T-7).
- * competencies: [{ competencyId, name, post, reinterview, performance }] (urutan dipertahankan)
- * indicators: [{ name, level, baseline, current }]
- * Return { benchmark: [{ ..., retention, application }], confidence: 'low'|'medium'|'high', recommendations: [teks] }
- */
 /** Temuan retensi satu kompetensi: skor wawancara ulang turun lebih dari GAP_THRESHOLD dari post-test atau tidak. */
 function retentionOf(post, reinterview) {
   const r = gap(post, reinterview);
@@ -44,6 +38,12 @@ function retentionOf(post, reinterview) {
   return r > GAP_THRESHOLD ? 'retention_drop' : 'confirmed';
 }
 
+/**
+ * Hasil satu karyawan (T-7).
+ * competencies: [{ competencyId, name, post, reinterview, performance }] (urutan dipertahankan)
+ * indicators: [{ name, level, baseline, current }]
+ * Return { benchmark: [{ ..., retention, application }], confidence: 'low'|'medium'|'high', recommendations: [teks] }
+ */
 function employeeResult({ competencies, indicators }) {
   const benchmark = competencies.map((c) => {
     const a = gap(c.reinterview, c.performance);

@@ -8,7 +8,7 @@ import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { EMPTY, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiNote, type UiColumn } from '@/ui'
 import AssignDueDialog from './AssignDueDialog.vue'
-import { employeeCard } from './employee-card'
+import { ACTION, employeeCard } from './employee-card'
 import { focusIfLost } from './focus'
 import InterviewFlow from './InterviewFlow.vue'
 import InterviewSession from './InterviewSession.vue'
@@ -49,7 +49,6 @@ const statusOf = (a: Assignment | null): AssignmentStatus => a?.status ?? 'none'
 const mineLabel = (s: AssignmentStatus) => (s === 'assigned' ? 'Perlu wawancara' : STATUS_LABEL[s])
 // Sesi yang sedang dibuka peserta (penugasannya sendiri)
 const openId = ref<string | null>(null)
-const ACTION: Partial<Record<AssignmentStatus, string>> = { assigned: 'Mulai wawancara', in_progress: 'Lanjutkan wawancara', completed: 'Lihat ringkasan' }
 async function finished() { await load() }
 const COLUMNS: UiColumn[] = [
   { key: 'name', label: 'Anggota tim', sortable: true },

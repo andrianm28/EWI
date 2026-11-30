@@ -1,6 +1,6 @@
 'use strict';
 // P-C CP-4/CP-9 (docs/designs/poc30-pc.md 6.4): departemen melekat pada karyawan (divisi tetap dari jabatan).
-// Diisi lewat impor Karyawan (kolom opsional "Departemen") dan seed demo.
+// Diisi lewat impor Karyawan (kolom opsional "Departemen"); seed demo diisi saat integrasi (sesi induk).
 const S = process.env.DB_SCHEMA || 'ewi';
 
 module.exports = {

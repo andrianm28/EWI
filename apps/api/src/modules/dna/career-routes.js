@@ -56,8 +56,11 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     return { okrMin, rows, levels };
   }
 
+  /** Identitas karyawan yang sama di peta, keputusan, dan bukti (CP-4/CP-9: divisi dari jabatan, departemen dari karyawan). */
+  const personRef = (p) => ({ id: p.id, name: p.name, division: p.division || null, department: p.department || null, jobRoleName: p.jobRoleName || null });
+
   const mapRow = (x) => ({
-    id: x.person.id, name: x.person.name, division: x.person.division || null, department: x.person.department || null, jobRoleId: x.person.jobRoleId, jobRoleName: x.person.jobRoleName || null,
+    ...personRef(x.person), jobRoleId: x.person.jobRoleId,
     level: x.known ? level(x.career.currentLevel) : null,
     programs: x.known ? TIERS.map((tier) => ({ tier, passed: x.passed.has(tier) })) : [],
     okr: x.okr, status: x.status, nextLevel: x.next, decisionState: decisionState(x.cycle),
@@ -69,7 +72,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     // C16: catatan hanya untuk HR dan atasan karyawan itu; Super Admin melihat keputusan tanpa catatan
     const d = d0 && req.user.role === ROLES.ETA_ADMIN ? { ...d0, supervisorNote: null, hrNote: null } : d0;
     return {
-      employee: { id: x.person.id, name: x.person.name, division: x.person.division || null, department: x.person.department || null, jobRoleName: x.person.jobRoleName || null },
+      employee: personRef(x.person),
       fromLevel: level(x.career.currentLevel), toLevel: level(x.next),
       requirement: { programPassed: true, okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin } : null },
       eligible: x.eligible,
@@ -134,7 +137,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     const d = x.cycle.latest;
     await audit.readIndividual(req, 'dna.career_evidence', { employeeIds: [x.person.id], objectType: 'promotion' });
     res.json({ data: {
-      person: { id: x.person.id, name: x.person.name, division: x.person.division || null, department: x.person.department || null, jobRoleName: x.person.jobRoleName || null, level: x.known ? level(x.career.currentLevel) : null },
+      person: { ...personRef(x.person), level: x.known ? level(x.career.currentLevel) : null },
       status: x.status, nextLevel: x.next,
       programsPassed: x.known ? TIERS.filter((t) => x.passed.has(t)) : [],
       okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin, period: x.okr.period, count: x.okr.count } : null,

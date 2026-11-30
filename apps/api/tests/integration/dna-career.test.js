@@ -362,6 +362,10 @@ run('B16 Career & Promotion (Postgres)', () => {
     const dec = rowOf(await get('/decisions', 'hr'), 'ani');
     expect(dec.employee).toMatchObject({ division: 'IT Service Delivery', department: 'Platform & Migration' });
     expect((await get(`/employees/${u.ani}/evidence`, 'spv')).body.data.person.department).toBe('Platform & Migration');
+    // profil DNA karyawan (people.get) ikut memuat departemen; tetap dalam scope atasan (RG-3)
+    const prof = await request(app).get(`/api/dna/employees/${u.ani}`).set(as('spv'));
+    expect(prof.status).toBe(200);
+    expect(prof.body.data.person.department).toBe('Platform & Migration');
     // hak subjek data (PK-15): ekspor data karyawan memuat departemennya
     const exp = await request(app).get(`/api/employees/${u.ani}/export`).set(as('hr'));
     expect(exp.status).toBe(200);

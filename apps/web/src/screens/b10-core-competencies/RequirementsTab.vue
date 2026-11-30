@@ -2,7 +2,7 @@
 // Persyaratan kompetensi per sumber (visi dan misi, atau nilai korporasi): KPI kesiapan, tabel gap, dan kelola oleh HR.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { cca, CLASS_LABEL, fmt, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
+import { cca, CLASS_LABEL, fmt, GAP_CRITICAL, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
 import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar, type UiColumn } from '@/ui'
 
 const props = defineProps<{ group: GroupKey }>()
@@ -61,7 +61,7 @@ const columns = computed<UiColumn[]>(() => [
 ])
 // Paritas P5 CC-5: skala mockup (gap 35 = bar penuh), merah bila gap 20 atau lebih
 const gapWidth = (r: OverviewRow) => (r.gap === null ? 0 : Math.min(100, (r.gap / 35) * 100))
-const gapHot = (r: OverviewRow) => r.gap !== null && r.gap >= 20
+const gapHot = (r: OverviewRow) => r.gap !== null && r.gap >= GAP_CRITICAL
 // Baris yang sedang diubah, untuk status validasi dan tombol Validasi/Tolak di panel (P5 CC-3)
 const editingRow = computed(() => (editor.id ? data.value?.groups.flatMap((g) => g.rows).find((r) => r.id === editor.id) ?? null : null))
 const asRow = (r: Record<string, unknown>) => r as unknown as OverviewRow

@@ -21,7 +21,7 @@ const isHr = computed(() => session.hasActiveRole(HR_ROLES))
 // TD-1 (P-C): asal Detail gap dari query `asal`; Dashboard utama hanya bertaut bila dasbor terbuka di tampilan ini
 const crumbs = computed(() => [
   route.query.asal === 'dash'
-    ? { label: session.activeView === 'atasan' ? 'Dashboard tim' : 'Dashboard utama', to: routeOpen('dash', session.activeView) ? { name: 'dash' } : undefined }
+    ? { label: 'Dashboard utama', to: routeOpen('dash', session.activeView) ? { name: 'dash' } : undefined }
     : { label: 'Training Needs', to: { name: 'tna', query: { tab: backTab.value } } },
   { label: 'Detail gap' },
 ])

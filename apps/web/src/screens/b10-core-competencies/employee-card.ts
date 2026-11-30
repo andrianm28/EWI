@@ -3,11 +3,10 @@
 import { fmtDate, type Assignment, type AssignmentStatus } from '@/api/cca'
 
 const ASSIGNED_TEXT = 'Atasan Anda menugaskan wawancara singkat tentang pemahaman Anda terhadap visi, misi, dan nilai perusahaan. Hasilnya dibandingkan dengan hasil wawancara pimpinan.'
-const BY_STATUS: Partial<Record<AssignmentStatus, { chip: string; action: string }>> = {
-  assigned: { chip: 'Ditugaskan atasan', action: 'Mulai wawancara' },
-  in_progress: { chip: 'Sedang berjalan', action: 'Lanjutkan wawancara' },
-  completed: { chip: 'Selesai', action: 'Lihat ringkasan' },
-}
+/** Tombol penugasan peserta per status (kartu pimpinan dan karyawan). */
+export const ACTION: Partial<Record<AssignmentStatus, string>> = { assigned: 'Mulai wawancara', in_progress: 'Lanjutkan wawancara', completed: 'Lihat ringkasan' }
+/** Chip kartu karyawan untuk setiap status; null = belum ada penugasan aktif (tombol menunggu atasan). Record lengkap: status baru wajib dipetakan. */
+const CHIP: Record<AssignmentStatus, string | null> = { none: null, cancelled: null, assigned: 'Ditugaskan atasan', in_progress: 'Sedang berjalan', completed: 'Selesai' }
 
 export interface EmployeeCard {
   status: AssignmentStatus
@@ -26,8 +25,9 @@ export function employeeCard(a: Assignment | null, questionCount?: number): Empl
     'Dipakai untuk rencana belajar, bukan penilaian kinerja.',
     'Atasan hanya melihat status selesai atau belum.',
   ]
-  const known = BY_STATUS[status]
-  if (a?.dueDate && known) points.push(`Batas waktu ${fmtDate(a.dueDate)}.`)
-  if (!known) return { status, chip: 'Belum ada penugasan', text: 'Atasan Anda belum menugaskan wawancara ini.', points, action: null }
-  return { status, chip: known.chip, text: ASSIGNED_TEXT, points, action: known.action }
+  const chip = CHIP[status]
+  const action = ACTION[status]
+  if (a?.dueDate && chip && action) points.push(`Batas waktu ${fmtDate(a.dueDate)}.`)
+  if (!chip || !action) return { status, chip: 'Belum ada penugasan', text: 'Atasan Anda belum menugaskan wawancara ini.', points, action: null }
+  return { status, chip, text: ASSIGNED_TEXT, points, action }
 }
