@@ -58,7 +58,7 @@ const token = () => useSessionStore().token
 
 // Jawaban yang bentuknya tidak dikenal menjadi ApiError berpesan, bukan layar kosong (cek data asli 24 Nov).
 const BAD_TENANTS = 'Data tenant tidak bisa dibaca. Muat ulang halaman; bila masih gagal, hubungi tim ELGOS.'
-const BAD_MODULES = 'Data modul tidak bisa dibaca. Tutup panel lalu coba lagi.'
+const BAD_MODULES = 'Data modul tidak bisa dibaca. Pilih tenant lagi atau muat ulang halaman.'
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const isModule = (x: unknown): x is TenantModule => isObj(x) && typeof x.key === 'string'
 function shaped<T>(res: { data: unknown }, ok: (x: unknown) => boolean, message: string): { data: T } {

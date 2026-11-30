@@ -6,7 +6,7 @@ import { useRoute } from 'vue-router'
 import { theme, toggleTheme } from '@/shell/theme'
 import {
   UiAgentCard, UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar,
-  UiSegmented, UiSkipLink, UiStatus, UiStepper, UiTabs, type UiColumn, type UiSortState,
+  UiSegmented, UiSkipLink, UiStatus, UiStepper, UiSwitch, UiTabs, type UiColumn, type UiSortState,
 } from '@/ui'
 
 const route = useRoute()
@@ -43,6 +43,9 @@ const sort = ref<UiSortState | null>(null)
 const filter = ref('')
 const empty = ref(false)
 const STATUS_TONE: Record<string, 'success' | 'warning' | 'critical'> = { Menguasai: 'success', Sebagian: 'warning', Belum: 'critical' }
+
+// POC30 P-B: sakelar, menu, pilihan jawaban, gelembung chat (docs/designs/poc30-pb.md)
+const switchOn = ref(false)
 
 const agreed = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
@@ -155,6 +158,15 @@ function submit() {
         <UiAgentCard title="Validasi kamus kompetensi" action="Buka wawancara AI" :to="null">
           Tanpa tujuan yang bisa dibuka, kartu tampil tanpa tombol.
         </UiAgentCard>
+      </div>
+    </section>
+
+    <section aria-labelledby="k-kontrol">
+      <h2 id="k-kontrol" class="el-h2">Sakelar dan menu</h2>
+      <div class="kit__row">
+        <UiSwitch v-model="switchOn" label="Contoh modul aktif" />
+        <span data-testid="kit-sakelar">Sakelar: {{ switchOn ? 'menyala' : 'mati' }}</span>
+        <UiSwitch :model-value="false" label="Contoh modul tidak tersedia" disabled />
       </div>
     </section>
 
