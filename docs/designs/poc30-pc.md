@@ -1,42 +1,59 @@
 # POC 30 Nov · Paket P-C: layar LNA dan peran
 
 *   **Penulis:** sesi P-C (thread "Selesaikan POC ELGOS", subagen paket P-C)
-*   **Status:** Spek langkah 1 (aturan 11). Basis `origin/claude/project-thread-scbrmb` (f9d500b), branch lokal `poc30/pc`.
+*   **Status:** Spek langkah 1, direvisi setelah review spek (langkah 2–3, bagian 13). Basis `origin/claude/project-thread-scbrmb` (f9d500b), branch lokal `poc30/pc`.
 *   **Tanggal:** 2026-11-30
 
-Sumber: `daftar-sisa.md` paket P-C (C1–C5) dan keputusan user 30 Nov 10:52 WIB "Tutup sisa + R16 saja"; baris gap `docs/designs/paritas-mockup/gaps-lna.md` (TD-1, DN-7, DN-8, DN-15), `gaps-peran.md` (MY-4, MY-5, AIV-3, AIV-5), `gaps-modul.md` (CP-4, CP-7, CP-9); keputusan lama `paritas-mockup/p8-keputusan-r1-r22.md` (R16), `p5-lna.md` (K-P5-1); spek induk `b4-developmental-needs.md`, `b5-training-needs.md`, `b8-karyawan.md`, `b10-core-competencies.md`, `b15-impact-measurement.md`, `b16-career-promotion.md`. Mockup final `/mnt/project-files/elgos-eksekusi/mockup-final-pak-eji/project/Main.dc.html` (baris disebut `M:<n>`). Istilah baru di `CONTEXT.md`: Persyaratan kompetensi inti, Indikator perilaku, Divisi, Departemen, Contoh rekomendasi.
+**Sumber.** Paket dan tiket: `/mnt/project-files/elgos-eksekusi/poc-selesai-30nov/brief-paket.md` (cara kerja paket P-A sampai P-D, gerbang, aturan) dan `daftar-sisa.md` (tiket C1–C5, keputusan user 30 Nov 10:52 WIB "Tutup sisa + R16 saja"). Baris gap: `docs/designs/paritas-mockup/gaps-lna.md` (TD-1, DN-7, DN-8, DN-15), `gaps-peran.md` (MY-4, MY-5, AIV-3, AIV-5), `gaps-modul.md` (CP-4, CP-7, CP-9). Keputusan lama: `paritas-mockup/p8-keputusan-r1-r22.md` (R16), `p5-lna.md` (K-P5-1, K-P5-6). Spek induk: `b4-developmental-needs.md`, `b5-training-needs.md`, `b8-karyawan.md`, `b10-core-competencies.md`, `b15-impact-measurement.md`, `b16-career-promotion.md`. Mockup final `/mnt/project-files/elgos-eksekusi/mockup-final-pak-eji/project/Main.dc.html` (baris disebut `M:<n>`). Istilah domain di `CONTEXT.md`: Persyaratan kompetensi inti, Indikator perilaku, Divisi, Departemen, Contoh rekomendasi.
+
+**Istilah proses dan kode keputusan yang dirujuk.**
+
+| Istilah | Arti |
+| --- | --- |
+| Aturan 11, langkah 0–7 | Alur kerja wajib thread (`brief-bangun-penuh-19nov.md`): 0 pahami domain, 1 spek, 2 review spek oleh subagen tanpa konteks ("ikan mas"), 3 triase temuan, 4 bangun test-first, 5 review diff, 6 cek drift spek–kode, 7 badan PR. |
+| P-A, P-B, P-D | Paket paralel thread yang sama (bug/seed, komponen `ui/` bersama, modul LI/LD/Admin). P-A A5 = seed divisi akun demo; P-B B1 = breadcrumb CP; P-B D4 = kartu modul Dashboard. |
+| E-04 | Temuan UAT 25 Nov: tombol "Lihat contoh rekomendasi" yang ada di mockup belum ada di `/my`. Dulu ditutup oleh R16 (tombol disembunyikan); dibuka lagi oleh keputusan user 30 Nov. |
+| KY-01 | Kasus UAT "Hasil saya: skor, undangan, rencana belajar"; penjaganya e2e `b8-karyawan.spec.ts` "P8 R3/R16/R17". |
+| RG-3 | Aturan visibilitas data karyawan (`visibleEmployeeScope`): karyawan dirinya, atasan timnya, HR semua. |
+| C11 | Aturan B16: Career & Promotion terbuka untuk HR dan atasan (tim langsung) sesuai pengaturan tenant. |
+| LIM-9 / E-09 | Hasil wawancara ulang dan antrean LIM dikelola HR; atasan tidak melihatnya (keputusan 24 Nov, tetap). |
+| R9 / R10 | Aturan B5: penugasan wawancara akar masalah hanya untuk gap kompetensi jabatan dan gap OKR. |
+| R15 | Keputusan P8: induk breadcrumb hanya menjadi tautan bila rutenya terbuka untuk tampilan aktif. |
+| K-P5-1 | Keputusan P5: klik baris CC membuka panel ubah (karena belum ada layar detail). Diganti paket ini (6.1). |
+| K-P5-6 | Keputusan P5: copy khusus klien (nama kantor, penyelenggara, "5C") tidak dipakai di layar produk. |
+| Tampilan aktif / `session.views` | Akun bisa punya beberapa tampilan (HR, Atasan, Karyawan, Admin Tenant, Super Admin). `session.activeView` = tampilan yang sedang dipakai; `session.views` = semua tampilan akun. Tautan ke rute tampilan lain membuat penjaga router (`apps/web/src/router/index.ts`, `beforeEach`) memanggil `session.setView` ke tampilan pertama akun yang diizinkan rute itu, lalu membuka rute. |
 
 --------------------------------------------------------------------------------
 
 ## 1. Ringkasan
 
-Sebelas baris gap paritas di layar LNA (Training Needs, Core Competencies, Developmental Needs), layar karyawan (Hasil saya, Wawancara AI) dan Career & Promotion masih Terbuka/Sebagian setelah demo 25 Nov, ditambah butir R16 yang dibalik user 30 Nov. Paket ini menutup semuanya dengan perubahan web, dua tambahan respons API, satu kolom baru `users.department`, dan satu halaman statis "Contoh rekomendasi".
+Sebelas baris gap paritas di layar LNA (Training Needs, Core Competencies, Developmental Needs), layar karyawan (Hasil saya, Wawancara AI) dan Career & Promotion masih Terbuka/Sebagian setelah demo 25 Nov, ditambah butir R16 yang dibalik user 30 Nov. Paket ini menutup semuanya dengan perubahan web, tiga tambahan respons API (`department` di Career & Promotion dan ekspor data karyawan, `reinterview` di bukti promosi, `questionCount` di daftar penugasan CCA), satu kolom baru `users.department` beserta kolom impor, dan satu halaman statis "Contoh rekomendasi".
 
 ## 2. Masalah
 
-1. **TD-1**: breadcrumb Detail gap selalu "Training Needs". Mockup memakai asal: `M:1329` menyimpan layar asal (`back`), `M:2106` dan `M:1774` memetakan label `tna` → "Training Needs", `ccvm` → "Corporate Vision & Mission", `ccval` → "Corporate Values", `dash` → "Dashboard utama". Baris tabel Core Competencies (`M:1879-1884`, cabang `vg`) membuka Detail gap persyaratan itu. Di aplikasi, baris CC adalah **persyaratan kompetensi inti** B10 (tingkat perusahaan, bukan gap per karyawan), sehingga klik baris membuka panel ubah (K-P5-1) karena belum ada layar detailnya.
-2. **DN-7**: tautan "Impor data dan hasil asesmen per karyawan" menuju halaman POC lama `/m/dna`; B11 `cfg` (`/admin/impor`) kini ada.
-3. **DN-8**: kartu job function menulis "Nama · N kompetensi"; mockup hanya "JF3" + nama (`M:` tab Kamus).
+1. **TD-1**: breadcrumb Detail gap selalu "Training Needs". Mockup memakai asal: `M:1329` menyimpan layar asal (`back`), `M:1774` (`BL`) dan `M:2106` memetakan label `tna` → "Training Needs", `ccvm` → "Corporate Vision & Mission", `ccval` → "Corporate Values", `dash` → "Dashboard utama". Baris gap `gaps-lna.md:113` menulis "Core Competencies"; itu keliru terhadap mockup final dan diperbaiki saat baris ditutup. Baris tabel Core Competencies (`M:1879-1886`, cabang `vg`) membuka Detail gap persyaratan itu. Di aplikasi, baris CC adalah **persyaratan kompetensi inti** B10 (tingkat perusahaan, bukan gap per karyawan), sehingga klik baris membuka panel ubah (K-P5-1).
+2. **DN-7**: tautan "Impor data dan hasil asesmen per karyawan" menuju halaman POC lama `/m/dna`; B11 `cfg` (`/admin/impor`, Impor data & integrasi) kini ada.
+3. **DN-8**: kartu job function menulis "Nama · N kompetensi"; mockup `M:424` hanya "JF{n}" + nama.
 4. **DN-15**: kartu tingkat rencana pegawai yang kosong berisi "Belum ada modul."; mockup kartu kosong.
-5. **MY-4/MY-5 (R16 dibalik)**: kartu Rencana belajar kosong di Hasil saya memakai copy lain dan tidak punya tombol "Lihat contoh rekomendasi" (`M:292`). Tombol mockup membuka layar `li` (Rencana belajar, `M:885-896`) yang di mockup berisi tiga modul demo.
+5. **MY-4/MY-5 (R16 dibalik, E-04)**: kartu Rencana belajar kosong di Hasil saya memakai copy lain dan tidak punya tombol "Lihat contoh rekomendasi" (`M:292`). Tombol mockup membuka layar `li` (Rencana belajar, `M:885-896`) yang di mockup berisi tiga modul demo.
 6. **AIV-3/AIV-5**: kartu wawancara karyawan memakai label bersama ("Ditugaskan", "Belum ditugaskan"), tanpa tombol saat belum ditugaskan, dan tanpa jumlah pertanyaan (`M:639-645`, `M:1443`, `M:2141-2143`).
-7. **CP-4/CP-9**: tabel Career & Promotion dan sub karyawan di Keputusan tidak punya departemen (mockup "Divisi · Departemen"); tidak ada kolom departemen di basis data. **CP-7**: bukti "Wawancara ulang AI" tetap "Belum tersedia" padahal B15 tahap 3 (wawancara ulang, flag `lim.reinterview`) sudah ada.
+7. **CP-4/CP-9**: tabel Career & Promotion dan sub karyawan di Keputusan tidak punya departemen (mockup "Divisi · Departemen"); tidak ada kolom departemen di basis data. **CP-7**: bukti "Wawancara ulang AI" tetap "Belum tersedia" padahal B15 tahap 3 (wawancara ulang AI karyawan setelah pelatihan, flag `lim.reinterview`) sudah ada.
 
 ## 3. Tujuan
 
 1. C1 TD-1: Detail gap TNA menerima `?asal=` (`tna` bawaan, `dash`) dan breadcrumb mengikuti mockup. Baris tabel CC membuka layar Detail gap persyaratan baru dengan breadcrumb "Corporate Vision & Mission" / "Corporate Values".
 2. C2: DN-7 tautan ke `cfg` hanya bila akun punya tampilan yang boleh membuka `cfg`; DN-8 kartu "JFn" + nama; DN-15 kartu tingkat kosong tanpa teks tampak.
 3. C3: MY-4 copy mockup; AIV-3 label tampilan karyawan + tombol nonaktif "Menunggu penugasan atasan"; AIV-5 "Sekitar 10 menit, N pertanyaan singkat." dengan `questionCount` dari `GET /api/cca/assignments`.
-4. C4: `users.department` (migrasi `20261130030100`), diisi lewat impor Karyawan (kolom opsional "Departemen"), dikirim API Career & Promotion; kolom "Divisi · Departemen" dan sub karyawan Keputusan; bukti wawancara ulang dari hasil LIM.
-5. C5: tombol "Lihat contoh rekomendasi" di kartu Rencana belajar kosong, membuka halaman statis berlabel jelas "Contoh"; R16 di `p8-keputusan-r1-r22.md`, README, gaps-peran, dan e2e "P8 R3/R16/R17" (kasus UAT KY-01) diperbarui.
+4. C4: `users.department` (migrasi `20261130030100`), diisi lewat impor Karyawan (kolom opsional "Departemen"), dikirim API Career & Promotion dan ekspor data karyawan; kolom "Divisi · Departemen" dan sub karyawan Keputusan; bukti wawancara ulang dari hasil LIM untuk HR.
+5. C5: tombol "Lihat contoh rekomendasi" di kartu Rencana belajar kosong, membuka halaman statis berlabel jelas "Contoh"; R16 di `p8-keputusan-r1-r22.md`, README, gaps-peran, dan e2e "P8 R3/R16/R17" (KY-01) diperbarui.
 
 ## 4. Bukan tujuan
 
 *   Komponen `ui/` baru atau perubahan `UiBreadcrumb` (milik P-B). Paket ini hanya memakai `UiBreadcrumb` yang ada.
-*   Wawancara akar masalah atau tinjauan HR untuk persyaratan CC: penugasan B5 (R9/R10) hanya menerima gap kompetensi jabatan dan gap OKR. CTA "Cari akar masalah" tidak ditampilkan di Detail gap persyaratan (lihat 6.1, ⚠️).
-*   Menghapus rute POC `dna-poc`: masih menjadi tujuan alih `b4Open` untuk peran tanpa layar B4. Hanya tautan DN-7 yang dipindah.
-*   Seed akun demo dengan departemen (P-A, tiket A5). Paket ini menyediakan kolom dan jalur impornya.
-*   Menghapus jabatan di bawah nama di tabel CP atau mengubah susunan sub bukti selain menyisipkan departemen.
+*   Wawancara akar masalah atau tinjauan HR untuk persyaratan CC (R9/R10). CTA "Cari akar masalah" tidak ditampilkan di Detail gap persyaratan.
+*   Menghapus rute POC `dna-poc`: masih tujuan alih `b4Open` untuk peran tanpa layar B4. Hanya tautan DN-7 yang dipindah.
+*   Seed akun demo dengan departemen (P-A hanya mengisi divisi; keputusan sesi induk 30 Nov). Paket ini menyediakan kolom dan jalur impornya.
+*   Menghapus jabatan di bawah nama di tabel CP.
 
 ## 5. Perjalanan pengguna (CUJ)
 
@@ -48,12 +65,12 @@ Sebelas baris gap paritas di layar LNA (Training Needs, Core Competencies, Devel
 ### CUJ 2: HR membuka persyaratan dari Core Competencies
 *   **Given**: HR di `/cc` tab Corporate Vision & Mission dengan persyaratan bernilai aktual.
 *   **When**: HR mengklik nama persyaratan.
-*   **Then**: `/cc/gap?id=<uuid>&asal=ccvm` menampilkan chip "Gap visi & misi", judul, sub "Corporate Vision"/"Corporate Mission", chip klasifikasi, KPI Target/Aktual/Gap, kartu Bukti ("Skor asesmen A dari target T."), kartu Hipotesis awal (tiga hipotesis mockup), dan breadcrumb "Corporate Vision & Mission › Detail gap" kembali ke `/cc?tab=vm`. Tombol "Ubah persyaratan" membuka panel ubah lama (`/cc?ubah=<id>` atau `/cc?tab=val&ubah=<id>`), sehingga validasi/tolak tetap bisa.
+*   **Then**: `/cc/gap?id=<uuid>&asal=ccvm` menampilkan chip "Gap visi & misi", judul, sub "Corporate Vision"/"Corporate Mission", chip klasifikasi, KPI Target/Aktual/Gap, kartu Bukti, kartu Hipotesis awal, tombol "Ubah persyaratan", dan breadcrumb "Corporate Vision & Mission › Detail gap" kembali ke `/cc`. "Ubah persyaratan" membuka panel ubah lama (`/cc?ubah=<id>`, atau `/cc?tab=val&ubah=<id>`) tempat Validasi/Tolak.
 
 ### CUJ 3: Karyawan tanpa penugasan wawancara visi
 *   **Given**: Karyawan, flag `cca.interview` menyala, belum ditugaskan.
 *   **When**: membuka `/aiv`.
-*   **Then**: chip "Belum ada penugasan", kalimat "Atasan Anda belum menugaskan wawancara ini.", daftar tiga butir dengan "Sekitar 10 menit, 4 pertanyaan singkat.", tombol nonaktif "Menunggu penugasan atasan".
+*   **Then**: chip "Belum ada penugasan", kalimat "Atasan Anda belum menugaskan wawancara ini.", tiga butir dengan "Sekitar 10 menit, 4 pertanyaan singkat.", tombol nonaktif "Menunggu penugasan atasan".
 
 ### CUJ 4: Karyawan melihat contoh rekomendasi
 *   **Given**: Karyawan dengan rencana belajar kosong di `/my`.
@@ -61,162 +78,177 @@ Sebelas baris gap paritas di layar LNA (Training Needs, Core Competencies, Devel
 *   **Then**: `/my/contoh-rekomendasi` menampilkan breadcrumb "Hasil saya › Contoh rekomendasi", catatan "Ini contoh ilustratif…", tiga kartu contoh tanpa tombol aksi. Tidak ada permintaan API.
 
 ### CUJ 5: HR melihat bukti promosi lengkap
-*   **Given**: HR, flag `promotion.recommendation` menyala; karyawan punya departemen dan satu wawancara ulang LIM selesai; `module.lim` dan `lim.reinterview` menyala.
+*   **Given**: HR, flag `promotion.recommendation` menyala; karyawan punya departemen dan satu wawancara ulang LIM selesai di rencana aktif; modul LIM aktif (entitlement + `module.lim`) dan `lim.reinterview` menyala.
 *   **When**: HR memilih karyawan di Peta karier.
-*   **Then**: kolom "Divisi · Departemen" berisi divisi dengan departemen di bawahnya; sub bukti "Divisi · Departemen · Jabatan · Jenjang"; "Wawancara ulang AI" = "Terkonfirmasi" / "Perlu penguatan" / "Data belum lengkap" / "Belum ada".
+*   **Then**: kolom "Divisi · Departemen" berisi divisi dengan departemen di bawahnya; sub bukti "Divisi · Departemen · Jabatan · Jenjang"; "Wawancara ulang AI" = "Terkonfirmasi" / "Perlu penguatan" / "Data belum lengkap" / "Belum ada". Atasan yang membuka karyawan yang sama melihat "Belum ada" (hasil LIM khusus HR).
 
 ## 6. Rencana teknis
 
 ### 6.1 C1 TD-1: asal Detail gap
 
-**Seam**: modul murni `apps/web/src/screens/b5-tna/origin.ts`:
+Pemetaan asal → breadcrumb ditulis di layar masing-masing (dua entri per layar), bukan modul bersama: kedua layar tidak berbagi asal (triase zoom-out #8).
 
-```
-type GapOrigin = 'tna' | 'dash' | 'ccvm' | 'ccval'
-gapOrigin(query): GapOrigin            // nilai tak dikenal → 'tna'
-originCrumb(origin, tnaTab): { label, to }
-  tna   → 'Training Needs',             { name: 'tna', query: { tab: tnaTab } }
-  dash  → 'Dashboard utama',            { name: 'dash' }
-  ccvm  → 'Corporate Vision & Mission', { name: 'cc', query: { tab: 'vm' } }
-  ccval → 'Corporate Values',           { name: 'cc', query: { tab: 'val' } }
-```
+**Detail gap TNA** (`TnaGapView.vue`): `asal` dari query; `dash` → label "Dashboard utama", tautan `{ name: 'dash' }` bila `routeOpen('dash', activeView)` (R15; selain itu label tanpa tautan); nilai lain atau kosong → "Training Needs" ke `{ name: 'tna', query: { tab } }` seperti sekarang. `DashboardView.vue` `paretoTo` menambah `asal: 'dash'` (satu baris). `TnaScreen.vue` tidak berubah.
 
-Dipakai dua pemanggil (Detail gap TNA dan Detail gap persyaratan) dan test unit, jadi pemetaan label mockup ada di satu tempat. Kunci tab CC dari `CoreCompetenciesView.vue`: `vm` (bawaan) dan `val`. Bila `dash` tidak terbuka untuk tampilan aktif (`routeOpen('dash')` false), induk tetap tampil tanpa tautan (pola R15).
+**Detail gap persyaratan CC** (rute baru `cc-gap`, `/cc/gap`, `meta: { views: ['hr'], submodule: 'cca', menuKey: 'cc', title: 'Detail gap' }`, komponen `screens/b10-core-competencies/RequirementGapView.vue`):
 
-*   `TnaGapView.vue`: breadcrumb dari `originCrumb(gapOrigin(route.query), backTab)`. Query `asal` ikut ke tautan "Langsung ke tinjauan HR"? Tidak: tinjauan punya breadcrumbnya sendiri; di luar lingkup.
-*   `DashboardView.vue` `paretoTo`: tambah `asal: 'dash'` (satu baris; berkas P-B D4 → bahaya merge kecil, dicatat).
-*   `TnaScreen.vue` `detailLink`: tidak berubah (`asal` bawaan `tna`).
-
-**Detail gap persyaratan CC** (rute baru `cc-gap`, `/cc/gap`, `meta: { views: ['hr'], submodule: 'cca', menuKey: 'cc', title: 'Detail gap' }`, komponen `screens/b10-core-competencies/RequirementGapView.vue`).
-
-*   Data: **tanpa endpoint baru**. Layar memanggil `cca.overview(group)` yang sudah ada (`GET /api/cca/overview`, `requireSubmodule('cca')`, `requireRole(HR_ADMIN)`, `req.tenantId`), dengan `group = asal === 'ccval' ? 'values' : 'vm'`, lalu mencari baris `id`. Persyaratan bukan data per karyawan, jadi `visibleEmployeeScope` tidak berlaku; akses tetap HR saja seperti `/cc`. Id tidak dikenal/hilang → `UiErrorSummary` "Persyaratan tidak ditemukan. Buka dari tabel Core Competencies." (tanpa permintaan lain).
-*   Isi (cabang `vg` mockup `M:1882-1885`):
-    *   chip netral: `group === 'values'` → "Gap nilai korporasi", selain itu "Gap visi & misi";
-    *   h1 nama persyaratan; sub: nilai → `Nilai: <judul sumber>`, visi → "Corporate Vision", misi → "Corporate Mission";
-    *   chip kanan: klasifikasi B10 yang sudah ada (`CLASS_LABEL`: "Dalam batas" / "Perlu ditinjau HR" / "Belum diukur") dengan nada yang sama dengan tabel. Mockup memakai label tipe TNA (`TYPE[ty]`); aplikasi memakai klasifikasi CC agar konsisten dengan tabel asal [⚠️ BELUM TERVERIFIKASI terhadap pilihan Pak Eji; perbedaan label kecil].
-    *   tiga `UiKpiCard`: Target, Aktual (`fmt`, "–" bila null), Gap (`−n`, nada critical bila gap ≥ 20, "–" bila null);
-    *   kartu "Bukti yang terdeteksi": satu butir "Skor asesmen A dari target T." bila aktual ada, selain itu "Nilai aktual belum diisi."; kartu "Hipotesis awal (belum terverifikasi)": tiga hipotesis tetap mockup `M:1885` + catatan kecil mockup. Markup `tna-iconlist` dipakai ulang dengan mengimpor `b5-tna/tna.css`.
-    *   Tombol outlined "Ubah persyaratan" ke `{ name: 'cc', query: { tab, ubah: id } }`. ⚠️ Tambahan di luar mockup: tanpa tombol ini HR kehilangan jalan ke panel ubah/validasi yang sebelumnya dibuka lewat klik baris (K-P5-1). CTA "Cari akar masalah" tidak ditampilkan (bukan tujuan 4).
-*   `RequirementsTab.vue`: `row-to` baris menjadi `{ name: 'cc-gap', query: { id, asal: group === 'values' ? 'ccval' : 'ccvm' } }`. Mekanisme `?ubah=` tidak berubah (tetap membuka panel saat datang dari Detail gap atau tautan lama). K-P5-1 diganti oleh keputusan ini (dicatat di p5-lna.md).
+*   Data: tanpa endpoint baru. Layar memanggil `cca.overview(group)` yang ada (`GET /api/cca/overview`: `requireSubmodule('cca')`, `requireRole(HR_ADMIN)`, `req.tenantId`). Grup pertama dari asal (`ccval` → `values`, selain itu `vm`); bila baris `id` tidak ada di grup itu, grup lain juga dicari, dan breadcrumb mengikuti grup tempat baris ditemukan (triase design #5). Tidak ketemu di keduanya → `UiErrorSummary` "Persyaratan tidak ditemukan. Buka dari tabel Core Competencies." Persyaratan bukan data per karyawan, jadi `visibleEmployeeScope` tidak berlaku; akses HR saja seperti `/cc`.
+*   Breadcrumb: `vm` → "Corporate Vision & Mission" ke `{ name: 'cc' }`; `values` → "Corporate Values" ke `{ name: 'cc', query: { tab: 'val' } }` (kunci tab di `CoreCompetenciesView.vue`: `vm` bawaan, `val`).
+*   Isi (cabang `vg` mockup `M:1882`, `M:1884-1885`), dari `OverviewGroup` (`kind`: `vision`/`mission`/`value`, `title`) dan `OverviewRow` (`name`, `targetScore`, `actualScore`, `gap`, `classification`):
+    *   chip netral: grup `values` → "Gap nilai korporasi", selain itu "Gap visi & misi";
+    *   h1 `row.name`; sub: `kind === 'value'` → `Nilai: <group.title>`, `vision` → "Corporate Vision", `mission` → "Corporate Mission";
+    *   chip kanan: klasifikasi B10 `CLASS_LABEL` dengan nada sama dengan tabel (mockup memakai label tipe TNA; dipakai klasifikasi CC supaya sama dengan tabel asal; perbedaan label dicatat di PR untuk Pak Eji);
+    *   KPI Target, Aktual (`fmt`, "–" bila null), Gap (`−n` bila `gap > 0`, "0" bila 0 (API sudah membatasi `max 0`), "–" bila null; nada critical bila gap ≥ 20, ambang merah yang sama dengan bar tabel CC-5);
+    *   kartu "Bukti yang terdeteksi": "Skor asesmen A dari target T." bila aktual ada, selain itu "Nilai aktual belum diisi."; kartu "Hipotesis awal (belum terverifikasi)": tiga hipotesis tetap `M:1885` + catatan "Gap hanya menunjukkan adanya masalah. Penyebabnya dicari lewat wawancara."; markup `tna-iconlist` dari `b5-tna/tna.css`;
+    *   tombol outlined "Ubah persyaratan" ke panel ubah (`?ubah=`).
+*   `RequirementsTab.vue`: `row-to` menjadi `{ name: 'cc-gap', query: { id, asal } }`. Mekanisme `?ubah=` tetap.
+*   **Keputusan triase (zoom-out #2): K-P5-1 diganti.** Klik baris CC kini mengikuti mockup (Detail gap); Validasi/Tolak tetap di panel ubah, satu klik lebih jauh lewat "Ubah persyaratan". Diterima karena tiket C1 meminta detail gap dari baris CC dan validasi jarang (sekali per persyaratan). `p5-lna.md` K-P5-1 diberi catatan diganti.
 
 ### 6.2 C2 Developmental Needs
 
-*   DN-7: `cfgTo = computed(() => session.views.some((v) => routeOpen('cfg', v)) ? { name: 'cfg' } : null)`; tautan "Impor data dan hasil asesmen per karyawan" hanya bila `cfgTo`. Navigasi lintas tampilan ditangani penjaga router yang ada (memindahkan tampilan bila akun memilikinya). Catatan kosong `dn-empty` ("Buka impor dan data asesmen") memakai `cfgTo` yang sama; tanpa akses kalimat tetap tanpa tautan. Saat ini `cfg` hanya untuk tampilan `admin`/`super` (B11, interim HR dicabut 24 Nov), jadi HR murni tidak melihat tautan.
+*   DN-7: `cfgTo = session.views.some((v) => routeOpen('cfg', v)) ? { name: 'cfg' } : null`. Tautan "Impor data dan hasil asesmen per karyawan" dan tautan di catatan kosong (`dn-empty`) hanya bila `cfgTo`; tanpa akses, kalimat catatan kosong tetap tanpa tautan. `cfg` saat ini untuk tampilan `admin`/`super` (B11, interim HR dicabut 24 Nov), jadi HR murni tidak melihat tautan. Mengklik tautan dari tampilan HR pada akun HR + Admin Tenant memindahkan tampilan ke Admin Tenant (penjaga router, lihat tabel istilah); ini perilaku B0 yang sudah berlaku untuk semua tautan lintas tampilan (E-07, tetap).
 *   DN-8: kartu JF hanya `JF{order}` + nama.
-*   DN-15: di kartu tingkat rencana pegawai, "Belum ada modul." diganti `<span class="el-sr-only">Belum ada modul.</span>` (tampilan kosong seperti mockup; pembaca layar tetap tahu kartu kosong). Kartu Kurikulum tidak berubah (bukan baris gap).
+*   DN-15: di kartu tingkat rencana pegawai, "Belum ada modul." menjadi `<span class="el-sr-only">Belum ada modul.</span>` (tampilan kosong seperti mockup; pembaca layar tetap tahu kartu kosong). Kartu Kurikulum tidak berubah.
 
 ### 6.3 C3 Hasil saya dan Wawancara AI karyawan
 
-*   MY-4: copy kosong "Modul dari EliteMentor akan muncul di sini setelah HR menyetujui hasil wawancara." (persis `M:292`). [⏳ DITERIMA] tenant yang memakai LMS lain tetap melihat "EliteMentor"; `/my/results` tidak mengirim `delivery`, dan mockup final menulis EliteMentor. Test e2e memeriksa kalimatnya.
-*   AIV-3 (`InterviewAssignmentView.vue`, kartu karyawan saja; label bersama dan tabel atasan/HR tidak berubah): fungsi `employeeCard(a)` murni di `screens/b10-core-competencies/employee-card.ts`:
-    *   `assigned` → chip "Ditugaskan atasan" (review), tombol "Mulai wawancara";
-    *   `in_progress` → "Sedang berjalan", "Lanjutkan wawancara";
-    *   `completed` → "Selesai", "Lihat ringkasan";
-    *   `none`/`cancelled`/null → "Belum ada penugasan" (neutral), tombol nonaktif "Menunggu penugasan atasan".
-    Kalimat: belum ditugaskan → "Atasan Anda belum menugaskan wawancara ini."; selain itu kalimat yang ada. Daftar tiga butir selalu tampil (seperti mockup). Tombol nonaktif memakai `disabled` bawaan (`UiButton` meneruskannya); nama tombol sudah menjelaskan alasannya.
-*   AIV-5: butir pertama "Sekitar {durationMinutes ?? 10} menit, {questionCount} pertanyaan singkat." Batas waktu tetap ditampilkan sebagai butir sendiri bila ada ("Batas waktu …", gap: "batas waktu boleh tetap"). API: `GET /api/cca/assignments` menambah `questionCount: QUESTION_COUNT` (4) di `data` untuk ketiga bentuk respons (hr/leader/employee). Bila respons lama tanpa field, web menulis "Sekitar N menit." saja. Tidak ada data karyawan baru; tidak butuh flag (paritas copy, nilai konstanta).
+*   MY-4: copy kosong "Modul dari EliteMentor akan muncul di sini setelah HR menyetujui hasil wawancara." (`M:292`). [⏳ DITERIMA] tenant yang memakai LMS lain tetap melihat "EliteMentor": `/my/results` tidak mengirim `delivery`, dan mockup final menulis EliteMentor. Test e2e 9 memeriksa kalimatnya.
+*   AIV-3 (kartu karyawan `InterviewAssignmentView.vue` saja; `STATUS_LABEL` bersama dan tabel atasan/HR tidak berubah). Status dari `mine.employee.status` respons `GET /api/cca/assignments` (null = belum pernah ditugaskan). Fungsi murni `employeeCard(a)` di `screens/b10-core-competencies/employee-card.ts`, nada chip dari `TONE` yang ada:
+
+| Status | Chip | Kalimat | Tombol |
+| --- | --- | --- | --- |
+| null / `none` / `cancelled` | "Belum ada penugasan" | "Atasan Anda belum menugaskan wawancara ini." | nonaktif "Menunggu penugasan atasan" |
+| `assigned` | "Ditugaskan atasan" | "Atasan Anda menugaskan wawancara singkat tentang pemahaman Anda terhadap visi, misi, dan nilai perusahaan. Hasilnya dibandingkan dengan hasil wawancara pimpinan." | "Mulai wawancara" |
+| `in_progress` | "Sedang berjalan" | sama dengan `assigned` | "Lanjutkan wawancara" |
+| `completed` | "Selesai" | sama dengan `assigned` | "Lihat ringkasan" |
+
+    Butir selalu tampil: (1) AIV-5 "Sekitar {durationMinutes ?? 10} menit, {questionCount} pertanyaan singkat." (tanpa `questionCount`: "Sekitar N menit."), (2) "Dipakai untuk rencana belajar, bukan penilaian kinerja.", (3) "Atasan hanya melihat status selesai atau belum.", (4) "Batas waktu {tanggal}." bila ada `dueDate`. Tombol nonaktif memakai `disabled` bawaan.
+*   API: `GET /api/cca/assignments` menambah `questionCount: QUESTION_COUNT` (diimpor dari `cca/interview.js`, nilai 4) di ketiga bentuk respons. Triase zoom-out #7 (YAGNI, hanya respons karyawan) ditolak: kartu karyawan juga dirender untuk akun pimpinan/HR di tampilan karyawan (`InterviewAssignmentView.vue` cabang `v-else` memakai `mine.employee` apa pun `data.role`).
 
 ### 6.4 C4 Career & Promotion
 
-**Data**: migrasi `apps/api/migrations/20261130030100-departemen-karyawan.js`:
-```
-up:   ALTER TABLE users ADD COLUMN department varchar(255);
-down: ALTER TABLE users DROP COLUMN IF EXISTS department;
-```
-Departemen melekat pada karyawan (dua karyawan berjabatan sama bisa berbeda departemen, mockup peta karier), divisi tetap dari jabatan (`lna_job_roles.division`). Kolom nullable, tanpa indeks (hanya ditampilkan). Tanpa flag: kolom pasif; tampil hanya di layar yang sudah di balik `promotion.recommendation`.
+**Data**: migrasi `apps/api/migrations/20261130030100-departemen-karyawan.js`: `up` `ALTER TABLE users ADD COLUMN department varchar(255)`; `down` `DROP COLUMN IF EXISTS department`. Departemen melekat pada karyawan (jabatan sama, departemen beda di peta karier mockup); divisi tetap dari jabatan (`lna_job_roles.division`). Nullable, tanpa indeks, tanpa flag (kolom pasif). Tabel `users` dipakai auth: review Andrian wajib (aturan 7). Pemilik kolom: P-C (keputusan sesi induk).
 
-**Masukan**: impor Karyawan (`modules/imports/kinds/employees.js`) menambah kolom opsional `{ key: 'department', header: 'Departemen', aliases: ['departemen', 'department', 'dept', 'unit kerja'] }`; `validate` mengisi `department: v.text(row.department) || null` (maks 255, lebih panjang → galat baris "Departemen maksimal 255 karakter"); `importEmployees` menulis `department` pada INSERT dan UPDATE dengan semantik yang sama seperti `job_role_id` (berkas adalah sumber kebenaran; kosong = null). Template ekspor mengikuti daftar kolom kind. Seed demo (P-A A5) cukup mengisi `users.department`.
+**Masukan**: impor Karyawan menambah kolom opsional "Departemen" (sinonim `department`, `dept`, `unit kerja`). Kolom tidak ada di berkas → nilai lama dibiarkan; sel kosong yang dipetakan → null; lebih dari 255 karakter → galat baris "Departemen maksimal 255 karakter" (triase zoom-out #3, design #2, readiness #1).
 
-**API** (`modules/dna/career-routes.js`, `db/lna-stores.js promotion.people`): `people` memilih `u.department`; `mapRow`, `decisionRow.employee`, dan `evidence.person` menambah `department: x.person.department || null`. Scope tetap `scopeFor` (RG-3), audit `readIndividual` tetap.
+**API**: `promotion.people` dan `people.get` memilih `u.department`; `/map`, `/decisions` (`employee`), evidence (`person`), dan ekspor data karyawan (`profile`, hak subjek data PK-15) memuat `department`. Scope tetap `scopeFor` (RG-3), audit `readIndividual` tetap.
 
-**CP-7 wawancara ulang**: 
-*   Fungsi murni `reinterviewVerdict(rows)` di `modules/lim/reinterview-rules.js`: `rows = [{ postScore, reinterviewScore }]` → `'retention_drop'` bila ada `post − reinterview > GAP_THRESHOLD` (10, ambang yang sama dengan `employeeResult`), selain itu `'missing'` bila ada nilai kosong atau `rows` kosong, selain itu `'confirmed'`.
-*   Store `stores.lim.latestReinterviewScores(tenantId, userId)`: wawancara ulang `completed` terbaru karyawan (semua rencana, `completed_at DESC`, `tenant_id` difilter) beserta baris `lim_measurements` dengan `reinterview_session_id = r.id`: `{ completedAt, rows: [{ postScore, reinterviewScore }] }` atau `null`. Tidak membuka ringkasan terenkripsi (alasan AI tidak ikut).
-*   Evidence: bila `module.lim` aktif untuk tenant (entitlement + flag, `submoduleActive`) dan flag `lim.reinterview` menyala, `reinterview = { verdict, completedAt }` atau `null` bila belum ada; bila modul/flag mati, `reinterview = null`. Untuk `submoduleActive`, `entitlements` ditambahkan ke `deps` di `app.js` dan diteruskan `dna` → `careerRoutes` (kode bersama, reviewer Andrian).
-*   Privasi: atasan yang boleh membuka CP (C11, tim dalam scope) melihat verdict satu kata untuk anggota timnya, seperti mockup layar atasan. Skor dan alasan tidak dikirim. [⏳ DITERIMA] Hasil HR lengkap LIM tetap HR saja (E-09/LIM-9 tidak berubah). Test integrasi memastikan field berisi verdict saja.
-*   Web: label `REINTERVIEW_TEXT = { confirmed: 'Terkonfirmasi', retention_drop: 'Perlu penguatan', missing: 'Data belum lengkap' }` (copy LIM `RETENTION` dan mockup `M:1632`); `null` → "Belum ada" (mockup "Belum").
+**CP-7 wawancara ulang**:
+*   Skor LIM berskala 0–100: `post_score` = asesmen pasca-pelatihan, `reinterview_score` = skor wawancara ulang AI per kompetensi (ditulis `completeReinterview` ke `lim_measurements` bersama `reinterview_session_id`).
+*   `retentionOf(post, reinterview)` di `modules/lim/reinterview-rules.js` (satu fungsi, dipakai juga oleh `employeeResult` LIM): `missing` bila salah satu kosong, `retention_drop` bila turun lebih dari `GAP_THRESHOLD` (10), selain itu `confirmed`.
+*   `reinterviewVerdict(rows)` = agregat satu sesi: `missing` bila tanpa baris atau ada `missing` (urutan sama dengan keyakinan `employeeResult` yang mendahulukan data kosong), lalu `retention_drop`, lalu `confirmed` (triase design #3). Hanya dimensi retensi; dimensi penerapan (skor kinerja) tetap di layar LIM.
+*   Store `stores.lim.latestReinterviewScores(tenantId, userId)`: wawancara ulang `completed` terbaru karyawan pada rencana LIM `active` (rencana `archived` diabaikan), `tenant_id` difilter, beserta baris ukur sesi itu. Sesi tanpa baris ukur → `rows: []` → `missing` (triase design #4). "Terbaru dari semua rencana aktif" karena bukti promosi menanyakan kondisi kemampuan karyawan saat ini, bukan satu rencana. Ringkasan terenkripsi (alasan AI) tidak dibuka.
+*   Evidence: `reinterview = { verdict, completedAt } | null`. Null bila pemanggil bukan HR (`hr_admin`, atau Super Admin seperti `requireRole` LIM), modul LIM tidak aktif (`submoduleActive`), flag `lim.reinterview` mati, atau belum ada sesi. **Atasan selalu null** (keputusan sesi induk 30 Nov, triase zoom-out #1 / design #1): hasil LIM khusus HR (LIM-9/E-09). `completedAt` tidak ditampilkan di web (hanya untuk pengurutan/test).
+*   `entitlements` masuk objek `deps` global di `app.js` (dipakai `dna` → `careerRoutes`; modul lain mengabaikannya). Kode bersama: review Andrian.
+*   Web: `REINTERVIEW_TEXT = { confirmed: 'Terkonfirmasi', retention_drop: 'Perlu penguatan', missing: 'Data belum lengkap' }` (copy LIM `RETENTION` dan `M:1632`); null → "Belum ada". Tipe `api.ts`: `reinterview: { verdict: 'confirmed' | 'retention_drop' | 'missing'; completedAt: string } | null`.
 
-**Web CP**: kolom peta `{ key: 'division', label: 'Divisi · Departemen' }`, sel: divisi (atau "Tanpa divisi") dan departemen di baris kecil muted bila ada. Sub karyawan Keputusan: `[division ?? 'Tanpa divisi', department].filter(Boolean).join(' · ')`. Sub bukti: `[division, department, jobRoleName, level]`.
+**Web CP**: kolom peta `{ key: 'division', label: 'Divisi · Departemen' }`, sel divisi (atau "Tanpa divisi") dan departemen di baris kecil muted bila ada. Sub karyawan Keputusan: `[division ?? 'Tanpa divisi', department].filter(Boolean).join(' · ')`. Sub bukti: `[division, department, jobRoleName, level]`.
 
 ### 6.5 C5 Contoh rekomendasi
 
 *   Rute `my-contoh` `/my/contoh-rekomendasi`, `meta: { views: ['karyawan'], flag: 'learner.home', menuKey: 'my', title: 'Contoh rekomendasi' }` (gerbang sama dengan `my`).
-*   `screens/b8-karyawan/ContohRekomendasiView.vue`: statis, tanpa panggilan API (tidak mungkin membocorkan data siapa pun). `UiBreadcrumb` "Hasil saya" (ke `my`) › "Contoh rekomendasi"; h1 "Contoh rekomendasi"; sub mockup layar `li` ("Modul dan course … berdasarkan gap kompetensi dan hasil wawancara."); `UiNote` info: "**Ini contoh ilustratif**, bukan rencana belajar Anda dan bukan data karyawan lain. Rencana Anda muncul di Hasil saya setelah HR menyetujui hasil wawancara."; grid `b8-grid` tiga `UiCard` dari konstanta `contoh.ts` (tiga modul mockup `M:1715-1720`/`M:1739`: Ticket Life Cycle Basic Online, Automation & Infrastructure as Code Intermediate Offline, RCA & Post-Incident Report Intermediate Offline) dengan chip level, mode, dan chip "Contoh" (pengganti status), deskripsi, keterangan tempat netral tenant ("Online · dipelajari kapan saja bersama EliteMentor", "Workshop offline · jadwal dan lokasi dari HR"; nama kantor/penyelenggara klien di mockup tidak dipakai, K-P5-6), kode. Tanpa tombol aksi; catatan EliteMentor mockup di bawah grid. Tombol "Kembali ke Hasil saya" (outlined).
-*   `MyResultsView.vue`: di kartu kosong, `UiButton variant="outlined" size="sm" :to="{ name: 'my-contoh' }"` "Lihat contoh rekomendasi" bila `routeOpen('my-contoh', session.activeView)`.
+*   `screens/b8-karyawan/ContohRekomendasiView.vue`: statis, tanpa panggilan API. `UiBreadcrumb` "Hasil saya" (ke `my`) › "Contoh rekomendasi"; h1 "Contoh rekomendasi"; sub "Modul dan course untuk Anda berdasarkan gap kompetensi dan hasil wawancara." (layar `li` mockup); `UiNote` info "**Ini contoh ilustratif**, bukan rencana belajar Anda dan bukan data karyawan lain. Rencana Anda muncul di Hasil saya setelah HR menyetujui hasil wawancara."; grid tiga kartu dari `contoh.ts` dengan bentuk kartu mockup (chip level, chip mode, chip "Contoh", judul, deskripsi, tempat, kode) tetapi isi lintas industri dan kode netral (triase zoom-out #10, design #7, K-P5-6):
+    1. "Komunikasi dengan pelanggan", Basic, Online, "Menyampaikan informasi dan menangani keluhan dengan jelas dan sopan.", "Online · dipelajari kapan saja", `CONTOH-1`;
+    2. "Analisis akar masalah", Intermediate, Offline, "Menelusuri penyebab masalah berulang sampai akarnya.", "Workshop offline · jadwal dan lokasi dari HR", `CONTOH-2`;
+    3. "Perencanaan dan prioritas kerja", Intermediate, Online, "Menyusun prioritas mingguan dan mengelola tenggat.", "Online · dipelajari kapan saja", `CONTOH-3`.
+    Tanpa tombol aksi; tombol outlined "Kembali ke Hasil saya".
+*   `MyResultsView.vue`: tombol outlined kecil "Lihat contoh rekomendasi" ke `my-contoh` hanya di cabang `!res.plan.total` (rencana kosong) dan bila `routeOpen('my-contoh', activeView)`. Bila `res.plan` null (TNA tidak aktif), kartu Rencana belajar tidak dirender, jadi tombol juga tidak.
 
 ## 7. Aturan arsitektur
 
 | Aturan | Penerapan |
 | --- | --- |
-| Tenant | Store baru `latestReinterviewScores` memfilter `tenant_id` dari `req.tenantId`; join measurement juga `tenant_id`. `people` tetap. |
+| Tenant | `latestReinterviewScores` memfilter `tenant_id` dari `req.tenantId` di sesi, rencana, dan baris ukur. `people`/`people.get` tetap. |
 | requireSubmodule | Endpoint yang diubah sudah di balik `requireSubmodule('dna')`/`('cca')`. Data LIM di bukti CP hanya bila `submoduleActive(lim)` + `lim.reinterview`. |
-| visibleEmployeeScope | CP memakai `scopeFor` (tidak berubah). Detail gap CC tidak memuat data per karyawan. `/cca/assignments` hanya menambah konstanta. |
-| Flag | Tidak ada flag baru: perubahan paritas copy/tata letak, kolom pasif, halaman statis di balik `learner.home`, data LIM di balik flag `lim.reinterview` yang ada. |
-| Migrasi | `20261130030100` raw SQL dengan `down`; uji naik-turun-naik. |
+| visibleEmployeeScope | CP memakai `scopeFor` (tidak berubah); verdict LIM khusus HR. Detail gap CC tidak memuat data per karyawan. `/cca/assignments` hanya menambah konstanta. |
+| Flag | Tidak ada flag baru: paritas copy/tata letak, kolom pasif, halaman statis di balik `learner.home`, data LIM di balik `lim.reinterview` yang ada. |
+| Migrasi | `20261130030100` raw SQL dengan `down`; naik-turun-naik. |
+| Reviewer Andrian | Migrasi (`users`), `app.js` `deps`, store bersama `lna-stores.js`. |
 
 ## 8. Alternatif yang ditolak
 
-*   **Endpoint `GET /api/cca/requirements/:id`** untuk Detail gap CC. Menambah permukaan API untuk data yang sudah ada di `/cca/overview` (beberapa puluh baris per tenant). Ditolak oleh penulis: tanpa manfaat, menambah test otorisasi.
-*   **Detail gap CC di `TnaGapView` (`kind=cc`)**. Rute `tna-gap` di balik submodul `tna`, flag `tna.gap_board`, dan peran supervisor, sementara persyaratan CC hanya HR + submodul `cca`; isinya (karyawan, penugasan) tidak berlaku. Ditolak.
-*   **Departemen di `lna_job_roles`** seperti divisi. Mockup menunjukkan jabatan sama dengan departemen berbeda. Ditolak.
-*   **Verdict wawancara ulang dari ringkasan terenkripsi** (`completedReinterviews` + `employeeResult` penuh). Membuka alasan AI tanpa perlu dan butuh data rencana (`planData`). `lim_measurements` sudah menyimpan skor post dan wawancara ulang per sesi. Ditolak.
-*   **Contoh rekomendasi sebagai dialog di Hasil saya**. Mockup berpindah layar (`go.li`); halaman punya alamat sendiri dan breadcrumb. Dialog juga dipertimbangkan karena tidak menambah rute; ditolak karena tiga kartu lebar tidak muat baik di dialog 390 px.
-*   **Membuka `/li` sungguhan dari tombol contoh**. Karyawan dengan rencana kosong hanya melihat "Belum ada rencana", yang tidak menjawab E-04. Ditolak.
+*   **Endpoint `GET /api/cca/requirements/:id`** untuk Detail gap CC: data sudah ada di `/cca/overview` (beberapa puluh baris per tenant). Ditolak oleh penulis: menambah permukaan API dan test otorisasi tanpa manfaat.
+*   **Detail gap CC di `TnaGapView` (`kind=cc`)**: rute `tna-gap` di balik submodul `tna`, `tna.gap_board`, dan peran supervisor; persyaratan CC hanya HR + `cca`, dan isinya (karyawan, penugasan) tidak berlaku. Ditolak.
+*   **Departemen di `lna_job_roles`**: mockup menunjukkan jabatan sama dengan departemen berbeda. Ditolak.
+*   **Verdict dari ringkasan terenkripsi** (`completedReinterviews` + `employeeResult` penuh): membuka alasan AI dan butuh data rencana (`planData`); `lim_measurements` sudah menyimpan skor per sesi. Ditolak.
+*   **Contoh rekomendasi sebagai dialog**: mockup berpindah layar (`go.li`); tiga kartu lebar tidak muat baik di dialog 390 px. Ditolak.
+*   **Membuka `/li` sungguhan dari tombol contoh**: rencana kosong hanya menampilkan "Belum ada rencana", tidak menjawab E-04. Ditolak.
+*   **Modul bersama `origin.ts` untuk asal breadcrumb**: kedua layar tidak berbagi asal; pemetaan dua entri per layar lebih lokal. Ditolak (triase zoom-out #8).
 
 ## 9. Test (test-first, commit merah terpisah)
 
 API (Jest, Postgres `ewi_test_pc`):
-1. `tests/unit/lim-reinterview-verdict.test.js`: `reinterviewVerdict` konfirmasi (selisih 10 = terkonfirmasi), turun (selisih 11), kosong, nilai null, campuran turun+kosong = turun.
-2. `tests/integration/dna-career.test.js`: (a) `department` di `/map`, `/decisions`, evidence; (b) `reinterview` null tanpa modul LIM; (c) dengan `module.lim` + entitlement + `lim.reinterview` dan satu wawancara ulang selesai → `{ verdict: 'confirmed', completedAt }`, tidak ada field skor/alasan; wawancara tenant lain tidak terbaca; (d) flag `lim.reinterview` mati → null.
-3. `tests/integration/cca-wawancara.test.js` (atau `cca.test.js`): `questionCount === 4` di respons karyawan, pimpinan, HR.
-4. `tests/integration/imports.test.js`: impor Karyawan dengan kolom "Departemen" mengisi `users.department`; baris tanpa departemen → null; > 255 karakter → galat baris.
-5. Migrasi: `db:migrate` → `undo` satu langkah → `migrate`.
+1. `tests/unit/lim-reinterview-verdict.test.js`: ambang 10 (selisih 10 terkonfirmasi, 11 turun), data kosong menang atas turun, tanpa baris = missing.
+2. `tests/integration/dna-career.test.js`: departemen di `/map`, `/decisions`, evidence, dan ekspor data karyawan; verdict null tanpa modul LIM, null dengan flag mati, `confirmed`/`retention_drop` untuk HR, null untuk atasan, sesi tanpa baris ukur = `missing`, rencana diarsipkan diabaikan, tenant lain 404.
+3. `tests/integration/cca.test.js`: `questionCount === 4` di respons karyawan, pimpinan, HR.
+4. `tests/integration/imports.test.js`: kolom "Departemen" mengisi; sel kosong null; kolom tidak ada membiarkan nilai lama; > 255 karakter galat.
+5. Migrasi naik-turun-naik.
 
-Web (Playwright e2e, API mock):
-6. `e2e/tna-gap.spec.ts`: `asal=dash` breadcrumb "Dashboard utama" ke `/dash`; tanpa `asal` "Training Needs".
-7. `e2e/core-competencies.spec.ts`: klik nama persyaratan → `/cc/gap?id=…&asal=ccvm`, h1, chip, KPI, breadcrumb "Corporate Vision & Mission" kembali ke tab vm; tab nilai → "Corporate Values"; "Ubah persyaratan" membuka panel ubah; id tak dikenal → galat.
-8. `e2e/b4-dna.spec.ts`: DN-8 teks kartu JF tanpa "kompetensi"; DN-15 kartu tingkat kosong tanpa teks tampak; DN-7 tautan ada untuk akun dengan tampilan admin/super dan menuju `/admin/impor`, tidak ada untuk HR murni.
-9. `e2e/b8-karyawan.spec.ts`: "P8 R3/R16/R17" diubah menjadi "… dengan Lihat contoh rekomendasi (R16 dibalik 30 Nov, UAT KY-01)": tombol ada di kartu kosong dengan copy MY-4, membuka halaman contoh berlabel "Ini contoh ilustratif", tiga kartu, tanpa permintaan `/api/` baru; kartu berisi rencana tidak menampilkan tombol contoh.
-10. `e2e/cca-wawancara.spec.ts`: karyawan tanpa penugasan → chip "Belum ada penugasan", tombol "Menunggu penugasan atasan" nonaktif, "Sekitar 10 menit, 4 pertanyaan singkat."; ditugaskan → "Ditugaskan atasan".
-11. `e2e/b16-cp.spec.ts`: header "Divisi · Departemen", departemen di sel; sub Keputusan "IT Service Delivery · Platform & Migration"; bukti "Terkonfirmasi" dan "Belum ada".
-12. `apps/web` tidak punya runner test unit (hanya Playwright, `package.json`), jadi `origin.ts`, `employee-card.ts`, dan `contoh.ts` diuji lewat e2e 6, 7, 9, 10 (terverifikasi).
+Web (Playwright e2e, API mock; `apps/web` tidak punya runner test unit, jadi `employee-card.ts`, `contoh.ts`, dan pemetaan asal diuji lewat e2e). E2E dijalankan dengan config lokal tak dikomit (port sendiri, `reuseExistingServer: false`) agar tidak menguji server worktree lain.
+6. `e2e/tna-gap.spec.ts`: `asal=dash` → "Dashboard utama" ke `/dash`; tanpa `asal` → "Training Needs".
+7. `e2e/core-competencies.spec.ts`: klik nama persyaratan → `/cc/gap?id=…&asal=ccvm`, h1, chip, KPI, breadcrumb kembali ke `/cc`; tab nilai → "Corporate Values"; asal salah tetap menemukan baris; "Ubah persyaratan" membuka panel ubah; id tak dikenal → galat.
+8. `e2e/b4-dna.spec.ts`: DN-8 kartu JF tanpa "kompetensi"; DN-15 kartu tingkat kosong tanpa teks tampak; DN-7 tautan untuk akun bertampilan admin ke `/admin/impor`, tidak ada untuk HR murni.
+9. `e2e/b8-karyawan.spec.ts`: "P8 R3/R16/R17" menjadi "… dengan Lihat contoh rekomendasi (R16 dibalik 30 Nov, KY-01)": copy MY-4, tombol membuka halaman contoh berlabel "Ini contoh ilustratif", tiga kartu, tanpa permintaan `/api/` baru; kartu berisi rencana tanpa tombol contoh.
+10. `e2e/cca-wawancara.spec.ts`: karyawan tanpa penugasan → chip, kalimat, tombol nonaktif, "Sekitar 10 menit, 4 pertanyaan singkat."; ditugaskan → "Ditugaskan atasan" + batas waktu.
+11. `e2e/b16-cp.spec.ts`: header "Divisi · Departemen", departemen di sel; sub Keputusan; bukti "Terkonfirmasi" dan "Belum ada".
 
 ## 10. Daftar perubahan berkas (checklist)
 
-- [ ] `CONTEXT.md` istilah (langkah 0, sudah)
-- [ ] `apps/api/migrations/20261130030100-departemen-karyawan.js` (baru)
-- [ ] `apps/api/src/db/lna-stores.js` `promotion.people` + `importEmployees` department
-- [ ] `apps/api/src/modules/imports/kinds/employees.js` kolom Departemen
-- [ ] `apps/api/src/modules/lim/reinterview-rules.js` `reinterviewVerdict`
-- [ ] `apps/api/src/db/lim-stores.js` `latestReinterviewScores`
-- [ ] `apps/api/src/modules/dna/career-routes.js` department + reinterview
-- [ ] `apps/api/src/modules/dna/index.js` teruskan `entitlements`
-- [ ] `apps/api/src/app.js` `entitlements` di `deps`
-- [ ] `apps/api/src/modules/cca/index.js` `questionCount`
-- [ ] test API (unit verdict, dna-career, cca, imports)
-- [ ] `apps/web/src/screens/b5-tna/origin.ts` (baru) + `TnaGapView.vue`
-- [ ] `apps/web/src/screens/b3-dashboard/DashboardView.vue` `asal: 'dash'`
+- [x] `CONTEXT.md` istilah (langkah 0)
+- [x] `apps/api/migrations/20261130030100-departemen-karyawan.js`
+- [x] `apps/api/src/db/lna-stores.js` `promotion.people`, `people.get`, `importEmployees`
+- [x] `apps/api/src/modules/imports/kinds/employees.js` kolom Departemen
+- [x] `apps/api/src/modules/lim/reinterview-rules.js` `retentionOf`, `reinterviewVerdict`
+- [x] `apps/api/src/db/lim-stores.js` `latestReinterviewScores`
+- [x] `apps/api/src/modules/dna/career-routes.js`, `dna/index.js`, `app.js`
+- [x] `apps/api/src/modules/cca/index.js` `questionCount`
+- [x] test API (unit verdict, dna-career, cca, imports)
+- [ ] `apps/web/src/screens/b5-tna/TnaGapView.vue`, `b3-dashboard/DashboardView.vue`
 - [ ] `apps/web/src/screens/b10-core-competencies/RequirementGapView.vue` (baru), `routes.ts`, `RequirementsTab.vue`
-- [ ] `apps/web/src/screens/b10-core-competencies/employee-card.ts` (baru) + `InterviewAssignmentView.vue`, `apps/web/src/api/cca.ts` (`questionCount`)
-- [ ] `apps/web/src/screens/b4-dna/DevelopmentNeedsView.vue` DN-7/8/15
-- [ ] `apps/web/src/screens/b8-karyawan/MyResultsView.vue`, `routes.ts`, `ContohRekomendasiView.vue` + `contoh.ts` (baru)
+- [ ] `apps/web/src/screens/b10-core-competencies/employee-card.ts` (baru), `InterviewAssignmentView.vue`, `apps/web/src/api/cca.ts`
+- [ ] `apps/web/src/screens/b4-dna/DevelopmentNeedsView.vue`
+- [ ] `apps/web/src/screens/b8-karyawan/MyResultsView.vue`, `routes.ts`, `ContohRekomendasiView.vue`, `contoh.ts` (baru)
 - [ ] `apps/web/src/screens/b16-cp/CareerPromotionView.vue`, `api.ts`
-- [ ] e2e: tna-gap, cc, dna, b8-karyawan, aiv, cp
-- [ ] `docs/designs/paritas-mockup/p8-keputusan-r1-r22.md` R16 dibalik; `README.md` R16; `p5-lna.md` K-P5-1 diganti
-- [ ] `docs/designs/paritas-mockup/gaps-lna.md`, `gaps-peran.md`, `gaps-modul.md` baris → **Ditutup** ([poc30-pc.md](../poc30-pc.md))
-- [ ] `docs/designs/poc30-pc-pr.md` (langkah 7)
+- [ ] e2e 6–11
+- [ ] `p8-keputusan-r1-r22.md` R16, `README.md` R16, `p5-lna.md` K-P5-1, `gaps-lna.md`/`gaps-peran.md`/`gaps-modul.md` → **Ditutup**
+- [ ] `docs/designs/poc30-pc-pr.md`
 
 ## 11. Verifikasi
 
-`npm run lint -w apps/api`; migrasi naik-turun-naik; `npm test -w apps/api`; `npm run lint -w apps/web`; `npm run build -w apps/web`; `npm run e2e -w apps/web -- --trace off`.
+`npm run lint -w apps/api`; migrasi naik-turun-naik; `npm test -w apps/api`; `npm run lint -w apps/web`; `npm run build -w apps/web`; e2e dengan config lokal port terpisah.
 
 ## 12. Bahaya merge (untuk sesi induk)
 
-*   `users.department` dipakai P-A (seed A5). Bila P-A juga menambah kolom departemen, pakai kolom ini dan hapus yang ganda.
-*   `DashboardView.vue` (P-B D4) satu baris; `CareerPromotionView.vue` (P-B B1 breadcrumb CP) beberapa sel tabel; `CONTEXT.md` (P-B, P-D juga menambah istilah); `app.js` satu baris `deps`.
+*   `users.department`: pemilik P-C; P-A tidak menambah kolom (keputusan sesi induk).
+*   `DashboardView.vue` (P-B D4) satu baris; `CareerPromotionView.vue` (P-B B1) beberapa sel; `CONTEXT.md` (P-B, P-D juga menambah istilah); `app.js` satu baris `deps`.
 
-## 13. Triase review spek (langkah 3)
+## 13. Triase review spek (langkah 3, egm-resolve)
 
-(diisi setelah review ikan mas)
+Review empat lensa oleh sesi induk (ikan mas). Rincian per temuan di `poc30-pc-pr.md` bagian "Review egm".
 
-*Drafted with EGM (egm-draft, tanpa gerbang persetujuan interaktif: keputusan bisnis sudah di brief paket dan kartu user 30 Nov)*
+| # | Lensa | Berat | Temuan | Keputusan |
+| --- | --- | --- | --- | --- |
+| Z1/D1 | zoom-out, design | Berat | Verdict LIM terbuka untuk atasan lewat CP | PROPOSE FIX (keputusan sesi induk): khusus HR, atasan null + test (6.4) |
+| Z2 | zoom-out | Sedang | C1 melebar, mengganti K-P5-1 | PROPOSE FIX: dicatat sebagai keputusan triase eksplisit (6.1), `p5-lna.md` diberi catatan |
+| Z3/D2/R1 | zoom-out, design, readiness | Sedang | Impor: header tidak ada vs sel kosong | PROPOSE FIX: nilai lama dibiarkan vs null + test |
+| Z4 | zoom-out | Sedang | Kepemilikan kolom department | PROPOSE FIX: P-C pemilik (keputusan sesi induk) |
+| Z5/D3 | zoom-out, design | Ringan/Sedang | Satu fungsi retensi, urutan sama dengan LIM | PROPOSE FIX: `retentionOf` bersama; missing lebih dulu + test |
+| Z6 | zoom-out | Ringan | `entitlements` di deps global | PROPOSE FIX: disebut di 6.4 dan tabel 7 |
+| Z7 | zoom-out | Ringan | `questionCount` hanya karyawan | CONTEST: kartu karyawan juga untuk akun pimpinan/HR (`InterviewAssignmentView.vue` cabang `v-else`) |
+| Z8 | zoom-out | Ringan | `origin.ts` lintas layar | PROPOSE FIX: pemetaan per layar |
+| Z9 | zoom-out | Ringan | Potongan kode di spek | PROPOSE FIX: diganti antarmuka/perilaku |
+| Z10/D7 | zoom-out, design | Ringan | Isi contoh C5 domain klien | PROPOSE FIX: isi lintas industri, kode netral |
+| C1–C3 | comprehension | Sedang | Istilah proses, kode keputusan, konsep tampilan | PROPOSE FIX: tabel istilah di awal |
+| C4 | comprehension | Sedang | Skala skor, alasan "terbaru", agregat | PROPOSE FIX: 6.4 diperjelas |
+| C5–C11 | comprehension | Ringan | Field overview, ambang 20, jumlah API, baris mockup DN-8, sumber status AIV, kalimat tanya, checklist, label gaps-lna:113 | PROPOSE FIX semua |
+| D4 | design | Sedang | Rencana mana yang dihitung; sesi tanpa baris ukur | PROPOSE FIX: hanya rencana `active`; tanpa baris = missing + test |
+| D5 | design | Ringan | Asal tidak cocok grup | PROPOSE FIX: cari di kedua grup |
+| D6 | design | Ringan | DN-7 memicu ganti tampilan | PROPOSE FIX: dicatat (perilaku B0, E-07) |
+| D8 | design | Ringan | Andrian untuk `users`; ekspor memuat departemen | PROPOSE FIX: tabel 7; ekspor memuat `department` + test |
+| R2 | readiness | Sedang | Teks final AIV per status | PROPOSE FIX: tabel 6.3 |
+| R3 | readiness | Sedang | Cabang tombol contoh, `res.plan` null | PROPOSE FIX: 6.5 |
+| R4 | readiness | Ringan | `withNulls`, impor konstanta, tipe `reinterview`, `completedAt` | PROPOSE FIX (department ditangani eksplisit `?? null` + penanda `keepDepartment`, karena undefined bermakna "biarkan") |
+| R5 | readiness | Ringan | Gap 0, rujukan mockup | PROPOSE FIX: "0"; rujukan `M:1882-1885` |
+| R6 | readiness | Ringan | Kalimat catatan kosong DN-7 tanpa akses | DECLINE sebagian: kalimat penjelasan tetap (berguna untuk HR), hanya tautan yang digerbang |
+
+*Drafted with EGM (egm-draft; gerbang persetujuan interaktif diganti brief paket dan keputusan sesi induk, karena paket berjalan sebagai subagen)*
