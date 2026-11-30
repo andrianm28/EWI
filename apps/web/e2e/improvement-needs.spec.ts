@@ -30,6 +30,43 @@ async function login(page: Page, role: string, flags: Record<string, boolean> = 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigasi utama' })
 const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, json: body })
 
+// POC30 IN-8 review self: selama PATCH chip tetap terfokus (aria-disabled, bukan disabled) dan pilihan kedua diabaikan
+test('POC30 IN-8: fokus tetap di chip status selama dan sesudah simpan', async ({ page }) => {
+  let actions = structuredClone(ACTIONS)
+  let lepas: () => void = () => {}
+  const tahan = new Promise<void>((r) => { lepas = r })
+  const patch: unknown[] = []
+  await page.route('**/api/ina/**', async (r) => {
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/ina/, '')
+    const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: actions, kpis: KPIS, meta: { level: 'manage', hiddenIndividual: 0 } })
+    if (path === '/actions/a-2' && method === 'PATCH') {
+      patch.push(r.request().postDataJSON())
+      await tahan
+      actions = actions.map((a) => (a.id === 'a-2' ? { ...a, status: 'done' } : a))
+      return json(r, { data: actions[1] })
+    }
+    if (path === '/verifications') return json(r, { data: [] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await nav(page).getByRole('link', { name: 'Improvement Needs' }).click()
+  const chip = page.getByRole('button', { name: /^Status Forum umpan balik bulanan:/ })
+  await chip.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(chip).toHaveAttribute('aria-disabled', 'true')
+  await expect(chip).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  lepas()
+  await expect(chip).toHaveAccessibleName(/: Selesai\. Ubah status$/)
+  await expect(chip).toBeFocused()
+  await expect(chip).not.toHaveAttribute('aria-disabled', 'true')
+  expect(patch).toEqual([{ status: 'done' }])
+})
+
 test('HR: KPI, tabel tindakan, ubah status, tambah tindakan, dan akses atasan', async ({ page }) => {
   let actions = structuredClone(ACTIONS)
   const sent: Record<string, unknown>[] = []
