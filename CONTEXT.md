@@ -84,6 +84,10 @@ _Avoid_: admin HR, admin klien
 Satu dari delapan modul ELGOS (misalnya Training Needs) yang dinyalakan atau dimatikan Super Admin untuk satu tenant.
 _Avoid_: fitur, submodul (submodul adalah istilah lama untuk CCA/DNA/TNA/INA)
 
+**Akses awal**:
+Label pada modul tenant yang masih dalam tahap akses awal. Hanya label: tidak memberi atau menahan akses, dan tidak menggantikan langganan.
+_Avoid_: beta, pratinjau
+
 **Konfigurasi platform**:
 Kebijakan yang berlaku untuk semua tenant, misalnya batas waktu sesi dan target kesepakatan AI–HR.
 _Avoid_: pengaturan tenant (itu milik satu tenant)
