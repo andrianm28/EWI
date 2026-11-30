@@ -164,7 +164,7 @@ test('b4Open: HR + role_leader di tampilan Atasan diarahkan ke POC; di tampilan 
   state.role = 'hr_admin'; state.view = 'hr'
   await page.reload()
   await page.goto('/dna')
-  expect(new URL(page.url()).pathname).toBe('/dna')
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/dna$/)
   await expect(page.getByTestId('dn-jobs')).toBeVisible()
 })
 
