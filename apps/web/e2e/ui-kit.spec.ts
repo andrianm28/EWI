@@ -157,6 +157,18 @@ test('sakelar: peran switch, aria-checked berubah lewat klik dan Space, nonaktif
   await expect(mati).toHaveAttribute('aria-checked', 'false')
 })
 
+// Review egm integrasi (WCAG 1.4.11): kenop dan batas trek berkontras >= 3:1 di kedua keadaan (pola M3: kenop mati = outline,
+// kenop menyala = on-primary, trek mati bergaris outline).
+test('sakelar: kenop dan batas trek memakai token berkontras, mati dan menyala', async ({ page }) => {
+  const sw = page.getByRole('switch', { name: 'Contoh modul aktif' })
+  const kenop = sw.locator('i')
+  await expect(sw).toHaveAttribute('aria-checked', 'false')
+  await expect(kenop).toHaveCSS('background-color', 'rgb(115, 119, 127)')
+  await expect(sw).toHaveCSS('box-shadow', 'rgb(115, 119, 127) 0px 0px 0px 1px inset')
+  await sw.click()
+  await expect(kenop).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+})
+
 // POC30 B5 (IN-8): menu tombol bersama, pola APG menu button (modern-web-guidance `menu`)
 test('menu: Tab tidak membuka, ArrowDown masuk, panah melingkar, Home/End, Enter memilih, Escape menutup', async ({ page }) => {
   const pemicu = page.getByRole('button', { name: 'Contoh menu status' })
