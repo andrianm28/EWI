@@ -21,6 +21,8 @@ test('parseTanggal menolak tanggal yang tidak sah atau ambigu', () => {
     // triase review: format angka (hari/bulan ambigu) dan nama bulan Inggris ditolak
     '20/01/2027', '01/02/2027', '20-1-2027', '5 Oct 2027', '24 Dec 2026', '1 May 2027', '17 Aug 2027',
     // kunci bawaan objek bukan nama bulan
-    '20 constructor 2027', '20 tostring 2027', '20 __proto__ 2027'])
+    '20 constructor 2027', '20 tostring 2027', '20 __proto__ 2027',
+    // code-review Spec: ISO wajib dua digit, titik hanya setelah singkatan, tahun empat digit tanpa nol depan
+    '2027-1-5', '20 januari. 2027', '20 Jan 0999', '0999-01-20', '20 Jan 0000'])
     expect(parseTanggal(s), s).toBeNull()
 })
