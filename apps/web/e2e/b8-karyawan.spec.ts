@@ -297,7 +297,7 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI; galat diumumkan', async 
   await mockApi(page, (req) => {
     if (!cocok(req, 'POST /my/elitementor/launch')) return undefined
     sent.push(req.body)
-    if (gagal) return { status: 409, json: { error: { code: 'TOOL_UNAVAILABLE', message: 'EliteMentor sedang tidak tersedia untuk organisasi Anda' } } }
+    if (gagal) return { status: 409, json: { error: { code: 'TOOL_UNAVAILABLE', message: 'EliteMentor sedang tidak tersedia untuk perusahaan Anda' } } }
     return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
   })
   await page.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))

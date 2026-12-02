@@ -87,7 +87,7 @@ async function loginAs(page: Page, o: Opts = {}): Promise<Sent[]> {
     return ok(r, [])
   })
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -215,7 +215,7 @@ test('karyawan: melihat penugasannya sendiri; flag mati menampilkan catatan', as
 test('karyawan: wawancara belum diaktifkan', async ({ page }) => {
   await loginAs(page, { role: 'learner', featureDisabled: true })
   await page.goto('/aiv')
-  await expect(page.getByText('Wawancara AI Core Competencies belum diaktifkan untuk organisasi Anda.')).toBeVisible()
+  await expect(page.getByText('Wawancara AI Core Competencies belum diaktifkan untuk perusahaan Anda.')).toBeVisible()
 })
 
 // Paritas P3 (docs/designs/paritas-mockup/p3-komponen-bersama.md): kartu Agen AI, breadcrumb, dan baris klik

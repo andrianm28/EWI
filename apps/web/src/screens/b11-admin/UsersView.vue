@@ -119,7 +119,7 @@ const setStatus = (u: AdminUser, status: 'active' | 'disabled') => act(async () 
   <AppShell>
     <AdminLinks current="users" />
     <h1 class="el-h1">Pengguna &amp; peran</h1>
-    <p class="el-muted adm__lead">Admin tenant mengelola akun dan peran di perusahaannya saja. Data tidak terlihat oleh tenant lain.</p>
+    <p class="el-muted adm__lead">Admin mengelola akun dan peran karyawan perusahaan.</p>
 
     <UiNote v-if="loadError" tone="critical">{{ loadError }}</UiNote>
     <p v-else-if="loading" class="el-muted">Memuat pengguna…</p>
