@@ -70,7 +70,7 @@ async function gateway(page: Page, { gagal = false, pesanAuth }: { gagal?: boole
       const m = JSON.parse(String(raw))
       diterima.push(m)
       if (m.type === 'auth') {
-        if (sisaGagal > 0) { sisaGagal -= 1; kirim({ type: 'error', code: 'VOICE_UNAVAILABLE', message: 'Wawancara suara sedang tidak tersedia.' }); ws.close({ code: 1000 }); return }
+        if (sisaGagal > 0) { sisaGagal -= 1; kirim({ type: 'error', code: 'VOICE_UNAVAILABLE', message: 'Wawancara suara sedang tidak tersedia. Lanjutkan dengan mengetik.' }); ws.close({ code: 1000 }); return }
         if (pesanAuth) { kirim(pesanAuth); return }
         kirim({ type: 'ready' })
         kirim({ type: 'caption', speaker: 'ai', text: 'Halo, apa kendala' })
@@ -164,7 +164,7 @@ test('Ketik saja pindah ke mode teks; sambungan suara gagal pindah otomatis deng
 test('ended provider (gateway gagal) -> teks dengan pesan dan Kembali ke suara', async ({ page }) => {
   const { terkirim } = await setup(page, 'boleh', { gagal: true })
   await setujuSuara(page)
-  await expect(page.getByText('Wawancara suara sedang tidak tersedia. Anda bisa melanjutkan dengan mengetik.')).toBeVisible()
+  await expect(page.getByText('Wawancara suara sedang tidak tersedia. Anda bisa melanjutkan dengan mengetik.', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Kembali ke suara' }).click()
   await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
