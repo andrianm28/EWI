@@ -6,7 +6,7 @@ const FLAGS = { 'module.dna': true, 'module.tna': true, 'admin.tenant': true }
 const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, json: body })
 
 const USERS = [
-  { id: 'u-1', name: 'Admin Satu', email: 'tenant_admin@demo.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin Tenant', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false },
+  { id: 'u-1', name: 'Admin Satu', email: 'tenant_admin@demo.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false },
   { id: 'u-2', name: 'Karyawan A', email: 'a@demo.test', employeeId: 'E-1', role: 'learner', roleLabel: 'Karyawan', jobRoleId: 'j-1', jobRoleName: 'Engineer Service Delivery', careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: null, pendingLogin: true },
   { id: 'u-3', name: 'ETA', email: 'eta@demo.test', employeeId: null, role: 'eta_admin', roleLabel: 'Super Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-18T01:00:00Z', pendingLogin: false },
 ]
@@ -25,7 +25,7 @@ async function login(page: Page, role = 'tenant_admin', flags: Record<string, bo
   await page.route('**/api/me/access', (r) => r.fulfill({ json: { submodules: ['dna', 'tna'], flags } }))
   await page.route(/\/api\/(dna|tna)\//, (r) => r.fulfill({ json: { data: [] } }))
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -63,7 +63,7 @@ test('Admin Tenant mendarat di Pengguna & peran; undang, kirim ulang, dan nonakt
   await expect(page.getByRole('heading', { level: 1, name: 'Pengguna & peran' })).toBeVisible()
   await expect(page.getByTestId('usr-jumlah')).toHaveText('3 pengguna')
   // P7 ADM-1/3/4/5: tanpa baris pil AdminNav; tombol undang berikon; email mono 12px; nama satu baris
-  await expect(page.getByRole('navigation', { name: 'Layar Admin Tenant' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Layar Admin' })).toHaveCount(0)
   await expect(page.getByTestId('usr-undang').locator('.el-icon')).toHaveCount(1)
   await expect(page.getByRole('cell', { name: 'a@demo.test', exact: true }).locator('.el-mono')).toHaveCSS('font-size', '12px')
   await expect(page.getByRole('row').filter({ hasText: 'Admin Satu' }).locator('b.adm__nowrap')).toHaveCSS('white-space', 'nowrap')
@@ -115,7 +115,7 @@ test('Jabatan & kamus: daftar, nama kembar ditolak, lihat kamus', async ({ page 
   // P7 JOB-2/JOB-3: jumlah "—" tanpa kamus, sumber kosong copy mockup
   await expect(row('Sales')).toContainText('Belum ada lokakarya DACUM')
   await expect(row('Sales').getByRole('cell', { name: '–' }).first()).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Layar Admin Tenant' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Layar Admin' })).toHaveCount(0)
 
   await page.getByTestId('job-tambah').click()
   await page.getByLabel('Nama jabatan').fill('sales')
@@ -213,7 +213,7 @@ test('triase P7 ADM-1: Super Admin yang membuka layar admin lewat alamat mendapa
   await login(page, 'eta_admin')
   await expect(nav(page).getByRole('link', { name: 'Pengguna & peran' })).toHaveCount(0)
   await page.goto('/admin/pengguna')
-  const links = page.getByRole('navigation', { name: 'Layar Admin Tenant' })
+  const links = page.getByRole('navigation', { name: 'Layar Admin' })
   await expect(links.getByRole('link')).toHaveText(['Pengguna & peran', 'Jabatan & kamus kompetensi', 'Impor data & integrasi'])
   await expect(links.getByRole('link', { name: 'Pengguna & peran' })).toHaveAttribute('aria-current', 'page')
   await links.getByRole('link', { name: 'Jabatan & kamus kompetensi' }).click()
@@ -226,7 +226,7 @@ test('ADM-1 sesudah interim dicabut: HR yang membuka /admin/pengguna lewat alama
   await login(page, 'hr_admin')
   await page.goto('/admin/pengguna')
   await expect(page).not.toHaveURL(/\/admin\/pengguna$/)
-  await expect(page.getByRole('navigation', { name: 'Layar Admin Tenant' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Layar Admin' })).toHaveCount(0)
 })
 
 // Paritas P8 (docs/designs/paritas-mockup/p8-keputusan-r1-r22.md)

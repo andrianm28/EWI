@@ -22,7 +22,7 @@ async function loginAs(page: Page, o: Opts = {}) {
     ? r.fulfill({ status: o.status, json: { error: { code: 'X', message: 'Layanan sedang gangguan' } } })
     : r.fulfill({ json: { data: o.dashboard ?? HR_DATA } })))
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()

@@ -69,6 +69,8 @@ function loadConfig(env = process.env) {
     dbSchema: env.DB_SCHEMA || 'ewi',
     // Daftar organisasi di halaman login. Hanya untuk dev/staging: di produksi daftar klien tidak boleh terbuka publik.
     loginTenantPicker: env.LOGIN_TENANT_PICKER === 'true',
+    // Masukan demo 2 Des: kode perusahaan bawaan di halaman login, supaya pengguna cukup mengisi email (kolom disembunyikan)
+    loginDefaultTenant: (env.LOGIN_DEFAULT_TENANT || '').trim() || null,
     // PK-06: penyedia AI teks. stub = tiruan deterministik (test/dev), bedrock = Amazon Bedrock (PD-1 A, PD-2 A)
     aiProvider: ai.provider,
     ai,

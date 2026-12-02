@@ -89,7 +89,7 @@ async function assign(rows: TeamRow[], dueDate: string) {
       <UiErrorSummary v-if="errors.length" :errors="errors" />
       <p v-if="notice" ref="noticeEl" role="status" tabindex="-1" class="el-muted">{{ notice }}</p>
       <p v-if="loading" class="el-muted">Memuat…</p>
-      <UiNote v-else-if="disabled" tone="warning">Wawancara AI Core Competencies belum diaktifkan untuk organisasi Anda.</UiNote>
+      <UiNote v-else-if="disabled" tone="warning">Wawancara AI Core Competencies belum diaktifkan untuk perusahaan Anda.</UiNote>
 
       <template v-else-if="data">
         <InterviewFlow :active="asLeader ? 2 : 3" />

@@ -28,7 +28,7 @@ async function setup(page: Page, { switchStatus = 200 }: { switchStatus?: number
     return r.fulfill({ json: { token: 'tok-karyawan', user: { ...base, role: 'learner', view: 'karyawan' } } })
   })
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill('hr@demo.test')
   await page.getByLabel('Kata sandi').fill('x')
   await page.getByRole('button', { name: 'Masuk', exact: true }).click()

@@ -25,6 +25,8 @@ const sentTo = ref('')
 const stepHeading = ref<HTMLElement | null>(null)
 // Daftar organisasi hanya tersedia bila API mengizinkan (LOGIN_TENANT_PICKER, dev/staging). Selain itu input teks.
 const tenants = ref<{ slug: string; name: string }[]>([])
+// true bila perusahaan sudah diketahui (?org=, LOGIN_DEFAULT_TENANT, atau satu-satunya pilihan): kolomnya tidak ditampilkan
+const orgKnown = ref(false)
 // Bila API tidak bisa ditanya, anggap link email saja (tanpa sandi, tanpa SSO)
 const passwordEnabled = ref(false)
 const ssoEnabled = ref(false)
@@ -34,13 +36,14 @@ const expiredText = computed(() => (route.query.alasan === 'sesi-diam'
   ? 'Sesi Anda berakhir karena tidak aktif. Silakan masuk lagi.'
   : 'Sesi Anda sudah berakhir. Silakan masuk lagi.'))
 
-interface Methods { password?: boolean; emailLink?: boolean; sso?: boolean; tenantPicker?: boolean }
+interface Methods { password?: boolean; emailLink?: boolean; sso?: boolean; tenantPicker?: boolean; defaultTenant?: string }
 // Kata sandi ditentukan lingkungan (tanpa organisasi); SSO ditentukan flag organisasi, jadi ditanya terpisah.
 // C10 demo 25 Nov: daftar organisasi hanya diminta bila API menyatakan tersedia (tanpa panggilan 404 di /login).
 async function loadMethods() {
   let m: Methods = {}
   try { m = await api<Methods>('/auth/methods') } catch { /* anggap link email saja */ }
   passwordEnabled.value = m.password === true
+  if (!tenant.value && typeof m.defaultTenant === 'string') tenant.value = m.defaultTenant
   if (m.tenantPicker === true) {
     try { tenants.value = (await api<{ data: { slug: string; name: string }[] }>('/auth/tenants')).data } catch { tenants.value = [] }
   }
@@ -54,6 +57,8 @@ async function loadSso() {
 onMounted(async () => {
   await loadMethods()
   if (tenants.value.length === 1 && !tenant.value) tenant.value = tenants.value[0]!.slug
+  // Masukan demo 2 Des (Pak Eji): perusahaan yang sudah diketahui tidak ditanyakan lagi; layar masuk seperti SaaS biasa
+  orgKnown.value = !!tenant.value.trim()
   await loadSso()
 })
 
@@ -72,7 +77,7 @@ function target() {
 
 function requireFields(withPassword: boolean) {
   const list: { message: string; fieldId: string }[] = []
-  if (!tenant.value.trim()) list.push({ message: 'Isi organisasi Anda', fieldId: 'org' })
+  if (!tenant.value.trim()) list.push({ message: 'Isi kode perusahaan Anda', fieldId: 'org' })
   if (!email.value.trim()) list.push({ message: 'Isi email kerja Anda', fieldId: 'em' })
   if (withPassword && !password.value) list.push({ message: 'Isi kata sandi', fieldId: 'pw' })
   errors.value = list
@@ -148,12 +153,12 @@ async function sso() {
       <div v-if="expired" data-testid="session-expired"><UiNote tone="warning">{{ expiredText }}</UiNote></div>
       <UiErrorSummary :errors="errors" />
 
-      <UiField id="org" v-slot="{ attrs }" label="Organisasi" :error="fieldError('org')">
+      <UiField v-if="!orgKnown" id="org" v-slot="{ attrs }" label="Kode perusahaan" :error="fieldError('org')">
         <select v-if="tenants.length" v-bind="attrs" v-model="tenant" name="tenant" class="el-input lg-w" autocomplete="organization">
-          <option value="" disabled>Pilih organisasi</option>
+          <option value="" disabled>Pilih perusahaan</option>
           <option v-for="t in tenants" :key="t.slug" :value="t.slug">{{ t.name }}</option>
         </select>
-        <input v-else v-bind="attrs" v-model="tenant" name="tenant" class="el-input lg-w" placeholder="kode organisasi" autocomplete="organization" />
+        <input v-else v-bind="attrs" v-model="tenant" name="tenant" class="el-input lg-w" placeholder="kode perusahaan" autocomplete="organization" />
       </UiField>
       <UiField id="em" v-slot="{ attrs }" label="Email kerja" :error="fieldError('em')">
         <input v-bind="attrs" v-model="email" name="email" type="email" class="el-input lg-w" placeholder="nama@perusahaan.com" autocomplete="email" />

@@ -20,10 +20,10 @@ test('panel kepercayaan memakai klaim UU PDP saja, tanpa kartu demo, dengan cata
   await expect(page.getByText('Dirancang mengikuti UU PDP No. 27/2022')).toBeVisible()
   await expect(page.getByText(/OJK/)).toHaveCount(0)
   await expect(page.getByText(/khusus demo/i)).toHaveCount(0)
-  await expect(page.getByText('Sesi dienkripsi · percobaan masuk dicatat di log audit tenant')).toBeVisible()
+  await expect(page.getByText('Sesi dienkripsi · percobaan masuk dicatat di log audit')).toBeVisible()
 })
 
-test('?org= mengisi organisasi; tombol SSO hanya muncul bila organisasi itu menyalakan SSO', async ({ page }) => {
+test('?org= mengisi perusahaan tanpa menampilkan kolomnya; tombol SSO hanya muncul bila perusahaan itu menyalakan SSO', async ({ page }) => {
   await mockBase(page, { sso: true })
   let ssoBody: unknown = null
   await page.route('**/api/auth/sso/start', async (r) => {
@@ -31,7 +31,8 @@ test('?org= mengisi organisasi; tombol SSO hanya muncul bila organisasi itu meny
     await r.fulfill({ status: 501, json: { error: { code: 'SSO_NOT_CONFIGURED', message: 'SSO perusahaan belum dihubungkan. Masuk lewat link email.' } } })
   })
   await page.goto('/login?org=demo')
-  await expect(page.getByLabel('Organisasi')).toHaveValue('demo')
+  await expect(page.getByLabel('Email kerja')).toBeVisible()
+  await expect(page.getByLabel('Kode perusahaan')).toHaveCount(0)
   const ssoBtn = page.getByRole('button', { name: 'Masuk dengan SSO perusahaan' })
   await expect(ssoBtn).toBeVisible()
   await ssoBtn.click()
@@ -45,7 +46,7 @@ test('tanpa SSO: tombol SSO tidak ada; kolom kosong ditandai di ringkasan galat'
   await expect(page.getByRole('button', { name: 'Masuk dengan SSO perusahaan' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Kirim link masuk' }).click()
   const summary = page.getByRole('alert')
-  await expect(summary).toContainText('Isi organisasi Anda')
+  await expect(summary).toContainText('Isi kode perusahaan Anda')
   await expect(summary).toContainText('Isi email kerja Anda')
   await summary.getByRole('link', { name: 'Isi email kerja Anda' }).click()
   await expect(page.getByLabel('Email kerja')).toBeFocused()
@@ -61,7 +62,7 @@ test('tanpa verifikasi dua langkah: link email yang ditukar langsung masuk, tanp
 })
 
 // Paritas P4 (docs/designs/paritas-mockup/p4-login.md): langkah 2 dan /masuk memakai tata letak login mockup.
-const pesanTerkirim = 'Bila email terdaftar di organisasi ini, link masuk sudah dikirim. Periksa kotak masuk Anda.'
+const pesanTerkirim = 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.'
 
 test('P4 L2: setelah kirim link, panel kanan berganti ke "Periksa email Anda" dengan Kirim ulang dan Kembali', async ({ page }) => {
   await mockBase(page)
@@ -82,7 +83,7 @@ test('P4 L2: setelah kirim link, panel kanan berganti ke "Periksa email Anda" de
   await expect(page.getByLabel('Email kerja')).toHaveCount(0)
   await expect(page.getByLabel('Kata sandi')).toHaveCount(0)
   await expect(page.getByLabel('Kode verifikasi')).toHaveCount(0)
-  await expect(page.getByText('Sesi dienkripsi · percobaan masuk dicatat di log audit tenant')).toBeVisible()
+  await expect(page.getByText('Sesi dienkripsi · percobaan masuk dicatat di log audit')).toBeVisible()
 
   await expect(page.locator('#isi-login')).toContainText('Bila hr@demo.test terdaftar')
   await page.getByRole('button', { name: 'Kirim ulang' }).click()
@@ -95,7 +96,7 @@ test('P4 L2: setelah kirim link, panel kanan berganti ke "Periksa email Anda" de
   await expect(page.getByRole('heading', { level: 1, name: 'Masuk ke ELGOS' })).toBeVisible()
   await expect(page.getByLabel('Email kerja')).toHaveValue('hr@demo.test')
   await expect(page.getByLabel('Email kerja')).toBeFocused()
-  await expect(page.getByLabel('Organisasi')).toHaveValue('demo')
+  await expect(page.getByLabel('Kode perusahaan')).toHaveCount(0)
 })
 
 test('P4 L2: kirim ulang ditolak server, galat tampil di ringkasan langkah 2', async ({ page }) => {
@@ -121,7 +122,7 @@ test('P4 L1: /masuk memakai tata letak login dua panel, UiButton, dan meta mono 
   await expect(page.getByRole('heading', { level: 1, name: 'Masuk ke ELGOS' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Lanjutkan masuk' })).toHaveClass(/el-btn--filled/)
   await expect(page.getByRole('link', { name: 'Ke halaman login' })).toHaveClass(/el-btn--text/)
-  await expect(page.locator('.el-audit')).toHaveText('Sesi dienkripsi · percobaan masuk dicatat di log audit tenant')
+  await expect(page.locator('.el-audit')).toHaveText('Sesi dienkripsi · percobaan masuk dicatat di log audit')
   await expect(page.locator('[class*="slate"], [class*="bg-white"], [class*="blue-700"]')).toHaveCount(0)
 })
 
@@ -203,7 +204,7 @@ test('C10: daftar organisasi hanya diminta bila /auth/methods menyatakan tersedi
   await page.goto('/login')
   await methods
   await expect(page.getByRole('heading', { name: 'Masuk ke ELGOS' })).toBeVisible()
-  await expect(page.getByLabel('Organisasi')).toHaveJSProperty('tagName', 'INPUT')
+  await expect(page.getByLabel('Kode perusahaan')).toHaveJSProperty('tagName', 'INPUT')
   expect(asked).toEqual([])
 })
 
@@ -212,8 +213,25 @@ test('C10: picker menyala -> organisasi dipilih dari daftar', async ({ page }) =
   await page.route(/\/api\/auth\/methods(\?.*)?$/, (r) => r.fulfill({ json: { password: false, emailLink: true, sso: false, tenantPicker: true } }))
   await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [{ slug: 'demo', name: 'Demo' }, { slug: 'lain', name: 'Lain' }] } }))
   await page.goto('/login')
-  const org = page.getByLabel('Organisasi')
+  const org = page.getByLabel('Kode perusahaan')
   await expect(org).toHaveJSProperty('tagName', 'SELECT')
   await org.selectOption('lain')
   await expect(org).toHaveValue('lain')
+})
+
+// Masukan demo 2 Des (Pak Eji): layar masuk seperti SaaS biasa, tanpa keterangan yang menandakan multi tenant
+test('perusahaan bawaan dari API: hanya email yang diminta, tanpa kata tenant/organisasi/terisolasi', async ({ page }) => {
+  await mockBase(page)
+  await page.route(/\/api\/auth\/methods(\?.*)?$/, (r) => r.fulfill({ json: { password: false, emailLink: true, sso: false, tenantPicker: false, defaultTenant: 'elgos' } }))
+  let body: unknown = null
+  await page.route('**/api/auth/email-link', async (r) => { body = r.request().postDataJSON(); await r.fulfill({ status: 202, json: { message: 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.' } }) })
+  await page.goto('/login')
+  await expect(page.getByLabel('Email kerja')).toBeVisible()
+  await expect(page.getByLabel('Kode perusahaan')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText(/tenant|organisasi|terisolasi/i)
+  await page.getByLabel('Email kerja').fill('hr@demo.test')
+  await page.getByRole('button', { name: 'Kirim link masuk' }).click()
+  await expect(page.getByRole('heading', { name: 'Periksa email Anda' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/tenant|organisasi|terisolasi/i)
+  expect(body).toEqual({ tenant: 'elgos', email: 'hr@demo.test' })
 })
