@@ -2,7 +2,7 @@
 // Percakapan wawancara (mockup layar `iv`, langkah Wawancara). Mode teks: kotak jawaban. Mode suara (B19): slot
 // `masukan-suara` (panel suara) menggantikan kotak teks dan caption sementara tampil di luar log supaya pembaca layar
 // tidak dibanjiri potongan caption. Jawaban terakhir karyawan bisa diubah (V5) di kedua mode.
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { UiButton, UiChip } from '@/ui'
 import type { Mode, Turn } from './api'
 import './iv.css'
@@ -18,10 +18,30 @@ const emit = defineEmits<{
 }>()
 const text = ref('')
 
+// Kotak percakapan menggulir di dalam dirinya (tinggi dibatasi di iv.css), jadi halaman tidak memanjang ke bawah.
+// Pesan baru menggulir kotak ke bawah selama pengguna masih di dekat dasar; bila ia sedang membaca ke atas, posisinya dibiarkan.
+const logEl = ref<HTMLElement | null>(null)
+const stick = ref(true)
+function onScroll() {
+  const el = logEl.value
+  if (el) stick.value = el.scrollHeight - el.clientHeight - el.scrollTop < 48
+}
+function toBottom(smooth: boolean) {
+  const el = logEl.value
+  if (!el) return
+  const motion = smooth && typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollTo({ top: el.scrollHeight, behavior: motion ? 'smooth' : 'auto' })
+}
+onMounted(() => toBottom(false))
+watch(() => [props.turns.length, props.turns[props.turns.length - 1]?.text, props.pending?.text], () => {
+  if (stick.value) nextTick(() => toBottom(true))
+})
+
 function submit() {
   const answer = text.value.trim()
   if (!answer) return
   text.value = ''
+  stick.value = true
   // Bila server menolak (AI gagal), induk mengembalikan jawaban ke kotak teks untuk dikirim ulang
   emit('send', answer, (t) => { text.value = t })
 }
@@ -47,7 +67,7 @@ const askedCount = computed(() => props.turns.filter((t) => t.speaker === 'ai' &
     <h2 class="iv-h2">Percakapan</h2>
     <UiChip v-if="questionLimit">Pertanyaan {{ Math.min(askedCount, questionLimit) }} dari {{ questionLimit }}</UiChip>
   </div>
-  <div class="iv-chat" role="log" aria-live="polite" aria-label="Percakapan wawancara">
+  <div ref="logEl" class="iv-chat" role="log" tabindex="0" @scroll.passive="onScroll" aria-live="polite" aria-label="Percakapan wawancara">
     <div v-for="(t, i) in turns" :key="t.id ?? i" :class="['iv-msg', t.speaker === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`turn-${t.speaker}`">
       <small>{{ t.speaker === 'ai' ? AI_NAME : 'Anda' }}<template v-if="t.corrected"> · diubah</template></small>
       <form v-if="canEdit && editing && i === lastHumanIndex" class="iv-edit" @submit.prevent="saveEdit(t)">
