@@ -264,17 +264,38 @@ Empat reviewer goldfish (zoom-out ZO, comprehension CO, design DE, implementatio
 
 ## 13. Daftar perubahan berkas
 
-- [ ] `apps/api/migrations/20261208000100-dna-wawancara.js`
-- [ ] `apps/api/src/core/flags/index.js` (`DNA_INTERVIEW`)
-- [ ] `apps/api/src/core/consent/index.js` (`dna_validasi`, `dna_posisi`)
-- [ ] `apps/api/src/ai/index.js`, `prompts.js`, `stub-provider.js`, `bedrock-provider.js`
-- [ ] `apps/api/src/db/dna-interview-stores.js` (baru) dan pendaftarannya di `db/stores.js`
-- [ ] `apps/api/src/db/lna-stores.js` (saring `retired_at`, A10)
-- [ ] `apps/api/src/modules/dna/interview.js` (baru) dan pemasangan di `dna/index.js`
-- [ ] `apps/api/src/modules/employees/index.js` (ekspor A9)
-- [ ] `apps/api/tests/unit/dna-ai.test.js`, `apps/api/tests/integration/dna-wawancara.test.js`
-- [ ] `apps/web/src/content/consent.ts`
-- [ ] `apps/web/src/shell/menu.ts`
-- [ ] `apps/web/src/screens/b4-dna/` (`DevelopmentNeedsView.vue`, `routes.ts`, `api.ts`, `DnaInterviewView.vue`, `DnaInterviewSession.vue`, `DictionaryProposals.vue`, `ScoreProposals.vue`)
-- [ ] `apps/web/e2e/dn1-wawancara.spec.ts`, `apps/web/e2e/b4-dna.spec.ts`
-- [ ] `docs/designs/demo-25nov-aksi-mockup.md`, `docs/designs/b4-developmental-needs.md` (catatan C7 dan pensiun kompetensi)
+- [x] `apps/api/migrations/20261208000100-dna-wawancara.js`
+- [x] `apps/api/src/core/flags/index.js` (`DNA_INTERVIEW`)
+- [x] `apps/api/src/core/consent/index.js` (`dna_validasi`, `dna_posisi`)
+- [x] `apps/api/src/ai/index.js`, `prompts.js`, `stub-provider.js`, `bedrock-provider.js`
+- [x] `apps/api/src/db/dna-interview-stores.js` (baru) dan pendaftarannya di `db/stores.js`
+- [x] `apps/api/src/db/lna-stores.js` (saring `retired_at`, A10)
+- [x] `apps/api/src/modules/dna/interview.js` (baru) dan pemasangan di `dna/index.js`
+- [x] `apps/api/src/modules/employees/index.js` (ekspor A9)
+- [x] `apps/api/tests/unit/dna-ai.test.js`, `apps/api/tests/integration/dna-wawancara.test.js`
+- [x] `apps/web/src/content/consent.ts`
+- [x] `apps/web/src/shell/menu.ts`
+- [x] `apps/web/src/screens/b4-dna/` (`DevelopmentNeedsView.vue`, `routes.ts`, `api.ts`, `DnaInterviewView.vue`, `DnaInterviewSession.vue`, `DictionaryProposals.vue`, `ScoreProposals.vue`)
+- [x] `apps/web/e2e/dn1-wawancara.spec.ts`, `apps/web/e2e/b4-dna.spec.ts`
+- [x] `docs/designs/demo-25nov-aksi-mockup.md`, `docs/designs/b4-developmental-needs.md` (catatan C7 dan pensiun kompetensi)
+
+Tambahan saat implementasi: `apps/api/src/modules/imports/kinds/competencies.js` (aktifkan ulang kompetensi pensiun), `apps/api/src/modules/dashboard/index.js` (hitungan kamus belum sah tanpa yang pensiun), `apps/api/src/server.js` (penyapu 120 detik), `apps/web/src/api/dna-interview.ts`, `DnaInterviewSessionView.vue`.
+
+## 14. Review diff egm (8 Des) dan triase
+
+Agen `egm:egm-codebase-details` dan `egm:egm-implementation-readiness` membaca diff terhadap spek ini.
+
+| Temuan | Keparahan | Triase |
+|---|---|---|
+| Dua penerimaan usulan untuk kompetensi yang sama bisa deadlock: baris usulan dikunci sebelum kunci kamus | Tinggi | **Diperbaiki.** Kunci kamus (advisory) diambil dulu, baru UPDATE bersyarat. Test paralel baru: satu 200, saudaranya 409 `PROPOSAL_STALE`. Sebelum perbaikan test ini merah. |
+| Penyapu lintas tenant tidak mengecek flag; transkrip tenant yang mematikan flag tetap dikirim ke AI | Major | **Diperbaiki.** `sweep()` melewati tenant yang `dna.development` atau `dna.interview`-nya mati. |
+| `POST /score` membalas 202 sebelum klaim; dua klik bersamaan sama-sama 202 | Rendah | **Diperbaiki.** Klaim dilakukan di rute (`claimAndRun`); yang kalah 409. Test paralel. |
+| "Belum dinilai AI" ikut menampilkan penugasan yang sedang dinilai | Rendah | **Diperbaiki.** Klaim yang masih segar disaring. |
+| Hitungan kamus belum sah di dashboard ikut menghitung kompetensi pensiun | Sedang | **Diperbaiki** (`activeOnly`). |
+| Super Admin: spek meminta `INTERVIEW_CONTENT_PRIVATE`, mount `/api/dna` memberi `EMPLOYEE_CONTENT_PRIVATE` | Sedang | **Diterima.** Lebih ketat; dicatat di PR sebagai penyimpangan. |
+| `change`/`add` menulis SQL sendiri, bukan `updateCompetency`/`createCompetency` | Sedang | **Diterima.** Fungsi lama tidak menerima transaksi; menambahkannya mengubah kode bersama. Diserahkan ke Andrian. |
+| Impor hasil DNA masih mencocokkan nama kompetensi pensiun; reaktivasi berbasis jenjang | Rendah | **Ditunda** (catatan untuk Andrian). |
+| Kegagalan non-AI menjadi `SCORING_FAILED` dan keluar dari penyapu; lease 10 menit vs dua panggilan AI | Major/nit | **Diterima.** HR melihatnya di "Belum dinilai AI" dan bisa menilai ulang. Duplikasi usulan dicegah oleh `saveScores` bersyarat. |
+| Cakupan test: batas 60, ulangi setelah ringkasan, audit transkrip, superseded, migrasi up-down-up | Rendah | **Ditunda;** dicatat di PR. |
+
+Validasi alur terhadap mockup, BRD, dan FSD: `/mnt/project-files/elgos-eksekusi/dn1-wawancara-dna/validasi-sumber-8des.md`. Hasilnya: 5 keputusan sesuai, K2 sebagian (tahap atasan hanya ada di mockup), K6 dan K7 tanpa sumber, dan tidak ada yang bertentangan dengan BRD v1.1 atau FSD v0.4.

@@ -118,7 +118,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig });
   app.locals.analysis = deps.analysis;
   // DN-1: penilaian wawancara DNA karyawan di latar; app.locals.dnaInterview.drain() dipakai test, sweep() oleh server
-  deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig }) : null;
+  deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, flags }) : null;
   app.locals.dnaInterview = deps.dnaScoring;
   // B19: gateway suara. server.js memasang upgrade WS lewat app.locals.voice.attach(server); test integrasi juga.
   deps.voice = createVoiceModule({ config, stores, flags, entitlements, sessions, policy, audit, aiConfig: deps.aiConfig, provider: voiceProvider });

@@ -253,6 +253,23 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect(gap.gap.items.map((x) => x.name)).not.toContain('Dokumentasi tiket');
   });
 
+  it('dua usulan untuk kompetensi yang sama diterima bersamaan: satu diterima, saudaranya stale, tanpa deadlock (A5)', async () => {
+    const tmp = (await send('post', '/competencies', { kind: 'job', jobRoleId: role.id, name: 'Kompetensi kembar' }, 'hr')).body.data;
+    await stores.dnaInterview.insertDictionaryProposals(tenant.id, leaderB, role.id, [
+      { kind: 'change', competencyId: tmp.id, competencyName: 'Kompetensi kembar', requiredScore: 2, reason: 'a' },
+      { kind: 'retire', competencyId: tmp.id, competencyName: 'Kompetensi kembar', reason: 'b' },
+    ]);
+    const twins = (await get(iv(`/dictionary-proposals?jobRoleId=${role.id}`), 'hr')).body.data.filter((p) => p.competencyName === 'Kompetensi kembar');
+    expect(twins).toHaveLength(2);
+    const rs = await Promise.all(twins.map((p) => send('post', iv(`/dictionary-proposals/${p.id}/decision`), { decision: 'accept' }, 'hr')));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(rs.find((r) => r.status === 409).body.error.code).toBe('PROPOSAL_STALE');
+    const [rows] = await db.query('SELECT status FROM dna_dictionary_proposals WHERE tenant_id = :t AND competency_id = :c ORDER BY status',
+      { replacements: { t: tenant.id, c: tmp.id } });
+    expect(rows.map((x) => x.status)).toEqual(['accepted', 'stale']);
+    await send('post', `/job-roles/${role.id}/dictionary/approve`, {}, 'hr');
+  });
+
   it('usulan atas kompetensi yang sudah dihapus: 409 PROPOSAL_STALE; impor ulang nama pensiun mengaktifkannya (A5, A10)', async () => {
     const tmp = (await send('post', '/competencies', { kind: 'job', jobRoleId: role.id, name: 'Sementara' }, 'hr')).body.data;
     await stores.dnaInterview.insertDictionaryProposals(tenant.id, leaderB, role.id, [
@@ -267,7 +284,7 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
       expect(r.status).toBe(409);
       expect(r.body.error.code).toBe('PROPOSAL_STALE');
     }
-    expect((await get(iv(`/dictionary-proposals?jobRoleId=${role.id}&status=stale`), 'hr')).body.data).toHaveLength(2);
+    expect((await get(iv(`/dictionary-proposals?jobRoleId=${role.id}&status=stale`), 'hr')).body.data.filter((p) => p.competencyName !== 'Kompetensi kembar')).toHaveLength(2);
 
     const kind = getKind('dna_competencies');
     const ctx = { stores, tenantId: tenant.id, options: { jobRoleId: role.id } };
@@ -356,8 +373,11 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     const unscored = await get(iv(`/assignments/unscored?jobRoleId=${role.id}`), 'hr');
     expect(unscored.body.data).toEqual([expect.objectContaining({ id, user: { id: u.budi, name: 'Nama budi' }, scoringError: 'AI_UNAVAILABLE' })]);
     fail.assess = false;
-    const again = await send('post', iv(`/assignments/${id}/score`), {}, 'hr');
-    expect(again.status).toBe(202);
+    // klaim di rute: dua "Nilai ulang" bersamaan = satu 202, satu 409
+    const both = await Promise.all([0, 1].map(() => send('post', iv(`/assignments/${id}/score`), {}, 'hr')));
+    expect(both.map((r) => r.status).sort()).toEqual([202, 409]);
+    // sedang dinilai (klaim segar) tidak tampil sebagai "belum dinilai"
+    expect((await get(iv(`/assignments/unscored?jobRoleId=${role.id}`), 'hr')).body.data).toEqual([]);
     await drain();
     expect((await get(iv(`/assignments/unscored?jobRoleId=${role.id}`), 'hr')).body.data).toEqual([]);
     expect((await send('post', iv(`/assignments/${id}/score`), {}, 'hr')).status).toBe(409);

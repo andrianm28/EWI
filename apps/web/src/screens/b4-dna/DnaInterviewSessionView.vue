@@ -12,7 +12,7 @@ const back = () => router.push({ name: 'dna-aiv' })
 
 <template>
   <AppShell>
-    <UiBreadcrumb :items="[{ label: 'Learning Needs Analysis' }, { label: 'Wawancara AI', to: { name: 'dna-aiv' } }, { label: 'Sesi' }]" />
+    <UiBreadcrumb :items="[{ label: 'Learning Needs Analysis' }, { label: 'Developmental Needs' }, { label: 'Wawancara AI', to: { name: 'dna-aiv' } }, { label: 'Sesi' }]" />
     <h1 class="el-h1">Wawancara AI · Developmental Needs</h1>
     <UiCard><DnaInterviewSession :key="id" :assignment-id="id" @close="back" /></UiCard>
   </AppShell>

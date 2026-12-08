@@ -78,7 +78,7 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
       const assessments = await stores.dna.assessmentsFor(tenantId, ids);
       for (const a of assessments) analyzed.add(a.userId);
       kpis.competencyGaps = await competencyGapCount(stores, tenantId, people, assessments);
-      if (isHr) unapproved = (await stores.dna.listCompetencies(tenantId)).filter((c) => !c.approvedAt).length;
+      if (isHr) unapproved = (await stores.dna.listCompetencies(tenantId, { activeOnly: true })).filter((c) => !c.approvedAt).length;
     }
 
     if (tnaOn) {

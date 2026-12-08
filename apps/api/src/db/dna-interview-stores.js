@@ -260,6 +260,12 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
     async decideDictionaryProposal(tenantId, id, { decision, userId, defaults }) {
       return tx(async (t) => {
         const target = decision === 'accept' ? 'accepted' : 'rejected';
+        // kunci kamus DULU, baru kunci baris usulan: urutan yang sama di semua transaksi mencegah deadlock (40P01)
+        // saat dua usulan untuk kompetensi yang sama diterima bersamaan
+        const head = await one('SELECT job_role_id AS "jobRoleId" FROM dna_dictionary_proposals WHERE tenant_id = :tenantId AND id = :id', { tenantId, id }, t);
+        if (!head) return null;
+        await sequelize.query(`SELECT pg_advisory_xact_lock(hashtext('dna-dictionary:' || :tenantId || ':' || :jobRoleId))`,
+          { replacements: { tenantId, jobRoleId: head.jobRoleId }, transaction: t });
         const p = await returning(
           `UPDATE dna_dictionary_proposals SET status = :target, decided_by = :userId, decided_at = now()
             WHERE tenant_id = :tenantId AND id = :id AND status = 'pending'
@@ -272,9 +278,6 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
           return { status: STALE, competencyId: p.competencyId };
         };
         let competencyId = p.competencyId;
-        // satu keputusan per kamus sekaligus: dua "add" bernama sama yang diterima bersamaan tidak sama-sama lolos
-        await sequelize.query(`SELECT pg_advisory_xact_lock(hashtext('dna-dictionary:' || :tenantId || ':' || :jobRoleId))`,
-          { replacements: { tenantId, jobRoleId: p.jobRoleId }, transaction: t });
         if (p.kind === 'add') {
           const dup = await one(
             `SELECT c.id FROM lna_competencies c WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
@@ -421,7 +424,9 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
         `SELECT a.id, a.assignee_id AS "userId", u.name AS "userName", a.completed_at AS "completedAt", a.scoring_error AS "scoringError"
            FROM dna_assignments a JOIN users u ON u.id = a.assignee_id AND u.tenant_id = a.tenant_id
           WHERE a.tenant_id = :tenantId AND a.job_role_id = :jobRoleId AND a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL
-          ORDER BY a.completed_at, a.id`, { tenantId, jobRoleId });
+            -- yang sedang dinilai (klaim masih segar) belum "gagal"
+            AND (a.scoring_error IS NOT NULL OR a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
+          ORDER BY a.completed_at, a.id`, { tenantId, jobRoleId, lease: SCORING_LEASE_MINUTES });
     },
     /** Penugasan employee selesai yang belum dinilai dan tidak sedang diklaim (penyapu saat server mulai). */
     async scoringBacklog(limit = 50) {

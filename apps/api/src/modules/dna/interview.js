@@ -70,11 +70,11 @@ function proposalView(p, byId) {
  * Penilaian karyawan di latar (A6): klaim bersyarat, dua kali assessCompetencies, usulan skor pending.
  * drain() dipakai test; sweep() dipakai server untuk penugasan yang tertinggal (proses mati di tengah penilaian).
  */
-function createDnaScoring({ stores, ai, aiConfig = {}, logger = console }) {
+function createDnaScoring({ stores, ai, aiConfig = {}, flags = null, logger = console }) {
   const queue = createBackgroundQueue({ onError: (e, key) => logger.error(`[dna-scoring] ${key} gagal:`, (e && e.message) || String(e)) });
 
-  async function score(tenantId, id) {
-    const a = await stores.dnaInterview.claimScoring(tenantId, id);
+  async function score(tenantId, id, claimed = null) {
+    const a = claimed || await stores.dnaInterview.claimScoring(tenantId, id);
     if (!a) return false;
     try {
       const snapshot = await stores.dnaInterview.competenciesByIds(tenantId, a.contextCompetencyIds || []);
@@ -105,9 +105,22 @@ function createDnaScoring({ stores, ai, aiConfig = {}, logger = console }) {
 
   return {
     kick(tenantId, id) { return queue.run(`${tenantId}:${id}`, () => score(tenantId, id)); },
+    /** Klaim sinkron (untuk POST /score: kalah balapan = 409), lalu nilai di latar. */
+    async claimAndRun(tenantId, id) {
+      const a = await stores.dnaInterview.claimScoring(tenantId, id);
+      if (a) queue.run(`${tenantId}:${id}`, () => score(tenantId, id, a));
+      return Boolean(a);
+    },
     drain: () => queue.drain(),
     async sweep() {
-      for (const x of await stores.dnaInterview.scoringBacklog()) queue.run(`${x.tenantId}:${x.id}`, () => score(x.tenantId, x.id));
+      const on = new Map();
+      const enabled = async (tenantId) => {
+        if (!flags) return true;
+        if (!on.has(tenantId)) on.set(tenantId, (await flags.isEnabled(tenantId, FLAGS.DNA_DEVELOPMENT)) && (await flags.isEnabled(tenantId, FLAGS.DNA_INTERVIEW)));
+        return on.get(tenantId);
+      };
+      // tenant yang mematikan flag setelah wawancara selesai: transkripnya tidak dikirim ke AI oleh penyapu
+      for (const x of await stores.dnaInterview.scoringBacklog()) if (await enabled(x.tenantId)) queue.run(`${x.tenantId}:${x.id}`, () => score(x.tenantId, x.id));
       return queue.drain();
     },
   };
@@ -253,7 +266,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
     if (!a) throw notFound('Penugasan tidak ditemukan');
     const fresh = a.scoringStartedAt && Date.now() - new Date(a.scoringStartedAt).getTime() < SCORING_LEASE_MINUTES * 60 * 1000;
     if (a.tier !== 'employee' || a.status !== 'completed' || a.scoredAt || fresh) throw invalidState('Penugasan ini tidak bisa dinilai ulang');
-    scoring.kick(req.tenantId, a.id);
+    if (!(await scoring.claimAndRun(req.tenantId, a.id))) throw invalidState('Penugasan ini sedang dinilai');
     await audit.record(req, 'update', 'dna.assignment', { assignmentId: a.id, assigneeIds: [a.assigneeId], event: 'rescore' });
     res.status(202).json({ data: { queued: true } });
   }));
@@ -416,11 +429,15 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
     const p = isUuid(req.params.id) ? await iv.getDictionaryProposal(req.tenantId, req.params.id) : null;
     if (!p) throw notFound('Usulan tidak ditemukan');
     const out = await iv.decideDictionaryProposal(req.tenantId, p.id, { decision, userId: req.user.id, defaults: DEFAULTS });
-    if (!out) throw invalidState('Usulan ini sudah diputus');
-    await audit.record(req, 'update', 'dna.dictionary', { event: 'proposal', proposalId: p.id, kind: p.kind, decision, result: out.status, jobRoleId: p.jobRoleId });
-    if (out.status === 'stale') {
-      throw new HttpError(409, 'PROPOSAL_STALE', 'Usulan ini tidak berlaku lagi: kompetensinya sudah berubah, dipensiunkan, atau namanya sudah ada di kamus.');
+    const stale = () => new HttpError(409, 'PROPOSAL_STALE', 'Usulan ini tidak berlaku lagi: kompetensinya sudah berubah, dipensiunkan, atau namanya sudah ada di kamus.');
+    if (!out) {
+      // kalah balapan: bila saudaranya yang diterima membuat usulan ini stale, katakan itu
+      const now = await iv.getDictionaryProposal(req.tenantId, p.id);
+      if (now && now.status === 'stale') throw stale();
+      throw invalidState('Usulan ini sudah diputus');
     }
+    await audit.record(req, 'update', 'dna.dictionary', { event: 'proposal', proposalId: p.id, kind: p.kind, decision, result: out.status, jobRoleId: p.jobRoleId });
+    if (out.status === 'stale') throw stale();
     res.json({ data: out });
   }));
 
