@@ -139,7 +139,8 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
         <template v-else>AI menanyakan pengalaman Anda pada modul jabatan untuk menyusun rencana belajar. Ditugaskan oleh atasan Anda.</template>
       </p>
       <UiErrorSummary v-if="errors.length" :errors="errors" />
-      <p v-if="notice" ref="noticeEl" role="status" tabindex="-1" class="el-muted" data-testid="dn-aiv-notice">{{ notice }}</p>
+      <!-- live region dirender sejak awal supaya pengumuman pertama terbaca (modern-web-guidance: accessibility §8) -->
+      <p ref="noticeEl" role="status" tabindex="-1" class="el-muted" :class="{ 'el-sr-only': !notice }" data-testid="dn-aiv-notice">{{ notice }}</p>
       <p v-if="loading" class="el-muted">Memuat…</p>
       <UiNote v-else-if="disabled" tone="warning">Wawancara AI Developmental Needs belum diaktifkan untuk organisasi Anda.</UiNote>
 
@@ -220,11 +221,11 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
                 <h3 class="el-h3">Wawancara posisi pengembangan tim · {{ j.jobRoleName }}</h3>
                 <UiButton size="sm" :disabled="busy || !j.canAssign || !unassignedTeam(j).length" @click="openDialog('employee', j.jobRoleId, unassignedTeam(j))">Tugaskan semua</UiButton>
               </div>
-              <p v-if="j.blockedBy" class="dn-blocked" :data-testid="`dn-aiv-blocked-${j.jobRoleId}`">{{ BLOCKED[j.blockedBy] }}</p>
+              <p v-if="j.blockedBy" :id="`dn-aiv-blocked-${j.jobRoleId}`" class="dn-blocked" :data-testid="`dn-aiv-blocked-${j.jobRoleId}`">{{ BLOCKED[j.blockedBy] }}</p>
               <UiDataTable :columns="TEAM_COLUMNS" :rows="j.team" row-key="userId" :caption="`Anggota tim ${j.jobRoleName}`" caption-hidden empty-text="Belum ada anggota tim berjabatan ini.">
                 <template #cell-status="{ row }"><UiChip :tone="TONE[memberStatus(asMember(row))]">{{ DNA_STATUS_LABEL[memberStatus(asMember(row))] }}</UiChip></template>
                 <template #cell-aksi="{ row }">
-                  <UiButton v-if="openable(asMember(row).assignment?.status)" variant="tonal" size="sm" :disabled="busy || !j.canAssign" @click="openDialog('employee', j.jobRoleId, [asMember(row)])">Tugaskan<span class="el-sr-only"> {{ row.name }}</span></UiButton>
+                  <UiButton v-if="openable(asMember(row).assignment?.status)" variant="tonal" size="sm" :disabled="busy || !j.canAssign" :aria-describedby="j.blockedBy ? `dn-aiv-blocked-${j.jobRoleId}` : undefined" @click="openDialog('employee', j.jobRoleId, [asMember(row)])">Tugaskan<span class="el-sr-only"> {{ row.name }}</span></UiButton>
                   <span v-else class="el-muted">{{ asMember(row).assignment?.status === 'completed' ? 'Selesai' : 'Menunggu karyawan' }}</span>
                 </template>
               </UiDataTable>

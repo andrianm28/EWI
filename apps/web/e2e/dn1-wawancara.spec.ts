@@ -164,6 +164,7 @@ test('atasan menjalankan wawancara validasi kamus sampai terkirim, melihat usula
   await page.goto('/dna/wawancara')
   await expect(page.getByTestId(`dn-aiv-blocked-${JR.id}`)).toHaveText('Selesaikan wawancara validasi kamus jabatan ini dulu.')
   await expect(page.getByRole('button', { name: 'Tugaskan Ani' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Tugaskan Ani' })).toHaveAccessibleDescription('Selesaikan wawancara validasi kamus jabatan ini dulu.')
   await page.getByRole('link', { name: 'Mulai wawancara' }).click()
   await expect(page).toHaveURL(/\/dna\/wawancara\/a-1$/)
 

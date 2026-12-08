@@ -48,9 +48,9 @@ async function decide(decision: 'approve' | 'reject') {
     <p v-if="error" class="dn-proposals__err" role="alert">{{ error }}</p>
     <p class="el-sr-only" role="status">{{ status }}</p>
     <p v-if="status" class="el-muted" aria-hidden="true">{{ status }}</p>
-    <div v-if="rows.length" class="el-table"><div class="el-table__scroll">
+    <div v-if="rows.length" class="el-table"><div class="el-table__scroll" tabindex="0" role="region" aria-labelledby="dn-skor-caption">
       <table>
-        <caption class="el-sr-only">Usulan skor dari wawancara AI karyawan</caption>
+        <caption id="dn-skor-caption" class="el-sr-only">Usulan skor dari wawancara AI karyawan</caption>
         <thead>
           <tr>
             <th scope="col"><input id="dn-skor-semua" v-model="allPicked" type="checkbox"><label class="el-sr-only" for="dn-skor-semua">Pilih semua usulan skor</label></th>
