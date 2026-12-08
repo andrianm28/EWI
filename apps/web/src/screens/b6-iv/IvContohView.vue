@@ -32,8 +32,8 @@ const CONTOH: Turn[] = [
     <h1 class="tna-h1">Contoh wawancara akar masalah</h1>
     <p class="el-muted">Seperti inilah AI mewawancarai karyawan tentang gap kinerja. Ringkasannya diperiksa karyawan, lalu HR mengklasifikasikan temuan ke Training Needs atau Improvement Needs.</p>
     <UiNote tone="info" data-testid="iv-contoh-catatan">Contoh tampilan dengan percakapan fiktif. Tidak memuat data karyawan dan tidak tersimpan.</UiNote>
-    <PercakapanWawancara :turns="CONTOH" :question-limit="8" :can-answer="false" />
-    <p class="el-muted">Dari contoh ini, AI akan menyarankan dua temuan: akses dasbor dan SOP eskalasi (Improvement Needs), serta teknik 5 Whys (Training Needs).</p>
+    <PercakapanWawancara :turns="CONTOH" :can-answer="false" human-label="Karyawan" />
+    <p class="el-muted">Dari contoh ini, AI akan menyarankan tiga temuan: akses dasbor dan SOP eskalasi (Improvement Needs), serta teknik 5 Whys (Training Needs).</p>
     <UiButton v-if="tnaLinked" variant="text" :to="{ name: 'tna' }">Kembali ke Training Needs</UiButton>
   </AppShell>
 </template>

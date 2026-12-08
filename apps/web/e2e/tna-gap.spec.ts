@@ -161,7 +161,21 @@ test('regresi 8 Des T-04: Contoh wawancara membuka percakapan contoh fiktif baca
   await expect(log.getByText(/eskalasi/i).first()).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Training Needs' })).toBeVisible()
+  // review egm 8 Des: jawaban milik karyawan contoh (bukan "Anda" = HR yang membuka), tanpa penghitung "Pertanyaan x dari y"
+  await expect(log.getByText('Karyawan', { exact: true }).first()).toBeVisible()
+  await expect(log.getByText('Anda', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Pertanyaan \d+ dari/)).toHaveCount(0)
   expect(permintaanBelumDimock(page)).toEqual([])
+})
+
+test('review egm 8 Des: karyawan membuka /iv/contoh langsung; tidak jatuh ke sesi berid "contoh"', async ({ page }) => {
+  const sesi: string[] = []
+  page.on('request', (r) => { if (/\/api\/tna\/sessions\/contoh/.test(r.url())) sesi.push(r.url()) })
+  await setup(page, { peran: 'karyawan', flags: BOARD })
+  await page.goto('/iv/contoh')
+  await expect(page.getByRole('heading', { level: 1, name: 'Contoh wawancara akar masalah' })).toBeVisible()
+  await expect(page.getByRole('log').getByText(/eskalasi/i).first()).toBeVisible()
+  expect(sesi).toEqual([])
 })
 
 test('P3 TN-7: kolom Kode pertama; klik di mana pun pada baris membuka detail gap; tautan nama bisa difokus', async ({ page }) => {

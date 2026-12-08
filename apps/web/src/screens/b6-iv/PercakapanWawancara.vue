@@ -12,7 +12,9 @@ import { AI_NAME } from '@/api/ai'
 const props = withDefaults(defineProps<{
   turns: Turn[]; questionLimit?: number; canAnswer: boolean; busy?: boolean
   mode?: Mode; pending?: { speaker: 'ai' | 'human'; text: string } | null; canEdit?: boolean
-}>(), { mode: 'text', pending: null, canEdit: false })
+  /** Label giliran manusia; "Anda" untuk karyawan yang diwawancarai, "Karyawan" di contoh yang dibuka HR. */
+  humanLabel?: string
+}>(), { mode: 'text', pending: null, canEdit: false, humanLabel: 'Anda' })
 const emit = defineEmits<{
   send: [text: string, restore: (t: string) => void]
   edit: [turn: Turn, text: string, done: (ok: boolean) => void]
@@ -71,7 +73,7 @@ const askedCount = computed(() => questionTurnCount(props.turns))
   </div>
   <div ref="logEl" class="iv-chat" role="log" tabindex="0" @scroll.passive="onScroll" aria-live="polite" aria-label="Percakapan wawancara">
     <div v-for="(t, i) in turns" :key="t.id ?? i" :class="['iv-msg', t.speaker === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`turn-${t.speaker}`">
-      <small>{{ t.speaker === 'ai' ? AI_NAME : 'Anda' }}<template v-if="t.corrected"> · diubah</template></small>
+      <small>{{ t.speaker === 'ai' ? AI_NAME : humanLabel }}<template v-if="t.corrected"> · diubah</template></small>
       <form v-if="canEdit && editing && i === lastHumanIndex" class="iv-edit" @submit.prevent="saveEdit(t)">
         <label class="el-sr-only" for="iv-edit">Ubah jawaban terakhir</label>
         <textarea id="iv-edit" v-model="draft" rows="2" maxlength="8000" class="el-input" />
@@ -85,7 +87,7 @@ const askedCount = computed(() => questionTurnCount(props.turns))
     </div>
   </div>
   <div v-if="pending && pending.text" :class="['iv-msg', 'iv-msg--pending', pending.speaker === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" data-testid="caption">
-    <small>{{ pending.speaker === 'ai' ? AI_NAME : 'Anda' }}</small>{{ pending.text }}
+    <small>{{ pending.speaker === 'ai' ? AI_NAME : humanLabel }}</small>{{ pending.text }}
   </div>
   <template v-if="canAnswer && mode === 'voice'"><slot name="masukan-suara" /></template>
   <form v-else-if="canAnswer" class="iv-answer" @submit.prevent="submit">
