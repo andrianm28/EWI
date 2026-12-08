@@ -1,4 +1,9 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import { tanggalWib } from './support/tanggal'
+
+/** Tenggat relatif: tanggal tetap kedaluwarsa dan ditolak validasi tanggal lampau. */
+const TENGGAT_A = tanggalWib(7)
+const TENGGAT_B = tanggalWib(12)
 
 // B10 Core Competencies: layar HR (tab visi-misi, nilai, wawancara AI) dan layar penugasan atasan/karyawan.
 // Spek: docs/designs/b10-core-competencies.md bagian 13. API di-mock.
@@ -168,10 +173,10 @@ test('HR: tab Wawancara AI menugaskan pimpinan yang belum ditugaskan', async ({ 
   await expect(panel.getByRole('row', { name: /Dewi Atasan/ })).toContainText('3 dari 6')
   // P8 R2: tenggat dipilih di dialog setelah menekan Tugaskan semua
   await panel.getByRole('button', { name: 'Tugaskan semua' }).click()
-  await page.getByRole('dialog').getByLabel('Batas waktu').fill('2026-12-15')
+  await page.getByRole('dialog').getByLabel('Batas waktu').fill(TENGGAT_A)
   await page.getByRole('dialog').getByRole('button', { name: 'Tugaskan', exact: true }).click()
   await expect(panel.getByRole('status')).toHaveText('2 pimpinan ditugaskan.')
-  expect(sent).toContainEqual({ method: 'POST', path: '/assignments', body: { assigneeIds: ['u-l2', 'u-l3'], dueDate: '2026-12-15', durationMinutes: 10 } })
+  expect(sent).toContainEqual({ method: 'POST', path: '/assignments', body: { assigneeIds: ['u-l2', 'u-l3'], dueDate: TENGGAT_A, durationMinutes: 10 } })
 })
 
 test('HR: tanpa flag cca.interview tab Wawancara AI tidak ada; alamat lama /m/cca dialihkan', async ({ page }) => {
@@ -395,11 +400,11 @@ test('P8 R2 AH-2/AH-3: Tugaskan semua di header kartu, tenggat di dialog dan seb
   await panel.getByRole('button', { name: 'Tugaskan semua' }).click()
   const dialog = page.getByRole('dialog', { name: 'Tugaskan wawancara pimpinan' })
   await expect(dialog).toContainText('2 pimpinan')
-  await dialog.getByLabel('Batas waktu').fill('2026-12-15')
+  await dialog.getByLabel('Batas waktu').fill(TENGGAT_A)
   await dialog.getByRole('button', { name: 'Tugaskan', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(panel.getByRole('status')).toHaveText('2 pimpinan ditugaskan.')
-  expect(sent).toContainEqual({ method: 'POST', path: '/assignments', body: { assigneeIds: ['u-l2', 'u-l3'], dueDate: '2026-12-15', durationMinutes: 10 } })
+  expect(sent).toContainEqual({ method: 'POST', path: '/assignments', body: { assigneeIds: ['u-l2', 'u-l3'], dueDate: TENGGAT_A, durationMinutes: 10 } })
 })
 
 test('P8 R2 AA-4: atasan tanpa field tanggal di toolbar; Tugaskan membuka dialog tenggat', async ({ page }) => {
@@ -409,10 +414,10 @@ test('P8 R2 AA-4: atasan tanpa field tanggal di toolbar; Tugaskan membuka dialog
   await expect(page.getByLabel('Batas waktu penugasan baru')).toHaveCount(0)
   await page.getByRole('button', { name: 'Tugaskan Karyawan B' }).click()
   const dialog = page.getByRole('dialog', { name: 'Tugaskan wawancara tim' })
-  await dialog.getByLabel('Batas waktu').fill('2026-12-20')
+  await dialog.getByLabel('Batas waktu').fill(TENGGAT_B)
   await dialog.getByRole('button', { name: 'Tugaskan', exact: true }).click()
   await expect.poll(() => sent.length).toBe(1)
-  expect(sent[0]).toMatchObject({ method: 'POST', path: '/assignments', body: { assigneeIds: ['u-b'], dueDate: '2026-12-20' } })
+  expect(sent[0]).toMatchObject({ method: 'POST', path: '/assignments', body: { assigneeIds: ['u-b'], dueDate: TENGGAT_B } })
 })
 
 test('P8 R5: kartu agen tab nilai memakai teks netral tenant', async ({ page }) => {

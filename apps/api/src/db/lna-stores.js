@@ -272,9 +272,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
         return { ...role, levels: created };
       } catch (e) { await t.rollback(); throw e; }
     },
-    async listCompetencies(tenantId, { jobRoleId, careerLevelId } = {}) {
+    /**
+     * DN-1 (A10): activeOnly menyaring kompetensi pensiun (pembaca DNA/B4). Bawaan tetap semua kompetensi, karena modul
+     * lain (Library, intervensi, impor katalog, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag
+     * menambah kolom `retired` (impor kamus: nama yang sama mengaktifkannya lagi).
+     */
+    async listCompetencies(tenantId, { jobRoleId, careerLevelId, activeOnly = false, withRetiredFlag = false } = {}) {
       const rep = { tenantId };
-      let sql = `SELECT ${COMPETENCY_COLS} FROM lna_competencies c WHERE c.tenant_id = :tenantId`;
+      let sql = `SELECT ${COMPETENCY_COLS}${withRetiredFlag ? ', c.retired_at IS NOT NULL AS retired' : ''} FROM lna_competencies c WHERE c.tenant_id = :tenantId`;
+      if (activeOnly) sql += ' AND c.retired_at IS NULL';
       if (jobRoleId) { sql += ' AND c.job_role_id = :jobRoleId'; rep.jobRoleId = jobRoleId; }
       if (careerLevelId) { sql += ' AND (c.career_level_id = :careerLevelId OR c.career_level_id IS NULL)'; rep.careerLevelId = careerLevelId; }
       return select(`${sql} ORDER BY c.kind, c.name`, rep);
@@ -282,7 +288,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     /** Kompetensi yang berlaku untuk posisi karyawan: kompetensi jabatan levelnya + kompetensi umum role + inti org. */
     async competenciesForPosition(tenantId, { jobRoleId, careerLevelId }) {
       return select(`SELECT ${COMPETENCY_COLS} FROM lna_competencies c
-                      WHERE c.tenant_id = :tenantId
+                      WHERE c.tenant_id = :tenantId AND c.retired_at IS NULL
                         AND ((c.job_role_id = :jobRoleId AND (c.career_level_id IS NULL OR c.career_level_id = :careerLevelId))
                              OR (c.kind = 'core' AND c.job_role_id IS NULL))
                       ORDER BY c.kind, c.name`, { tenantId, jobRoleId: jobRoleId ?? null, careerLevelId: careerLevelId ?? null });
@@ -311,32 +317,37 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return insert(`UPDATE lna_competencies SET ${keys.map((k) => `${cols[k]} = :${k}`).join(', ')}, approved_at = NULL, approved_by = NULL
                       WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, { tenantId, id, ...patch });
     },
+    /** DN-1 (A10): aktifkan lagi kompetensi pensiun; pengesahannya direset karena kamus berubah. */
+    async reactivateCompetency(tenantId, id) {
+      return insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
+                      WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, { tenantId, id });
+    },
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
     },
     /** B4: kamus satu jabatan = kompetensi jabatan (kind 'job') dari semua jenjang karier, urut kode lalu nama. */
     async listJobCompetencies(tenantId, jobRoleId) {
       return select(`SELECT ${COMPETENCY_COLS} FROM lna_competencies c
-                      WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
+                      WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job' AND c.retired_at IS NULL
                       ORDER BY c.code NULLS LAST, c.name`, { tenantId, jobRoleId });
     },
     /** Jumlah kompetensi jabatan per job role (status kamus di pilihan jabatan). */
     async dictionaryCounts(tenantId) {
       return select(`SELECT c.job_role_id AS "jobRoleId", count(*)::int AS "competencyCount",
                             count(*) FILTER (WHERE c.program_tier IS NOT NULL)::int AS "tieredCount" FROM lna_competencies c
-                      WHERE c.tenant_id = :tenantId AND c.kind = 'job' AND c.job_role_id IS NOT NULL GROUP BY c.job_role_id`, { tenantId });
+                      WHERE c.tenant_id = :tenantId AND c.kind = 'job' AND c.job_role_id IS NOT NULL AND c.retired_at IS NULL GROUP BY c.job_role_id`, { tenantId });
     },
     async assessedCompetencyCount(tenantId, jobRoleId) {
       const row = await one(`SELECT count(DISTINCT a.competency_id)::int AS n FROM lna_assessments a
                                JOIN lna_competencies c ON c.id = a.competency_id AND c.tenant_id = a.tenant_id
-                              WHERE a.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'`, { tenantId, jobRoleId });
+                              WHERE a.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job' AND c.retired_at IS NULL`, { tenantId, jobRoleId });
       return row ? row.n : 0;
     },
     /** A8: sahkan semua kompetensi jabatan yang belum disahkan; return jumlah baris yang berubah. */
     async approveDictionary(tenantId, jobRoleId, userId) {
       const [rows] = await sequelize.query(
         `UPDATE lna_competencies SET approved_at = now(), approved_by = :userId
-          WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND kind = 'job' AND approved_at IS NULL RETURNING id`,
+          WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND kind = 'job' AND approved_at IS NULL AND retired_at IS NULL RETURNING id`,
         { replacements: { tenantId, jobRoleId, userId } });
       return rows.length;
     },

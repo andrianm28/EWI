@@ -1,4 +1,8 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import { tanggalWib } from './support/tanggal'
+
+/** Tenggat relatif: tanggal tetap kedaluwarsa dan ditolak validasi tanggal lampau. */
+const TENGGAT_A = tanggalWib(7)
 
 // B9 Improvement Needs: layar HR, atasan, pimpinan, dan verifikasi oleh pemilik tindakan. API di-mock.
 // Spek: docs/designs/b9-improvement-needs.md.
@@ -101,10 +105,10 @@ test('HR: KPI, tabel tindakan, ubah status, tambah tindakan, dan akses atasan', 
   await page.getByLabel('Temuan atau tindakan').fill('Tambah alat pemantauan tiket')
   await page.getByLabel('Kategori').selectOption('alat')
   await page.getByLabel('Pemilik').selectOption('u-2')
-  await page.getByLabel('Tenggat').fill('2026-12-15')
+  await page.getByLabel('Tenggat').fill(TENGGAT_A)
   await page.getByRole('button', { name: 'Simpan' }).click()
   await expect(page.getByTestId('ina-info')).toHaveText('Tindakan ditambahkan.')
-  expect(sent[1]).toMatchObject({ title: 'Tambah alat pemantauan tiket', category: 'alat', ownerUserId: 'u-2', dueDate: '2026-12-15', subLabel: null, involvesIndividual: false })
+  expect(sent[1]).toMatchObject({ title: 'Tambah alat pemantauan tiket', category: 'alat', ownerUserId: 'u-2', dueDate: TENGGAT_A, subLabel: null, involvesIndividual: false })
 
   // ubah sebelum detail termuat: detail tidak ikut dikirim
   // P5 IN-7: tombol Ubah pindah ke klik baris (?ubah=<id>)

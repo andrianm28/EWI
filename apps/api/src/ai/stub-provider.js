@@ -1,7 +1,7 @@
 'use strict';
 // Penyedia AI tiruan yang deterministik (tanpa LLM). Bawaan untuk test dan di luar produksi (PK-06).
 // Skor yang dihasilkan selalu ber-confidence rendah dan wajib dinilai ulang.
-const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion } = require('./prompts');
+const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion, DNA_THEMES, dnaDefaultQuestion } = require('./prompts');
 
 const STUB_NOTE = 'Skor sementara dari penyedia AI tiruan (stub); perlu dinilai ulang.';
 const NON_TRAINING_HINTS = ['sop', 'tools', 'tool', 'aplikasi', 'sistem', 'akses', 'jaringan', 'prosedur'];
@@ -168,6 +168,39 @@ function createStubProvider() {
         return { requirementId: r.id, stance: 'not_covered' };
       });
       return { themes, stances, usage: usage('summarize_cca') };
+    },
+
+    // DN-1: pertanyaan bawaan per tema dengan nama jabatan; konteks tanpa data orang
+    async dnaQuestion({ tier, theme, jobRole }) {
+      return { question: dnaDefaultQuestion(tier, theme, jobRole), usage: usage('dna_question') };
+    },
+
+    // Ringkasan = potongan jawaban per tema. Tier leader: satu "change" (target +1) untuk kompetensi pertama yang
+    // disebut, dan satu "add" bila jawaban memuat "tambah <nama>". Deterministik untuk test.
+    async summarizeDna({ tier, turns, competencies }) {
+      const answers = turns.filter((t) => t.role === 'participant');
+      const themes = DNA_THEMES[tier].map((theme) => {
+        const q = turns.find((t) => t.role === 'ai' && t.theme === theme);
+        const a = answers.find((x) => x.theme === theme);
+        return { theme, question: q ? q.text : null, answer: a ? a.text.slice(0, 200) : null };
+      });
+      if (tier !== 'leader') return { themes, usage: usage('summarize_dna') };
+      const raw = answers.map((a) => a.text).join(' ');
+      const text = raw.toLowerCase();
+      const proposals = [];
+      const hit = competencies.find((c) => mentions(text, c.name));
+      if (hit) {
+        const target = Math.min(4, (hit.requiredScore ?? 3) + 1);
+        if (target !== hit.requiredScore) {
+          proposals.push({ kind: 'change', competencyId: hit.id, name: null, programTier: null, requiredScore: target, reason: 'Atasan menilai target modul ini perlu dinaikkan.' });
+        }
+      }
+      const add = raw.match(/tambah\s+([^.,;\n]+)/i);
+      const name = add ? add[1].trim().slice(0, 255) : '';
+      if (name && !competencies.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+        proposals.push({ kind: 'add', competencyId: null, name, programTier: null, requiredScore: null, reason: 'Atasan menyebut kompetensi ini belum ada di kamus.' });
+      }
+      return { themes, proposals, usage: usage('summarize_dna') };
     },
 
     // B15 tahap 3: pertanyaan bawaan per jenis; skor tetap 60 (perlu dinilai ulang)

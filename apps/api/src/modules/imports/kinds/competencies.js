@@ -42,7 +42,7 @@ module.exports = {
     return null;
   },
   async context({ stores, tenantId, options = {} }) {
-    const [roles, comps] = await Promise.all([stores.dna.listJobRoles(tenantId), stores.dna.listCompetencies(tenantId)]);
+    const [roles, comps] = await Promise.all([stores.dna.listJobRoles(tenantId), stores.dna.listCompetencies(tenantId, { withRetiredFlag: true })]);
     const keyOf = (c) => `${c.jobRoleId || ''}|${c.careerLevelId || ''}|${c.name.trim().toLowerCase()}`;
     // jabatan dari opsi selalu dicari di daftar jabatan tenant ini (aturan 2)
     const defaultRole = v.blank(options.jobRoleId) ? null : roles.find((r) => r.id === v.text(options.jobRoleId));
@@ -51,7 +51,7 @@ module.exports = {
     for (const r of roles) jobFunctions.set(r.id, new Map((await stores.dna.listJobFunctions(tenantId, r.id)).map((f) => [f.order, f.id])));
     const codeKey = (jobRoleId, code) => `${jobRoleId}|${code.trim().toLowerCase()}`;
     const codes = new Map(comps.filter((c) => c.code).map((c) => [codeKey(c.jobRoleId, c.code), c.id]));
-    return { roles, existing: new Map(comps.map((c) => [keyOf(c), { id: c.id, kind: c.kind, code: c.code, stream: c.stream, programTier: c.programTier }])), keyOf, seen: new Set(), defaultRole, jobFunctions, codeKey, codes };
+    return { roles, existing: new Map(comps.map((c) => [keyOf(c), { id: c.id, kind: c.kind, code: c.code, stream: c.stream, programTier: c.programTier, retired: c.retired === true }])), keyOf, seen: new Set(), defaultRole, jobFunctions, codeKey, codes };
   },
   validate(row, ctx, options = {}) {
     const name = v.text(row.name);
@@ -112,7 +112,9 @@ module.exports = {
     // A12: kind kompetensi yang sudah ada menang atas kolom Jenis di file
     if (found && jobFunctionIds && found.kind !== 'job') return { error: 'Job Function hanya untuk kompetensi jabatan' };
     const hasB4 = Boolean(code || stream || programTier || jobFunctionIds);
-    if (existingId && !hasB4) return { error: 'Kompetensi ini sudah ada di kamus' };
+    // DN-1 (A10): nama yang sama dengan kompetensi pensiun mengaktifkannya lagi
+    const reactivate = Boolean(found && found.retired);
+    if (existingId && !hasB4 && !reactivate) return { error: 'Kompetensi ini sudah ada di kamus' };
     if (ctx.seen.has(key)) return { error: 'Kompetensi muncul lebih dari sekali di file' };
     if (code) {
       const ck = ctx.codeKey(jobRoleId, code);
@@ -128,8 +130,8 @@ module.exports = {
       if (code && code !== found.code) patch.code = code;
       if (stream && stream !== found.stream) patch.stream = stream;
       if (programTier && programTier !== found.programTier) patch.programTier = programTier;
-      if (!Object.keys(patch).length && !jobFunctionIds) return { error: 'Kompetensi ini sudah ada di kamus (tidak ada perubahan)' };
-      return { value: { id: existingId, patch, jobFunctionIds } };
+      if (!Object.keys(patch).length && !jobFunctionIds && !reactivate) return { error: 'Kompetensi ini sudah ada di kamus (tidak ada perubahan)' };
+      return { value: { id: existingId, patch, jobFunctionIds, ...(reactivate ? { reactivate: true } : {}) } };
     }
     const indicators = v.text(row.indicators).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
     return { value: { jobRoleId, careerLevelId, kind, name, definition: v.text(row.definition) || null, indicators, requiredScore, importance, source, code, stream, programTier, jobFunctionIds } };
@@ -138,7 +140,11 @@ module.exports = {
     let created = 0; let updated = 0;
     for (const { jobFunctionIds, ...c } of values) {
       let id = c.id;
-      if (id) { if (Object.keys(c.patch).length) await stores.dna.updateCompetency(tenantId, id, c.patch); updated += 1; } else { id = (await stores.dna.createCompetency(tenantId, c)).id; created += 1; }
+      if (id) {
+        if (c.reactivate) await stores.dna.reactivateCompetency(tenantId, id);
+        if (Object.keys(c.patch).length) await stores.dna.updateCompetency(tenantId, id, c.patch);
+        updated += 1;
+      } else { id = (await stores.dna.createCompetency(tenantId, c)).id; created += 1; }
       if (jobFunctionIds) await stores.dna.setCompetencyJobFunctions(tenantId, id, jobFunctionIds);
     }
     return { competencies: created, updated };

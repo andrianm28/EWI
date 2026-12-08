@@ -1,5 +1,6 @@
 import { cocok, responsData as data, type Penangan, type ResponsApi, type Terkirim } from './api'
 import { PERAN_API, type Peran } from './sesi'
+import { akhirHariWib } from './tanggal'
 
 // B5 Training Needs: mock papan gap, detail gap, dan penugasan wawancara, dipakai tna-gap.spec.ts dan
 // alur/jalur-utama.spec.ts. Data karangan tangan mengikuti kontrak di docs/designs/b5-training-needs.md, bukan fixture tangkapan;
@@ -36,7 +37,7 @@ export const DETAIL = {
   employees: [
     { id: ID_DIMAS, name: 'Dimas', jobRoleId: 'jr1', jobRoleName: 'Service Delivery L1', value: 2, target: 3, gap: 1, self: false, assignable: true, session: null },
     { id: ID_SARI, name: 'Sari', jobRoleId: 'jr1', jobRoleName: 'Service Delivery L1', value: 2, target: 3, gap: 1, self: false, assignable: true,
-      session: { id: 's-open', status: 'scheduled', inviteExpiresAt: '2026-12-01T16:59:59.000Z', projectId: ID_PROYEK, assignedBy: 'u-hr', open: true } },
+      session: { id: 's-open', status: 'scheduled', inviteExpiresAt: akhirHariWib(3), projectId: ID_PROYEK, assignedBy: 'u-hr', open: true } },
   ],
 }
 
@@ -68,7 +69,7 @@ export function papanGapTna(o: OpsiPapanGap): { penangan: Penangan; terkirim: Te
     if (cocok(req, 'GET /tna/gaps/detail')) return data(DETAIL)
     if (cocok(req, 'POST /tna/assignments')) {
       terkirim.push({ path: '/assignments', body: req.body })
-      return o.assign ?? data({ assigned: [{ sessionId: 's-new', employeeId: ID_DIMAS, inviteExpiresAt: '2026-12-05T16:59:59.000Z', durationMinutes: 15, replaced: false }], skipped: [] }, 201)
+      return o.assign ?? data({ assigned: [{ sessionId: 's-new', employeeId: ID_DIMAS, inviteExpiresAt: akhirHariWib(7), durationMinutes: 15, replaced: false }], skipped: [] }, 201)
     }
     if (cocok(req, 'POST /tna/assignments/:id/cancel')) {
       terkirim.push({ path: `/api${req.path}`, body: null })

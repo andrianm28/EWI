@@ -16,6 +16,7 @@ const { importRouter } = require('../imports');
 const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { developmentRoutes, isUuid, orConflict, b4Flag } = require('./development-routes');
+const { dnaInterviewRouter } = require('./interview');
 
 const TIERS = ['basic', 'intermediate', 'advanced'];
 const KINDS = ['core', 'job'];
@@ -99,7 +100,7 @@ async function canSeePromotion(req, flags, settings) {
 module.exports = {
   key: 'dna',
   title: 'Development Need Analysis',
-  router({ stores, ai, aiConfig, settings, flags, audit, analysis } = {}) {
+  router({ stores, ai, aiConfig, settings, flags, audit, analysis, dnaScoring } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -117,7 +118,7 @@ module.exports = {
     }));
 
     r.get('/competencies', wrap(async (req, res) => {
-      res.json({ data: await stores.dna.listCompetencies(req.tenantId, { jobRoleId: req.query.jobRoleId, careerLevelId: req.query.careerLevelId }) });
+      res.json({ data: await stores.dna.listCompetencies(req.tenantId, { jobRoleId: req.query.jobRoleId, careerLevelId: req.query.careerLevelId, activeOnly: true }) });
     }));
     /** Kode unik per jabatan tanpa beda huruf besar/kecil: cek di dalam batch dan terhadap kamus, sebelum menulis. */
     async function assertCodesFree(tenantId, items, exceptId) {
@@ -289,6 +290,9 @@ module.exports = {
       await audit.readIndividual(req, 'dna.promotion_candidates', { employeeIds: rows.map((p) => p.id), objectType: 'dna_profile' });
       res.json({ data: rows });
     }));
+
+    // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview)
+    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring }));
 
     r.use('/sessions', requireFlag(flags, FLAGS.DNA_AI_INTERVIEW, 'Wawancara AI DNA belum diaktifkan; gunakan impor hasil wawancara manual'),
       interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis }));
