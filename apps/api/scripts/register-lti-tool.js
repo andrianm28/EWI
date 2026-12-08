@@ -73,6 +73,9 @@ async function registerLtiTool(c, input, { env = process.env } = {}) {
     const { rowCount: disabled } = await c.query(
       `UPDATE lti_tools SET status = 'disabled', updated_at = now() WHERE tenant_id = $1 AND id <> $2 AND status = 'active'`, [t.id, toolId]);
     if (o.enableFlag) {
+      const { rows: [prev] } = await c.query('SELECT enabled FROM feature_flags WHERE tenant_id = $1 AND key = $2', [t.id, FLAGS.ELITEMENTOR_LTI]);
+      await c.query(`INSERT INTO audit_logs (tenant_id, action, resource, meta) VALUES ($1, 'update', 'feature_flag', $2::jsonb)`,
+        [t.id, JSON.stringify({ via: VIA, key: FLAGS.ELITEMENTOR_LTI, from: prev ? prev.enabled : null, to: true })]);
       await c.query(`INSERT INTO feature_flags (tenant_id, key, enabled, updated_by, updated_at) VALUES ($1, $2, true, NULL, now())
                      ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true, updated_by = NULL, updated_at = now()`, [t.id, FLAGS.ELITEMENTOR_LTI]);
     }

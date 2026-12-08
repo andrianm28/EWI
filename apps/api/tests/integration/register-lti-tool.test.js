@@ -87,6 +87,9 @@ run('register-lti-tool (Postgres)', () => {
       launch_url: 'https://elitementor.example.test/lti/launch', redirect_uris: ['https://elitementor.example.test/lti/launch'] }]);
     const [audit] = await q("SELECT action, resource, meta FROM audit_logs WHERE tenant_id = $1 AND resource = 'lti_tool' ORDER BY id DESC LIMIT 1");
     expect(audit).toMatchObject({ action: 'update', resource: 'lti_tool', meta: { via: 'scripts/register-lti-tool.js', clientId: 'elgos-prod-client', flag: 'em.lti' } });
+    // code review 8 Des: tampilan audit Admin Tenant membaca baris feature_flag (pola modules/platform/service.js)
+    const [flag] = await q("SELECT action, meta FROM audit_logs WHERE tenant_id = $1 AND resource = 'feature_flag' ORDER BY id DESC LIMIT 1");
+    expect(flag).toMatchObject({ action: 'update', meta: { via: 'scripts/register-lti-tool.js', key: 'em.lti', to: true } });
   });
 
   test('bacaArgumen menolak nilai yang kosong atau berupa flag lain', () => {

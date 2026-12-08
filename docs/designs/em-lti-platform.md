@@ -183,6 +183,6 @@ Endpoint platform ELGOS dilayani dari `APP_BASE_URL` (`modules/lti/index.js`); `
 | 4 | tim EliteMentor | Kirim skor/progres/kehadiran lewat AGS ke ELGOS saat kuis selesai, progres course, dan check-in ujian offline (kontrak §3, simulator `deploy/dev-worktree/em-sim/server.js`). `agsService` EliteMentor saat ini hanya grade-back assignment. | Satu skor AGS dari EliteMentor muncul di ELGOS. |
 | 5 | QA | Uji INT-06 (Tugaskan di EliteMentor), KY-04..06 (belajar, ujian offline) di staging dengan EliteMentor sungguhan. | Peluncuran karyawan dari Rencana belajar membuka course EliteMentor. |
 
-**Go/no-go:** langkah 1–5 lulus di staging paling lambat 10 Des 17.00 WIB untuk UAT 11 Des. **Jalur mundur** bila belum lulus: matikan `em.lti` di konsol platform, set tool ke `disabled`, dan UAT/pilot memakai jalur "Buat rencana" + unduh daftar gap (perilaku tanpa flag).
+**Go/no-go:** langkah 1–5 lulus di staging paling lambat 10 Des 17.00 WIB untuk UAT 11 Des. **Jalur mundur** bila belum lulus: matikan `em.lti` di konsol platform, set tool ke `disabled` (`UPDATE lti_tools SET status = 'disabled', updated_at = now() WHERE tenant_id = (SELECT id FROM tenants WHERE slug = '<slug>');` lewat `docker compose -p <proyek> exec db psql`), dan UAT/pilot memakai jalur "Buat rencana" + unduh daftar gap (perilaku tanpa flag).
 
 Langkah 2 dan 4 dikerjakan di repo `elitery/lti-dashboard-backend` (basis dev-2.3.1) oleh thread terpisah.
