@@ -137,6 +137,10 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect(again.body.data.skipped).toEqual([{ userId: u.spv, reason: expect.any(String) }]);
 
     expect((await send('post', iv('/assignments'), { tier: 'leader', jobRoleId: role.id, assigneeIds: [u.spv], dueDate: '2020-01-01' }, 'hr')).status).toBe(400);
+    const empty = (await send('post', '/job-roles', { name: 'Jabatan tanpa kamus' }, 'hr')).body.data;
+    const noDict = await assignLeader('hr', [u.spv], empty.id);
+    expect(noDict.status).toBe(409);
+    expect(noDict.body.error.code).toBe('DICTIONARY_EMPTY');
     expect((await assignLeader('luar', [u.spv], role.id)).status).toBe(404);
     expect((await assignLeader('spv', [u.spv2])).status).toBe(403);
   });
@@ -239,6 +243,10 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     const dict = (await get(`/job-roles/${role.id}/dictionary`, 'hr')).body.data;
     expect(dict.competencies.map((x) => x.name)).not.toContain('Dokumentasi tiket');
     expect(dict.dictionary.approved).toBe(false);
+    const cur = (await get(`/job-roles/${role.id}/curriculum`, 'hr')).body.data;
+    expect(JSON.stringify(cur)).not.toContain('Dokumentasi tiket');
+    // modul lain tetap melihat kompetensi lama apa adanya (A10)
+    expect((await stores.dna.listCompetencies(tenant.id, { jobRoleId: role.id })).map((x) => x.name)).toContain('Dokumentasi tiket');
     const [[kept]] = await db.query('SELECT count(*)::int AS n FROM lna_assessments WHERE tenant_id = :t AND competency_id = :c', { replacements: { t: tenant.id, c: c['SD-04'].id } });
     expect(kept.n).toBe(1);
     const gap = (await get(`/employees/${u.dedi}`, 'hr')).body.data;

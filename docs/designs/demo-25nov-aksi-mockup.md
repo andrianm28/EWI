@@ -45,7 +45,7 @@ Aturan tetap di `buildInsights` (bukan AI):
 
 ### C7 "Buka wawancara AI"
 - Mockup: kedua kartu memanggil `go.aiv` (layar daftar wawancara AI). Menggantikan keputusan K-P3-2 (kartu tanpa tombol) atas brief gap 25 Nov.
-- DNA (`DevelopmentNeedsView`), bercabang pada `session.activeView`: `hr` → `{ name: 'cc', query: { tab: 'aiv' } }` bila flag `cca.interview` menyala dan `routeOpen('cc', view)` (rute `cc` hanya untuk `hr`, jadi Super Admin tanpa tombol); `atasan` → `{ name: 'aiv' }` bila `routeOpen('aiv','atasan')`. Selain itu tanpa tombol. [⚠️ BELUM TERVERIFIKASI] DN-1 (wawancara validasi kamus khusus DNA) belum diputuskan; tombol menuju daftar wawancara AI yang ada, sama seperti mockup.
+- DNA (`DevelopmentNeedsView`): **diganti DN-1 (8 Des)**. Cabang lama (`hr` → `/cc?tab=aiv`, `atasan` → `/aiv`) membuat tombol di Developmental Needs membuka wawancara Core Competencies (bug yang dilaporkan user 8 Des). Kini `{ name: 'dna-aiv' }` (`/dna/wawancara`, wawancara AI khusus Developmental Needs) bila `routeOpen('dna-aiv', view)` lolos (flag `dna.development` + `dna.interview`); selain itu tanpa tombol. Spek: `docs/designs/dn1-wawancara-ai-dna.md`.
 - INA (`ImprovementNeedsView`): pengelola (`manage`) → tombol (slot `action` baru di `UiAgentCard`) yang menggulir ke judul "Verifikasi AI" (`id="ina-verifikasi-ai"`, `tabindex="-1"`) lalu memindahkan fokus ke sana sesudah gulir selesai (`focus({ preventScroll: true })`). Selain itu → rute `ina-verifikasi` bila `routeOpen('ina-verifikasi', view)`. Router tidak diubah untuk ini.
 
 ### C8 Super Admin modul tenant

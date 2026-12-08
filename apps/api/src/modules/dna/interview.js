@@ -14,6 +14,8 @@ const { callAi, callAiOr502 } = require('../interviews/ai-calls');
 const { combineAssessments } = require('../interviews/analysis');
 const { createBackgroundQueue } = require('../../core/background-queue');
 const v = require('../imports/values');
+const { SCORING_LEASE_MINUTES } = require('../../db/dna-interview-stores');
+const { isUuid } = require('./development-routes');
 
 const LEADER_ROLES = [ROLES.SUPERVISOR, ROLES.PIMPINAN, ROLES.ROLE_LEADER];
 const TIERS = ['leader', 'employee'];
@@ -26,11 +28,9 @@ const MAX_ANSWER = 2000;
 const MAX_EVIDENCE = 300;
 const QUESTION_COUNT = 4;
 const DEFAULTS = { requiredScore: 3, importance: 3 }; // sama dengan toCompetency di dna/index.js
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const invalidState = (msg) => new HttpError(409, 'INVALID_STATE', msg);
-const isUuid = (s) => typeof s === 'string' && UUID_RE.test(s);
 const answerCountOf = (turns) => turns.filter((t) => t.role === 'participant').length;
 const plainTurns = (turns) => turns.map(({ role, theme, text }) => ({ role, theme, text }));
 const publicTurn = (t) => ({ role: t.role, theme: t.theme, text: t.text, options: t.role === 'ai' ? t.options || [] : null });
@@ -38,7 +38,8 @@ const publicAssignment = (a) => (a ? {
   id: a.id, tier: a.tier, jobRoleId: a.jobRoleId, jobRoleName: a.jobRoleName, status: a.status, dueDate: a.dueDate,
   durationMinutes: a.durationMinutes, completedAt: a.completedAt,
 } : null);
-const isHr = (req) => req.user.role === ROLES.HR_ADMIN || req.user.role === ROLES.ETA_ADMIN;
+// Super Admin tidak sampai ke sini: seluruh /api/dna ditolak denyEmployeeContent (app.js), jadi hanya HR tenant
+const isHr = (req) => req.user.role === ROLES.HR_ADMIN;
 const isLeaderRole = (req) => LEADER_ROLES.includes(req.user.role);
 
 function stepOf(a) {
@@ -117,7 +118,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
   const iv = stores.dnaInterview;
   r.use(requireFlag(flags, FLAGS.DNA_DEVELOPMENT, 'Developmental Needs belum diaktifkan untuk organisasi Anda'));
   r.use(requireFlag(flags, FLAGS.DNA_INTERVIEW, 'Wawancara AI Developmental Needs belum diaktifkan untuk organisasi Anda'));
-  const hrOnly = (req, _res, next) => (req.user.role === ROLES.HR_ADMIN ? next() : next(new HttpError(403, 'ROLE_FORBIDDEN', 'Hanya HR yang bisa membuka atau memutus usulan')));
+  const hrOnly = (req, _res, next) => (isHr(req) ? next() : next(new HttpError(403, 'ROLE_FORBIDDEN', 'Hanya HR yang bisa membuka atau memutus usulan')));
 
   async function jobRoleOf(req, raw) {
     const id = typeof raw === 'string' ? raw.toLowerCase() : raw;
@@ -250,7 +251,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
   r.post('/assignments/:id/score', hrOnly, wrap(async (req, res) => {
     const a = isUuid(req.params.id) ? await iv.getAssignment(req.tenantId, req.params.id) : null;
     if (!a) throw notFound('Penugasan tidak ditemukan');
-    const fresh = a.scoringStartedAt && Date.now() - new Date(a.scoringStartedAt).getTime() < 10 * 60 * 1000;
+    const fresh = a.scoringStartedAt && Date.now() - new Date(a.scoringStartedAt).getTime() < SCORING_LEASE_MINUTES * 60 * 1000;
     if (a.tier !== 'employee' || a.status !== 'completed' || a.scoredAt || fresh) throw invalidState('Penugasan ini tidak bisa dinilai ulang');
     scoring.kick(req.tenantId, a.id);
     await audit.record(req, 'update', 'dna.assignment', { assignmentId: a.id, assigneeIds: [a.assigneeId], event: 'rescore' });

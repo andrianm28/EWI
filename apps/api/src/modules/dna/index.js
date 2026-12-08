@@ -118,7 +118,7 @@ module.exports = {
     }));
 
     r.get('/competencies', wrap(async (req, res) => {
-      res.json({ data: await stores.dna.listCompetencies(req.tenantId, { jobRoleId: req.query.jobRoleId, careerLevelId: req.query.careerLevelId }) });
+      res.json({ data: await stores.dna.listCompetencies(req.tenantId, { jobRoleId: req.query.jobRoleId, careerLevelId: req.query.careerLevelId, activeOnly: true }) });
     }));
     /** Kode unik per jabatan tanpa beda huruf besar/kecil: cek di dalam batch dan terhadap kamus, sebelum menulis. */
     async function assertCodesFree(tenantId, items, exceptId) {

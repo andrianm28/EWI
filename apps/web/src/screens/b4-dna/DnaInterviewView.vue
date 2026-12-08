@@ -161,11 +161,12 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
           </div>
           <UiNote v-if="!jobId" tone="info">Belum ada jabatan yang punya kamus kompetensi.</UiNote>
           <template v-else-if="hr">
-            <div class="el-grid el-grid-4" data-testid="dn-aiv-kpi">
+            <div class="el-grid dn-kpi5" data-testid="dn-aiv-kpi">
               <UiKpiCard label="Atasan ditugaskan" :value="`${hr.kpis.leadersAssigned} / ${hr.kpis.leadersEligible}`" note="Atasan pemilik jabatan" />
               <UiKpiCard label="Atasan selesai" :value="hr.kpis.leadersCompleted" />
               <UiKpiCard label="Karyawan selesai" :value="hr.kpis.employeesCompleted" />
-              <UiKpiCard label="Usulan menunggu" :value="hr.kpis.dictionaryProposalsPending + hr.kpis.scoreProposalsPending" :note="`${hr.kpis.dictionaryProposalsPending} kamus · ${hr.kpis.scoreProposalsPending} skor`" />
+              <UiKpiCard label="Usulan kamus menunggu" :value="hr.kpis.dictionaryProposalsPending" />
+              <UiKpiCard label="Usulan skor menunggu" :value="hr.kpis.scoreProposalsPending" />
             </div>
             <UiCard>
               <div class="cc-row cc-cardhead">
@@ -268,6 +269,7 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
 }
 .dn-job--on { border-color: var(--el-primary); box-shadow: inset 0 0 0 1px var(--el-primary); }
 .dn-job:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
+.dn-kpi5 { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .dn-list { list-style: none; margin: 0; padding: 0; }
 .dn-list li + li { margin-top: 8px; }
 .dn-blocked { margin: 8px 0 12px; color: var(--el-on-surface-variant); font-weight: 500; }

@@ -13,6 +13,8 @@ const COMP_COLS = `c.id, c.code, c.name, c.definition, c.indicators, c.program_t
 const TIER_ORDER = `CASE c.program_tier WHEN 'basic' THEN 0 WHEN 'intermediate' THEN 1 WHEN 'advanced' THEN 2 ELSE 3 END`;
 const NIL = '00000000-0000-0000-0000-000000000000';
 const STALE = 'stale';
+/** A6: klaim penilaian kedaluwarsa setelah ini (proses mati di tengah penilaian). Dipakai juga modul dna/interview. */
+const SCORING_LEASE_MINUTES = 10;
 
 const parseJson = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 
@@ -270,6 +272,9 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
           return { status: STALE, competencyId: p.competencyId };
         };
         let competencyId = p.competencyId;
+        // satu keputusan per kamus sekaligus: dua "add" bernama sama yang diterima bersamaan tidak sama-sama lolos
+        await sequelize.query(`SELECT pg_advisory_xact_lock(hashtext('dna-dictionary:' || :tenantId || ':' || :jobRoleId))`,
+          { replacements: { tenantId, jobRoleId: p.jobRoleId }, transaction: t });
         if (p.kind === 'add') {
           const dup = await one(
             `SELECT c.id FROM lna_competencies c WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
@@ -291,6 +296,12 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
             await sequelize.query('UPDATE lna_competencies SET retired_at = now(), retired_by = :userId WHERE tenant_id = :tenantId AND id = :cid',
               { replacements: { tenantId, cid: c.id, userId }, transaction: t });
           } else {
+            if (p.name) {
+              const clash = await one(
+                `SELECT c.id FROM lna_competencies c WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
+                    AND c.id <> :cid AND lower(trim(c.name)) = lower(trim(:name))`, { tenantId, jobRoleId: p.jobRoleId, cid: c.id, name: p.name }, t);
+              if (clash) return markStale();
+            }
             const sets = []; const rep = { tenantId, cid: c.id };
             if (p.name) { sets.push('name = :name'); rep.name = p.name; }
             if (p.programTier) { sets.push('program_tier = :programTier'); rep.programTier = p.programTier; }
@@ -313,7 +324,7 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
 
     // --- Penilaian dan usulan skor (A6) ---
     /** Klaim penilaian; return penugasan atau null bila tidak memenuhi syarat atau sedang dinilai. */
-    async claimScoring(tenantId, id, leaseMinutes = 10) {
+    async claimScoring(tenantId, id, leaseMinutes = SCORING_LEASE_MINUTES) {
       return returning(
         `UPDATE dna_assignments AS a SET scoring_started_at = now(), scoring_error = NULL, updated_at = now()
           WHERE a.tenant_id = :tenantId AND a.id = :id AND a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL
@@ -417,8 +428,8 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
       return select(
         `SELECT a.tenant_id AS "tenantId", a.id FROM dna_assignments a
           WHERE a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL AND a.scoring_error IS NULL
-            AND (a.scoring_started_at IS NULL OR a.scoring_started_at < now() - interval '10 minutes')
-          ORDER BY a.completed_at LIMIT :limit`, { limit });
+            AND (a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
+          ORDER BY a.completed_at LIMIT :limit`, { limit, lease: SCORING_LEASE_MINUTES });
     },
     async pendingCounts(tenantId, jobRoleId) {
       return one(
@@ -445,4 +456,4 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
   return { dnaInterview: store };
 }
 
-module.exports = { createDnaInterviewStores };
+module.exports = { createDnaInterviewStores, SCORING_LEASE_MINUTES };

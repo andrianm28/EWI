@@ -42,7 +42,7 @@ module.exports = {
     return null;
   },
   async context({ stores, tenantId, options = {} }) {
-    const [roles, comps] = await Promise.all([stores.dna.listJobRoles(tenantId), stores.dna.listCompetencies(tenantId, { includeRetired: true })]);
+    const [roles, comps] = await Promise.all([stores.dna.listJobRoles(tenantId), stores.dna.listCompetencies(tenantId, { withRetiredFlag: true })]);
     const keyOf = (c) => `${c.jobRoleId || ''}|${c.careerLevelId || ''}|${c.name.trim().toLowerCase()}`;
     // jabatan dari opsi selalu dicari di daftar jabatan tenant ini (aturan 2)
     const defaultRole = v.blank(options.jobRoleId) ? null : roles.find((r) => r.id === v.text(options.jobRoleId));

@@ -89,6 +89,12 @@ Tidak ada tabel untuk rencana pengembangan: rencana dihitung dari kamus dan ases
 - **A12 Tenant.** Semua query memfilter `tenant_id` dari `req.tenantId`. `:id` job role, job function, dan `competencyIds` di body divalidasi milik tenant (dan milik job role yang sama, `kind = 'job'`) sebelum dipakai: resource di path → 404, id di body atau query → 400. `jobRoleId`/`careerLevelId` di `POST /competencies` dan `/competencies/bulk` sudah dicek oleh `checkPositionIds` dari basis integrasi (e2d3707): 404 untuk `POST /competencies`, 400 per baris untuk bulk; B4 memakainya apa adanya. Id yang bukan UUID → 404 (path) atau 400 (body/query), bukan 500.
 - **A13 Pegawai yang dihitung** = user peran `learner`, `supervisor`, `role_leader`, `sme` dengan `job_role_id` = jabatan terpilih, status bukan `disabled` (sama dengan `GET /dna/employees`).
 
+### 5.1 Tambahan DN-1 (8 Des): wawancara AI dan pensiun kompetensi
+
+- Kartu Agen AI "Buka wawancara AI" membuka `/dna/wawancara` (wawancara AI khusus Developmental Needs, flag `dna.interview`), bukan lagi wawancara Core Competencies (catatan C7 di `demo-25nov-aksi-mockup.md`).
+- Kompetensi bisa **dipensiunkan** (`lna_competencies.retired_at`) lewat usulan atasan yang diterima HR (K7). Kompetensi pensiun tidak ikut kamus, kurikulum, tahap, rencana, overview, gap per karyawan, status kamus, dan konteks AI (`listJobCompetencies`, `competenciesForPosition`, `dictionaryCounts`, `assessedCompetencyCount`, `listCompetencies({ activeOnly })`). Asesmen lamanya tetap tersimpan. Impor kamus dengan nama yang sama mengaktifkannya lagi (pengesahannya direset).
+- Tab Kamus kompetensi (HR) menampilkan usulan perubahan kamus dari wawancara atasan; tab Kebutuhan pengembangan pegawai (HR) menampilkan usulan skor dari wawancara karyawan. Rincian: `docs/designs/dn1-wawancara-ai-dna.md`.
+
 ## 6. Endpoint
 
 Semua di bawah `/api/dna` (auth + tenant + `requireSubmodule('dna')` + `requireFlag('dna.development')`). Endpoint tulis job function dan `PATCH /competencies/:id` belum punya tombol di layar B4: itu **kontrak untuk B11** (Admin Tenant "Jabatan & kamus kompetensi") dan untuk koreksi data lewat API selama POC.

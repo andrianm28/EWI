@@ -272,12 +272,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
         return { ...role, levels: created };
       } catch (e) { await t.rollback(); throw e; }
     },
-    /** DN-1 (A10): kompetensi pensiun tidak ikut, kecuali includeRetired (impor kamus: nama yang sama mengaktifkannya lagi). */
-    async listCompetencies(tenantId, { jobRoleId, careerLevelId, includeRetired = false } = {}) {
+    /**
+     * DN-1 (A10): activeOnly menyaring kompetensi pensiun (pembaca DNA/B4). Bawaan tetap semua kompetensi, karena modul
+     * lain (Library, intervensi, impor katalog, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag
+     * menambah kolom `retired` (impor kamus: nama yang sama mengaktifkannya lagi).
+     */
+    async listCompetencies(tenantId, { jobRoleId, careerLevelId, activeOnly = false, withRetiredFlag = false } = {}) {
       const rep = { tenantId };
-      let sql = includeRetired
-        ? `SELECT ${COMPETENCY_COLS}, c.retired_at IS NOT NULL AS retired FROM lna_competencies c WHERE c.tenant_id = :tenantId`
-        : `SELECT ${COMPETENCY_COLS} FROM lna_competencies c WHERE c.tenant_id = :tenantId AND c.retired_at IS NULL`;
+      let sql = `SELECT ${COMPETENCY_COLS}${withRetiredFlag ? ', c.retired_at IS NOT NULL AS retired' : ''} FROM lna_competencies c WHERE c.tenant_id = :tenantId`;
+      if (activeOnly) sql += ' AND c.retired_at IS NULL';
       if (jobRoleId) { sql += ' AND c.job_role_id = :jobRoleId'; rep.jobRoleId = jobRoleId; }
       if (careerLevelId) { sql += ' AND (c.career_level_id = :careerLevelId OR c.career_level_id IS NULL)'; rep.careerLevelId = careerLevelId; }
       return select(`${sql} ORDER BY c.kind, c.name`, rep);
