@@ -17,7 +17,7 @@ const DUMMY_HASH = bcrypt.hashSync('elgos-dummy-password', 10);
  * PK-16 / PD-10 ★B: `localLogin` false di produksi; login password lalu menjawab 404.
  * `limits`: { passwordIp, passwordAccount } dari createRateLimiter.
  */
-function authRoutes({ users, sessions, policy, audit, requireAuth, limits, attempts, flags, tenantPicker = false, localLogin = false }) {
+function authRoutes({ users, sessions, policy, audit, requireAuth, limits, attempts, flags, tenantPicker = false, defaultTenant = null, localLogin = false }) {
   const r = express.Router();
   // B1: SSO perusahaan hanya ditawarkan bila organisasi dikenal, aktif, dan flag auth.sso menyala
   const ssoTenant = async (slug) => {
@@ -35,13 +35,13 @@ function authRoutes({ users, sessions, policy, audit, requireAuth, limits, attem
   // Web menampilkan form password hanya bila API mengizinkan. C10 demo 25 Nov: `tenantPicker` memberi tahu web apakah
   // GET /tenants tersedia, supaya halaman login tidak memanggil endpoint yang menjawab 404.
   r.get('/methods', wrap(async (req, res) => {
-    res.json({ password: localLogin, emailLink: true, sso: !!(await ssoTenant(req.query.tenant)), tenantPicker: Boolean(tenantPicker && users.listActiveTenants) });
+    res.json({ password: localLogin, emailLink: true, sso: !!(await ssoTenant(req.query.tenant)), tenantPicker: Boolean(tenantPicker && users.listActiveTenants), ...(defaultTenant ? { defaultTenant } : {}) });
   }));
 
   // B1: kerangka SSO. IdP belum ada, jadi organisasi yang flag-nya menyala mendapat 501 (tercatat di audit).
   r.post('/sso/start', limitByIp(limits.passwordIp, 'sso'), wrap(async (req) => {
     const tenant = await ssoTenant((req.body || {}).tenant);
-    if (!tenant) throw Object.assign(notFound('SSO belum tersedia untuk organisasi ini. Masuk lewat link email.'), { code: 'SSO_UNAVAILABLE' });
+    if (!tenant) throw Object.assign(notFound('SSO belum tersedia. Masuk lewat link email.'), { code: 'SSO_UNAVAILABLE' });
     await attempts.record({ tenantId: tenant.id }, { method: 'sso', outcome: 'not_configured' });
     throw new HttpError(501, 'SSO_NOT_CONFIGURED', 'SSO perusahaan belum dihubungkan. Masuk lewat link email.');
   }));
@@ -49,7 +49,7 @@ function authRoutes({ users, sessions, policy, audit, requireAuth, limits, attem
   if (localLogin) {
     r.post('/login', limitByIp(limits.passwordIp, 'password'), wrap(async (req, res) => {
       const { tenant, email, password } = req.body || {};
-      if (!tenant || !email || !password) throw badRequest('tenant, email, dan password wajib diisi');
+      if (!tenant || !email || !password) throw badRequest('Email dan kata sandi wajib diisi');
       const slug = String(tenant).trim();
       const mail = String(email).trim().toLowerCase();
       // Batas kegagalan per akun: dicek sebelum bcrypt supaya tebakan beruntun tidak diproses

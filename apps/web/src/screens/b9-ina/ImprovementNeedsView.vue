@@ -409,7 +409,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
               <UiButton :variant="s.granted ? 'outlined' : 'tonal'" size="sm" @click="toggleAccess(s)">{{ s.granted ? 'Cabut akses' : 'Beri akses' }}</UiButton>
             </li>
           </ul>
-          <p v-else class="el-muted">Belum ada akun berperan Atasan di organisasi ini.</p>
+          <p v-else class="el-muted">Belum ada akun berperan Atasan.</p>
         </UiCard>
       </template>
     </template>

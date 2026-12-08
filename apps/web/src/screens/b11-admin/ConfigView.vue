@@ -51,7 +51,7 @@ const emDetail = computed(() => {
   <AppShell>
     <AdminLinks current="cfg" />
     <h1 class="el-h1">Impor data &amp; integrasi</h1>
-    <p class="el-muted adm__lead">Admin tenant menyiapkan model kompetensi dan data kinerja perusahaannya.</p>
+    <p class="el-muted adm__lead">Admin menyiapkan model kompetensi dan data kinerja perusahaan.</p>
 
     <UiNote v-if="loadError" tone="critical">{{ loadError }}</UiNote>
     <p v-else-if="loading" class="el-muted">Memuat ringkasan impor…</p>
@@ -115,7 +115,7 @@ const emDetail = computed(() => {
           <UiChip>Tujuan pembelajaran: {{ summary.integrations.lms.targets.map((t) => LMS_LABEL[t] ?? t).join(', ') || 'belum dipilih' }}</UiChip>
           <UiChip v-if="summary.integrations.lms.gapExport">LMS perusahaan: ekspor gap bila EliteMentor tidak dipakai</UiChip>
         </div>
-        <p v-if="em && !em.organizationMapped" class="el-muted adm__section">Organisasi ini belum dipetakan ke EliteMentor. Hubungi ETA untuk menyambungkannya.</p>
+        <p v-if="em && !em.organizationMapped" class="el-muted adm__section">Perusahaan Anda belum disambungkan ke EliteMentor. Hubungi ETA untuk menyambungkannya.</p>
       </UiCard>
     </template>
   </AppShell>

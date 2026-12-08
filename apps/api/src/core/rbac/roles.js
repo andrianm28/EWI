@@ -19,7 +19,7 @@ const VIEWS = Object.freeze({
   hr: { label: 'HR / L&D', home: 'dash' },
   atasan: { label: 'Atasan', home: 'dash' },
   karyawan: { label: 'Karyawan', home: 'my' },
-  admin: { label: 'Admin Tenant', home: 'users' },
+  admin: { label: 'Admin', home: 'users' },
   super: { label: 'Super Admin', home: 'tenants' },
 });
 

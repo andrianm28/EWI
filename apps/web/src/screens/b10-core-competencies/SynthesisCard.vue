@@ -86,7 +86,7 @@ async function showPreview(tier: 'leader' | 'employee') {
 
       <div v-if="preview" style="margin-top: 16px">
         <h4 class="el-h3">Pratinjau sesi {{ preview.tier === 'leader' ? 'pimpinan' : 'karyawan' }}</h4>
-        <p class="el-muted cc-small">Pertanyaan bawaan dengan sumber organisasi Anda. AI menyesuaikan kalimatnya saat wawancara. Pratinjau tidak disimpan.</p>
+        <p class="el-muted cc-small">Pertanyaan bawaan dengan sumber perusahaan Anda. AI menyesuaikan kalimatnya saat wawancara. Pratinjau tidak disimpan.</p>
         <ol class="cc-list" data-testid="cc-pratinjau">
           <li v-for="q in preview.questions" :key="q.position"><b>{{ THEME_LABEL[q.theme] }}:</b> {{ q.text }}<span v-if="q.options.length" class="el-muted cc-small"> Pilihan: {{ q.options.join(' · ') }}</span></li>
         </ol>

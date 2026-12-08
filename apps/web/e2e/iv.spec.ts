@@ -246,3 +246,29 @@ test('P8 triase #9: label AI dari API (berisi ID penyedia) tidak tampil di baris
   await expect(audit).toContainText('model ELGOS-AI (POC)')
   await expect(page.locator('body')).not.toContainText('penyedia-model-uji')
 })
+
+// 2 Des (permintaan user): kotak percakapan menggulir di dalam dirinya, halaman tidak memanjang ke bawah,
+// pesan terbaru tampil dan kotak jawaban tetap terlihat.
+test('percakapan panjang menggulir di dalam kotak, bukan memanjangkan halaman', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  // 7 giliran (4 pertanyaan, batas 5 belum tercapai) dengan teks panjang supaya melebihi tinggi kotak
+  const panjang = ' Saya jelaskan langkah yang saya ambil, kendala yang muncul, dan siapa saja yang terlibat saat itu.'.repeat(3)
+  const turns = Array.from({ length: 7 }, (_, i) => ({ speaker: (i % 2 ? 'human' : 'ai') as 'ai' | 'human', text: `Pesan ke-${i + 1}.${panjang}`, at: '' }))
+  await setup(page, { state: { status: 'in_progress', turns } })
+  await page.goto('/iv/s1')
+  const log = page.getByRole('log', { name: 'Percakapan wawancara' })
+  await expect(log.getByText('Pesan ke-7.', { exact: false })).toBeVisible()
+  // Kotak punya tinggi terbatas dan isinya bisa digulir
+  const m = await log.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, top: el.scrollTop, oy: el.ownerDocument.defaultView!.getComputedStyle(el).overflowY }))
+  expect(m.oy).toBe('auto')
+  expect(m.sh).toBeGreaterThan(m.ch)
+  expect(m.ch).toBeLessThan(800)
+  // Tergulir ke pesan terbaru
+  await expect.poll(() => log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(4)
+  await expect(log.getByText('Pesan ke-7.', { exact: false })).toBeInViewport()
+  await expect(page.getByLabel('Jawaban')).toBeInViewport()
+  // Jawaban baru ikut menggulir kotak ke bawah
+  await page.getByLabel('Jawaban').fill('Jawaban terbaru saya.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(log.getByText('Jawaban terbaru saya.')).toBeInViewport()
+})
