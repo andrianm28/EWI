@@ -144,7 +144,24 @@ test('P3 TN-1: kartu Agen AI di atas subjudul, tombol Contoh wawancara ke daftar
   await expect(kartu.getByRole('heading', { name: 'Agen AI · Wawancara akar masalah' })).toBeVisible()
   await expect(kartu).toContainText('Pilot')
   await expect(kartu).toContainText('Setiap gap kompetensi diwawancarai AI untuk mencari akar masalah, lalu diklasifikasikan ke Training Needs atau Improvement Needs. Penugasan wawancara mengikuti alur HR, atasan, karyawan.')
-  await expect(kartu.getByRole('link', { name: 'Contoh wawancara' })).toHaveAttribute('href', '/iv')
+  await expect(kartu.getByRole('link', { name: 'Contoh wawancara' })).toHaveAttribute('href', '/iv/contoh')
+})
+
+// Regresi 8 Des T-04 (UAT HR-07): "Contoh wawancara" dulu membuka daftar wawancara milik HR sendiri, yang kosong
+// ("Belum ada wawancara untuk Anda"). Mockup go.iv = contoh layar wawancara. Contohnya fiktif, baca saja, tanpa API.
+test('regresi 8 Des T-04: Contoh wawancara membuka percakapan contoh fiktif baca saja, bukan daftar kosong', async ({ page }) => {
+  await setup(page, { flags: BOARD })
+  await page.goto('/tna')
+  await page.getByTestId('tna-agen').getByRole('link', { name: 'Contoh wawancara' }).click()
+  await expect(page).toHaveURL(/\/iv\/contoh$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Contoh wawancara akar masalah' })).toBeVisible()
+  await expect(page.getByTestId('iv-contoh-catatan')).toContainText('fiktif')
+  await expect(page.getByText('Belum ada wawancara untuk Anda')).toHaveCount(0)
+  const log = page.getByRole('log')
+  await expect(log.getByText(/eskalasi/i).first()).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Training Needs' })).toBeVisible()
+  expect(permintaanBelumDimock(page)).toEqual([])
 })
 
 test('P3 TN-7: kolom Kode pertama; klik di mana pun pada baris membuka detail gap; tautan nama bisa difokus', async ({ page }) => {

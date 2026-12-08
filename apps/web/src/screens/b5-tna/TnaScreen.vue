@@ -102,7 +102,8 @@ const okrCols: UiColumn[] = [
 const maxGap = computed(() => Math.max(0, ...comps.value.map((c) => c.gapPct)))
 const gapWidth = (g: number) => (maxGap.value ? (g / maxGap.value) * 100 : 0)
 const detailLink = (row: CompetencyGap | OkrGap) => ({ name: 'tna-gap', query: { ...gapRefOf(row), tab: tab.value } })
-const ivTo = computed(() => (routeOpen('iv', session.activeView, session) ? { name: 'iv' } : null))
+// Regresi 8 Des T-04: contoh wawancara statis, bukan daftar wawancara milik pengguna (kosong untuk HR)
+const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session) ? { name: 'iv-contoh' } : null))
 </script>
 
 <template>

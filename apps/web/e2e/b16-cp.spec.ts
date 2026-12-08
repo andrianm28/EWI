@@ -223,7 +223,7 @@ test('NFR-01: Career & Promotion HR tidak melebar di ponsel 390 px; tabel bergul
   await loginSebagai(page, 'hr', B16)
   await page.goto('/cp')
   await expect(page.getByTestId('cp-map')).toBeVisible()
-  const muat = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  const muat = () => page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
   expect(await muat()).toBe(true)
   for (const tab of await page.getByRole('tab').all()) {
     await tab.click()

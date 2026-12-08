@@ -5,7 +5,7 @@
 // mengikuti tautan itu kecuali klik pada elemen interaktif lain.
 // Baris terpilih (mockup: baris berlatar #ECEFF5, paritas DN-12) lewat `selectedKey`: klik baris memancarkan `select`.
 // Sediakan juga kontrol yang bisa difokus di salah satu sel (mis. tombol nama) untuk pengguna papan ketik.
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import UiIcon from './UiIcon.vue'
 
@@ -67,6 +67,10 @@ const sorted = computed(() => {
     return sign * compare(a, b)
   })
 })
+// modern-web-guidance responsive-table: wadah gulir = region bernama caption dan bisa difokus, supaya pengguna
+// keyboard bisa menggulir tabel lebar di ponsel (regresi 8 Des T-07).
+const captionId = `el-table-cap-${useId()}`
+
 
 const router = useRouter()
 const linkKey = computed(() => props.rowLinkKey ?? props.columns[0]?.key)
@@ -74,15 +78,20 @@ const targetOf = (row: Row) => props.rowTo?.(row) ?? null
 // Klik pada kontrol lain di dalam baris tidak mengikuti tautan baris. Jangan menaruh kontrol interaktif di sel
 // `rowLinkKey`: isi sel itu dibungkus RouterLink, jadi kontrol di sana bersarang di dalam tautan.
 const INTERACTIVE = 'a, button, input, select, textarea, label, summary, details, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="menu"], [popover], [tabindex]:not([tabindex="-1"])'
+/** Kontrol interaktif di dalam baris yang diklik. Leluhur di luar baris (wadah gulir ber-tabindex) tidak dihitung. */
+function onControl(e: MouseEvent): boolean {
+  const hit = (e.target as Element | null)?.closest(INTERACTIVE)
+  return !!hit && (e.currentTarget as Node).contains(hit)
+}
 function onRowClick(e: MouseEvent, row: Row) {
   if (selectable.value && !targetOf(row)) {
-    if (e.button !== 0 || e.defaultPrevented || (e.target as Element | null)?.closest(INTERACTIVE)) return
+    if (e.button !== 0 || e.defaultPrevented || onControl(e)) return
     emit('select', row)
     return
   }
   const to = targetOf(row)
   if (!to || e.defaultPrevented || (e.button !== 0 && e.button !== 1)) return
-  if ((e.target as Element | null)?.closest(INTERACTIVE)) return
+  if (onControl(e)) return
   // Pengguna sedang menyeleksi teks di baris ini (seleksi di tempat lain tidak menghalangi)
   const sel = window.getSelection()
   if (sel?.toString() && sel.anchorNode && (e.currentTarget as Node).contains(sel.anchorNode)) return
@@ -102,9 +111,9 @@ const sortIcon = (col: Column) => (sort.value?.key === col.key ? (sort.value.dir
 <template>
   <div class="el-table">
     <div v-if="$slots.toolbar" class="el-table__toolbar"><slot name="toolbar" /></div>
-    <div class="el-table__scroll">
+    <div class="el-table__scroll" tabindex="0" role="region" :aria-labelledby="captionId">
       <table>
-        <caption :class="{ 'el-sr-only': captionHidden }">{{ caption }}</caption>
+        <caption :id="captionId" :class="{ 'el-sr-only': captionHidden }">{{ caption }}</caption>
         <thead>
           <tr>
             <th
