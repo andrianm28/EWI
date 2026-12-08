@@ -99,7 +99,7 @@ async function masukMultiPeran(page: Page, o: MultiPeran) {
     return r.fulfill({ json: { token: `tok-${st.active}`, user: { ...user, role: st.active, view: viewOf(st.active) } } })
   })
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill('x')
   await page.getByRole('button', { name: 'Masuk', exact: true }).click()

@@ -32,11 +32,14 @@ const passwordEnabled = ref(false)
 // POC30 LG-01 (docs/designs/poc30-pb.md 3.8): unknown = organisasi kosong, sedang ditanya, atau API gagal
 type SsoState = 'unknown' | 'on' | 'off'
 const ssoState = ref<SsoState>('unknown')
+// Regresi 8 Des T-02b: tanpa kata "organisasi" (masukan Pak Eji 2 Des), dan hanya selama kode perusahaan masih
+// ditanyakan. Perusahaan yang sudah diketahui tidak diberi keterangan; layar masuk seperti SaaS biasa.
 const ssoInfo = computed(() => {
+  if (orgKnown.value) return ''
   if (ssoState.value === 'off') {
-    return `SSO perusahaan tidak aktif untuk kode organisasi ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
+    return `SSO belum aktif untuk perusahaan ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
   }
-  if (ssoState.value === 'unknown' && !tenant.value.trim()) return 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda.'
+  if (ssoState.value === 'unknown' && !tenant.value.trim()) return 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin perusahaan Anda.'
   return ''
 })
 const expired = computed(() => route.query.alasan === 'sesi-habis' || route.query.alasan === 'sesi-diam')

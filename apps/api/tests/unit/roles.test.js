@@ -87,7 +87,7 @@ describe('poc30-pa A1: kasus tepi peran bawaan (review diff readiness R3)', () =
   });
   test('Admin Tenant + HR: urutan tampilan admin, hr, karyawan (sama dengan ORDER mockup shell/views.ts); tanpa tanda', () => {
     expect(describeRoles(switchableRoles(['hr_admin', 'tenant_admin']))).toEqual([
-      { role: 'tenant_admin', view: 'admin', label: 'Admin Tenant' },
+      { role: 'tenant_admin', view: 'admin', label: 'Admin' },
       { role: 'hr_admin', view: 'hr', label: 'HR / L&D' },
       { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
     ]);

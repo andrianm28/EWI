@@ -10,7 +10,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 
 test('NFR-01: Admin Tenant dengan tiga tampilan, Pengguna & peran tidak melebar di 390 px', async ({ page }) => {
   await mockApi(page, (req) => {
-    if (req.path === '/tenant-admin/users') return responsData([{ id: 'u-1', name: 'Admin Satu', email: 'admin@contoh.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin Tenant', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false }])
+    if (req.path === '/tenant-admin/users') return responsData([{ id: 'u-1', name: 'Admin Satu', email: 'admin@contoh.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false }])
     if (req.path.startsWith('/tenant-admin/')) return responsData([])
     return undefined
   })

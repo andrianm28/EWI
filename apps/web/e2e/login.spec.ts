@@ -52,29 +52,41 @@ test('tanpa SSO: tombol SSO tidak ada; kolom kosong ditandai di ringkasan galat'
   await expect(page.getByLabel('Email kerja')).toBeFocused()
 })
 
-// POC30 B8 (LG-01): badge SSO mockup sebagai informasi jujur, bukan tombol (PD-10 B; docs/designs/poc30-pb.md 3.8)
-const SSO_OFF = 'SSO perusahaan tidak aktif untuk kode organisasi ini. Masuk lewat link email.'
-const SSO_OFF_PW = 'SSO perusahaan tidak aktif untuk kode organisasi ini. Masuk dengan kata sandi atau link email.'
-const SSO_HINT = 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin organisasi Anda.'
+// POC30 B8 (LG-01): badge SSO mockup sebagai informasi jujur, bukan tombol (PD-10 B; docs/designs/poc30-pb.md 3.8).
+// Regresi 8 Des T-02b: masukan Pak Eji 2 Des menang, jadi tanpa kata "organisasi"/"tenant", dan keterangan hanya tampil
+// selama kolom kode perusahaan masih ditanyakan. Perusahaan yang sudah diketahui (?org=, bawaan API) tidak diberi keterangan.
+const SSO_OFF = 'SSO belum aktif untuk perusahaan ini. Masuk lewat link email.'
+const SSO_OFF_PW = 'SSO belum aktif untuk perusahaan ini. Masuk dengan kata sandi atau link email.'
+const SSO_HINT = 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin perusahaan Anda.'
 
-test('POC30 LG-01: organisasi kosong memberi keterangan SSO; organisasi tanpa SSO memberi alasan; tanpa tombol SSO', async ({ page }) => {
+test('POC30 LG-01: kode perusahaan kosong memberi keterangan SSO; perusahaan tanpa SSO memberi alasan; tanpa tombol SSO', async ({ page }) => {
   await mockBase(page)
   await page.goto('/login')
   const info = page.getByTestId('sso-info')
   await expect(info).toHaveText(SSO_HINT)
   await expect(info.locator('svg')).toHaveAttribute('aria-hidden', 'true')
   await expect(info).not.toHaveAttribute('role', /.+/)
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await expect(info).toHaveText(SSO_OFF)
   await expect(page.getByRole('button', { name: /SSO/ })).toHaveCount(0)
-  await page.getByLabel('Organisasi').fill('')
+  await page.getByLabel('Kode perusahaan').fill('')
   await expect(info).toHaveText(SSO_HINT)
+  await expect(page.locator('body')).not.toContainText(/tenant|organisasi/i)
 })
 
-test('POC30 LG-01: mode kata sandi menyebut kata sandi; SSO menyala hanya tombol, tanpa keterangan', async ({ page }) => {
+test('regresi 8 Des T-02b: mode kata sandi dengan kode diketik menyebut kata sandi', async ({ page }) => {
+  await mockBase(page, { password: true })
+  await page.goto('/login')
+  await page.getByLabel('Kode perusahaan').fill('demo')
+  await expect(page.getByTestId('sso-info')).toHaveText(SSO_OFF_PW)
+})
+
+test('regresi 8 Des T-02b: perusahaan sudah diketahui (?org=) tanpa keterangan SSO; SSO menyala hanya tombol', async ({ page }) => {
   await mockBase(page, { password: true })
   await page.goto('/login?org=demo')
-  await expect(page.getByTestId('sso-info')).toHaveText(SSO_OFF_PW)
+  await expect(page.getByLabel('Email kerja')).toBeVisible()
+  await expect(page.getByTestId('sso-info')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText(/tenant|organisasi/i)
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await mockBase(page, { sso: true })
   await page.goto('/login?org=demo')
@@ -89,7 +101,7 @@ test('POC30 LG-01: API metode gagal untuk organisasi terisi: tanpa keterangan da
     : r.fulfill({ json: { password: false, emailLink: true } })))
   const asked = page.waitForResponse(/\/api\/auth\/methods\?tenant=/)
   await page.goto('/login?org=demo')
-  await expect(page.getByLabel('Organisasi')).toHaveValue('demo')
+  await expect(page.getByLabel('Kode perusahaan')).toHaveCount(0)
   await asked
   await expect(page.getByTestId('sso-info')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /SSO/ })).toHaveCount(0)
