@@ -168,3 +168,17 @@ Semua selesai di PR EM-LTI. Smoke lokal ujung ke ujung (API + em-sim + proxy) lu
 | S1 | Launch dan efek rencana tanpa gate TNA; exp assertion 10 menit | Diperbaiki: gate `tna` pada launch dan efek rencana; exp ≤ 5 menit |
 | S2 | Rename `userId` → `actorId` di adapter penugasan; `require` di dalam handler | Diperbaiki |
 | S3 | Kunci HMAC context memakai `EWI_JWT_SECRET`; prefix env `ELGOS_`/`LTI_` | Ditunda: perlu keputusan Andrian (rotasi kunci, penamaan env) |
+
+## 13. Aktivasi EliteMentor sungguhan (regresi 8 Des T-03)
+
+Keputusan user 8 Des: UAT 11 Des dan pilot 16–31 Des memakai integrasi EliteMentor, bukan jalur "Buat rencana" + unduh daftar gap. Semua langkah di etavm2 (staging lalu prod); etavm1 tidak dipakai.
+
+| # | Pemilik | Langkah |
+| --- | --- | --- |
+| 1 | infra (etavm2) | Isi `.env` staging dan prod: `ELGOS_LTI_PRIVATE_KEY` (PEM RSA 2048, dibuat sekali per lingkungan, simpan di secrets etavm2) dan `LTI_ISSUER` (URL publik ELGOS, mis. `https://elgos.eliteacademy.id`). Tanpa PEM, rute LTI produksi menjawab 503 (`integrations/elitementor/lti/keys.js`). |
+| 2 | tim EliteMentor | Daftarkan ELGOS sebagai platform di `lti_platforms` EliteMentor: issuer = `LTI_ISSUER`, auth endpoint `<LTI_ISSUER>/api/lti/authorize`, token endpoint `<LTI_ISSUER>/api/lti/token`, JWKS `<LTI_ISSUER>/api/lti/keys`, client_id dan deployment_id baru. |
+| 3 | Admin ETA | Di kontainer API: `node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> --login-url <EM>/lti/login --launch-url <EM>/lti/launch --jwks-url <EM>/lti/jwks --aktifkan-flag`. Idempoten; menolak URL non-https di produksi dan client_id milik tenant lain. |
+| 4 | tim EliteMentor | Kirim skor/progres/kehadiran lewat AGS ke ELGOS saat kuis selesai, progres course, dan check-in ujian offline (kontrak §3, simulator `deploy/dev-worktree/em-sim/server.js`). `agsService` EliteMentor saat ini hanya grade-back assignment. |
+| 5 | QA | Uji INT-06 (Tugaskan di EliteMentor), KY-04..06 (belajar, ujian offline) di staging dengan EliteMentor sungguhan sebelum UAT. |
+
+Langkah 2 dan 4 dikerjakan di repo `elitery/lti-dashboard-backend` (basis dev-2.3.1) oleh thread terpisah.
