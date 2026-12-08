@@ -173,12 +173,16 @@ Semua selesai di PR EM-LTI. Smoke lokal ujung ke ujung (API + em-sim + proxy) lu
 
 Keputusan user 8 Des: UAT 11 Des dan pilot 16–31 Des memakai integrasi EliteMentor, bukan jalur "Buat rencana" + unduh daftar gap. Semua langkah di etavm2 (staging lalu prod); etavm1 tidak dipakai.
 
-| # | Pemilik | Langkah |
-| --- | --- | --- |
-| 1 | infra (etavm2) | Isi `.env` staging dan prod: `ELGOS_LTI_PRIVATE_KEY` (PEM RSA 2048, dibuat sekali per lingkungan, simpan di secrets etavm2) dan `LTI_ISSUER` (URL publik ELGOS, mis. `https://elgos.eliteacademy.id`). Tanpa PEM, rute LTI produksi menjawab 503 (`integrations/elitementor/lti/keys.js`). |
-| 2 | tim EliteMentor | Daftarkan ELGOS sebagai platform di `lti_platforms` EliteMentor: issuer = `LTI_ISSUER`, auth endpoint `<LTI_ISSUER>/api/lti/authorize`, token endpoint `<LTI_ISSUER>/api/lti/token`, JWKS `<LTI_ISSUER>/api/lti/keys`, client_id dan deployment_id baru. |
-| 3 | Admin ETA | Di kontainer API: `node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> --login-url <EM>/lti/login --launch-url <EM>/lti/launch --jwks-url <EM>/lti/jwks --aktifkan-flag`. Idempoten; menolak URL non-https di produksi dan client_id milik tenant lain. |
-| 4 | tim EliteMentor | Kirim skor/progres/kehadiran lewat AGS ke ELGOS saat kuis selesai, progres course, dan check-in ujian offline (kontrak §3, simulator `deploy/dev-worktree/em-sim/server.js`). `agsService` EliteMentor saat ini hanya grade-back assignment. |
-| 5 | QA | Uji INT-06 (Tugaskan di EliteMentor), KY-04..06 (belajar, ujian offline) di staging dengan EliteMentor sungguhan sebelum UAT. |
+Endpoint platform ELGOS dilayani dari `APP_BASE_URL` (`modules/lti/index.js`); `LTI_ISSUER` bawaannya sama dengan `APP_BASE_URL` dan harus persis sama dengan issuer yang disimpan EliteMentor.
+
+| # | Pemilik | Langkah | Cek selesai |
+| --- | --- | --- | --- |
+| 1 | infra (etavm2) | Isi `.env` staging dan prod: `ELGOS_LTI_PRIVATE_KEY` (RSA 2048, satu per lingkungan, disimpan sebagai satu baris base64: `openssl genrsa 2048 \| base64 -w0`; `keys.js` menerima base64 atau PEM dengan `\n`) dan `LTI_ISSUER` = `APP_BASE_URL` lingkungan itu. Lalu buat ulang kontainer (`docker compose -p <proyek> up -d api`), karena `env_file` hanya dibaca saat kontainer dibuat. Tanpa kunci, rute LTI menjawab 503 `LTI_NOT_CONFIGURED`. Mengganti kunci memutus peluncuran sampai cache JWKS EliteMentor diperbarui. | `curl -s <APP_BASE_URL>/api/lti/jwks` berisi satu kunci RSA ber-`kid`, bukan 503. |
+| 2 | tim EliteMentor | Daftarkan ELGOS di `lti_platforms` EliteMentor: issuer = `LTI_ISSUER`, auth `<APP_BASE_URL>/api/lti/authorize`, token `<APP_BASE_URL>/api/lti/token`, JWKS `<APP_BASE_URL>/api/lti/jwks`. Kirim balik ke infra: client_id, deployment_id, dan URL login, launch, JWKS EliteMentor yang sungguhan (`<EM>/lti/...` di bawah hanya contoh). | EliteMentor mengirim kelima nilai itu. |
+| 3 | infra bersama Admin ETA (butuh shell etavm2) | `docker compose -p <elgos-staging\|elgos-prod> exec api docker-entrypoint.sh node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> --login-url <EM>/lti/login --launch-url <EM>/lti/launch --jwks-url <EM>/lti/jwks --aktifkan-flag`. Entrypoint merakit `DATABASE_URL`. Skrip berjalan dalam satu transaksi, idempoten, wajib https di luar development/test, menolak client_id milik tenant lain, menonaktifkan tool aktif lain di tenant (mis. simulator dari `seed:lti-demo`), dan mencatat audit `lti_tool`. Resource link lama yang menunjuk tool simulator tidak dipindah: tugaskan ulang dari Rencana belajar. | `SELECT name, client_id, status FROM lti_tools WHERE tenant_id = …` tepat satu baris `active`; `SELECT enabled FROM feature_flags WHERE key = 'em.lti' AND tenant_id = …` = true. |
+| 4 | tim EliteMentor | Kirim skor/progres/kehadiran lewat AGS ke ELGOS saat kuis selesai, progres course, dan check-in ujian offline (kontrak §3, simulator `deploy/dev-worktree/em-sim/server.js`). `agsService` EliteMentor saat ini hanya grade-back assignment. | Satu skor AGS dari EliteMentor muncul di ELGOS. |
+| 5 | QA | Uji INT-06 (Tugaskan di EliteMentor), KY-04..06 (belajar, ujian offline) di staging dengan EliteMentor sungguhan. | Peluncuran karyawan dari Rencana belajar membuka course EliteMentor. |
+
+**Go/no-go:** langkah 1–5 lulus di staging paling lambat 10 Des 17.00 WIB untuk UAT 11 Des. **Jalur mundur** bila belum lulus: matikan `em.lti` di konsol platform, set tool ke `disabled`, dan UAT/pilot memakai jalur "Buat rencana" + unduh daftar gap (perilaku tanpa flag).
 
 Langkah 2 dan 4 dikerjakan di repo `elitery/lti-dashboard-backend` (basis dev-2.3.1) oleh thread terpisah.

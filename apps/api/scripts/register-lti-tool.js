@@ -3,43 +3,88 @@
 // Regresi 8 Des T-03: keputusan user 8 Des, UAT 11 Des dan pilot memakai integrasi EliteMentor. seed-lti-demo hanya
 // untuk simulator dan menolak produksi; skrip ini boleh di produksi, idempoten, dan tidak membuat data contoh.
 //
-// Pakai (di kontainer API etavm2, bukan etavm1):
-//   node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> \
+// Pakai di etavm2 (bukan etavm1); entrypoint merakit DATABASE_URL dan pindah ke apps/api:
+//   docker compose -p <elgos-staging|elgos-prod> exec api docker-entrypoint.sh node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> \
 //     --login-url https://.../lti/login --launch-url https://.../lti/launch --jwks-url https://.../lti/jwks [--nama EliteMentor] [--aktifkan-flag]
 // Nilai client-id, deployment-id, dan URL berasal dari pendaftaran platform ELGOS di EliteMentor (tabel lti_platforms).
 require('dotenv').config();
 const { Client } = require('pg');
 
+const { FLAGS } = require('../src/core/flags');
+
 const WAJIB = [['clientId', 'client-id'], ['deploymentId', 'deployment-id'], ['loginUrl', 'login-url'], ['launchUrl', 'launch-url'], ['jwksUrl', 'jwks-url']];
+const VIA = 'scripts/register-lti-tool.js';
+// review egm 8 Des: https wajib di semua lingkungan kecuali development/test (staging etavm2 tidak selalu NODE_ENV=production)
+const BOLEH_HTTP = new Set(['development', 'test']);
+
+function rapikan(o) {
+  const r = { ...o };
+  for (const k of ['slug', 'name', ...WAJIB.map(([key]) => key)]) if (typeof r[k] === 'string') r[k] = r[k].trim();
+  return r;
+}
 
 function periksa(o, env) {
-  for (const [k, flag] of WAJIB) if (!o[k] || !String(o[k]).trim()) throw new Error(`--${flag} wajib diisi`);
+  for (const [k, flag] of WAJIB) if (!o[k]) throw new Error(`--${flag} wajib diisi`);
   for (const [k, flag] of WAJIB.slice(2)) {
     let u;
     try { u = new URL(o[k]); } catch { throw new Error(`--${flag} bukan URL yang sah`); }
-    if (env.NODE_ENV === 'production' && u.protocol !== 'https:') throw new Error(`--${flag} wajib https di produksi`);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`--${flag} wajib berupa URL http(s)`);
+    if (u.protocol !== 'https:' && !BOLEH_HTTP.has(env.NODE_ENV)) throw new Error(`--${flag} wajib https di luar development/test`);
   }
 }
 
-/** Upsert tool aktif tenant `slug`. Mengembalikan { toolId, flag }. `c` = klien pg dengan search_path schema ELGOS. */
-async function registerLtiTool(c, o, { env = process.env } = {}) {
+/**
+ * Daftarkan EliteMentor sebagai satu-satunya tool aktif tenant `slug`, dalam satu transaksi.
+ * - Baris yang sama dicari lewat client_id, lalu lewat (tenant, nama): rotasi client_id memperbarui tool itu.
+ * - Tool aktif lain di tenant (mis. "EliteMentor (simulasi)" dari seed-lti-demo) dinonaktifkan, karena peluncuran
+ *   memakai tool aktif tertua (lti-stores activeToolForTenant).
+ * - Flag em.lti (opsional) dan jejak audit ditulis di transaksi yang sama.
+ * Mengembalikan { toolId, flag, disabled, reactivated }. `c` = klien pg dengan search_path schema ELGOS.
+ */
+async function registerLtiTool(c, input, { env = process.env } = {}) {
+  const o = rapikan(input);
   periksa(o, env);
-  const { rows: [t] } = await c.query('SELECT id FROM tenants WHERE slug = $1', [o.slug]);
-  if (!t) throw new Error(`tenant ${o.slug} belum ada (jalankan onboard-tenant dulu)`);
-  const { rows: [tool] } = await c.query(
-    `INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url, status)
-     VALUES ($1, $2, $3, $4, $5, $6::varchar, ARRAY[$6::text], $7, 'active')
-     ON CONFLICT (client_id) DO UPDATE SET name = EXCLUDED.name, deployment_id = EXCLUDED.deployment_id, login_url = EXCLUDED.login_url,
-       launch_url = EXCLUDED.launch_url, redirect_uris = EXCLUDED.redirect_uris, jwks_url = EXCLUDED.jwks_url, status = 'active', updated_at = now()
-     WHERE lti_tools.tenant_id = EXCLUDED.tenant_id
-     RETURNING id`,
-    [t.id, o.name || 'EliteMentor', o.clientId.trim(), o.deploymentId.trim(), o.loginUrl, o.launchUrl, o.jwksUrl]);
-  if (!tool) throw new Error('client_id ini sudah terdaftar untuk tenant lain');
-  if (o.enableFlag) {
-    await c.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES ($1, 'em.lti', true)
-                   ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true`, [t.id]);
+  const name = o.name || 'EliteMentor';
+  await c.query('BEGIN');
+  try {
+    const { rows: [t] } = await c.query('SELECT id FROM tenants WHERE slug = $1', [o.slug]);
+    if (!t) throw new Error(`tenant ${o.slug} belum ada (jalankan onboard-tenant dulu)`);
+    const { rows: [byClient] } = await c.query('SELECT id, tenant_id, status FROM lti_tools WHERE client_id = $1 FOR UPDATE', [o.clientId]);
+    if (byClient && byClient.tenant_id !== t.id) throw new Error('client_id ini sudah terdaftar untuk tenant lain');
+    const { rows: [byName] } = byClient ? { rows: [] }
+      : await c.query('SELECT id, status FROM lti_tools WHERE tenant_id = $1 AND name = $2 FOR UPDATE', [t.id, name]);
+    const lama = byClient || byName;
+    const nilai = [name, o.clientId, o.deploymentId, o.loginUrl, o.launchUrl, o.jwksUrl];
+    let toolId;
+    try {
+      if (lama) {
+        await c.query(`UPDATE lti_tools SET name = $2, client_id = $3, deployment_id = $4, login_url = $5, launch_url = $6::varchar,
+                         redirect_uris = ARRAY[$6::text], jwks_url = $7, status = 'active', updated_at = now() WHERE id = $1`, [lama.id, ...nilai]);
+        toolId = lama.id;
+      } else {
+        ({ rows: [{ id: toolId }] } = await c.query(
+          `INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url, status)
+           VALUES ($1, $2, $3, $4, $5, $6::varchar, ARRAY[$6::text], $7, 'active') RETURNING id`, [t.id, ...nilai]));
+      }
+    } catch (e) {
+      if (e.code === '23505') throw new Error(`tenant ${o.slug} sudah punya tool bernama "${name}" dengan client_id lain; pakai --nama lain atau client_id yang sama`);
+      throw e;
+    }
+    const { rowCount: disabled } = await c.query(
+      `UPDATE lti_tools SET status = 'disabled', updated_at = now() WHERE tenant_id = $1 AND id <> $2 AND status = 'active'`, [t.id, toolId]);
+    if (o.enableFlag) {
+      await c.query(`INSERT INTO feature_flags (tenant_id, key, enabled, updated_by, updated_at) VALUES ($1, $2, true, NULL, now())
+                     ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true, updated_by = NULL, updated_at = now()`, [t.id, FLAGS.ELITEMENTOR_LTI]);
+    }
+    await c.query(`INSERT INTO audit_logs (tenant_id, action, resource, meta) VALUES ($1, $2, 'lti_tool', $3::jsonb)`,
+      [t.id, lama ? 'update' : 'create', JSON.stringify({ via: VIA, toolId, clientId: o.clientId, disabledOthers: disabled,
+        ...(o.enableFlag ? { flag: FLAGS.ELITEMENTOR_LTI } : {}) })]);
+    await c.query('COMMIT');
+    return { toolId, flag: !!o.enableFlag, disabled, reactivated: !!lama && lama.status !== 'active' };
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
   }
-  return { toolId: tool.id, flag: !!o.enableFlag };
 }
 
 function bacaArgumen(argv) {
@@ -48,7 +93,11 @@ function bacaArgumen(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--aktifkan-flag') o.enableFlag = true;
-    else if (peta[argv[i]]) { o[peta[argv[i]]] = argv[i + 1]; i += 1; } else throw new Error(`argumen tidak dikenal: ${argv[i]}`);
+    else if (peta[argv[i]]) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${argv[i]} butuh nilai`);
+      o[peta[argv[i]]] = v; i += 1;
+    } else throw new Error(`argumen tidak dikenal: ${argv[i]}`);
   }
   if (!o.slug) throw new Error('--tenant wajib diisi');
   return o;
@@ -64,7 +113,8 @@ async function main() {
   try {
     await c.query(`SET search_path TO "${schema}"`);
     const out = await registerLtiTool(c, o, { env });
-    console.log(`tool EliteMentor terdaftar untuk ${o.slug} (id ${out.toolId}); em.lti ${out.flag ? 'dinyalakan' : 'tidak diubah'}`);
+    console.log(`tool EliteMentor terdaftar untuk ${o.slug} (id ${out.toolId}); em.lti ${out.flag ? 'dinyalakan' : 'tidak diubah'}`
+      + `${out.disabled ? `; ${out.disabled} tool lain dinonaktifkan` : ''}${out.reactivated ? '; PERHATIAN: tool ini sebelumnya nonaktif dan kini aktif lagi' : ''}`);
   } finally {
     await c.end();
   }
