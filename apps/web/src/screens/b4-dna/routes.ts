@@ -22,6 +22,15 @@ export default [
     meta: { views: ['hr', 'atasan', 'karyawan', 'admin', 'super'], submodule: 'dna', menuKey: 'dna', title: 'Developmental Needs' },
     beforeEnter: () => (b4Open(useSessionStore()) ? true : { name: 'dna-poc' }),
   },
+  // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview); tidak pernah ke /cc atau /aiv
+  {
+    path: '/dna/wawancara', name: 'dna-aiv', component: () => import('./DnaInterviewView.vue'),
+    meta: { views: ['hr', 'atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
+  },
+  {
+    path: '/dna/wawancara/:id', name: 'dna-aiv-sesi', component: () => import('./DnaInterviewSessionView.vue'), props: true,
+    meta: { views: ['atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
+  },
   {
     path: '/m/dna', name: 'dna-poc', component: () => import('@/views/DnaView.vue'),
     meta: { submodule: 'dna', menuKey: 'dna', title: 'Developmental Needs · data dan asesmen' },

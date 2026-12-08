@@ -161,18 +161,24 @@ test('P3 DN-1/DN-2: breadcrumb 12px; kartu Agen AI tanpa tombol bila daftar wawa
   await expect(kartu.getByRole('link')).toHaveCount(0)
 })
 
-test('Gap C7: "Buka wawancara AI" ke tab Wawancara AI Core Competencies (HR) dan /aiv (atasan)', async ({ page }) => {
+// DN-1 (bug 8 Des): "Buka wawancara AI" dulu membuka wawancara Core Competencies (/cc?tab=aiv, /aiv). Kini ke wawancara
+// AI khusus Developmental Needs; tanpa flag dna.interview tombol tidak tampil walau cca.interview menyala.
+test('DN-1: "Buka wawancara AI" ke /dna/wawancara untuk HR dan atasan, bukan ke Core Competencies', async ({ page }) => {
   await mockDna(page)
-  await loginSebagai(page, 'hr', { flags: { 'dna.development': true, 'cca.interview': true } })
+  await loginSebagai(page, 'hr', { flags: { 'dna.development': true, 'cca.interview': true, 'dna.interview': true } })
   await page.goto('/dna')
-  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/cc?tab=aiv')
+  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/dna/wawancara')
 })
 
-test('Gap C7: atasan membuka /aiv dari kartu Agen AI DNA', async ({ page }) => {
+test('DN-1: atasan dengan dna.interview ke /dna/wawancara; tanpa flag tidak ada tombol walau cca.interview menyala', async ({ page }) => {
   await mockDna(page)
+  await loginSebagai(page, 'atasan', { flags: { 'dna.development': true, 'cca.interview': true, 'dna.interview': true } })
+  await page.goto('/dna')
+  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/dna/wawancara')
   await loginSebagai(page, 'atasan', { flags: { 'dna.development': true, 'cca.interview': true } })
   await page.goto('/dna')
-  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/aiv')
+  await expect(page.getByTestId('dn-agen')).toBeVisible()
+  await expect(page.getByTestId('dn-agen').getByRole('link')).toHaveCount(0)
 })
 
 // Paritas P5 (docs/designs/paritas-mockup/p5-lna.md)
