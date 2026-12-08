@@ -142,7 +142,9 @@ const sortIcon = (col: Column) => (sort.value?.key === col.key ? (sort.value.dir
   display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 12px 16px;
   border-bottom: 1px solid var(--el-outline-variant);
 }
-.el-table__scroll { overflow-x: auto; }
+/* Regresi 8 Des T-07: blok penampung untuk teks pembaca layar (.el-sr-only, position:absolute) di dalam sel, supaya
+   tidak lolos dari wadah gulir dan melebarkan halaman di ponsel (/cp 424 px pada 390 px). */
+.el-table__scroll { overflow-x: auto; position: relative; }
 .el-table table { width: 100%; border-collapse: collapse; }
 .el-table caption { text-align: left; padding: 12px 16px; font-weight: 500; caption-side: top; }
 .el-table th {

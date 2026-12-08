@@ -215,3 +215,18 @@ test('P-C CP-4/7/9: kolom Divisi · Departemen, sub departemen di bukti dan Kepu
   await expect(dec.getByRole('row').filter({ hasText: 'Ani' })).toContainText('IT · Platform')
   await expect(dec.getByRole('row').filter({ hasText: 'Cici' })).toContainText('Tanpa divisi · Penjualan')
 })
+
+// Regresi 8 Des T-07 (NFR-01): /cp melebar 441 px di 390 px setelah kolom Divisi · Departemen (#70 C4).
+test('NFR-01: Career & Promotion HR tidak melebar di ponsel 390 px; tabel bergulir di wadahnya', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockCp(page, [decision({ actions: ['recommend', 'hold'], blockedReason: null })])
+  await loginSebagai(page, 'hr', B16)
+  await page.goto('/cp')
+  await expect(page.getByTestId('cp-map')).toBeVisible()
+  const muat = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  expect(await muat()).toBe(true)
+  for (const tab of await page.getByRole('tab').all()) {
+    await tab.click()
+    expect(await muat(), `tab ${await tab.textContent()}`).toBe(true)
+  }
+})
