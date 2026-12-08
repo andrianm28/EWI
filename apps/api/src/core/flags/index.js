@@ -16,6 +16,8 @@ const FLAGS = Object.freeze({
   PROMOTION_RECOMMENDATION: 'promotion.recommendation',
   // B4 (19 Nov): kamus per job function, kurikulum BIA, tahap & rencana pengembangan. Mati = POC DNA (/m/dna)
   DNA_DEVELOPMENT: 'dna.development',
+  // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
+  DNA_INTERVIEW: 'dna.interview',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',
