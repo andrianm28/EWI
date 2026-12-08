@@ -3,7 +3,7 @@ import { loginSebagai } from './support/sesi'
 import { papanGapTna, COMP, DETAIL, ID_KOMPETENSI, ID_DIMAS, ID_PROYEK, type OpsiPapanGap } from './support/tna-gap'
 import { penanganDashboardHr } from './support/dashboard'
 import { cocok, mockApi, permintaanBelumDimock, responsData } from './support/api'
-import { tanggalWib } from './support/tanggal'
+import { akhirHariWib, tanggalWib } from './support/tanggal'
 import { penanganHasilSaya } from './support/hasil-saya'
 
 /** Tenggat uji relatif (tanggal tetap kedaluwarsa karena batas 30 hari). */
@@ -482,7 +482,7 @@ test('P8 triase #6: galat muat data penugasan tidak hilang saat dialog dibuka da
 test('Keputusan user 23 Nov: atasan dengan papan menyala melihat "Wawancara untuk Anda" di bawah papan', async ({ page }) => {
   await setup(page, { peran: 'atasan', flags: BOARD })
   await mockApi(page, (req) => (cocok(req, 'GET /tna/sessions')
-    ? responsData([{ id: 's9', projectId: ID_PROYEK, intervieweeId: 'u-atasan', intervieweeName: 'Pengguna Contoh', status: 'scheduled', triggerCount: 1, inviteExpiresAt: '2026-12-31T16:59:59.000Z' }])
+    ? responsData([{ id: 's9', projectId: ID_PROYEK, intervieweeId: 'u-atasan', intervieweeName: 'Pengguna Contoh', status: 'scheduled', triggerCount: 1, inviteExpiresAt: akhirHariWib(30) }])
     : undefined))
   await page.goto('/tna')
   await expect(page.getByRole('tab', { name: 'Ringkasan' })).toBeVisible()
