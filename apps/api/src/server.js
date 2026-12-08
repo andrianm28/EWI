@@ -42,6 +42,12 @@ async function main() {
   const sweep = () => app.locals.analysis.sweep().catch((e) => console.error(`Penyapu analisis gagal: ${e.message}`));
   setTimeout(sweep, 5000).unref();
   setInterval(sweep, 60000).unref();
+  // DN-1: penilaian wawancara DNA yang tertinggal (proses mati sebelum selesai menilai)
+  if (app.locals.dnaInterview) {
+    const dnaSweep = () => app.locals.dnaInterview.sweep().catch((e) => console.error(`Penyapu penilaian DNA gagal: ${e.message}`));
+    setTimeout(dnaSweep, 7000).unref();
+    setInterval(dnaSweep, 120000).unref();
+  }
 }
 
 if (require.main === module) main().catch((e) => {
