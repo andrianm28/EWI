@@ -38,6 +38,11 @@ describe('B16 pencapaian OKR (C2)', () => {
     expect(okr([rec({ period: null, actual: 50 }), rec({ period: '2026-09', actual: 85 })]).achievement).toBe(85);
     expect(okr([rec({ period: null, actual: 50 })])).toMatchObject({ achievement: 50, period: null });
   });
+  it('periode terbaru dihitung per jenis metrik: format periode KPI/SLA yang berbeda tidak membuang baris OKR (review T6)', () => {
+    const rows = [rec({ metricType: 'okr', period: '2026-11', actual: 90 }), rec({ metricType: 'okr', period: '2026-10', actual: 10 }),
+      rec({ metricType: 'kpi', name: 'MTTR', period: '2026-Q4', actual: 70 })]
+    expect(okr(rows)).toEqual({ achievement: 80, period: '2026-Q4', count: 2 })
+  });
   it('impor ulang dengan waktu sama: id terbesar menang, tidak bergantung urutan masukan', () => {
     const a = rec({ id: 'b', actual: 90, createdAt: '2026-11-05T00:00:00Z' }); const b = rec({ id: 'a', actual: 40, createdAt: '2026-11-05T00:00:00Z' });
     expect(okr([a, b]).achievement).toBe(90);

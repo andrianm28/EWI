@@ -81,9 +81,10 @@ export async function bangunBerkas(dir, { now = new Date() } = {}) {
   }
   berkas.dna = await tulis(f('5-hasil-dna.xlsx'), ['Email', 'Kompetensi', 'Skor', 'Bukti', 'Pewawancara', 'Tanggal Wawancara'],
     Object.entries(skor).flatMap(([email, s]) => Object.entries(s).map(([k, v]) => [email, KOMP[k], v, 'Data contoh regresi UAT', 'Fasilitator UAT', tanggal])))
-  // Kinerja: k1 memenuhi syarat promosi lewat KPI + SLA + OKR (keputusan user 10 Des, T6), k2 tidak.
+  // Kinerja (T6, keputusan user 10 Des): OKR k1 sendiri di bawah 80% (70/90 = 77,78), tetapi rata-rata OKR + KPI + SLA
+  // = 92,59, jadi k1 hanya memenuhi syarat bila KPI dan SLA ikut dihitung. k2 di bawah 80% dengan aturan mana pun.
   berkas.kinerja = await tulis(f('6-kinerja.xlsx'), ['Email', 'Jenis Metrik', 'Nama Metrik', 'Tipe Nilai', 'Target', 'Realisasi', 'Arah', 'Satuan', 'Periode'], [
-    ['k1@uat.test', 'okr', 'Laporan pasca-insiden tepat waktu', 'persen', '90%', '92%', 'lebih tinggi lebih baik', '%', periode],
+    ['k1@uat.test', 'okr', 'Laporan pasca-insiden tepat waktu', 'persen', '90%', '70%', 'lebih tinggi lebih baik', '%', periode],
     ['k1@uat.test', 'kpi', 'Waktu penyelesaian insiden P2', 'angka', 4, 3.5, 'lebih rendah lebih baik', 'jam', periode],
     ['k1@uat.test', 'sla', 'Tiket P2 selesai dalam SLA', 'persen', '95%', '96%', 'lebih tinggi lebih baik', '%', periode],
     ['k2@uat.test', 'okr', 'Laporan pasca-insiden tepat waktu', 'persen', '90%', '60%', 'lebih tinggi lebih baik', '%', periode],

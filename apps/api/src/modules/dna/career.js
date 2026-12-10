@@ -1,4 +1,5 @@
 'use strict';
+const { DEFAULTS } = require('../../core/settings');
 // RG-1 + rapat 10 Nov: jenjang karier (mis. probation -> junior -> senior -> leader) dengan syarat program
 // per jenjang (Basic / Intermediate / Advanced). Jumlah & nama jenjang adalah konfigurasi per klien (RG-1g).
 
@@ -50,15 +51,28 @@ function recordScore(r) {
  * records: [{ metricType, name, target, actual, direction, valueType, isMet, period, createdAt }]
  * -> { achievement (dua desimal), period, count } | null
  */
-// Keputusan user 10 Des (temuan UAT T6): promosi menghitung OKR, KPI, dan SLA
-const DEFAULT_METRIC_TYPES = Object.freeze(['okr', 'kpi', 'sla']);
+// Keputusan user 10 Des (temuan UAT T6): promosi menghitung OKR, KPI, dan SLA (satu sumber: core/settings DEFAULTS)
+const DEFAULT_METRIC_TYPES = Object.freeze([...DEFAULTS.dna.promotion.metricTypes]);
+
+/** Periode terbesar per jenis metrik; baris tanpa periode hanya dipakai bila jenis itu tidak punya baris berperiode. */
+function latestPeriodByType(rows) {
+  const out = new Map();
+  for (const r of rows) {
+    const cur = out.get(r.metricType);
+    if (!out.has(r.metricType) || (r.period && (!cur || r.period > cur))) out.set(r.metricType, r.period || cur || null);
+  }
+  return out;
+}
 
 function okrAchievement(records, metricTypes = DEFAULT_METRIC_TYPES) {
   const rows = records.filter((r) => metricTypes.includes(r.metricType));
-  const periods = rows.map((r) => r.period).filter(Boolean).sort();
+  // Review T6: periode dibandingkan per jenis metrik. Periode teks bebas (2026-11 vs 2026-Q4) tidak boleh membuat
+  // satu jenis membuang jenis lain. Periode yang dilaporkan = periode terbesar di antara jenis yang dihitung.
+  const perType = latestPeriodByType(rows);
+  const periods = [...perType.values()].filter(Boolean).sort();
   const period = periods.length ? periods[periods.length - 1] : null;
   const latest = new Map(); // jenis + nama metrik -> baris terbaru (impor ulang tidak menggandakan)
-  for (const r of rows.filter((x) => (x.period || null) === period)) {
+  for (const r of rows.filter((x) => (x.period || null) === perType.get(x.metricType))) {
     const key = `${r.metricType}|${String(r.name || '').trim().toLowerCase()}`;
     const prev = latest.get(key);
     const t = new Date(r.createdAt).getTime(); const tp = prev ? new Date(prev.createdAt).getTime() : -Infinity;

@@ -3,7 +3,7 @@
 // dan query data karyawan menerima `scope` dari visibleEmployeeScope() (RG-3).
 const { QueryTypes } = require('sequelize');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
-const { conflict } = require('../core/errors');
+const { conflict, notFound } = require('../core/errors');
 const { createLiStores } = require('./li-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
@@ -282,7 +282,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return sequelize.transaction(async (transaction) => {
         const q = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
         const [[role]] = await q('SELECT id FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :jobRoleId FOR UPDATE', { tenantId, jobRoleId });
-        if (!role) throw conflict('Jabatan tidak ditemukan');
+        if (!role) throw notFound('Jabatan tidak ditemukan');
         const [[{ n }]] = await q('SELECT count(*)::int AS n FROM lna_career_levels WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId', { tenantId, jobRoleId });
         if (n) throw conflict('Jabatan ini sudah punya jenjang; ubah lewat layar DNA');
         const created = [];
@@ -358,7 +358,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               WHERE a.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'`, { tenantId, jobRoleId });
       return row ? row.n : 0;
     },
-    /** A8: sahkan semua kompetensi jabatan yang belum disahkan; return jumlah baris yang berubah. */
+    /** A8 + temuan UAT T2: sahkan semua kompetensi berjabatan ini (jabatan dan inti yang terikat jabatan) yang belum disahkan; return jumlah baris yang berubah. */
     async approveDictionary(tenantId, jobRoleId, userId) {
       const [rows] = await sequelize.query(
         `UPDATE lna_competencies SET approved_at = now(), approved_by = :userId
@@ -1232,7 +1232,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                        WHERE e.tenant_id = :tenantId AND e.id = :employeeId AND s.status <> 'disabled'),
                      (SELECT name FROM lna_competencies WHERE tenant_id = :tenantId AND id = :competencyId), :competencyId, :performanceRecordId, false, :userId)
              ON CONFLICT (tenant_id, finding_id) WHERE finding_id IS NOT NULL DO NOTHING
-             RETURNING id`,
+             RETURNING id, owner_user_id AS "ownerUserId"`,
             { replacements: { tenantId, findingId: f.id, employeeId: f.userId || null, title: await enc(tenantId, String(f.title || 'Temuan Improvement Needs').slice(0, 255)), category,
               competencyId: f.competencyId || null, performanceRecordId: f.performanceRecordId || null, userId }, transaction },
           );
@@ -1240,7 +1240,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
           const [[moved]] = await sequelize.query(`UPDATE lna_findings x SET status = 'planned' FROM lna_findings old
                                                     WHERE x.id = old.id AND x.tenant_id = :tenantId AND x.id = :id AND old.status = 'open'
                                                     RETURNING x.id, old.status AS "from", x.status AS "to"`, { replacements: { tenantId, id: f.id }, transaction });
-          created.push({ id: act.id, findingId: f.id, userId: f.userId, category, finding: moved || null });
+          created.push({ id: act.id, findingId: f.id, userId: f.userId, ownerUserId: act.ownerUserId || null, category, finding: moved || null });
         }
         return { done: rows, actions: created };
       });

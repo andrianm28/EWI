@@ -63,13 +63,17 @@ const UAT_1A = { ...dasar, id: 'UAT-1a', peran: HR, akun: 'uat-hr', modul: 'Impo
     await U.ke('/m/dna')
     await impor(U, 'Jenjang & program', b.jenjang, { baris: 2 })
     await tampilan(U, 'Admin')
-    await U.ke('/admin/impor')
-    const kartu = U.page.locator('details').filter({ has: U.page.getByText('model kompetensi') }).first()
-    await U.klik(kartu.locator('summary'))
-    await kartu.getByLabel('Impor kamus untuk jabatan').selectOption({ label: JABATAN })
-    await kartu.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles(b.kamus)
-    await periksaSimpan(U, 'Kamus kompetensi (Admin)', 9)
-    await tampilan(U, 'HR / L&D')
+    // Selalu kembali ke HR walau langkah Admin gagal: runner menyimpan token terakhir untuk kasus uat-hr berikutnya
+    try {
+      await U.ke('/admin/impor')
+      const kartu = U.page.locator('details').filter({ has: U.page.getByText('model kompetensi') }).first()
+      await U.klik(kartu.locator('summary'))
+      await kartu.getByLabel('Impor kamus untuk jabatan').selectOption({ label: JABATAN })
+      await kartu.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles(b.kamus)
+      await periksaSimpan(U, 'Kamus kompetensi (Admin)', 9)
+    } finally {
+      await tampilan(U, 'HR / L&D')
+    }
     await U.ke('/dna')
     await U.klik('Buka kamus kompetensi')
     await U.klik('Sahkan kamus')
@@ -302,7 +306,7 @@ const UAT_7 = { ...dasar, id: 'UAT-7', peran: KY, akun: 'uat-k1', modul: 'EliteM
 const UAT_8A = { ...dasar, id: 'UAT-8a', peran: AT, akun: 'uat-atasan', modul: 'Career & Promotion', layar: 'atasan--cp--dec',
   judul: 'Fungsi 8 (atasan): rekomendasikan promosi (OKR + KPI + SLA dan lulus program)',
   prasyarat: 'UAT-1d (k1 OKR/KPI/SLA ≥ 80%, lulus basic + intermediate)', langkah: ['Career & Promotion, tab Keputusan promosi', 'Karyawan Satu: Rekomendasikan'],
-  harapan: 'Karyawan Satu memenuhi syarat dengan pencapaian kinerja gabungan (T6); "Rekomendasikan: Karyawan Satu tercatat."',
+  harapan: 'Karyawan Satu memenuhi syarat hanya karena KPI dan SLA ikut dihitung (OKR sendiri 77,78%, gabungan 92,59%; T6); "Rekomendasikan: Karyawan Satu tercatat."',
   async jalan(U) {
     const p = U.page
     await U.ke('/cp'); await U.tab('Keputusan promosi')

@@ -9,7 +9,7 @@ const { makeConfig, sessionSigner } = require('../helpers');
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 run('Impor file R3-3 (Postgres)', () => {
-  let db; let app; let tenant; let other; const tok = {};
+  let db; let app; let stores; let tenant; let other; const tok = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
 
   /** Unggah file -> batch (dengan saran pemetaan). */
@@ -27,7 +27,7 @@ run('Impor file R3-3 (Postgres)', () => {
   beforeAll(async () => {
     const config = makeConfig();
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
-    const stores = createStores(db);
+    stores = createStores(db);
     app = createApp({ config, stores });
     const tokens = sessionSigner(config, stores.authSessions);
     const slug = `imp-${Date.now()}`;
@@ -293,19 +293,23 @@ run('Impor file R3-3 (Postgres)', () => {
       ['SD UAT', 'Junior', 'jabatan', 'Incident Intake UAT', 'UI-B1', 'basic', 3],
       ['SD UAT', 'Senior', 'jabatan', 'Incident Intake UAT', 'UI-I1', 'intermediate', 3],
       ['SD UAT', '', 'inti', 'Etika UAT', '', '', 3],
+      ['', '', 'inti', 'Integritas UAT', '', '', 3],
     ]);
-    expect(r.done.result.imported).toBe(3);
+    expect(r.done.result.imported).toBe(4);
     r = await commit('dna', 'dna_results', 'dna.xlsx', [['ID Karyawan', 'Kompetensi', 'Skor'], ['U-1', 'Incident Intake UAT', 2], ['U-2', 'Incident Intake UAT', 1]]);
     expect(r.pv.rejectedCount).toBe(0);
-    const [jrComp] = await db.query(`SELECT c.code FROM lna_assessments a JOIN lna_competencies c ON c.id = a.competency_id JOIN users u ON u.id = a.user_id
-                                       WHERE a.tenant_id = :t AND u.employee_id = 'U-1'`, { replacements: { t: tenant.id } });
-    expect(jrComp.map((x) => x.code)).toEqual(['UI-B1']);
+    const [jrComp] = await db.query(`SELECT u.employee_id, c.code FROM lna_assessments a JOIN lna_competencies c ON c.id = a.competency_id JOIN users u ON u.id = a.user_id
+                                       WHERE a.tenant_id = :t AND u.employee_id IN ('U-1', 'U-2') ORDER BY u.employee_id`, { replacements: { t: tenant.id } });
+    expect(jrComp).toEqual([{ employee_id: 'U-1', code: 'UI-B1' }, { employee_id: 'U-2', code: 'UI-I1' }]);
 
     // T2: Sahkan kamus mengesahkan kompetensi inti yang terikat jabatan itu juga
     const ok = await request(app).post(`/api/dna/job-roles/${jr.id}/dictionary/approve`).set(as('hr'));
     expect(ok.body.data.approved).toBe(3);
     const [[left]] = await db.query('SELECT count(*)::int AS n FROM lna_competencies WHERE tenant_id = :t AND job_role_id = :r AND approved_at IS NULL', { replacements: { t: tenant.id, r: jr.id } });
     expect(left.n).toBe(0);
+    // Dashboard menghitung kompetensi tanpa approved_at (dashboard/index.js): yang tersisa hanya inti tanpa jabatan
+    const sisa = (await stores.dna.listCompetencies(tenant.id)).filter((c) => !c.approvedAt && /UAT$/.test(c.name)).map((c) => c.name);
+    expect(sisa).toEqual(['Integritas UAT']);
 
     // T5: course LMS elitementor tersimpan dengan sumber elitementor; kode yang sama di Moodle tetap baris terpisah
     r = await commit('tna', 'catalog_courses', 'katalog.xlsx', [

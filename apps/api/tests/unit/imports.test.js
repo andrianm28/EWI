@@ -400,6 +400,10 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
     expect(kind.validate({ courseRef: 'SD-1', title: 'RCA EM', competencies: 'RCA', source: 'EliteMentor' }, ctx).value.source).toBe('elitementor');
     expect(kind.validate({ courseRef: 'sd-1', title: 'x', source: 'elitementor' }, ctx).error).toMatch(/lebih dari sekali/);
     expect(kind.validate({ courseRef: 'SD-2', title: 'x', source: 'canvas' }, ctx).error).toMatch(/LMS harus moodle atau elitementor/);
-    expect(kind.validate({ courseRef: 'SD-3', title: 'x', source: 'elitementor' }, { ...ctx, targets: ['moodle'] }).error).toMatch(/tidak dipakai organisasi ini/);
+    expect(kind.validate({ courseRef: 'SD-3', title: 'x', source: 'elitementor' }, { ...ctx, targets: ['moodle'] }).error).toMatch(/belum diaktifkan untuk organisasi ini/);
+    // review: file lama tanpa kolom LMS tetap diterima walau tenant hanya memakai EliteMentor
+    expect(kind.validate({ courseRef: 'SD-4', title: 'x' }, { ...ctx, targets: ['elitementor'] }).value.source).toBe('moodle');
+    // review: kolom generik "Sumber" di ekspor lama bukan kolom LMS
+    expect(kind.fields.find((f) => f.key === 'source').aliases).not.toContain('sumber');
   });
 });

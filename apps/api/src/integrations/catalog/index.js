@@ -1,6 +1,6 @@
 'use strict';
 // Port katalog pembelajaran untuk training plan. Kontrak API katalog EliteMentor (FR-EM) belum final, jadi
-// adapter EliteMentor masih stub. PK-18 (17 Nov): Moodle dilayani dari katalog statis yang diimpor HR
+// adapter EliteMentor memakai katalog statis (temuan UAT T5). PK-18 (17 Nov): Moodle dilayani dari katalog statis yang diimpor HR
 // (template "Katalog course" + pemetaan ke kompetensi); sinkron API Moodle menyusul setelah pilot (PO-1 opsi B).
 // Kontrak adapter: { source, findForCompetency({ tenantId, competency, tier }) -> [{ ref, title, url? }] }
 
