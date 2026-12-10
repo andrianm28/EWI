@@ -25,10 +25,12 @@ dengan amandemen hasil grilling di `ewi-grilling/brd/tna.md` (BT-3, BT-4, BT-7, 
 | 1 | Wawancara learner: pemahaman dan eksekusi **per tahap Plan–Evaluate** | Wawancara akar masalah per gap/target (B6), tidak per tahap | UJI-TNA-07 (tertunda) + protokol 5.2 | Gap kode, dilaporkan |
 | 2 | Gap Engine vs DACUM (best performer) | `competencyGaps()` per kompetensi vs `required_score` kamus yang disahkan | UJI-TNA-01..04 (angka, unit + integrasi lewat jalur impor) | Teruji |
 | 3 | Gap Identification: **Competency Lag per tahap** | Tidak ada dimensi tahap di kamus | UJI-TNA-05 (tertunda) | Gap kode, dilaporkan |
-| 4 | Gap Identification: **Curriculum Mismatch** | LI memilih modul katalog per kompetensi; tidak ada laporan "gap tanpa materi" | UJI-TNA-06 (tertunda) | Gap kode, dilaporkan |
+| 4 | Gap Identification: **Curriculum Mismatch** (BT-3 modul presisi per learner, BT-10 gap tanpa materi ke HR) | LI memilih modul katalog per kompetensi; tidak ada laporan "gap tanpa materi" | UJI-TNA-06, 06b (tertunda) | Gap kode, dilaporkan |
 | 5 | AC: engine menemukan **tahap gap terbesar** vs DACUM, ≥85% cocok rescoring ETA (BT-4) | Tidak ada keluaran tahap | UJI-TNA-05b (tertunda) + protokol rescoring 5.4 | Gap kode, dilaporkan |
+| 1b | Bukti berlabel pemahaman/eksekusi, skor ≥ 3 wajib bukti eksekusi (BT-7) | Belum diverifikasi ada di kode | UJI-TNA-10 (tertunda) | Dilaporkan |
+| 5b | Prioritas Pareto = besar meleset × jumlah orang × kepentingan DNA (BT-30) | Pareto hanya dari besar gap; kolom kepentingan tidak dipakai | UJI-TNA-11 (tertunda) | Gap kode, dilaporkan |
 | 6 | Pemisahan training vs non-training | AIE-01 lulus; klasifikasi akhir dipilih HR | Tidak ada tambahan | Terpenuhi |
-| 7 | Arahkan otomatis ke EliteMentor (Persona 17) | HR klik "Tugaskan di EliteMentor"; CTA learner lewat LTI | UJI-TNA-09 (em-sim, sudah ada KY-05/06) + protokol EM sungguhan 5.3 | Sebagian; handoff otomatis = gap kode |
+| 7 | Arahkan otomatis ke EliteMentor (Persona 17) | HR klik "Tugaskan di EliteMentor"; CTA learner lewat LTI di Rencana belajar; tidak ada notifikasi berisi CTA EliteMentor (email pengingat L&D menautkan ke ELGOS) | KY-05/06 (em-sim, sudah ada) + protokol EM sungguhan 5.3 | Sebagian; handoff otomatis dan CTA notifikasi = gap kode |
 | – | AC Voice: STT/TTS lancar | Uji pakai mikrofon palsu | Protokol suara manusia 5.1; E-12 UJI-TNA-08 | Menunggu uji manusia |
 | – | Kualitas ringkasan AI (dasar gap) | AIE-02 BLOCKED | Protokol 5.4 (rubrik `aie-02-rubrik.md`) | Menunggu penilai |
 
@@ -54,8 +56,8 @@ L1-01..04 tim SPV-A, L1-05..06 tim SPV-B. L1-06 belum dinilai. Dua skor lama (1 
 
 | Learner | ST-A1 | ST-B3 | ST-A2 | ST-B2 | ST-B1 |
 |---|---|---|---|---|---|
-| L1-01 | 3 | 3 | 2 (lama 0) | 2 | 1 |
-| L1-02 | 2 (lama 4) | 3 | 2 | 3 | 1 |
+| L1-01 | 3 | 3 | 2 (lama 0, ditulis sesudahnya) | 2 | 1 |
+| L1-02 | 2 (lama 4, ditulis sesudahnya) | 3 | 2 | 3 | 1 |
 | L1-03 | 3 | – | 1 | 2 | 2 |
 | L1-04 | 4 | 3 | 3 | 1 | 1 |
 | L1-05 | 2 | 2 | 1 | 2 | 2 |
@@ -92,10 +94,11 @@ Baris gap 0 diurutkan menurut nama (Klasifikasi, Koordinasi, Pemantauan). Data L
 | Metrik | Cakupan | Target | Rata-rata realisasi | Selisih | Meleset / total |
 |---|---|---|---|---|---|
 | Waktu eskalasi P2 (lower, menit) | HR | 30 | 173/5 = 34,6 | 4,6 | 3/5 |
-| Laporan pasca-insiden tepat waktu (higher, %) | HR | 95 | 270/3 = 90 | −5 | 2/3 |
+| Laporan pasca-insiden tepat waktu (higher, %) | HR | 95 | 365/4 = 91,25 | −3,75 | 2/4 (L1-04 = 95 persis, tercapai) |
 | Waktu eskalasi P2 | SPV-A | 30 | 138/4 = 34,5 | 4,5 | 2/4 |
-| Laporan pasca-insiden tepat waktu | SPV-A | 95 | 180/2 = 90 | −5 | 1/2 |
+| Laporan pasca-insiden tepat waktu | SPV-A | 95 | 275/3 = 91,67 | −3,33 | 1/3 |
 | CSAT | semua | 90 | – | – | 0 → tidak tampil |
+| Waktu eskalasi P2, periode 2026-10 (L1-02 60, L1-04 55) | semua | 30 | – | – | tidak boleh ikut: papan memakai periode terbaru |
 
 ### 3.6 Harapan BRD yang belum dibangun
 
@@ -117,8 +120,9 @@ Baris gap 0 diurutkan menurut nama (Klasifikasi, Koordinasi, Pemantauan). Data L
 | UJI-TNA-05 | Unit, `it.todo` | `tna-acuan.test.js` | Competency Lag per tahap + tahap gap terbesar (3.6). Tertunda: tidak ada dimensi tahap |
 | UJI-TNA-06 | Unit, `it.todo` | idem | Curriculum Mismatch (3.6). Tertunda |
 | UJI-TNA-07 | Unit, `it.todo` | idem | Pertanyaan wawancara menggali tiap tahap Plan–Evaluate. Tertunda |
+| UJI-TNA-10, 11 | Unit, `it.todo` | idem | Label bukti pemahaman/eksekusi (BT-7); Pareto berbobot kepentingan (BT-30). Tertunda |
 | UJI-TNA-08 | E2E | `apps/web/e2e/iv-suara.spec.ts` (sudah ada, PR #72) | E-12: penghitung naik per giliran pertanyaan AI di mode suara, termasuk giliran disela. Dicek ulang di paket ini |
-| UJI-TNA-09 | Regresi | suite gerbang `tests/regresi` (thread regresi) | HR-07/HR-08/AT-03 memeriksa angka di layar memakai data acuan; KY-05/06 CTA EliteMentor lewat em-sim. Ditambahkan bersama thread regresi (bagian 6) |
+| UJI-TNA-09 | Regresi (gerbang) | `tests/regresi/kasus-tna.mjs` (TNA-01..04), data `apps/api/scripts/seed-regresi-tna.js` | Angka di layar: gap kompetensi HR (TNA-01) dan atasan (TNA-02), gap OKR (TNA-03), detail gap terbesar + bukti (TNA-04). Tenant terpisah `acuan`, akun `acuan-hr`/`acuan-spv` di `token.mjs` |
 
 ## 5. Protokol uji manusia
 
@@ -136,11 +140,11 @@ UJI-TNA-09 masuk ke sana, bukan suite terpisah. Uji unit/integrasi di `apps/api/
 ## 7. Daftar perubahan
 
 - [x] `apps/api/tests/fixtures/tna-acuan/acuan-v1.js`
-- [ ] `apps/api/tests/unit/tna-acuan.test.js` (UJI-TNA-01, 05–07)
-- [ ] `apps/api/tests/integration/tna-acuan.test.js` (UJI-TNA-02..04)
-- [ ] Cek ulang E-12 (UJI-TNA-08)
-- [ ] `docs/designs/uji-tna-brd-protokol-manusia.md`
-- [ ] UJI-TNA-09 di `tests/regresi` (setelah suite thread regresi ter-push)
+- [x] `apps/api/tests/unit/tna-acuan.test.js` (UJI-TNA-01, 05–07, 10, 11)
+- [x] `apps/api/tests/integration/tna-acuan.test.js` (UJI-TNA-02..04, termasuk tenant pembanding dan detail atasan)
+- [x] Cek ulang E-12 (UJI-TNA-08): `iv-suara.spec.ts` "A2" 2/2 lulus di base PR #72
+- [x] `docs/designs/uji-tna-brd-protokol-manusia.md`
+- [x] UJI-TNA-09: `tests/regresi/kasus-tna.mjs`, `apps/api/scripts/seed-regresi-tna.js`, `token.mjs` (akun acuan), `jalankan.sh` (satu baris seed)
 
 ## 8. Asumsi
 
@@ -148,3 +152,33 @@ UJI-TNA-09 masuk ke sana, bukan suite terpisah. Uji unit/integrasi di `apps/api/
   memetakan tugas ke tahap belum dicek dengan pemilik DACUM.
 - [⏳ DITERIMA] Uji angka memakai cakupan tim (rata-rata), sesuai spek B5 R2. Tahap gap terbesar per learner (AC) baru
   bisa diuji setelah fitur tahap ada.
+- Keputusan terbuka untuk fitur tahap (bukan paket ini): aturan agregasi beberapa task/kompetensi dalam satu tahap
+  (jumlah, rata-rata, atau maks), dimensi Job Function (BT-8: tahap × Job Function), dan aturan seri tahap terbesar.
+
+## 9. Triase review egm spek (ikan mas, 10 Des)
+
+Reviewer menghitung ulang semua nilai harapan: tidak ada selisih. Temuan dan keputusan:
+
+| # | Temuan | Keputusan |
+|---|---|---|
+| 1 Berat | Baris asesmen lama ditulis sebelum baris baru, implementasi "baris terakhir menang" tetap lulus | Perbaiki: baris lama dipindah sesudah baris baru; uji mutasi "baris terakhir menang" kini merah (3 gagal) |
+| 2 Berat | BT-8 per task × Job Function, data satu kompetensi per tahap tidak membedakan agregasi | Tunda: dicatat sebagai keputusan terbuka (bagian 8); data ditambah saat fitur tahap dirancang |
+| 3 Berat | BT-7 tanpa uji | Perbaiki: UJI-TNA-10 (tertunda) |
+| 4 Sedang | BT-3 tertukar BT-10 | Perbaiki: rujukan dipisah, UJI-TNA-06b (pemilihan modul per learner) |
+| 5 Sedang | Pareto BRD (BT-30) tidak teruji, `kepentingan` tidak dipakai | Perbaiki: UJI-TNA-11 (tertunda) dan baris 5b tabel 2 |
+| 6 Sedang | Data tidak membedakan beberapa implementasi salah | Sebagian: realisasi = target (L1-04 Laporan 95) dan periode lama 2026-10 ditambah; toleransi KPI tetap 0 (aturan toleransi diuji di uji PM-1 yang ada); gapPct/top4Share ditolak: dua rumus setara secara matematis untuk skor bulat 0-4 |
+| 7 Sedang | Multi-tenant dan privasi atasan tanpa asersi | Perbaiki: tenant pembanding (kode sama, skor 0) + asersi 404 lintas tenant; detail atasan berisi tepat 4 anggota |
+| 8 Sedang | UJI-TNA-02 kurang rinci | Perbaiki: rincian ada di berkas uji (header CSV template, flag, pengesahan parsial) |
+| 9 Ringan | Penomoran butir tidak konsisten | Perbaiki: komentar fixture merujuk "usulan BRD butir n" dan tabel 3.3–3.6 |
+
+## 10. Bukti mutasi (uji bisa merah)
+
+Uji ini menguji kode yang sudah ada, jadi langkah merah TDD dibuktikan dengan mutasi sementara pada kode produksi
+(dikembalikan sesudahnya):
+
+| Mutasi | Uji | Hasil |
+|---|---|---|
+| `latestScores`: baris terakhir menang (abaikan tanggal) | unit tna-acuan | 3 gagal |
+| `peopleWithGap`: `<` diganti `<=` | unit tna-acuan | 2 gagal |
+| Kompetensi belum disahkan ikut dihitung | unit tna-acuan | 5 gagal |
+| Papan memakai periode tertua | integrasi tna-acuan | 3 gagal |
