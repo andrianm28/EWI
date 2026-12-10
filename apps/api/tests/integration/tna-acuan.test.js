@@ -29,14 +29,14 @@ run('UJI-TNA Gap Engine vs DACUM acuan (Postgres, jalur impor HR)', () => {
     return done.body.data.result;
   }
 
-  async function makeTenant(key) {
+  async function makeTenant(key, { stage = true } = {}) {
     const [[tenant]] = await db.query('INSERT INTO tenants (slug, name) VALUES (:slug, :name) RETURNING id',
       { replacements: { slug: `acuan-${key}-${Date.now()}`, name: `TNA acuan ${key}` } });
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t: tenant.id } });
     await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.dna', true), (:t, 'module.tna', true),
-      (:t, 'dna.development', true), (:t, 'tna.gap_board', true)`, { replacements: { t: tenant.id } });
+      (:t, 'dna.development', true), (:t, 'tna.gap_board', true), (:t, 'tna.stage_lag', :stage)`, { replacements: { t: tenant.id, stage } });
     const [[jr]] = await db.query('INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, :name) RETURNING id', { replacements: { t: tenant.id, name: JOB_ROLE } });
-    return { id: tenant.id, jobRoleId: jr.id, key };
+    return { id: tenant.id, jobRoleId: jr.id, key, stage };
   }
   async function addUser(t, key, role, { sup = null, jobRoleId = null } = {}) {
     const email = `${key.toLowerCase()}@acuan-${t.key}.test`;
@@ -60,13 +60,16 @@ run('UJI-TNA Gap Engine vs DACUM acuan (Postgres, jalur impor HR)', () => {
 
     // 1. Kamus DACUM, judul kolom = template impor ELGOS
     const kamus = await importCsv(hr, 'dna', 'dna_competencies', [
-      'Job Role,Jenis,Kompetensi,Skor Minimal,Kepentingan,Sumber,Kode',
-      ...KOMPETENSI.map((k) => `${JOB_ROLE},jabatan,${k.nama},${k.skorMinimal},${k.kepentingan},dacum,${k.kode}`),
+      'Job Role,Jenis,Kompetensi,Skor Minimal,Kepentingan,Sumber,Kode,Tahap',
+      ...KOMPETENSI.map((k) => `${JOB_ROLE},jabatan,${k.nama},${k.skorMinimal},${k.kepentingan},dacum,${k.kode},${k.tahap}`),
     ]);
     expect(kamus.competencies).toBe(KOMPETENSI.length);
-    const rows = await db.query('SELECT id, code, source, approved_at AS "approvedAt" FROM lna_competencies WHERE tenant_id = :t',
+    const rows = await db.query('SELECT id, code, source, stage, approved_at AS "approvedAt" FROM lna_competencies WHERE tenant_id = :t',
       { replacements: { t: t.id }, type: 'SELECT' });
     expect(rows.every((r) => r.source === 'dacum' && r.approvedAt === null)).toBe(true);
+    const tahap = Object.fromEntries(KOMPETENSI.map((k) => [k.kode, k.tahap.toLowerCase()]));
+    // flag tna.stage_lag mati (tenant pembanding): kolom Tahap diabaikan seperti kolom yang tidak dikenal
+    expect(rows.every((r) => r.stage === (t.stage ? tahap[r.code] : null))).toBe(true);
     for (const r of rows) compId[`${t.key}:${r.code}`] = r.id;
 
     // 2. HR mengesahkan kamus, kecuali kompetensi draf
@@ -81,6 +84,12 @@ run('UJI-TNA Gap Engine vs DACUM acuan (Postgres, jalur impor HR)', () => {
       ...ASESMEN.map(([emp, kode, skor, tgl]) => `${emp},${nama[kode]},${skorOverride ?? skor},${tgl}`),
     ]);
     expect(dna.assessments).toBe(ASESMEN.length);
+
+    // 3b. Katalog: materi hanya untuk kompetensi HARAPAN.katalogKode (Curriculum Mismatch)
+    await importCsv(hr, 'tna', 'catalog_courses', [
+      'Kode Course,Judul Course,Kompetensi',
+      ...HARAPAN.katalogKode.map((kode, i) => `ACU-${i + 1},Materi ${kode},${nama[kode]}`),
+    ]);
 
     // 4. Kinerja periode lama lalu periode acuan (papan memakai periode terbaru)
     const perf = (list, period) => request(app).post('/api/tna/performance/import').set(as(hr)).send({
@@ -101,7 +110,7 @@ run('UJI-TNA Gap Engine vs DACUM acuan (Postgres, jalur impor HR)', () => {
     app = createApp({ config, stores });
     tokens = sessionSigner(config, stores.authSessions);
     T.a = await makeTenant('a');
-    T.b = await makeTenant('b'); // tenant pembanding: kode dan nama kompetensi sama, semua skor 0
+    T.b = await makeTenant('b', { stage: false }); // tenant pembanding: kode dan nama sama, semua skor 0, flag tahap mati
     await loadAcuan(T.a);
     await loadAcuan(T.b, { skorOverride: 0 });
   });
@@ -169,5 +178,52 @@ run('UJI-TNA Gap Engine vs DACUM acuan (Postgres, jalur impor HR)', () => {
     const b = (await get('/api/tna/gaps/competencies', 'b:HR')).body.data.rows;
     expect(b.find((r) => r.code === 'ST-B1')).toMatchObject({ actual: 0, gap: 3, peopleWithGap: 5 });
     expect((await get(`/api/tna/gaps/detail?kind=competency&competencyId=${compId['b:ST-B1']}`, 'a:HR')).status).toBe(404);
+  });
+  // --- B5b (docs/designs/b5b-gap-per-tahap.md) ---
+  const lower = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k.toLowerCase(), typeof v === 'string' ? v.toLowerCase() : v]));
+
+  it('B5b flag tna.stage_lag mati: kedua endpoint 403 FEATURE_DISABLED', async () => {
+    for (const path of ['/api/tna/gaps/stages', '/api/tna/gaps/curriculum-mismatch']) {
+      const res = await get(path, 'b:HR');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FEATURE_DISABLED');
+    }
+  });
+
+  it('UJI-TNA-05 HR: Competency Lag per tahap = HARAPAN.lagPerTahapHr, tahap gap terbesar = Evaluate', async () => {
+    const res = await get('/api/tna/gaps/stages', 'a:HR');
+    expect(res.status).toBe(200);
+    const d = res.body.data;
+    expect(Object.fromEntries(d.stages.map((x) => [x.stage, x.lag]))).toEqual(lower(HARAPAN.lagPerTahapHr));
+    expect(d.stages.map((x) => x.label)).toEqual(['Plan', 'Organize', 'Implement', 'Monitor', 'Evaluate']);
+    expect(d.largestStage).toBe('evaluate');
+    expect(d.untaggedCompetencies).toBe(0);
+  });
+
+  it('UJI-TNA-05b HR: tahap gap terbesar per karyawan = HARAPAN.tahapGapTerbesarPerLearner, pembacaan dicatat audit', async () => {
+    const d = (await get('/api/tna/gaps/stages', 'a:HR')).body.data;
+    const map = Object.fromEntries(d.learners.map((l) => [l.name, l.largestStage]));
+    expect(map).toEqual(Object.fromEntries(Object.entries({ ...HARAPAN.tahapGapTerbesarPerLearner, 'L1-06': null }).map(([k, v]) => [k, v && v.toLowerCase()])));
+    const audits = await db.query(`SELECT action FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.stage_lag'`, { replacements: { t: T.a.id }, type: 'SELECT' });
+    expect(audits.length).toBeGreaterThan(0);
+  });
+
+  it('UJI-TNA-05 atasan SPV-A: hanya timnya (4 orang), tahap terbesar tim = Evaluate', async () => {
+    const d = (await get('/api/tna/gaps/stages', 'a:SPV-A')).body.data;
+    expect(d.learners.map((l) => l.name).sort()).toEqual(['L1-01', 'L1-02', 'L1-03', 'L1-04']);
+    expect(Object.fromEntries(d.stages.map((x) => [x.stage, x.lag]))).toEqual({ plan: 0, organize: 0, implement: 1, monitor: 0, evaluate: 1.75 });
+    expect(d.largestStage).toBe('evaluate');
+  });
+
+  it('UJI-TNA-06 HR: Curriculum Mismatch = gap tanpa materi katalog (HARAPAN.curriculumMismatch)', async () => {
+    const res = await get('/api/tna/gaps/curriculum-mismatch', 'a:HR');
+    expect(res.status).toBe(200);
+    expect(res.body.data.rows.map((r) => r.code)).toEqual(HARAPAN.curriculumMismatch);
+    expect(res.body.data.rows[0]).toMatchObject({ name: 'Analisis akar masalah (5 Whys)', stage: 'evaluate', gap: 1.6, gapPct: 40, peopleWithGap: 5 });
+    expect(res.body.data.total).toBe(2);
+  });
+
+  it('B5b karyawan (learner) ditolak', async () => {
+    for (const path of ['/api/tna/gaps/stages', '/api/tna/gaps/curriculum-mismatch']) expect((await get(path, 'a:L1-01')).status).toBe(403);
   });
 });

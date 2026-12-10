@@ -11,6 +11,12 @@ const KIND_CHOICES = { job: ['jabatan', 'teknis', 'kompetensi jabatan'], core: [
 // B4 (R1, review diff): kolom kamus B4 hanya tampil bila flag dna.development menyala. Mati = perilaku sebelum B4
 // (tanpa kolom B4, judul "Level" = Jenjang, baris yang sudah ada selalu ditolak).
 const B4_FLAG = 'dna.development';
+// B5b: kolom Tahap (Plan-Evaluate) hanya tampil bila flag tna.stage_lag menyala (docs/designs/b5b-gap-per-tahap.md bagian 4)
+const STAGE_FLAG = 'tna.stage_lag';
+const STAGE_CHOICES = {
+  plan: ['plan', 'perencanaan'], organize: ['organize', 'pengorganisasian'], implement: ['implement', 'implementasi', 'pelaksanaan'],
+  monitor: ['monitor', 'pemantauan'], evaluate: ['evaluate', 'evaluasi'],
+};
 
 module.exports = {
   key: 'dna_competencies',
@@ -30,6 +36,7 @@ module.exports = {
     { key: 'code', flag: B4_FLAG, header: 'Kode', aliases: ['kode modul', 'kode kompetensi', 'code'], example: 'ST-B4', help: 'Kode modul, unik per job role. Butuh Job Role.' },
     { key: 'stream', flag: B4_FLAG, header: 'Rumpun', aliases: ['stream', 'kelompok', 'rumpun kompetensi'], example: 'Specific Technical' },
     { key: 'programTier', flag: B4_FLAG, header: 'Level Program', aliases: ['level', 'tingkat', 'tingkat program', 'bia'], example: 'basic', help: 'basic (B), intermediate (I), atau advanced (A). Menentukan kurikulum dan tahap pengembangan.' },
+    { key: 'stage', flag: STAGE_FLAG, header: 'Tahap', aliases: ['tahap kerja', 'tahapan', 'poime', 'stage'], example: 'plan', help: 'Tahap alur kerja: Plan, Organize, Implement, Monitor, atau Evaluate. Dipakai Competency Lag per tahap.' },
     { key: 'jobFunctions', flag: B4_FLAG, header: 'Job Function', aliases: ['jf', 'no jf', 'nomor job function'], example: '1; 3', help: 'Nomor job function jabatan ini, pisahkan dengan titik koma. Impor Job function dulu.' },
   ],
   // B11: impor per jabatan dari layar Admin Tenant. `internal` = diisi layar, tidak ditampilkan sebagai isian bebas.
@@ -51,7 +58,7 @@ module.exports = {
     for (const r of roles) jobFunctions.set(r.id, new Map((await stores.dna.listJobFunctions(tenantId, r.id)).map((f) => [f.order, f.id])));
     const codeKey = (jobRoleId, code) => `${jobRoleId}|${code.trim().toLowerCase()}`;
     const codes = new Map(comps.filter((c) => c.code).map((c) => [codeKey(c.jobRoleId, c.code), c.id]));
-    return { roles, existing: new Map(comps.map((c) => [keyOf(c), { id: c.id, kind: c.kind, code: c.code, stream: c.stream, programTier: c.programTier }])), keyOf, seen: new Set(), defaultRole, jobFunctions, codeKey, codes };
+    return { roles, existing: new Map(comps.map((c) => [keyOf(c), { id: c.id, kind: c.kind, code: c.code, stream: c.stream, programTier: c.programTier, stage: c.stage }])), keyOf, seen: new Set(), defaultRole, jobFunctions, codeKey, codes };
   },
   validate(row, ctx, options = {}) {
     const name = v.text(row.name);
@@ -96,6 +103,8 @@ module.exports = {
     if (stream && stream.length > 64) return { error: 'Rumpun maksimal 64 karakter' };
     const programTier = v.blank(row.programTier) ? null : v.choice(row.programTier, TIER_CHOICES);
     if (!v.blank(row.programTier) && !programTier) return { error: 'Level Program harus basic, intermediate, atau advanced' };
+    const stage = v.blank(row.stage) ? null : v.choice(row.stage, STAGE_CHOICES);
+    if (!v.blank(row.stage) && !stage) return { error: 'Tahap harus Plan, Organize, Implement, Monitor, atau Evaluate' };
     let jobFunctionIds = null; // null = kolom kosong, pemetaan tidak disentuh
     if (!v.blank(row.jobFunctions)) {
       if (!jobRoleId || kind !== 'job') return { error: 'Job Function hanya untuk kompetensi jabatan' };
@@ -111,7 +120,7 @@ module.exports = {
     const existingId = found ? found.id : undefined;
     // A12: kind kompetensi yang sudah ada menang atas kolom Jenis di file
     if (found && jobFunctionIds && found.kind !== 'job') return { error: 'Job Function hanya untuk kompetensi jabatan' };
-    const hasB4 = Boolean(code || stream || programTier || jobFunctionIds);
+    const hasB4 = Boolean(code || stream || programTier || stage || jobFunctionIds);
     if (existingId && !hasB4) return { error: 'Kompetensi ini sudah ada di kamus' };
     if (ctx.seen.has(key)) return { error: 'Kompetensi muncul lebih dari sekali di file' };
     if (code) {
@@ -128,11 +137,12 @@ module.exports = {
       if (code && code !== found.code) patch.code = code;
       if (stream && stream !== found.stream) patch.stream = stream;
       if (programTier && programTier !== found.programTier) patch.programTier = programTier;
+      if (stage && stage !== found.stage) patch.stage = stage;
       if (!Object.keys(patch).length && !jobFunctionIds) return { error: 'Kompetensi ini sudah ada di kamus (tidak ada perubahan)' };
       return { value: { id: existingId, patch, jobFunctionIds } };
     }
     const indicators = v.text(row.indicators).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
-    return { value: { jobRoleId, careerLevelId, kind, name, definition: v.text(row.definition) || null, indicators, requiredScore, importance, source, code, stream, programTier, jobFunctionIds } };
+    return { value: { jobRoleId, careerLevelId, kind, name, definition: v.text(row.definition) || null, indicators, requiredScore, importance, source, code, stream, programTier, stage, jobFunctionIds } };
   },
   async commit({ stores, tenantId, values }) {
     let created = 0; let updated = 0;

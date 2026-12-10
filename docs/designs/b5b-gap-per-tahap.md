@@ -42,10 +42,11 @@ Jenis impor `dna_competencies` mendapat field `stage`, judul **Tahap**, alias `t
 implement/implementasi/pelaksanaan, monitor/pemantauan, evaluate/evaluasi. Nilai lain ditolak:
 "Tahap harus Plan, Organize, Implement, Monitor, atau Evaluate".
 
-Baris untuk kompetensi yang sudah ada dan hanya menambah/mengubah Tahap memperbarui kolom itu **tanpa** mereset
-pengesahan (tahap adalah klasifikasi, bukan standar; aturan A7 tetap berlaku untuk kolom lain). Alasannya praktis:
-kamus SD L1 di staging sudah disahkan; menambah tahap tidak boleh mengosongkan papan gap menjelang UAT.
-[⚠️ BELUM TERVERIFIKASI] perlu persetujuan Andrian saat review.
+Baris untuk kompetensi yang sudah ada dan menambah/mengubah Tahap memperbarui kolom itu lewat `updateCompetency` dan
+**mereset pengesahan** seperti kolom lain (aturan A7 tidak dikecualikan; keputusan triase review, bagian 11 butir 1).
+Akibatnya, setelah impor ulang kamus dengan kolom Tahap, HR perlu mengesahkan ulang sekaligus lewat aksi sahkan kamus
+yang sudah ada (`approveDictionary`). Papan gap kosong untuk kompetensi itu sampai disahkan ulang; ini dicatat di
+rencana rilis bagian 10.
 
 ## 5. Aturan hitung (fungsi murni di `modules/tna/gaps.js`)
 
@@ -97,7 +98,7 @@ lewat warna (tanda "Gap terbesar" berupa teks).
 
 - Unit `tests/unit/tna-acuan.test.js`: UJI-TNA-05/05b/06 menjadi uji nyata memakai data acuan (`HARAPAN.lagPerTahapHr`,
   `tahapGapTerbesarHr`, `tahapGapTerbesarPerLearner`, `curriculumMismatch`), plus kasus seri dan tahap tanpa kompetensi.
-- Unit impor kamus: kolom Tahap diterima/ditolak; perubahan tahap saja tidak mereset pengesahan.
+- Unit impor kamus: kolom Tahap diterima/ditolak, sinonim Indonesia dipetakan, kolom tersembunyi bila flag mati.
 - Integrasi `tests/integration/tna-acuan.test.js`: impor kamus dengan kolom Tahap → endpoint stages (HR, atasan, flag
   mati 403) dan curriculum-mismatch (katalog acuan berisi materi ST-A2 dan ST-B3).
 - Migrasi naik-turun-naik di CI.
@@ -106,18 +107,33 @@ lewat warna (tanda "Gap terbesar" berupa teks).
 
 ## 9. Daftar perubahan
 
-- [ ] migrasi `20261210000100-tna-tahap-kompetensi.js`
-- [ ] `src/core/flags/index.js` flag `tna.stage_lag`
-- [ ] `src/db/lna-stores.js` kolom `stage` di COMPETENCY_COLS/create/update; `catalog.coveredCompetencyIds`
-- [ ] `src/modules/imports/kinds/competencies.js` field Tahap
-- [ ] `src/modules/tna/gaps.js` S1–S4
-- [ ] `src/modules/tna/gap-routes.js` dua endpoint
-- [ ] web: `screens/b5-tna` api + kartu Ringkasan
-- [ ] fixture acuan: kolom tahap + katalog; seed regresi; kasus TNA-05/06
-- [ ] `scripts/demo-flags.js`: flag baru TIDAK dimasukkan (staging/demo tidak berubah tanpa keputusan)
+- [x] migrasi `20261210000100-tna-tahap-kompetensi.js`
+- [x] `src/core/flags/index.js` flag `tna.stage_lag`
+- [x] `src/db/lna-stores.js` kolom `stage` di COMPETENCY_COLS/create/update; `catalog.coveredCompetencyIds`
+- [x] `src/modules/imports/kinds/competencies.js` field Tahap
+- [x] `src/modules/tna/gaps.js` S1–S4
+- [x] `src/modules/tna/gap-routes.js` dua endpoint
+- [x] web: `screens/b5-tna` api + kartu Ringkasan
+- [x] fixture acuan: kolom tahap + katalog; seed regresi; kasus TNA-05/06
+- [x] `scripts/demo-flags.js`: flag baru TIDAK dimasukkan (staging/demo tidak berubah tanpa keputusan)
 
 ## 10. Rencana rilis ke UAT
 
 Butuh: review Andrian (migrasi + kode bersama, CLAUDE.md aturan 7), gabung PR #72 lalu PR ini ke scbrmb → dev → main,
-deploy staging, nyalakan flag `tna.stage_lag` di tenant UAT, dan impor ulang kamus SD L1 dengan kolom Tahap (pemetaan 48
-kompetensi ke tahap belum ada; pemiliknya perlu ditentukan user).
+deploy staging, nyalakan flag `tna.stage_lag` di tenant UAT, impor ulang kamus SD L1 dengan kolom Tahap (pemetaan 48
+kompetensi ke tahap belum ada; pemiliknya perlu ditentukan user), lalu HR mengesahkan ulang kamus (bagian 4).
+
+## 11. Triase review spek dan diff
+
+| # | Temuan | Keputusan |
+|---|---|---|
+| 1 | Pengecualian A7 untuk kolom Tahap melemahkan aturan pengesahan | Diterima: A7 tetap berlaku; HR sahkan ulang sekaligus (bagian 4) |
+| 2 | S1 (lag tim = rata-rata gap kompetensi) dan S3 (lag per karyawan) bisa menunjuk tahap berbeda | Dicatat: AC BRD "tahap gap terbesar vs rescoring ETA" dibandingkan per karyawan (S3); S1 untuk papan tim |
+| 3 | S4 memakai gap tim, bukan gap per karyawan | Dicatat: Curriculum Mismatch = laporan ke HR (BT-10); pemilihan modul per karyawan (BT-3) tetap UJI-TNA-06b tertunda |
+| 4 | Pengelompokan per Job Role belum ada | Ditunda: POC hanya SD L1; dicatat untuk tiket lanjutan |
+| 5 | Endpoint tahap memuat data individu | Diterima: audit `readIndividual` resource `tna.stage_lag` hanya bila ada daftar karyawan |
+| 6 | Galat endpoint tahap jangan menjatuhkan papan gap | Diterima: panel memuat datanya sendiri, galat tampil di panel (e2e) |
+| 7 | Penanda tahap terbesar hanya warna | Diterima: chip teks "Gap terbesar" + label batang "Lag Evaluate: 1,6" |
+| 8 | Seri tahap | Diterima: kepentingan lebih besar, lalu urutan POIME (S2), diuji unit |
+| 9 | Flag baru masuk demo | Ditolak: flag tidak masuk `demo-flags.js`; hanya tenant `acuan` di seed regresi |
+| 10 | Kolom Tahap terlihat saat flag mati | Diterima: field ber-`flag`, disembunyikan dan diabaikan bila mati (unit impor) |

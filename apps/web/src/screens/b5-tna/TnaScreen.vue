@@ -12,6 +12,7 @@ import { useSessionStore } from '@/stores/session'
 import { lna, type Session } from '@/api/lna'
 import TnaMySessions from './TnaMySessions.vue'
 import TnaPengelolaan from './TnaPengelolaan.vue'
+import TnaTahapPanel from './TnaTahapPanel.vue'
 import { useReviewPending } from './review-pending'
 import { useShowBoard } from './board'
 import { HR_ROLES, gaps, gapRefOf, type CompetencyGap, type GapSummary, type OkrGap } from './api'
@@ -150,6 +151,7 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
             <UiButton variant="tonal" size="sm" class="tna-gap" @click="tab = 'kompetensi'">Lihat gap kompetensi</UiButton>
           </UiCard>
         </div>
+        <TnaTahapPanel v-if="session.hasFlag('tna.stage_lag')" />
       </div>
 
       <div v-else-if="tab === 'kompetensi'" id="tna-tab-panel-kompetensi" role="tabpanel" aria-labelledby="tna-tab-tab-kompetensi" class="tna-panel">

@@ -39,11 +39,20 @@ const qs = (o: Record<string, string | undefined>) => {
   return s ? `?${s}` : ''
 }
 
+// B5b (docs/designs/b5b-gap-per-tahap.md): gap per tahap Plan-Evaluate dan Curriculum Mismatch, flag tna.stage_lag
+export type Stage = 'plan' | 'organize' | 'implement' | 'monitor' | 'evaluate'
+export interface StageLag { stage: Stage; label: string; lag: number | null; competencies: number; gapCompetencies: number; importance: number }
+export interface LearnerStage { id: string; name: string; self: boolean; largestStage: Stage | null; lags: Record<Stage, number | null> }
+export interface StageBoard { stages: StageLag[]; largestStage: Stage | null; untaggedCompetencies: number; learners: LearnerStage[] }
+export interface MismatchRow { competencyId: string; code: string | null; name: string; stage: Stage | null; gap: number; gapPct: number; peopleWithGap: number }
+
 export const gaps = {
   summary: (period?: string) => call<{ data: GapSummary }>(`/tna/gaps/summary${qs({ period })}`),
   competencies: () => call<{ data: { rows: CompetencyGap[]; unapprovedCompetencies: number } }>('/tna/gaps/competencies'),
   okr: (period?: string) => call<{ data: { rows: OkrGap[]; period: string | null; periods: string[] } }>(`/tna/gaps/okr${qs({ period })}`),
   detail: (ref: GapRef) => call<{ data: GapDetail }>(`/tna/gaps/detail${qs(ref as unknown as Record<string, string>)}`),
+  stages: () => call<{ data: StageBoard }>('/tna/gaps/stages'),
+  curriculumMismatch: () => call<{ data: { rows: MismatchRow[]; total: number } }>('/tna/gaps/curriculum-mismatch'),
   assign: (body: AssignBody) => post<{ data: AssignResult }>('/tna/assignments', body),
   cancel: (sessionId: string) => post<{ data: { id: string; status: string } }>(`/tna/assignments/${sessionId}/cancel`, {}),
   projects: () => call<{ data: Project[] }>('/projects'),

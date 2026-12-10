@@ -84,4 +84,38 @@ export const KASUS_TNA = [
       await U.ada(`${h.peopleWithGap} dari ${h.assessed} karyawan yang dinilai berada di bawah target.`, 'bukti jumlah di bawah target')
       await U.ada(`${h.peopleTotal - h.assessed} karyawan belum dinilai untuk kompetensi ini.`, 'bukti belum dinilai')
     } },
+  { ...dasar, id: 'TNA-05', peran: HR, akun: 'acuan-hr', layar: 'hr--tna--tahap', fr: 'BRD TNA AC tahap gap terbesar (B5b S1-S3)',
+    judul: 'Competency Lag per tahap Plan-Evaluate dan tahap gap terbesar = nilai harapan acuan',
+    prasyarat: 'Login hr@acuan.test (flag tna.stage_lag menyala di tenant acuan)',
+    langkah: ['Menu Training Needs', 'Tab Ringkasan', 'Lihat kartu Competency Lag per tahap dan tabel per karyawan'],
+    harapan: 'Lag Plan 0,2, Organize 0,25, Implement 1,2, Monitor 0, Evaluate 1,6; penanda "Gap terbesar" di Evaluate; L1-01/02/04 = Evaluate, L1-03/05 = Implement.',
+    async jalan(U) {
+      await U.ke('/tna'); await U.tab('Ringkasan')
+      const panel = U.page.getByTestId('tna-tahap')
+      await panel.waitFor({ timeout: 8000 }).catch(() => {})
+      for (const [tahap, lag] of Object.entries(HARAPAN.lagPerTahapHr)) {
+        const n = await panel.getByRole('progressbar', { name: `Lag ${tahap}: ${f(lag)}`, exact: true }).count()
+        U.harap(n === 1, `batang "Lag ${tahap}: ${f(lag)}" ada (${n})`)
+      }
+      const tanda = (await panel.getByTestId(`tahap-${HARAPAN.tahapGapTerbesarHr.toLowerCase()}`).innerText().catch(() => ''))
+      U.harap(tanda.includes('Gap terbesar'), `penanda Gap terbesar di ${HARAPAN.tahapGapTerbesarHr}`)
+      U.harap((await panel.getByText('Gap terbesar', { exact: true }).count()) === 1, 'hanya satu penanda Gap terbesar')
+      const tabel = U.page.getByRole('table', { name: 'Tahap gap terbesar per karyawan' })
+      for (const [orang, tahap] of Object.entries(HARAPAN.tahapGapTerbesarPerLearner)) {
+        const sel = await tabel.getByRole('row', { name: new RegExp(`^${orang}\\b`) }).locator('td').nth(1).innerText().catch(() => '')
+        U.harap(sel.trim() === tahap, `${orang}: tahap gap terbesar layar "${sel.trim()}" = harapan "${tahap}"`)
+      }
+    } },
+  { ...dasar, id: 'TNA-06', peran: HR, akun: 'acuan-hr', layar: 'hr--tna--mismatch', fr: 'BRD TNA Curriculum Mismatch (B5b S4)',
+    judul: 'Curriculum Mismatch = kompetensi bergap tanpa materi katalog',
+    prasyarat: 'Login hr@acuan.test (katalog acuan hanya memetakan ST-A2 dan ST-B3)',
+    langkah: ['Menu Training Needs', 'Tab Ringkasan', 'Lihat kartu Curriculum Mismatch'],
+    harapan: 'Daftar berisi ST-B1 lalu ST-A1 (urut gap terbesar); ST-A2 dan ST-B3 tidak muncul karena punya materi.',
+    async jalan(U) {
+      await U.ke('/tna'); await U.tab('Ringkasan')
+      const daftar = U.page.getByTestId('tna-mismatch')
+      await daftar.waitFor({ timeout: 8000 }).catch(() => {})
+      const kode = await daftar.locator('li > .el-mono').allInnerTexts().catch(() => [])
+      U.harap(JSON.stringify(kode) === JSON.stringify(HARAPAN.curriculumMismatch), `kode mismatch layar ${JSON.stringify(kode)} = harapan ${JSON.stringify(HARAPAN.curriculumMismatch)}`)
+    } },
 ]

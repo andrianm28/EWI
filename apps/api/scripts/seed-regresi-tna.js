@@ -12,7 +12,7 @@ const { DEMO_FLAGS } = require('./demo-flags');
 const { getKind } = require('../src/modules/imports/kinds');
 const { validateRows, commitRows } = require('../src/modules/imports/engine');
 const {
-  JOB_ROLE, PERIOD, PERIOD_LAMA, KOMPETENSI, KARYAWAN, ASESMEN, KINERJA, KINERJA_LAMA,
+  JOB_ROLE, PERIOD, PERIOD_LAMA, KOMPETENSI, KARYAWAN, ASESMEN, KINERJA, KINERJA_LAMA, HARAPAN,
 } = require('../tests/fixtures/tna-acuan/acuan-v1');
 
 const SLUG = 'acuan';
@@ -48,7 +48,8 @@ async function seedRegresiTna(c, { stores, env = process.env } = {}) {
   await c.query('COMMIT');
   const { rows: [t] } = await c.query(`INSERT INTO tenants (slug, name) VALUES ($1, 'Acuan TNA (regresi)') RETURNING id`, [SLUG]);
   await c.query(`INSERT INTO entitlements (tenant_id, product, source) VALUES ($1, 'full_suite', 'seed')`, [t.id]);
-  for (const key of DEMO_FLAGS) await c.query('INSERT INTO feature_flags (tenant_id, key, enabled) VALUES ($1, $2, true)', [t.id, key]);
+  // B5b: gap per tahap belum ada di DEMO_FLAGS (bawaan mati); tenant acuan menyalakannya agar kasus TNA-05/06 teruji.
+  for (const key of new Set([...DEMO_FLAGS, 'tna.stage_lag'])) await c.query('INSERT INTO feature_flags (tenant_id, key, enabled) VALUES ($1, $2, true)', [t.id, key]);
   const { rows: [jr] } = await c.query('INSERT INTO lna_job_roles (tenant_id, name) VALUES ($1, $2) RETURNING id', [t.id, JOB_ROLE]);
 
   const addUser = async (key, name, role, { sup = null, jobRoleId = null } = {}) => (await c.query(
@@ -60,7 +61,7 @@ async function seedRegresiTna(c, { stores, env = process.env } = {}) {
 
   const ctx = { stores, tenantId: t.id, user: { id: hrId, role: 'hr_admin' } };
   await importRows(ctx, 'dna_competencies', KOMPETENSI.map((k) => ({
-    jobRole: JOB_ROLE, kind: 'jabatan', name: k.nama, requiredScore: k.skorMinimal, importance: k.kepentingan, source: 'dacum', code: k.kode,
+    jobRole: JOB_ROLE, kind: 'jabatan', name: k.nama, requiredScore: k.skorMinimal, importance: k.kepentingan, source: 'dacum', code: k.kode, stage: k.tahap,
   })));
   const comps = await stores.dna.listCompetencies(t.id);
   for (const k of KOMPETENSI.filter((x) => x.disahkan)) {
@@ -68,6 +69,8 @@ async function seedRegresiTna(c, { stores, env = process.env } = {}) {
   }
   const nama = Object.fromEntries(KOMPETENSI.map((k) => [k.kode, k.nama]));
   await importRows(ctx, 'dna_results', ASESMEN.map(([employeeId, kode, score, assessedAt]) => ({ employeeId, competency: nama[kode], score, assessedAt })));
+  // Katalog hanya untuk HARAPAN.katalogKode: sisa kompetensi bergap = Curriculum Mismatch (B5b S4)
+  await importRows(ctx, 'catalog_courses', HARAPAN.katalogKode.map((kode, i) => ({ courseRef: `ACU-${i + 1}`, title: `Materi ${kode}`, competencies: nama[kode] })));
   const perf = (list) => list.map(([employeeId, metricType, name, valueType, target, actual, direction, unit]) => ({ employeeId, metricType, name, valueType, target, actual, direction, unit }));
   await importRows(ctx, 'tna_performance', perf(KINERJA_LAMA), { period: PERIOD_LAMA });
   await importRows(ctx, 'tna_performance', perf(KINERJA), { period: PERIOD });

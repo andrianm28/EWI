@@ -9,6 +9,7 @@ const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const {
   HYPOTHESES, latestScores, competencyGaps, okrGaps, gapKeyOf, linkSessions, findingsByGap, visibility, decorate, summarize, evidenceFor,
+  stageLag, largestStage, learnerStageLags, curriculumMismatch, STAGES,
 } = require('./gaps');
 const { validateAssignment, eligibleEmployees, isUuid, parseGapQuery } = require('./assignment');
 
@@ -107,6 +108,35 @@ function gapRouter({ stores, flags, audit }) {
   r.get('/gaps/okr', staff, boardFlag, wrap(async (req, res) => {
     const b = await board(req, await parseFilters(req));
     res.json({ data: { rows: b.okrRows, period: b.period, periods: b.periods } });
+  }));
+
+  // --- B5b (docs/designs/b5b-gap-per-tahap.md bagian 6): gap per tahap Plan-Evaluate dan Curriculum Mismatch ---
+  const stageFlag = requireFlag(flags, FLAGS.TNA_STAGE_LAG, 'Gap per tahap belum diaktifkan untuk organisasi Anda');
+
+  r.get('/gaps/stages', staff, boardFlag, stageFlag, wrap(async (req, res) => {
+    const { jobRoleId } = await parseFilters(req);
+    const members = await withCompetencies(req.tenantId, await membersInScope(req, jobRoleId));
+    const assessments = await stores.dna.assessmentsFor(req.tenantId, members.map((m) => m.id));
+    const { rows } = competencyGaps({ members, assessments });
+    const stages = stageLag(rows);
+    // Hanya karyawan yang punya kompetensi bertahap yang sudah disahkan (atasan tanpa kompetensi tidak ikut)
+    const holders = members.filter((m) => m.competencies.some((c) => c.approvedAt && STAGES.includes(c.stage)));
+    const learners = learnerStageLags({ members: holders, assessments })
+      .map((l) => ({ ...l, self: l.id === req.user.id }))
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'id'));
+    if (learners.length) await audit.readIndividual(req, 'tna.stage_lag', { employeeIds: learners.map((l) => l.id), objectType: 'tna_stage_lag' });
+    res.json({
+      data: { stages, largestStage: largestStage(stages), untaggedCompetencies: rows.filter((r) => !STAGES.includes(r.stage)).length, learners },
+    });
+  }));
+
+  r.get('/gaps/curriculum-mismatch', staff, boardFlag, stageFlag, wrap(async (req, res) => {
+    const { jobRoleId } = await parseFilters(req);
+    const members = await withCompetencies(req.tenantId, await membersInScope(req, jobRoleId));
+    const { rows } = competencyGaps({ members, assessments: await stores.dna.assessmentsFor(req.tenantId, members.map((m) => m.id)) });
+    const covered = new Set(await stores.catalog.coveredCompetencyIds(req.tenantId, rows.filter((x) => x.gap > 0).map((x) => x.competencyId)));
+    const out = curriculumMismatch(rows, covered).map(({ competencyId, code, name, stage, gap, gapPct, peopleWithGap }) => ({ competencyId, code, name, stage, gap, gapPct, peopleWithGap }));
+    res.json({ data: { rows: out, total: out.length } });
   }));
 
   // R9: memuat data per orang, jadi setiap pembacaan dicatat

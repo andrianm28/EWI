@@ -24,9 +24,9 @@ dengan amandemen hasil grilling di `ewi-grilling/brd/tna.md` (BT-3, BT-4, BT-7, 
 |---|---|---|---|---|
 | 1 | Wawancara learner: pemahaman dan eksekusi **per tahap Plan–Evaluate** | Wawancara akar masalah per gap/target (B6), tidak per tahap | UJI-TNA-07 (tertunda) + protokol 5.2 | Gap kode, dilaporkan |
 | 2 | Gap Engine vs DACUM (best performer) | `competencyGaps()` per kompetensi vs `required_score` kamus yang disahkan | UJI-TNA-01..04 (angka, unit + integrasi lewat jalur impor) | Teruji |
-| 3 | Gap Identification: **Competency Lag per tahap** | Tidak ada dimensi tahap di kamus | UJI-TNA-05 (tertunda) | Gap kode, dilaporkan |
-| 4 | Gap Identification: **Curriculum Mismatch** (BT-3 modul presisi per learner, BT-10 gap tanpa materi ke HR) | LI memilih modul katalog per kompetensi; tidak ada laporan "gap tanpa materi" | UJI-TNA-06, 06b (tertunda) | Gap kode, dilaporkan |
-| 5 | AC: engine menemukan **tahap gap terbesar** vs DACUM, ≥85% cocok rescoring ETA (BT-4) | Tidak ada keluaran tahap | UJI-TNA-05b (tertunda) + protokol rescoring 5.4 | Gap kode, dilaporkan |
+| 3 | Gap Identification: **Competency Lag per tahap** | Tidak ada dimensi tahap di kamus | UJI-TNA-05 | Dibangun B5b (flag `tna.stage_lag`, mati bawaan) |
+| 4 | Gap Identification: **Curriculum Mismatch** (BT-3 modul presisi per learner, BT-10 gap tanpa materi ke HR) | LI memilih modul katalog per kompetensi; tidak ada laporan "gap tanpa materi" | UJI-TNA-06 (dibangun B5b), 06b (tertunda) | BT-10 dibangun, BT-3 masih gap |
+| 5 | AC: engine menemukan **tahap gap terbesar** vs DACUM, ≥85% cocok rescoring ETA (BT-4) | Tidak ada keluaran tahap | UJI-TNA-05b (dibangun B5b) + protokol rescoring 5.4 | Keluaran ada; angka ≥85% butuh rescoring ETA manusia |
 | 1b | Bukti berlabel pemahaman/eksekusi, skor ≥ 3 wajib bukti eksekusi (BT-7) | Tidak ada di kode (tidak ada label pemahaman/eksekusi di prompt, modul wawancara, maupun migrasi; dicek grep 10 Des) | UJI-TNA-10 (tertunda) | Dilaporkan |
 | 5b | Prioritas Pareto = besar meleset × jumlah orang × kepentingan DNA (BT-30) | Pareto hanya dari besar gap; kolom kepentingan tidak dipakai | UJI-TNA-11 (tertunda) | Gap kode, dilaporkan |
 | 6 | Pemisahan training vs non-training | AIE-01 lulus; klasifikasi akhir dipilih HR | Tidak ada tambahan | Terpenuhi |
@@ -117,12 +117,12 @@ Baris gap 0 diurutkan menurut nama (Klasifikasi, Koordinasi, Pemantauan). Data L
 | UJI-TNA-02 | Integrasi (Postgres) | `apps/api/tests/integration/tna-acuan.test.js` | Jalur HR penuh: impor kamus DACUM (CSV, sumber `dacum`) → sahkan → impor hasil DNA (CSV) → impor kinerja → `GET /api/tna/gaps/competencies` = tabel 3.3 |
 | UJI-TNA-03 | Integrasi | idem | Atasan SPV-A (AT-03) melihat tabel 3.4 dan OKR SPV-A tabel 3.5; tidak melihat L1-05/06 |
 | UJI-TNA-04 | Integrasi | idem | `GET /gaps/okr` = tabel 3.5 (HR); `GET /gaps/summary` = ringkasan 3.3 |
-| UJI-TNA-05 | Unit, `it.todo` | `tna-acuan.test.js` | Competency Lag per tahap + tahap gap terbesar (3.6). Tertunda: tidak ada dimensi tahap |
-| UJI-TNA-06 | Unit, `it.todo` | idem | Curriculum Mismatch (3.6). Tertunda |
+| UJI-TNA-05/05b | Unit + integrasi + e2e + regresi | `tna-acuan.test.js` (unit, integrasi), `apps/web/e2e/tna-tahap.spec.ts`, regresi TNA-05 | Competency Lag per tahap + tahap gap terbesar tim dan per karyawan = 3.6. Dibangun B5b (`docs/designs/b5b-gap-per-tahap.md`), flag `tna.stage_lag` |
+| UJI-TNA-06 | Unit + integrasi + e2e + regresi | idem, regresi TNA-06 | Curriculum Mismatch = 3.6 (ST-B1, ST-A1). 06b (pemilihan modul per karyawan, BT-3) tetap tertunda |
 | UJI-TNA-07 | Unit, `it.todo` | idem | Pertanyaan wawancara menggali tiap tahap Plan–Evaluate. Tertunda |
 | UJI-TNA-10, 11 | Unit, `it.todo` | idem | Label bukti pemahaman/eksekusi (BT-7); Pareto berbobot kepentingan (BT-30). Tertunda |
 | UJI-TNA-08 | E2E | `apps/web/e2e/iv-suara.spec.ts` (sudah ada, PR #72) | E-12: penghitung naik per giliran pertanyaan AI di mode suara, termasuk giliran disela. Dicek ulang di paket ini |
-| UJI-TNA-09 | Regresi (gerbang) | `tests/regresi/kasus-tna.mjs` (TNA-01..04), data `apps/api/scripts/seed-regresi-tna.js` | Angka di layar: gap kompetensi HR (TNA-01) dan atasan (TNA-02), gap OKR (TNA-03), detail gap terbesar + bukti (TNA-04). Tenant terpisah `acuan`, akun `acuan-hr`/`acuan-spv` di `token.mjs` |
+| UJI-TNA-09 | Regresi (gerbang) | `tests/regresi/kasus-tna.mjs` (TNA-01..06), data `apps/api/scripts/seed-regresi-tna.js` | Angka di layar: gap kompetensi HR (TNA-01) dan atasan (TNA-02), gap OKR (TNA-03), detail gap terbesar + bukti (TNA-04). Tenant terpisah `acuan`, akun `acuan-hr`/`acuan-spv` di `token.mjs` |
 
 ## 5. Protokol uji manusia
 
