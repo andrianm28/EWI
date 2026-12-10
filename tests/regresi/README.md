@@ -18,7 +18,7 @@ regresi 8 Des (ID sesi dinamis, selektor terbaru).
 
 Staging dan prod berisi data asli, jadi 110 kasus (yang menulis data dan meminta link email) **tidak** dijalankan
 di sana. Suite jalan di stack sementara yang dibangun dari SHA yang sama (job `regresi` di `ci.yml`), lalu staging
-hanya diperiksa baca-saja (`cek-lingkungan` di `deploy.yml`, juga setelah deploy prod). Pilihan ini menunggu konfirmasi user (10 Des); bila user memilih menjalankan suite langsung di staging, dibutuhkan tenant uji terpisah di staging.
+hanya diperiksa baca-saja (`cek-lingkungan` di `deploy.yml`, juga setelah deploy prod). Dipilih user 10 Des: suite berjalan di salinan stack dari SHA yang sama, bukan di staging.
 
 Gerbang memeriksa SHA, belum digest image (tindak lanjut: deploy per digest). Gerbang UAT bertumpu pada penyetuju environment `prod` (Settings > Environments, di luar repo); dokumen bukti UAT wajib menyebut SHA.
 
