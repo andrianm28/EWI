@@ -23,9 +23,15 @@ describe('B16 pencapaian OKR (C2)', () => {
     expect(okr([])).toBeNull();
     expect(okr([rec({ name: 'a', target: 0 }), rec({ name: 'b', actual: 50 })])).toMatchObject({ achievement: 50, count: 1 });
   });
-  it('hanya jenis metrik yang dikonfigurasi (default okr)', () => {
-    expect(okr([rec({ metricType: 'kpi' })])).toBeNull();
+  it('hanya jenis metrik yang dikonfigurasi (default okr, kpi, sla: keputusan user 10 Des, temuan UAT T6)', () => {
+    expect(okr([rec({ metricType: 'kpi' })], ['okr'])).toBeNull();
     expect(okr([rec({ metricType: 'kpi', actual: 70 })], ['okr', 'kpi']).achievement).toBe(70);
+    expect(okr([rec({ metricType: 'other' })])).toBeNull();
+    // KPI waktu (lebih rendah lebih baik) + SLA persen, seperti berkas kinerja UAT: (4/6 = 66,67 + 88/95 = 92,63) / 2
+    const uat = [rec({ metricType: 'kpi', name: 'Waktu P2', direction: 'lower', target: 4, actual: 6 }), rec({ metricType: 'sla', name: 'Tiket P2 dalam SLA', target: 95, actual: 88 })];
+    expect(okr(uat)).toEqual({ achievement: 79.65, period: '2026-11', count: 2 });
+    // nama sama di jenis berbeda dihitung dua baris, bukan saling menimpa
+    expect(okr([rec({ metricType: 'okr', name: 'X', actual: 100 }), rec({ metricType: 'kpi', name: 'X', actual: 50 })]).count).toBe(2);
   });
   it('periode terbesar yang dipakai; baris tanpa periode hanya bila tidak ada yang berperiode', () => {
     expect(okr([rec({ period: '2026-10', actual: 50 }), rec({ period: '2026-11', actual: 85 })])).toMatchObject({ achievement: 85, period: '2026-11' });
@@ -133,7 +139,8 @@ describe('B16 siklus dan tindakan (C6-C10)', () => {
 
 describe('B16 setelan rusak (C11)', () => {
   it('dna null atau promotion bukan objek jatuh ke default, tidak melempar', () => {
-    const def = { okrMin: 80, metricTypes: ['okr'], visibleTo: ['hr_admin'] };
+    // keputusan user 10 Des (temuan UAT T6): bawaan menghitung OKR, KPI, dan SLA
+    const def = { okrMin: 80, metricTypes: ['okr', 'kpi', 'sla'], visibleTo: ['hr_admin'] };
     expect(promotionSettings(null)).toEqual(def);
     expect(promotionSettings({ promotion: null })).toEqual(def);
     expect(promotionSettings({ promotion: 'x', promotionVisibleTo: null })).toEqual(def);

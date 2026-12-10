@@ -50,13 +50,16 @@ function recordScore(r) {
  * records: [{ metricType, name, target, actual, direction, valueType, isMet, period, createdAt }]
  * -> { achievement (dua desimal), period, count } | null
  */
-function okrAchievement(records, metricTypes = ['okr']) {
+// Keputusan user 10 Des (temuan UAT T6): promosi menghitung OKR, KPI, dan SLA
+const DEFAULT_METRIC_TYPES = Object.freeze(['okr', 'kpi', 'sla']);
+
+function okrAchievement(records, metricTypes = DEFAULT_METRIC_TYPES) {
   const rows = records.filter((r) => metricTypes.includes(r.metricType));
   const periods = rows.map((r) => r.period).filter(Boolean).sort();
   const period = periods.length ? periods[periods.length - 1] : null;
-  const latest = new Map(); // nama metrik -> baris terbaru (impor ulang tidak menggandakan)
+  const latest = new Map(); // jenis + nama metrik -> baris terbaru (impor ulang tidak menggandakan)
   for (const r of rows.filter((x) => (x.period || null) === period)) {
-    const key = String(r.name || '').trim().toLowerCase();
+    const key = `${r.metricType}|${String(r.name || '').trim().toLowerCase()}`;
     const prev = latest.get(key);
     const t = new Date(r.createdAt).getTime(); const tp = prev ? new Date(prev.createdAt).getTime() : -Infinity;
     // waktu sama (satu impor): id terbesar menang supaya hasil tidak bergantung urutan baris
@@ -137,7 +140,7 @@ function promotionSettings(dna) {
   const d = obj(dna); // null = keputusan bisnis belum diambil (core/settings), bukan 500
   const p = obj(d.promotion);
   const okrMin = typeof p.okrMin === 'number' && Number.isFinite(p.okrMin) && p.okrMin >= 0 && p.okrMin <= 100 ? p.okrMin : 80;
-  const metricTypes = Array.isArray(p.metricTypes) && p.metricTypes.length && p.metricTypes.every((x) => typeof x === 'string') ? p.metricTypes : ['okr'];
+  const metricTypes = Array.isArray(p.metricTypes) && p.metricTypes.length && p.metricTypes.every((x) => typeof x === 'string') ? p.metricTypes : [...DEFAULT_METRIC_TYPES];
   const visibleTo = Array.isArray(d.promotionVisibleTo) ? d.promotionVisibleTo.filter((x) => typeof x === 'string') : ['hr_admin'];
   return { okrMin, metricTypes, visibleTo };
 }

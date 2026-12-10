@@ -3,6 +3,7 @@
 // dan query data karyawan menerima `scope` dari visibleEmployeeScope() (RG-3).
 const { QueryTypes } = require('sequelize');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
+const { conflict } = require('../core/errors');
 const { createLiStores } = require('./li-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
@@ -273,6 +274,30 @@ function createLnaStores(sequelize, { cipher } = {}) {
         return { ...role, levels: created };
       } catch (e) { await t.rollback(); throw e; }
     },
+    /**
+     * T3 (temuan UAT 10 Des): isi jenjang job role yang belum punya jenjang. Dicek ulang di dalam transaksi dengan kunci
+     * baris job role, jadi dua impor bersamaan tidak membuat jenjang ganda; job role yang sudah berjenjang -> 409.
+     */
+    async addLevels(tenantId, jobRoleId, levels) {
+      return sequelize.transaction(async (transaction) => {
+        const q = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
+        const [[role]] = await q('SELECT id FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :jobRoleId FOR UPDATE', { tenantId, jobRoleId });
+        if (!role) throw conflict('Jabatan tidak ditemukan');
+        const [[{ n }]] = await q('SELECT count(*)::int AS n FROM lna_career_levels WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId', { tenantId, jobRoleId });
+        if (n) throw conflict('Jabatan ini sudah punya jenjang; ubah lewat layar DNA');
+        const created = [];
+        for (const [i, l] of levels.entries()) {
+          const [[lvl]] = await q(
+            `INSERT INTO lna_career_levels (tenant_id, job_role_id, name, level_order, required_program_tier)
+             VALUES (:tenantId, :jobRoleId, :name, :order, :tier)
+             RETURNING id, job_role_id AS "jobRoleId", name, level_order AS "levelOrder", required_program_tier AS "requiredProgramTier"`,
+            { tenantId, jobRoleId, name: l.name, order: i, tier: l.programTier ?? null },
+          );
+          created.push(lvl);
+        }
+        return created;
+      });
+    },
     async listCompetencies(tenantId, { jobRoleId, careerLevelId } = {}) {
       const rep = { tenantId };
       let sql = `SELECT ${COMPETENCY_COLS} FROM lna_competencies c WHERE c.tenant_id = :tenantId`;
@@ -337,7 +362,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async approveDictionary(tenantId, jobRoleId, userId) {
       const [rows] = await sequelize.query(
         `UPDATE lna_competencies SET approved_at = now(), approved_by = :userId
-          WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND kind = 'job' AND approved_at IS NULL RETURNING id`,
+          WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND approved_at IS NULL RETURNING id`,
         { replacements: { tenantId, jobRoleId, userId } });
       return rows.length;
     },
@@ -1174,8 +1199,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async handoffImprovement(tenantId, ids, userId, { categorize = () => 'lainnya' } = {}) {
       // Demo 25 Nov (C1): tandai temuan dan buat tindakan Improvement Needs dalam satu transaksi, jadi temuan tidak
       // pernah bertanda "diteruskan" tanpa tindakannya. Kolom dan pemindahan status temuan mengikuti
-      // ina-stores createAction + moveFinding (jaga keduanya tetap sejalan). Hanya judul yang dibawa (tanpa rincian,
-      // pemilik, atau nama karyawan) dan involves_individual = false supaya tampil di daftar utama INA; HR bisa
+      // ina-stores createAction + moveFinding (jaga keduanya tetap sejalan). Hanya judul yang dibawa (tanpa rincian
+      // atau nama karyawan; pemilik = atasan langsung, T7) dan involves_individual = false supaya tampil di daftar utama INA; HR bisa
       // menandainya "menyangkut individu" di INA (keputusan terbuka, lihat PR). Judul dienkripsi ulang per tenant,
       // dipotong 255 karakter (batas judul tindakan di POST /ina/actions).
       const { done, actions } = await sequelize.transaction(async (transaction) => {
@@ -1199,12 +1224,16 @@ function createLnaStores(sequelize, { cipher } = {}) {
         for (const f of opened) {
           const category = categorize(f.title);
           const [[act]] = await sequelize.query(
-            `INSERT INTO ina_actions (tenant_id, finding_id, title, category, source_ref, competency_id, performance_record_id, involves_individual, created_by)
+            // Keputusan user 10 Des (temuan UAT T7): pemilik awal = atasan langsung karyawan asal temuan (akun tidak nonaktif di tenant
+            // yang sama), supaya atasan yang diberi akses langsung melihatnya; HR bisa menggantinya. Tanpa atasan: kosong.
+            `INSERT INTO ina_actions (tenant_id, finding_id, title, category, owner_user_id, source_ref, competency_id, performance_record_id, involves_individual, created_by)
              VALUES (:tenantId, :findingId, :title, :category,
+                     (SELECT s.id FROM users e JOIN users s ON s.id = e.supervisor_id AND s.tenant_id = e.tenant_id
+                       WHERE e.tenant_id = :tenantId AND e.id = :employeeId AND s.status <> 'disabled'),
                      (SELECT name FROM lna_competencies WHERE tenant_id = :tenantId AND id = :competencyId), :competencyId, :performanceRecordId, false, :userId)
              ON CONFLICT (tenant_id, finding_id) WHERE finding_id IS NOT NULL DO NOTHING
              RETURNING id`,
-            { replacements: { tenantId, findingId: f.id, title: await enc(tenantId, String(f.title || 'Temuan Improvement Needs').slice(0, 255)), category,
+            { replacements: { tenantId, findingId: f.id, employeeId: f.userId || null, title: await enc(tenantId, String(f.title || 'Temuan Improvement Needs').slice(0, 255)), category,
               competencyId: f.competencyId || null, performanceRecordId: f.performanceRecordId || null, userId }, transaction },
           );
           if (!act) continue;

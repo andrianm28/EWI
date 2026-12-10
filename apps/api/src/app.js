@@ -97,7 +97,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
     settings,
     ai: ai || createAiProvider(config.ai || config.aiProvider),
     aiConfig: config.ai || {},
-    catalog: catalog || createCatalogService({ elitementor: elitementorAdapter(), moodle: moodleAdapter(stores.catalog) }),
+    catalog: catalog || createCatalogService({ elitementor: elitementorAdapter(stores.catalog), moodle: moodleAdapter(stores.catalog) }),
     // B14: dokumentasi pelatihan. null = EWI_UPLOAD_DIR belum diisi, unggah menjawab 501.
     storage: storage === undefined ? createStorage(config.uploads || {}) : storage,
     mailer: mail,

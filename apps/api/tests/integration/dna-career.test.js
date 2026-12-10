@@ -66,7 +66,7 @@ run('B16 Career & Promotion (Postgres)', () => {
     await pass('ani', 'basic', 'intermediate'); await pass('budi', 'basic', 'intermediate'); await pass('cici', 'basic');
     await pass('dedi', 'basic', 'intermediate'); await pass('eko', 'basic', 'intermediate'); await pass('fani', 'basic', 'intermediate');
     await pass('spv', 'basic', 'intermediate');
-    await okr('ani', 40, { period: '2026-10' }); await okr('ani', 90); await okr('ani', 100, { name: 'CSAT' }); await okr('ani', 10, { type: 'kpi', name: 'KPI lain' });
+    await okr('ani', 40, { period: '2026-10' }); await okr('ani', 90); await okr('ani', 100, { name: 'CSAT' }); await okr('ani', 95, { type: 'kpi', name: 'KPI lain' }); await okr('ani', 10, { type: 'kpi', name: 'KPI lain', period: '2026-10' });
     await okr('budi', 70); await okr('cici', 95); await okr('dedi', 85); await okr('fani', 90); await okr('spv', 95);
   });
 
@@ -99,7 +99,7 @@ run('B16 Career & Promotion (Postgres)', () => {
     expect(Object.keys(by).sort()).toEqual(['ani', 'budi', 'cici', 'dedi', 'eko', 'fani', 'gita', 'ika', 'lead', 'spv', 'spv2']);
     expect(by.ika.status).toBe('below_current');
     expect(by.ani).toMatchObject({ status: 'eligible', division: 'IT Service Delivery', jobRoleName: 'Engineer Service Delivery', level: { id: L.junior, name: 'Junior' },
-      nextLevel: { id: L.senior, name: 'Senior', requiredProgramTier: 'intermediate' }, okr: { achievement: 95, period: '2026-11', count: 2 }, decisionState: 'none' });
+      nextLevel: { id: L.senior, name: 'Senior', requiredProgramTier: 'intermediate' }, okr: { achievement: 95, period: '2026-11', count: 3 }, decisionState: 'none' });
     expect(by.ani.programs).toEqual([{ tier: 'basic', passed: true }, { tier: 'intermediate', passed: true }, { tier: 'advanced', passed: false }]);
     expect(by.budi.status).toBe('program_passed_okr_low');
     expect(by.cici.status).toBe('on_track');
@@ -156,7 +156,7 @@ run('B16 Career & Promotion (Postgres)', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({
       person: { id: u.ani, name: 'ani', division: 'IT Service Delivery', jobRoleName: 'Engineer Service Delivery', level: { id: L.junior, name: 'Junior' } },
-      status: 'eligible', nextLevel: { id: L.senior, name: 'Senior' }, okr: { achievement: 95, min: 80, met: true, period: '2026-11', count: 2 },
+      status: 'eligible', nextLevel: { id: L.senior, name: 'Senior' }, okr: { achievement: 95, min: 80, met: true, period: '2026-11', count: 3 },
       reinterview: null, supervisorRecommendation: null,
     });
     expect(res.body.data.programsPassed.sort()).toEqual(['basic', 'intermediate']);
