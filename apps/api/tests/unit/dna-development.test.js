@@ -102,3 +102,13 @@ describe('DNA: tahap dan rencana pengembangan (B4)', () => {
     expect(dictionaryStatus({ jobFunctions: [], competencies: [{ programTier: null, approvedAt: at('01') }] })).toMatchObject({ tool1: false, tool3: false, approved: true });
   });
 });
+
+describe('Temuan UAT 10 Des (T1): kamus tanpa Level Program', () => {
+  it('saran menjelaskan Level Program yang kosong, bukan "belum ada asesmen", walau pegawai sudah dinilai', () => {
+    const { developmentPlan } = require('../../src/modules/dna/development');
+    const p = developmentPlan({ competencies: [{ id: 'c1', name: 'RCA', programTier: null, requiredScore: 3 }], assessments: [{ competencyId: 'c1', score: 2, createdAt: '2026-12-10T00:00:00Z' }] });
+    expect(p).toMatchObject({ stage: 'not_assessed', untiered: 1, total: 0 });
+    expect(p.advice).toMatch(/belum punya Level Program/);
+    expect(developmentPlan({ competencies: [{ id: 'c1', name: 'RCA', programTier: 'basic', requiredScore: 3 }], assessments: [] }).advice).toMatch(/Belum ada hasil asesmen/);
+  });
+});
