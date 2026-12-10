@@ -27,7 +27,7 @@ dengan amandemen hasil grilling di `ewi-grilling/brd/tna.md` (BT-3, BT-4, BT-7, 
 | 3 | Gap Identification: **Competency Lag per tahap** | Tidak ada dimensi tahap di kamus | UJI-TNA-05 (tertunda) | Gap kode, dilaporkan |
 | 4 | Gap Identification: **Curriculum Mismatch** (BT-3 modul presisi per learner, BT-10 gap tanpa materi ke HR) | LI memilih modul katalog per kompetensi; tidak ada laporan "gap tanpa materi" | UJI-TNA-06, 06b (tertunda) | Gap kode, dilaporkan |
 | 5 | AC: engine menemukan **tahap gap terbesar** vs DACUM, ≥85% cocok rescoring ETA (BT-4) | Tidak ada keluaran tahap | UJI-TNA-05b (tertunda) + protokol rescoring 5.4 | Gap kode, dilaporkan |
-| 1b | Bukti berlabel pemahaman/eksekusi, skor ≥ 3 wajib bukti eksekusi (BT-7) | Belum diverifikasi ada di kode | UJI-TNA-10 (tertunda) | Dilaporkan |
+| 1b | Bukti berlabel pemahaman/eksekusi, skor ≥ 3 wajib bukti eksekusi (BT-7) | Tidak ada di kode (tidak ada label pemahaman/eksekusi di prompt, modul wawancara, maupun migrasi; dicek grep 10 Des) | UJI-TNA-10 (tertunda) | Dilaporkan |
 | 5b | Prioritas Pareto = besar meleset × jumlah orang × kepentingan DNA (BT-30) | Pareto hanya dari besar gap; kolom kepentingan tidak dipakai | UJI-TNA-11 (tertunda) | Gap kode, dilaporkan |
 | 6 | Pemisahan training vs non-training | AIE-01 lulus; klasifikasi akhir dipilih HR | Tidak ada tambahan | Terpenuhi |
 | 7 | Arahkan otomatis ke EliteMentor (Persona 17) | HR klik "Tugaskan di EliteMentor"; CTA learner lewat LTI di Rencana belajar; tidak ada notifikasi berisi CTA EliteMentor (email pengingat L&D menautkan ke ELGOS) | KY-05/06 (em-sim, sudah ada) + protokol EM sungguhan 5.3 | Sebagian; handoff otomatis dan CTA notifikasi = gap kode |
@@ -166,7 +166,7 @@ Reviewer menghitung ulang semua nilai harapan: tidak ada selisih. Temuan dan kep
 | 3 Berat | BT-7 tanpa uji | Perbaiki: UJI-TNA-10 (tertunda) |
 | 4 Sedang | BT-3 tertukar BT-10 | Perbaiki: rujukan dipisah, UJI-TNA-06b (pemilihan modul per learner) |
 | 5 Sedang | Pareto BRD (BT-30) tidak teruji, `kepentingan` tidak dipakai | Perbaiki: UJI-TNA-11 (tertunda) dan baris 5b tabel 2 |
-| 6 Sedang | Data tidak membedakan beberapa implementasi salah | Sebagian: realisasi = target (L1-04 Laporan 95) dan periode lama 2026-10 ditambah; toleransi KPI tetap 0 (aturan toleransi diuji di uji PM-1 yang ada); gapPct/top4Share ditolak: dua rumus setara secara matematis untuk skor bulat 0-4 |
+| 6 Sedang | Data tidak membedakan beberapa implementasi salah | Sebagian: realisasi = target (L1-04 Laporan 95) dan periode lama 2026-10 ditambah; toleransi KPI tetap 0 (aturan toleransi diuji di uji PM-1 yang ada); gapPct/top4Share ditolak untuk paket ini: rumus alternatif gapPct hanya berbeda ±1 karena pembulatan, dan top4Share=1 tetap benar di data ini; dicatat sebagai keterbatasan data |
 | 7 Sedang | Multi-tenant dan privasi atasan tanpa asersi | Perbaiki: tenant pembanding (kode sama, skor 0) + asersi 404 lintas tenant; detail atasan berisi tepat 4 anggota |
 | 8 Sedang | UJI-TNA-02 kurang rinci | Perbaiki: rincian ada di berkas uji (header CSV template, flag, pengesahan parsial) |
 | 9 Ringan | Penomoran butir tidak konsisten | Perbaiki: komentar fixture merujuk "usulan BRD butir n" dan tabel 3.3–3.6 |
