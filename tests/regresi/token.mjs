@@ -4,14 +4,15 @@
 import fs from 'node:fs'
 
 const [API, LOG, OUT] = process.argv.slice(2)
-const AKUN = ['hr', 'spv', 'learner', 'dimas', 'admin', 'eta', 'pimpinan']
+const AKUN = ['hr', 'spv', 'learner', 'dimas', 'admin', 'eta', 'pimpinan'].map((a) => [a, 'demo', `${a}@demo.test`])
+  // Tenant acuan TNA (apps/api/scripts/seed-regresi-tna.js, kasus TNA-xx)
+  .concat([['acuan-hr', 'acuan', 'hr@acuan.test'], ['acuan-spv', 'acuan', 'spv-a@acuan.test']])
 const jeda = (ms) => new Promise((r) => setTimeout(r, ms))
 const post = (p, body) => fetch(API + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 const tok = {}
-for (const a of AKUN) {
-  const email = `${a}@demo.test`
-  const r = await post('/api/auth/email-link', { tenant: 'demo', email })
+for (const [a, tenant, email] of AKUN) {
+  const r = await post('/api/auth/email-link', { tenant, email })
   if (!r.ok) throw new Error(`minta link ${email}: HTTP ${r.status}`)
   let token = null
   for (let i = 0; i < 20 && !token; i += 1) {
