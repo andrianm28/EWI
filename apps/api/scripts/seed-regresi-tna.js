@@ -16,6 +16,13 @@ const {
 } = require('../tests/fixtures/tna-acuan/acuan-v1');
 
 const SLUG = 'acuan';
+
+/** Nama DB wajib berakhiran _regresi atau _test (stack regresi dan jest). */
+function assertDbSementara(url) {
+  let name = '';
+  try { name = decodeURIComponent(new URL(url).pathname.replace(/^\//, '')); } catch { name = ''; }
+  if (!/_(regresi|test)$/.test(name)) throw new Error('seed-regresi-tna hanya untuk DB berakhiran _regresi atau _test');
+}
 const email = (key) => `${key.toLowerCase()}@${SLUG}.test`;
 
 async function importRows({ stores, tenantId, user }, kindKey, rows, options = {}) {
@@ -26,9 +33,15 @@ async function importRows({ stores, tenantId, user }, kindKey, rows, options = {
   return commitRows(kind, accepted, { ...ctx, batchId: null, user });
 }
 
-/** Isi tenant acuan lewat klien pg `c` (search_path sudah di schema ELGOS). Aman diulang: tenant lama dihapus dulu. */
+/**
+ * Isi tenant acuan lewat klien pg `c` (search_path sudah di schema ELGOS). Aman diulang: tenant lama dihapus dulu.
+ * Tidak atomik (impor memakai koneksi store sendiri); bila gagal di tengah, jalankan ulang.
+ */
 async function seedRegresiTna(c, { stores, env = process.env } = {}) {
   if (env.NODE_ENV === 'production') throw new Error('seed-regresi-tna dilarang di produksi');
+  // Staging berjalan dengan NODE_ENV=development, jadi NODE_ENV saja tidak cukup: seed ini menghapus tenant "acuan" dan
+  // mematikan sementara trigger audit, maka hanya boleh di DB sementara (sama dengan pengaman jalankan.sh / QA malam).
+  assertDbSementara(env.DATABASE_URL);
   await c.query('BEGIN');
   await c.query("SET LOCAL ewi.audit_maintenance = 'on'");
   await c.query('DELETE FROM tenants WHERE slug = $1', [SLUG]);
@@ -83,4 +96,4 @@ async function main(env = process.env) {
 
 if (require.main === module) main().catch((e) => { console.error(e.message); process.exit(1); });
 
-module.exports = { seedRegresiTna, SLUG };
+module.exports = { seedRegresiTna, assertDbSementara, SLUG };

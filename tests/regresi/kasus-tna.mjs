@@ -5,13 +5,14 @@
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { KOMPETENSI, PERIOD, HARAPAN } = require('../../apps/api/tests/fixtures/tna-acuan/acuan-v1.js')
+const { KOMPETENSI, KINERJA, PERIOD, HARAPAN } = require('../../apps/api/tests/fixtures/tna-acuan/acuan-v1.js')
 
 const HR = 'HR / L&D', AT = 'Atasan'
 const ANGKA = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 })
 const f = (n) => { const t = ANGKA.format(n); return /^-?0$/.test(t) ? '0' : t.replace(/^-/, '−') }
 const nama = Object.fromEntries(KOMPETENSI.map((k) => [k.kode, k.nama]))
-const bersih = (s) => s.replace(/\s+/g, ' ').trim()
+// skala skor 0-4 tampil 0-100 (spek B5 R3)
+const toPct = (skor) => Math.round((skor / 4) * 100)
 
 /** Sel baris tabel (tanpa header) di panel tab aktif, sebagai teks. */
 async function barisTabel(U) {
@@ -26,19 +27,21 @@ async function cekKompetensi(U, harapan) {
   U.harap(layar.length === harapan.length, `jumlah baris gap kompetensi ${layar.length} = ${harapan.length}`)
   harapan.forEach((h, i) => {
     const sel = layar[i] || []
-    const exp = [h.code, nama[h.code], f(h.targetPct ?? h.target * 25), f(h.actualPct), f(-h.gapPct), `${h.peopleWithGap} dari ${h.assessed}`]
-    const got = sel.slice(0, 6).map(bersih)
+    const exp = [h.code, nama[h.code], f(h.targetPct ?? toPct(h.target)), f(h.actualPct), f(-h.gapPct), `${h.peopleWithGap} dari ${h.assessed}`]
+    const got = sel.slice(0, 6)
     U.harap(JSON.stringify(got) === JSON.stringify(exp), `baris ${i + 1} ${h.code}: layar ${JSON.stringify(got)} = harapan ${JSON.stringify(exp)}`)
   })
 }
 
-async function cekOkr(U, harapan, unit = { 'Waktu eskalasi P2': 'menit', 'Laporan pasca-insiden tepat waktu': '%' }) {
+const UNIT = Object.fromEntries(KINERJA.map((r) => [r[2], r[7]]))
+
+async function cekOkr(U, harapan) {
   const layar = await barisTabel(U)
   U.harap(layar.length === harapan.length, `jumlah baris gap OKR ${layar.length} = ${harapan.length} (CSAT tercapai semua, tidak tampil)`)
   harapan.forEach((h, i) => {
-    const u = unit[h.name]
+    const u = UNIT[h.name]
     const exp = [h.name, `${f(h.target)} ${u}`, `${f(h.actual)} ${u}`, `${f(h.diff)} ${u}`, `${h.peopleMissed} dari ${h.peopleTotal}`]
-    const got = (layar[i] || []).slice(0, 5).map(bersih)
+    const got = (layar[i] || []).slice(0, 5)
     U.harap(JSON.stringify(got) === JSON.stringify(exp), `baris ${i + 1}: layar ${JSON.stringify(got)} = harapan ${JSON.stringify(exp)}`)
   })
 }
@@ -74,7 +77,9 @@ export const KASUS_TNA = [
       await U.klik(U.page.getByRole('tabpanel').getByRole('link', { name: nama['ST-B1'] }))
       const h = HARAPAN.hrKompetensi[0]
       for (const [label, nilai] of [['TARGET', h.targetPct], ['AKTUAL', h.actualPct], ['GAP', -h.gapPct]]) {
-        await U.ada(U.page.getByText(new RegExp(`${label}\\s*${f(nilai)}`)).or(U.page.locator('.el-kpi, [class*=kpi]').filter({ hasText: label }).filter({ hasText: f(nilai) })), `${label} ${f(nilai)}`)
+        const kartu = U.page.locator('.el-kpi').filter({ has: U.page.locator('.el-kpi__label', { hasText: new RegExp(`^${label}$`, 'i') }) })
+        const isi = (await kartu.locator('.el-kpi__value').first().innerText().catch(() => '')).trim()
+        U.harap(isi === f(nilai), `kartu ${label}: layar "${isi}" = harapan "${f(nilai)}"`)
       }
       await U.ada(`${h.peopleWithGap} dari ${h.assessed} karyawan yang dinilai berada di bawah target.`, 'bukti jumlah di bawah target')
       await U.ada(`${h.peopleTotal - h.assessed} karyawan belum dinilai untuk kompetensi ini.`, 'bukti belum dinilai')
