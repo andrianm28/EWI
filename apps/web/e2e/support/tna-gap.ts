@@ -50,7 +50,7 @@ export const PAPAN_TAHAP = {
     { stage: 'monitor', label: 'Monitor', lag: 0, competencies: 1, gapCompetencies: 0, importance: 3 },
     { stage: 'evaluate', label: 'Evaluate', lag: 1.6, competencies: 1, gapCompetencies: 1, importance: 5 },
   ],
-  largestStage: 'evaluate', untaggedCompetencies: 1,
+  largestStage: 'evaluate', taggedCompetencies: 5, untaggedCompetencies: 1,
   learners: [
     { id: ID_DIMAS, name: 'Dimas', self: false, largestStage: 'implement', lags: { plan: 0, organize: null, implement: 2, monitor: 0, evaluate: 1 } },
     { id: ID_SARI, name: 'Sari', self: false, largestStage: 'evaluate', lags: { plan: 0, organize: 0, implement: 1, monitor: 0, evaluate: 2 } },

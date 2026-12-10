@@ -125,9 +125,12 @@ function gapRouter({ stores, flags, audit }) {
       .map((l) => ({ ...l, self: l.id === req.user.id }))
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'id'));
     if (learners.length) await audit.readIndividual(req, 'tna.stage_lag', { employeeIds: learners.map((l) => l.id), objectType: 'tna_stage_lag' });
-    res.json({
-      data: { stages, largestStage: largestStage(stages), untaggedCompetencies: rows.filter((r) => !STAGES.includes(r.stage)).length, learners },
-    });
+    // Dihitung atas kamus anggota (bukan hanya baris bergap): layar membedakan "belum ada tahap" dari "menunggu
+    // pengesahan/penilaian" (triase review diff B5b bagian 11 butir 11-12).
+    const dict = new Map(members.flatMap((m) => m.competencies).map((c) => [c.id, c]));
+    const taggedCompetencies = [...dict.values()].filter((c) => STAGES.includes(c.stage)).length;
+    const untaggedCompetencies = [...dict.values()].filter((c) => c.approvedAt && !STAGES.includes(c.stage)).length;
+    res.json({ data: { stages, largestStage: largestStage(stages), taggedCompetencies, untaggedCompetencies, learners } });
   }));
 
   r.get('/gaps/curriculum-mismatch', staff, boardFlag, stageFlag, wrap(async (req, res) => {

@@ -1361,7 +1361,6 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return select(`SELECT ${ITEM_COLS} FROM lna_catalog_items ci WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.external_ref IN (:refs)`,
         { tenantId, source, refs });
     },
-    /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
     /** B5b S4: ID kompetensi (dari `ids`) yang punya minimal satu item katalog aktif, sumber apa pun. */
     async coveredCompetencyIds(tenantId, ids) {
       if (!ids || !ids.length) return [];
@@ -1369,6 +1368,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               JOIN lna_catalog_items ci ON ci.id = m.catalog_item_id AND ci.tenant_id = m.tenant_id
                              WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
     },
+    /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
     async findForCompetency(tenantId, { source, competencyId, tier }) {
       if (!competencyId) return [];
       return select(`SELECT ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"

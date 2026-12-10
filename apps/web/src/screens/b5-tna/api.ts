@@ -43,7 +43,7 @@ const qs = (o: Record<string, string | undefined>) => {
 export type Stage = 'plan' | 'organize' | 'implement' | 'monitor' | 'evaluate'
 export interface StageLag { stage: Stage; label: string; lag: number | null; competencies: number; gapCompetencies: number; importance: number }
 export interface LearnerStage { id: string; name: string; self: boolean; largestStage: Stage | null; lags: Record<Stage, number | null> }
-export interface StageBoard { stages: StageLag[]; largestStage: Stage | null; untaggedCompetencies: number; learners: LearnerStage[] }
+export interface StageBoard { stages: StageLag[]; largestStage: Stage | null; taggedCompetencies: number; untaggedCompetencies: number; learners: LearnerStage[] }
 export interface MismatchRow { competencyId: string; code: string | null; name: string; stage: Stage | null; gap: number; gapPct: number; peopleWithGap: number }
 
 export const gaps = {

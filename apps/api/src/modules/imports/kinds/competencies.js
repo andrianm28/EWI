@@ -9,7 +9,8 @@ const SOURCE_CHOICES = { hr_rule: ['aturan hr', 'hr', 'dokumen hr'], dacum: ['da
 const KIND_CHOICES = { job: ['jabatan', 'teknis', 'kompetensi jabatan'], core: ['inti', 'umum', 'kompetensi inti'] };
 
 // B4 (R1, review diff): kolom kamus B4 hanya tampil bila flag dna.development menyala. Mati = perilaku sebelum B4
-// (tanpa kolom B4, judul "Level" = Jenjang, baris yang sudah ada selalu ditolak).
+// (tanpa kolom B4, judul "Level" = Jenjang, baris yang sudah ada ditolak kecuali membawa Tahap B5b saat flag
+// tna.stage_lag menyala; pembaruan itu mereset pengesahan seperti kolom lain, aturan A7).
 const B4_FLAG = 'dna.development';
 // B5b: kolom Tahap (Plan-Evaluate) hanya tampil bila flag tna.stage_lag menyala (docs/designs/b5b-gap-per-tahap.md bagian 4)
 const STAGE_FLAG = 'tna.stage_lag';

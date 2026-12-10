@@ -122,7 +122,7 @@ Baris gap 0 diurutkan menurut nama (Klasifikasi, Koordinasi, Pemantauan). Data L
 | UJI-TNA-07 | Unit, `it.todo` | idem | Pertanyaan wawancara menggali tiap tahap Plan–Evaluate. Tertunda |
 | UJI-TNA-10, 11 | Unit, `it.todo` | idem | Label bukti pemahaman/eksekusi (BT-7); Pareto berbobot kepentingan (BT-30). Tertunda |
 | UJI-TNA-08 | E2E | `apps/web/e2e/iv-suara.spec.ts` (sudah ada, PR #72) | E-12: penghitung naik per giliran pertanyaan AI di mode suara, termasuk giliran disela. Dicek ulang di paket ini |
-| UJI-TNA-09 | Regresi (gerbang) | `tests/regresi/kasus-tna.mjs` (TNA-01..06), data `apps/api/scripts/seed-regresi-tna.js` | Angka di layar: gap kompetensi HR (TNA-01) dan atasan (TNA-02), gap OKR (TNA-03), detail gap terbesar + bukti (TNA-04). Tenant terpisah `acuan`, akun `acuan-hr`/`acuan-spv` di `token.mjs` |
+| UJI-TNA-09 | Regresi (gerbang) | `tests/regresi/kasus-tna.mjs` (TNA-01..06), data `apps/api/scripts/seed-regresi-tna.js` | Angka di layar: gap kompetensi HR (TNA-01) dan atasan (TNA-02), gap OKR (TNA-03), detail gap terbesar + bukti (TNA-04), lag per tahap + tahap gap terbesar tim dan per karyawan (TNA-05), Curriculum Mismatch (TNA-06; flag `tna.stage_lag` hanya di tenant acuan). Tenant terpisah `acuan`, akun `acuan-hr`/`acuan-spv` di `token.mjs` |
 
 ## 5. Protokol uji manusia
 

@@ -198,6 +198,8 @@ run('UJI-TNA Gap Engine vs DACUM acuan (Postgres, jalur impor HR)', () => {
     expect(d.stages.map((x) => x.label)).toEqual(['Plan', 'Organize', 'Implement', 'Monitor', 'Evaluate']);
     expect(d.largestStage).toBe('evaluate');
     expect(d.untaggedCompetencies).toBe(0);
+    // Kamus bertahap dihitung tanpa syarat pengesahan: 5 disahkan + ST-X9 draf (Plan)
+    expect(d.taggedCompetencies).toBe(KOMPETENSI.filter((k) => k.tahap).length);
   });
 
   it('UJI-TNA-05b HR: tahap gap terbesar per karyawan = HARAPAN.tahapGapTerbesarPerLearner, pembacaan dicatat audit', async () => {

@@ -137,3 +137,20 @@ kompetensi ke tahap belum ada; pemiliknya perlu ditentukan user), lalu HR menges
 | 8 | Seri tahap | Diterima: kepentingan lebih besar, lalu urutan POIME (S2), diuji unit |
 | 9 | Flag baru masuk demo | Ditolak: flag tidak masuk `demo-flags.js`; hanya tenant `acuan` di seed regresi |
 | 10 | Kolom Tahap terlihat saat flag mati | Diterima: field ber-`flag`, disembunyikan dan diabaikan bila mati (unit impor) |
+
+Triase review diff (egm-design, code review Standards dan Spec, 10 Des):
+
+| # | Temuan | Keputusan |
+|---|---|---|
+| 11 | Panel menyuruh impor ulang padahal kamus bertahap hanya menunggu pengesahan/penilaian | Diterima: API kirim `taggedCompetencies` (atas kamus anggota, tanpa syarat pengesahan); layar tampilkan "Sahkan kamus dan lengkapi hasil asesmen" (e2e) |
+| 12 | `untaggedCompetencies` hanya menghitung baris dinilai | Diterima: dihitung atas kompetensi disahkan di kamus anggota |
+| 13 | Section tanpa nama aksesibel saat memuat/galat | Diterima: `aria-label` tetap + `aria-busy` saat memuat |
+| 14 | Kolom tahap terbesar diurutkan alfabet | Diterima: kolom tidak bisa diurutkan |
+| 15 | Skor 0-100 tampil dengan "%" | Diterima: `gapScore(gapPct)` tanpa "%" (P8 R4) |
+| 16 | JSDoc `findForCompetency` tergeser | Diterima: dipindah |
+| 17 | Komentar B4 "baris yang sudah ada selalu ditolak" basi karena Tahap | Diterima: komentar diperbarui; perilaku sesuai bagian 4 (A7 tetap) |
+| 18 | Endpoint memakai `scopeFor` lewat `membersInScope`, bukan `visibleEmployeeScope()` | Ditunda: pola sama dengan endpoint B5 lain; penyeragaman = tiket terpisah, perlu Andrian |
+| 19 | Rantai members→assessments→competencyGaps berulang; daftar 5 tahap di 4 tempat; kunci flag string | Ditunda: refactor kecil setelah UAT; CHECK migrasi dan UI memang perlu salinan sendiri |
+| 20 | `self`, catatan kompetensi tanpa tahap, `gapPct`/orang di daftar mismatch melebihi spek | Diterima sebagai bagian spek (bagian 6-7 dianggap diperluas) |
+| 21 | Uji unit belum menjalankan penyembunyian kolom saat flag mati | Sebagian: integrasi tenant b membuktikan nilai diabaikan; `kindView` tidak diekspor, uji langsung ditunda |
+| 22 | Uji integrasi SPV-A memakai angka tertulis, bukan HARAPAN | Ditunda: angka dicek tangan (spec axis menghitung ulang sama) |

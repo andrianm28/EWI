@@ -60,11 +60,18 @@ test('HR: Curriculum Mismatch mendaftar gap tanpa materi katalog', async ({ page
 })
 
 test('kamus tanpa tahap dan katalog lengkap: teks keadaan kosong', async ({ page }) => {
-  const kosong = { stages: ['plan', 'organize', 'implement', 'monitor', 'evaluate'].map((s) => ({ stage: s, label: s, lag: null, competencies: 0, gapCompetencies: 0, importance: 0 })), largestStage: null, untaggedCompetencies: 5, learners: [] }
+  const kosong = { stages: ['plan', 'organize', 'implement', 'monitor', 'evaluate'].map((s) => ({ stage: s, label: s, lag: null, competencies: 0, gapCompetencies: 0, importance: 0 })), largestStage: null, taggedCompetencies: 0, untaggedCompetencies: 5, learners: [] }
   await setup(page, { tahap: responsData(kosong), mismatch: responsData({ rows: [], total: 0 }) })
   await expect(page.getByTestId('tahap-kosong')).toHaveText('Kamus belum punya data tahap. Impor kolom Tahap di kamus kompetensi.')
   await expect(page.getByTestId('tna-mismatch-kosong')).toHaveText('Semua gap sudah punya materi di katalog.')
   await expect(page.getByRole('table', { name: 'Tahap gap terbesar per karyawan' })).toHaveCount(0)
+})
+
+test('kamus bertahap belum disahkan ulang: arahkan ke pengesahan, bukan impor ulang', async ({ page }) => {
+  const menunggu = { stages: ['plan', 'organize', 'implement', 'monitor', 'evaluate'].map((s) => ({ stage: s, label: s, lag: null, competencies: 0, gapCompetencies: 0, importance: 0 })), largestStage: null, taggedCompetencies: 5, untaggedCompetencies: 0, learners: [] }
+  await setup(page, { tahap: responsData(menunggu) })
+  await expect(page.getByTestId('tahap-menunggu')).toContainText('Sahkan kamus')
+  await expect(page.getByTestId('tahap-kosong')).toHaveCount(0)
 })
 
 test('galat endpoint tahap tidak menjatuhkan papan gap', async ({ page }) => {
