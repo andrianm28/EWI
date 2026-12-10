@@ -3,7 +3,7 @@ import { loginSebagai } from './support/sesi'
 import { papanGapTna, COMP, DETAIL, ID_KOMPETENSI, ID_DIMAS, ID_PROYEK, type OpsiPapanGap } from './support/tna-gap'
 import { penanganDashboardHr } from './support/dashboard'
 import { cocok, mockApi, permintaanBelumDimock, responsData } from './support/api'
-import { tanggalWib } from './support/tanggal'
+import { akhirHariWib, tanggalWib } from './support/tanggal'
 import { penanganHasilSaya } from './support/hasil-saya'
 
 /** Tenggat uji relatif (tanggal tetap kedaluwarsa karena batas 30 hari). */
@@ -144,7 +144,38 @@ test('P3 TN-1: kartu Agen AI di atas subjudul, tombol Contoh wawancara ke daftar
   await expect(kartu.getByRole('heading', { name: 'Agen AI · Wawancara akar masalah' })).toBeVisible()
   await expect(kartu).toContainText('Pilot')
   await expect(kartu).toContainText('Setiap gap kompetensi diwawancarai AI untuk mencari akar masalah, lalu diklasifikasikan ke Training Needs atau Improvement Needs. Penugasan wawancara mengikuti alur HR, atasan, karyawan.')
-  await expect(kartu.getByRole('link', { name: 'Contoh wawancara' })).toHaveAttribute('href', '/iv')
+  await expect(kartu.getByRole('link', { name: 'Contoh wawancara' })).toHaveAttribute('href', '/iv/contoh')
+})
+
+// Regresi 8 Des T-04 (UAT HR-07): "Contoh wawancara" dulu membuka daftar wawancara milik HR sendiri, yang kosong
+// ("Belum ada wawancara untuk Anda"). Mockup go.iv = contoh layar wawancara. Contohnya fiktif, baca saja, tanpa API.
+test('regresi 8 Des T-04: Contoh wawancara membuka percakapan contoh fiktif baca saja, bukan daftar kosong', async ({ page }) => {
+  await setup(page, { flags: BOARD })
+  await page.goto('/tna')
+  await page.getByTestId('tna-agen').getByRole('link', { name: 'Contoh wawancara' }).click()
+  await expect(page).toHaveURL(/\/iv\/contoh$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Contoh wawancara akar masalah' })).toBeVisible()
+  await expect(page.getByTestId('iv-contoh-catatan')).toContainText('fiktif')
+  await expect(page.getByText('Belum ada wawancara untuk Anda')).toHaveCount(0)
+  const log = page.getByRole('log')
+  await expect(log.getByText(/eskalasi/i).first()).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Training Needs' })).toBeVisible()
+  // review egm 8 Des: jawaban milik karyawan contoh (bukan "Anda" = HR yang membuka), tanpa penghitung "Pertanyaan x dari y"
+  await expect(log.getByText('Karyawan', { exact: true }).first()).toBeVisible()
+  await expect(log.getByText('Anda', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/Pertanyaan \d+ dari/)).toHaveCount(0)
+  expect(permintaanBelumDimock(page)).toEqual([])
+})
+
+test('review egm 8 Des: karyawan membuka /iv/contoh langsung; tidak jatuh ke sesi berid "contoh"', async ({ page }) => {
+  const sesi: string[] = []
+  page.on('request', (r) => { if (/\/api\/tna\/sessions\/contoh/.test(r.url())) sesi.push(r.url()) })
+  await setup(page, { peran: 'karyawan', flags: BOARD })
+  await page.goto('/iv/contoh')
+  await expect(page.getByRole('heading', { level: 1, name: 'Contoh wawancara akar masalah' })).toBeVisible()
+  await expect(page.getByRole('log').getByText(/eskalasi/i).first()).toBeVisible()
+  expect(sesi).toEqual([])
 })
 
 test('P3 TN-7: kolom Kode pertama; klik di mana pun pada baris membuka detail gap; tautan nama bisa difokus', async ({ page }) => {
@@ -164,6 +195,27 @@ test('P3 TN-7: kolom Kode pertama; klik di mana pun pada baris membuka detail ga
   await comp.getByRole('link', { name: 'Analisis insiden' }).focus()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/tna\/gap\?/)
+})
+
+// P-C TD-1 (docs/designs/poc30-pc.md 6.1): asal Detail gap dari Dashboard utama; tanpa akses dasbor tanpa tautan
+test('P-C TD-1: Detail gap dari Dashboard utama menampilkan asal Dashboard utama; asal lain tetap Training Needs', async ({ page }) => {
+  await mockApi(page, penanganDashboardHr)
+  await setup(page, { flags: { ...BOARD, 'dashboard.main': true } })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=dash`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Analisis insiden' })).toBeVisible()
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText(/^\s*Dashboard utama\s*›\s*Detail gap\s*$/)
+  await expect(crumb.getByRole('link', { name: 'Dashboard utama' })).toHaveAttribute('href', '/dashboard')
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=lain`)
+  await expect(crumb.getByRole('link', { name: 'Training Needs' })).toHaveAttribute('href', '/tna?tab=kompetensi')
+})
+
+test('P-C TD-1: asal Dashboard utama tanpa akses dasbor tampil sebagai teks', async ({ page }) => {
+  await setup(page, { flags: BOARD })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&asal=dash`)
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText(/^\s*Dashboard utama\s*›\s*Detail gap\s*$/)
+  await expect(crumb.getByRole('link')).toHaveCount(0)
 })
 
 test('P3 review: Ctrl-klik atau klik tengah di sel non-tautan membuka tab baru, halaman ini tetap', async ({ page, context }) => {
@@ -461,7 +513,7 @@ test('P8 triase #6: galat muat data penugasan tidak hilang saat dialog dibuka da
 test('Keputusan user 23 Nov: atasan dengan papan menyala melihat "Wawancara untuk Anda" di bawah papan', async ({ page }) => {
   await setup(page, { peran: 'atasan', flags: BOARD })
   await mockApi(page, (req) => (cocok(req, 'GET /tna/sessions')
-    ? responsData([{ id: 's9', projectId: ID_PROYEK, intervieweeId: 'u-atasan', intervieweeName: 'Pengguna Contoh', status: 'scheduled', triggerCount: 1, inviteExpiresAt: '2026-12-31T16:59:59.000Z' }])
+    ? responsData([{ id: 's9', projectId: ID_PROYEK, intervieweeId: 'u-atasan', intervieweeName: 'Pengguna Contoh', status: 'scheduled', triggerCount: 1, inviteExpiresAt: akhirHariWib(30) }])
     : undefined))
   await page.goto('/tna')
   await expect(page.getByRole('tab', { name: 'Ringkasan' })).toBeVisible()
@@ -580,12 +632,12 @@ test('review R39 P2-1: akun Admin Tenant + HR dari tampilan admin membuka detail
   await mockApi(page, (req) => (cocok(req, 'GET /tna/review') ? { json: { data: [], counts: { draft: 0, approved: 0, edited: 0, rejected: 0, held: 0, overdue: 0 }, targetDays: 2 } } : undefined))
   await loginSebagai(page, 'admin', { submodules: ['cca', 'dna', 'tna', 'ina'], flags: { ...BOARD, 'dashboard.main': true }, peranLain: ['hr'] })
   const tampilan = page.getByRole('group', { name: 'Tampilan' })
-  await expect(tampilan.getByRole('button', { name: 'Admin Tenant' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(tampilan.getByRole('button', { name: 'Admin', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}&tab=kompetensi`)
   await expect(tampilan.getByRole('button', { name: 'HR / L&D' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('Langsung ke tinjauan HR')).toBeVisible()
-  await tampilan.getByRole('button', { name: 'Admin Tenant' }).click()
-  await expect(tampilan.getByRole('button', { name: 'Admin Tenant' })).toHaveAttribute('aria-pressed', 'true')
+  await tampilan.getByRole('button', { name: 'Admin', exact: true }).click()
+  await expect(tampilan.getByRole('button', { name: 'Admin', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/m/tna/review')
   await expect(page.getByRole('heading', { level: 1, name: 'Review hasil AI' })).toBeVisible()
   await expect(tampilan.getByRole('button', { name: 'HR / L&D' })).toHaveAttribute('aria-pressed', 'true')

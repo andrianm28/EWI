@@ -1,6 +1,7 @@
 'use strict';
 // Penyedia AI teks Amazon Bedrock (Claude) lewat Converse API (PK-06; PD-1 ★A; PD-2b: Jakarta, Singapura, atau profil apac./global.).
-// Kredensial memakai rantai bawaan AWS SDK (kunci IAM yang sama dengan KMS dan SES di etavm2).
+// Kredensial: BEDROCK_ACCESS_KEY_ID/BEDROCK_SECRET_ACCESS_KEY bila diisi (akun AI terpisah), selain itu rantai
+// bawaan AWS SDK (kunci IAM yang sama dengan KMS dan SES di etavm2).
 // Setiap panggilan model mengembalikan catatan pemakaian token (R3-6) untuk disimpan pemanggil.
 const { BedrockRuntimeClient, ConverseCommand } = require('@aws-sdk/client-bedrock-runtime');
 const { AiError, AI_ERRORS } = require('./errors');
@@ -36,9 +37,16 @@ function textOf(response) {
  * config: { region, modelId, extraFields, timeoutMs }
  * client: opsional, untuk test (objek dengan send(command)).
  */
+/** Opsi BedrockRuntimeClient. Kredensial khusus hanya dipasang di klien ini, tidak mengubah KMS atau SES. */
+function bedrockClientOptions(config) {
+  const options = { region: config.region, maxAttempts: 3 };
+  if (config.credentials) options.credentials = { accessKeyId: config.credentials.accessKeyId, secretAccessKey: config.credentials.secretAccessKey };
+  return options;
+}
+
 function createBedrockProvider(config, { client } = {}) {
   const { modelId, region } = config;
-  const bedrock = client || new BedrockRuntimeClient({ region, maxAttempts: 3 });
+  const bedrock = client || new BedrockRuntimeClient(bedrockClientOptions(config));
 
   async function converse(operation, { system, messages }) {
     const started = Date.now();
@@ -164,4 +172,4 @@ function createBedrockProvider(config, { client } = {}) {
   };
 }
 
-module.exports = { createBedrockProvider, mapError, MAX_TOKENS };
+module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS };

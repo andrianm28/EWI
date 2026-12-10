@@ -12,6 +12,7 @@ import { useSessionStore } from '@/stores/session'
 import { lna, type Session } from '@/api/lna'
 import TnaMySessions from './TnaMySessions.vue'
 import TnaPengelolaan from './TnaPengelolaan.vue'
+import TnaTahapPanel from './TnaTahapPanel.vue'
 import { useReviewPending } from './review-pending'
 import { useShowBoard } from './board'
 import { HR_ROLES, gaps, gapRefOf, type CompetencyGap, type GapSummary, type OkrGap } from './api'
@@ -102,7 +103,8 @@ const okrCols: UiColumn[] = [
 const maxGap = computed(() => Math.max(0, ...comps.value.map((c) => c.gapPct)))
 const gapWidth = (g: number) => (maxGap.value ? (g / maxGap.value) * 100 : 0)
 const detailLink = (row: CompetencyGap | OkrGap) => ({ name: 'tna-gap', query: { ...gapRefOf(row), tab: tab.value } })
-const ivTo = computed(() => (routeOpen('iv', session.activeView, session) ? { name: 'iv' } : null))
+// Regresi 8 Des T-04: contoh wawancara statis, bukan daftar wawancara milik pengguna (kosong untuk HR)
+const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session) ? { name: 'iv-contoh' } : null))
 </script>
 
 <template>
@@ -149,6 +151,7 @@ const ivTo = computed(() => (routeOpen('iv', session.activeView, session) ? { na
             <UiButton variant="tonal" size="sm" class="tna-gap" @click="tab = 'kompetensi'">Lihat gap kompetensi</UiButton>
           </UiCard>
         </div>
+        <TnaTahapPanel v-if="session.hasFlag('tna.stage_lag')" />
       </div>
 
       <div v-else-if="tab === 'kompetensi'" id="tna-tab-panel-kompetensi" role="tabpanel" aria-labelledby="tna-tab-tab-kompetensi" class="tna-panel">

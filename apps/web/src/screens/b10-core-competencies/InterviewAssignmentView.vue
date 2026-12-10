@@ -8,6 +8,7 @@ import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { EMPTY, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiNote, type UiColumn } from '@/ui'
 import AssignDueDialog from './AssignDueDialog.vue'
+import { ACTION, employeeCard } from './employee-card'
 import { focusIfLost } from './focus'
 import InterviewFlow from './InterviewFlow.vue'
 import InterviewSession from './InterviewSession.vue'
@@ -40,6 +41,7 @@ const asLeader = computed(() => session.activeView === 'atasan' && data.value?.r
 const leader = computed(() => (data.value?.role === 'leader' ? data.value : null))
 const mineLeader = computed(() => data.value?.mine.leader ?? null)
 const mineEmployee = computed(() => data.value?.mine.employee ?? null)
+const card = computed(() => employeeCard(mineEmployee.value, data.value?.questionCount))
 
 const TONE: Record<AssignmentStatus, 'neutral' | 'review' | 'success'> = { none: 'neutral', assigned: 'review', in_progress: 'review', completed: 'success', cancelled: 'neutral' }
 const statusOf = (a: Assignment | null): AssignmentStatus => a?.status ?? 'none'
@@ -47,7 +49,6 @@ const statusOf = (a: Assignment | null): AssignmentStatus => a?.status ?? 'none'
 const mineLabel = (s: AssignmentStatus) => (s === 'assigned' ? 'Perlu wawancara' : STATUS_LABEL[s])
 // Sesi yang sedang dibuka peserta (penugasannya sendiri)
 const openId = ref<string | null>(null)
-const ACTION: Partial<Record<AssignmentStatus, string>> = { assigned: 'Mulai wawancara', in_progress: 'Lanjutkan wawancara', completed: 'Lihat ringkasan' }
 async function finished() { await load() }
 const COLUMNS: UiColumn[] = [
   { key: 'name', label: 'Anggota tim', sortable: true },
@@ -89,7 +90,7 @@ async function assign(rows: TeamRow[], dueDate: string) {
       <UiErrorSummary v-if="errors.length" :errors="errors" />
       <p v-if="notice" ref="noticeEl" role="status" tabindex="-1" class="el-muted">{{ notice }}</p>
       <p v-if="loading" class="el-muted">Memuat…</p>
-      <UiNote v-else-if="disabled" tone="warning">Wawancara AI Core Competencies belum diaktifkan untuk organisasi Anda.</UiNote>
+      <UiNote v-else-if="disabled" tone="warning">Wawancara AI Core Competencies belum diaktifkan untuk perusahaan Anda.</UiNote>
 
       <template v-else-if="data">
         <InterviewFlow :active="asLeader ? 2 : 3" />
@@ -140,18 +141,15 @@ async function assign(rows: TeamRow[], dueDate: string) {
           <InterviewSession :key="mineEmployee.id" :assignment-id="mineEmployee.id" @finished="finished" @close="openId = null" />
         </UiCard>
         <UiCard v-else data-testid="cc-wawancara-karyawan">
-          <UiChip :tone="TONE[statusOf(mineEmployee)]">{{ STATUS_LABEL[statusOf(mineEmployee)] }}</UiChip>
+          <UiChip :tone="TONE[card.status]">{{ card.chip }}</UiChip>
           <h2 class="el-h2" style="margin: 8px 0 4px">Wawancara visi, misi, dan nilai</h2>
-          <p v-if="!mineEmployee || mineEmployee.status === 'cancelled'">Atasan Anda belum menugaskan wawancara ini.</p>
-          <template v-else>
-            <p>Atasan Anda menugaskan wawancara singkat tentang pemahaman Anda terhadap visi, misi, dan nilai perusahaan. Hasilnya dibandingkan dengan hasil wawancara pimpinan.</p>
-            <ul class="cc-list">
-              <li>Sekitar {{ mineEmployee.durationMinutes }} menit. Batas waktu {{ fmtDate(mineEmployee.dueDate) }}.</li>
-              <li>Dipakai untuk rencana belajar, bukan penilaian kinerja.</li>
-              <li>Atasan hanya melihat status selesai atau belum.</li>
-            </ul>
-            <UiButton v-if="ACTION[mineEmployee.status]" @click="openId = mineEmployee.id">{{ ACTION[mineEmployee.status] }}</UiButton>
-          </template>
+          <p>{{ card.text }}</p>
+          <ul class="cc-list">
+            <li v-for="p in card.points" :key="p">{{ p }}</li>
+          </ul>
+          <UiButton v-if="mineEmployee && card.action" @click="openId = mineEmployee.id">{{ card.action }}</UiButton>
+          <!-- AIV-3: aria-disabled (bukan disabled) agar tetap bisa difokus dan dibacakan; tanpa handler klik -->
+          <UiButton v-else class="cc-btn-wait" aria-disabled="true">Menunggu penugasan atasan</UiButton>
         </UiCard>
 
       </template>

@@ -313,7 +313,7 @@ export const penanganCpDemo: Penangan = (req) => {
 
 // ---- B11 Admin Tenant ----
 const ADMIN_USERS = [
-  { id: 'u-admin', name: 'Admin Satu', email: 'admin@contoh.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin Tenant', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false },
+  { id: 'u-admin', name: 'Admin Satu', email: 'admin@contoh.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false },
   { id: 'u-2', name: 'Karyawan A', email: 'a@contoh.test', employeeId: 'E-1', role: 'learner', roleLabel: 'Karyawan', jobRoleId: 'j-1', jobRoleName: 'Engineer Service Delivery', careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: null, pendingLogin: true },
 ]
 const ADMIN_JOBS = [

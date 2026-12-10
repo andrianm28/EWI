@@ -91,6 +91,8 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   const deps = {
     stores,
     flags,
+    // P-C CP-7: modul yang memeriksa modul lain (submoduleActive), mis. bukti promosi membaca LIM
+    entitlements,
     audit,
     settings,
     ai: ai || createAiProvider(config.ai || config.aiProvider),
@@ -149,7 +151,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   }
   app.use('/api/auth', authRoutes({
     users: stores.users, sessions, policy, audit, requireAuth: auth, limits, attempts, flags,
-    tenantPicker: config.loginTenantPicker, localLogin: authConfig.localLogin,
+    tenantPicker: config.loginTenantPicker, defaultTenant: config.loginDefaultTenant, localLogin: authConfig.localLogin,
   }));
 
   // B12: konsol Super Admin, dipasang sebelum /api supaya auth tidak berjalan dua kali (ADR 0002)

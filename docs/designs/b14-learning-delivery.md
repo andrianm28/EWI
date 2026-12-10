@@ -114,8 +114,9 @@ menjawab 501 `STORAGE_NOT_CONFIGURED`; bagian lain tetap berjalan.
 ## 4. Aturan bisnis
 
 1. **Tambah pelatihan offline**: `title` dan `startsOn` wajib (400 dengan pesan "Isi judul dan tanggal").
-   `vendorName` default `settings.li.vendorName` (K4). Tanggal memakai format ISO `YYYY-MM-DD` dari UI (pemilih
-   tanggal), bukan teks bebas seperti di mockup.
+   `vendorName` default `settings.li.vendorName` (K4). API menerima tanggal ISO `YYYY-MM-DD`. UI form tambah memakai
+   input teks berlabel dengan placeholder mockup "Tanggal, mis. 20 Jan 2027" dan parser tanggal Indonesia (`D Bulan YYYY`
+   atau ISO), lalu mengirim ISO ([poc30-pd.md](poc30-pd.md) §3.2, LD-10; menggantikan keputusan pemilih tanggal).
 2. **Peserta**: ditambah lewat `userIds` atau `jobRoleId` (semua karyawan di jabatan itu yang tidak dinonaktifkan). Hanya karyawan tenant
    yang sama. Menghapus peserta menghapus kehadiran dan skornya.
 3. **Kehadiran**: per peserta `true`/`false`/`null`, atau `allPresent: true`. Pencatat dan waktu disimpan.
@@ -174,6 +175,10 @@ menjawab 501 `STORAGE_NOT_CONFIGURED`; bagian lain tetap berjalan.
    | A4 | online, `watch` | `behind` "di bawah jadwal" | `remind` bila ada yang belum selesai |
    | B1 | offline, mulai hari ini sampai 14 hari lagi, asesmen belum dipilih | `assessment` | `open_training` |
    | B2 | offline, mulai hari ini sampai 14 hari lagi, asesmen sudah dipilih tetapi Jadwal/Materi/Peserta belum lengkap | `readiness` | `open_training` |
+
+   Aksi pesan HR (`remind`, `invite`, `confirm`) tidak disarankan bila pelatihan sudah menerima pesan HR kurang dari
+   24 jam lalu (`lastRemindedAt`, jendela yang sama dengan 409 `REMINDER_RECENT`); insight dan `open_training` tetap
+   ([poc30-pd.md](poc30-pd.md) §3.2, LD-4).
 
    Respons memuat `generatedBy: "rules"`.
    `[⏳ DITERIMA]` Mockup menamai kartu ini "Insight AI". Isinya di paket ini berbasis aturan, jadi UI menulis

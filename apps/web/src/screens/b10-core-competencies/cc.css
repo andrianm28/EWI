@@ -45,3 +45,5 @@ ul.cc-list { margin: 0 0 16px; list-style: disc; }
 .cc-cardsub { margin: 0 0 12px; }
 .cc-row-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cc-row-more > summary { cursor: pointer; color: var(--el-primary); font-size: 13px; }
+/* P-C AIV-3: tombol nonaktif yang tetap bisa difokus (aria-disabled), tampil seperti .el-btn:disabled */
+.el-btn.cc-btn-wait, .el-btn.cc-btn-wait:hover { background: var(--el-surface-3); color: var(--el-outline); border-color: transparent; cursor: not-allowed; filter: none; }

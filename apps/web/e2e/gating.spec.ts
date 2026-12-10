@@ -14,7 +14,7 @@ const passwordAllowed = (page: Page) => page.route('**/api/auth/methods', (r) =>
 async function login(page: Page) {
   await passwordAllowed(page)
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill('hr@demo.test')
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`) // API di-mock, nilai bebas
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -64,7 +64,7 @@ test('organisasi berupa dropdown bila API menyediakan daftar', async ({ page }) 
   await page.goto('/login')
   // Kolom organisasi awalnya <input>, lalu jadi <select> setelah /auth/methods dan /auth/tenants menjawab.
   // Peran combobox baru ada setelah <select> tampil, jadi Playwright menunggu (getByLabel bisa menangkap <input>).
-  await page.getByRole('combobox', { name: 'Organisasi' }).selectOption({ label: 'Demo Organisasi' })
+  await page.getByRole('combobox', { name: 'Kode perusahaan' }).selectOption({ label: 'Demo Organisasi' })
   await page.getByLabel('Email').fill('hr@demo.test')
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -78,11 +78,11 @@ test('produksi: tanpa kolom password, tombol utama mengirim link email', async (
   await page.route('**/api/auth/methods', (r) => r.fulfill({ json: { password: false, emailLink: true } }))
   await page.route('**/api/auth/email-link', async (r) => {
     sent = r.request().postDataJSON()
-    await r.fulfill({ status: 202, json: { message: 'Bila email terdaftar di organisasi ini, link masuk sudah dikirim. Periksa kotak masuk Anda.' } })
+    await r.fulfill({ status: 202, json: { message: 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.' } })
   })
   await page.goto('/login')
   await expect(page.getByLabel('Kata sandi')).toHaveCount(0)
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill('hr@demo.test')
   await page.getByLabel('Email').press('Enter')
   await expect(page.getByRole('status')).toContainText('link masuk sudah dikirim')
@@ -107,7 +107,7 @@ test('sesi dicabut di server: kembali ke login dengan pesan, lalu ke halaman sem
   await expect(page.getByTestId('session-expired')).toHaveText('Sesi Anda sudah berakhir. Silakan masuk lagi.')
 
   await page.route(/\/api\/(dna|tna)\//, (route) => route.fulfill({ json: { data: [] } }))
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill('hr@demo.test')
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -131,7 +131,7 @@ test('sesi kedaluwarsa (exp JWT lewat) saat halaman terbuka: diarahkan ke login'
   await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token, user: { id: 'u', tenantId: 't-1', email: 'hr@demo.test', role: 'hr_admin' } } }))
   await page.route('**/api/me/access', (r) => r.fulfill({ json: { submodules: ['dna'], flags: { 'module.dna': true } } }))
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill('hr@demo.test')
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()

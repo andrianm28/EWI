@@ -9,6 +9,8 @@ const { HttpError, badRequest, notFound, forbidden: forbiddenWith } = require('.
 const { wrap } = require('../interviews');
 const { TIERS } = require('./development');
 const { isUuid } = require('./development-routes');
+const { submoduleActive } = require('../../core/entitlement/guard');
+const { reinterviewVerdict } = require('../lim/reinterview-rules');
 const { promotionSettings, careerStatus, okrAchievement, careerState, findCycle, decisionState, decisionView } = require('./career');
 
 const forbidden = (message) => forbiddenWith('ROLE_FORBIDDEN', message);
@@ -16,7 +18,7 @@ const forbidden = (message) => forbiddenWith('ROLE_FORBIDDEN', message);
 const conflictCode = (code, message) => new HttpError(409, code, message);
 const level = (l) => (l ? { id: l.id, name: l.name } : null);
 
-function careerRoutes({ stores, settings, flags, audit }) {
+function careerRoutes({ stores, settings, flags, audit, entitlements }) {
   const r = express.Router();
   r.use(requireFlag(flags, FLAGS.PROMOTION_RECOMMENDATION, 'Modul Career & Promotion belum diaktifkan'));
   r.use(requireRole(ROLES.HR_ADMIN, ROLES.SUPERVISOR));
@@ -54,8 +56,11 @@ function careerRoutes({ stores, settings, flags, audit }) {
     return { okrMin, rows, levels };
   }
 
+  /** Identitas karyawan yang sama di peta, keputusan, dan bukti (CP-4/CP-9: divisi dari jabatan, departemen dari karyawan). */
+  const personRef = (p) => ({ id: p.id, name: p.name, division: p.division || null, department: p.department || null, jobRoleName: p.jobRoleName || null });
+
   const mapRow = (x) => ({
-    id: x.person.id, name: x.person.name, division: x.person.division || null, jobRoleId: x.person.jobRoleId, jobRoleName: x.person.jobRoleName || null,
+    ...personRef(x.person), jobRoleId: x.person.jobRoleId,
     level: x.known ? level(x.career.currentLevel) : null,
     programs: x.known ? TIERS.map((tier) => ({ tier, passed: x.passed.has(tier) })) : [],
     okr: x.okr, status: x.status, nextLevel: x.next, decisionState: decisionState(x.cycle),
@@ -67,7 +72,7 @@ function careerRoutes({ stores, settings, flags, audit }) {
     // C16: catatan hanya untuk HR dan atasan karyawan itu; Super Admin melihat keputusan tanpa catatan
     const d = d0 && req.user.role === ROLES.ETA_ADMIN ? { ...d0, supervisorNote: null, hrNote: null } : d0;
     return {
-      employee: { id: x.person.id, name: x.person.name, division: x.person.division || null, jobRoleName: x.person.jobRoleName || null },
+      employee: personRef(x.person),
       fromLevel: level(x.career.currentLevel), toLevel: level(x.next),
       requirement: { programPassed: true, okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin } : null },
       eligible: x.eligible,
@@ -113,16 +118,31 @@ function careerRoutes({ stores, settings, flags, audit }) {
     res.json({ data: { okrMin, kpi, divisions, employees: shown.map(mapRow) } });
   }));
 
+  /**
+   * P-C CP-7: verdict wawancara ulang LIM terbaru (tanpa skor dan alasan). null bila modul LIM tidak aktif untuk tenant,
+   * flag lim.reinterview mati, atau belum ada wawancara ulang selesai. Karyawan sudah dipastikan dalam scope oleh target().
+   * Khusus HR (gerbang sama dengan hasil HR LIM, requireRole(HR_ADMIN)): atasan selalu null (LIM-9/E-09, poc30-pc.md 13).
+   */
+  async function reinterviewOf(req, userId) {
+    // Super Admin tidak sampai sini (denyEmployeeContent di depan router modul), jadi cukup HR_ADMIN (review diff P-C)
+    if (req.user.role !== ROLES.HR_ADMIN) return null;
+    if (!entitlements || !stores.lim) return null;
+    if (!(await submoduleActive({ entitlements, flags }, req.tenantId, 'lim'))) return null;
+    if (!(await flags.isEnabled(req.tenantId, FLAGS.LIM_REINTERVIEW))) return null;
+    const latest = await stores.lim.latestReinterviewScores(req.tenantId, userId);
+    return latest ? { verdict: reinterviewVerdict(latest.rows), completedAt: latest.completedAt } : null;
+  }
+
   r.get('/employees/:userId/evidence', wrap(async (req, res) => {
     const { okrMin, x } = await target(req);
     const d = x.cycle.latest;
     await audit.readIndividual(req, 'dna.career_evidence', { employeeIds: [x.person.id], objectType: 'promotion' });
     res.json({ data: {
-      person: { id: x.person.id, name: x.person.name, division: x.person.division || null, jobRoleName: x.person.jobRoleName || null, level: x.known ? level(x.career.currentLevel) : null },
+      person: { ...personRef(x.person), level: x.known ? level(x.career.currentLevel) : null },
       status: x.status, nextLevel: x.next,
       programsPassed: x.known ? TIERS.filter((t) => x.passed.has(t)) : [],
       okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin, period: x.okr.period, count: x.okr.count } : null,
-      reinterview: null, // B15 Impact Measurement belum ada (C15)
+      reinterview: await reinterviewOf(req, x.person.id),
       supervisorRecommendation: d ? { decision: d.supervisorDecision, byName: d.supervisorByName || null, at: d.supervisorAt } : null,
     } });
   }));

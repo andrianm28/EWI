@@ -5,7 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiSegmented, UiTabs, type ChipTone, type UiColumn } from '@/ui'
-import { cpApi, TIER_LABEL, type Action, type CareerMap, type CareerStatus, type DecisionRow, type Evidence, type MapRow, type Paths } from './api'
+import { cpApi, TIER_LABEL, type Action, type CareerMap, type CareerStatus, type DecisionRow, type Evidence, type MapRow, type Paths, type ReinterviewVerdict } from './api'
 
 type Tone = ChipTone
 const session = useSessionStore()
@@ -110,8 +110,10 @@ onMounted(async () => { await loadMap(); loading.value = false })
 watch(tab, loadTab)
 watch(selected, loadEvidence)
 
+// CP-7 (P-C): copy retensi LIM (RETENTION) dan mockup M:1632
+const REINTERVIEW_TEXT: Record<ReinterviewVerdict, string> = { confirmed: 'Terkonfirmasi', retention_drop: 'Perlu penguatan', missing: 'Data belum lengkap' }
 const MAP_COLUMNS: UiColumn[] = [
-  { key: 'name', label: 'Karyawan', sortable: true }, { key: 'division', label: 'Divisi', sortable: true },
+  { key: 'name', label: 'Karyawan', sortable: true }, { key: 'division', label: 'Divisi · Departemen', sortable: true },
   { key: 'level', label: 'Jabatan', sortValue: (r) => (r as unknown as MapRow).level?.name }, { key: 'programs', label: 'Program kompetensi' },
   { key: 'status', label: 'Status jenjang', sortable: true },
 ]
@@ -178,7 +180,7 @@ function ruleFor(i: number): string {
           <UiDataTable :columns="MAP_COLUMNS" :rows="people" row-key="id" caption="Karyawan dan status jenjang" caption-hidden empty-text="Belum ada karyawan.">
             <!-- CP-4 / K-P7-3: baris dipilih lewat tombol nama (keyboard), baris terpilih disorot -->
             <template #cell-name="{ row }"><button type="button" class="cp-pick" :aria-current="row.id === selected ? 'true' : undefined" :aria-label="`Pilih ${row.name ?? ''}`" @click="selected = String(row.id)">{{ row.name ?? '(tanpa nama)' }}</button><div class="el-muted" style="font-size:12px">{{ row.jobRoleName ?? 'Tanpa jabatan' }}</div></template>
-            <template #cell-division="{ value }">{{ value ?? 'Tanpa divisi' }}</template>
+            <template #cell-division="{ row }">{{ row.division ?? 'Tanpa divisi' }}<div v-if="row.department" class="el-muted" style="font-size:12px">{{ row.department }}</div></template>
             <template #cell-level="{ row }"><UiChip v-if="row.level" tone="training">{{ row.level.name }}</UiChip><span v-else class="el-muted">–</span></template>
             <template #cell-programs="{ row }">
               <UiChip v-if="!row.programs.length">Belum ada kamus</UiChip>
@@ -194,14 +196,14 @@ function ruleFor(i: number): string {
             <div class="cp-between">
               <div>
                 <h2 class="el-h3" style="margin:0">Bukti untuk {{ evidence.person.name ?? '(tanpa nama)' }}</h2>
-                <div class="el-muted">{{ [evidence.person.division, evidence.person.jobRoleName, evidence.person.level?.name].filter(Boolean).join(' · ') }}</div>
+                <div class="el-muted">{{ [evidence.person.division, evidence.person.department, evidence.person.jobRoleName, evidence.person.level?.name].filter(Boolean).join(' · ') }}</div>
               </div>
               <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel) }}</UiChip>
             </div>
             <div class="el-grid el-grid-4" style="margin-top:12px">
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Pencapaian OKR (syarat ≥ {{ evidence.okr?.min ?? okrMin }}%)</span><b>{{ evidence.okr ? `${fmtPct(evidence.okr.achievement)} · ${evidence.okr.met ? 'terpenuhi' : 'belum'}` : 'Belum ada data' }}</b><span v-if="evidence.okr?.period" class="el-muted" style="font-size:12px">Periode {{ evidence.okr.period }}</span></div>
-              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>Belum tersedia</b></div>
+              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Review atasan</span><b>{{ evidence.supervisorRecommendation ? `${decisionText[evidence.supervisorRecommendation.decision]} oleh ${evidence.supervisorRecommendation.byName ?? 'atasan'}` : 'Belum ada' }}</b></div>
             </div>
             <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan OKR ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
@@ -239,7 +241,7 @@ function ruleFor(i: number): string {
           <UiNote tone="info" style="margin-bottom:12px">{{ decNote }}</UiNote>
           <p v-if="done" role="status" class="el-muted">{{ done }}</p>
           <UiDataTable :columns="DEC_COLUMNS" :rows="decisionRows" row-key="id" caption="Keputusan promosi" caption-hidden empty-text="Belum ada karyawan yang memenuhi syarat kompetensi.">
-            <template #cell-employee="{ row }"><span style="font-weight:500">{{ row.employee.name ?? '(tanpa nama)' }}</span><div class="el-muted" style="font-size:12px">{{ row.employee.division ?? 'Tanpa divisi' }}</div></template>
+            <template #cell-employee="{ row }"><span style="font-weight:500">{{ row.employee.name ?? '(tanpa nama)' }}</span><div class="el-muted" style="font-size:12px">{{ [row.employee.division ?? 'Tanpa divisi', row.employee.department].filter(Boolean).join(' · ') }}</div></template>
             <template #cell-move="{ row }">{{ row.fromLevel?.name }} → {{ row.toLevel?.name }}</template>
             <template #cell-req="{ row }">
               <UiChip :tone="row.eligible ? 'success' : 'review'">{{ reqText(row as unknown as DecisionRow) }}</UiChip>

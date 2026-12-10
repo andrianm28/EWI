@@ -18,6 +18,13 @@ const route = useRoute()
 const ref_ = computed(() => gapRefFromQuery(route.query))
 const backTab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : route.query.kind === 'okr' ? 'okr' : 'kompetensi'))
 const isHr = computed(() => session.hasActiveRole(HR_ROLES))
+// TD-1 (P-C): asal Detail gap dari query `asal`; Dashboard utama hanya bertaut bila dasbor terbuka di tampilan ini
+const crumbs = computed(() => [
+  route.query.asal === 'dash'
+    ? { label: 'Dashboard utama', to: routeOpen('dash', session.activeView) ? { name: 'dash' } : undefined }
+    : { label: 'Training Needs', to: { name: 'tna', query: { tab: backTab.value } } },
+  { label: 'Detail gap' },
+])
 const assignOn = computed(() => session.hasFlag('tna.interview_assignment'))
 // Paritas B7 web: tinjauan per gap bila rutenya terbuka (flag tna.review_workspace), selain itu antrean lama
 const reviewTo = computed(() => (routeOpen('review', session.activeView)
@@ -161,7 +168,7 @@ const cols: UiColumn[] = [
 
 <template>
   <AppShell>
-    <UiBreadcrumb :items="[{ label: 'Training Needs', to: { name: 'tna', query: { tab: backTab } } }, { label: 'Detail gap' }]" />
+    <UiBreadcrumb :items="crumbs" />
     <UiErrorSummary :errors="pageErrors" />
     <template v-if="d">
       <div class="tna-row tna-head">

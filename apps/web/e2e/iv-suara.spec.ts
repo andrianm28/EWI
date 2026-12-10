@@ -59,7 +59,7 @@ function penangan() {
 }
 
 /** Gateway suara tiruan: setelah auth mengirim ready, sapaan AI, dan menjawab end_turn dengan giliran. */
-async function gateway(page: Page, { gagal = false, pesanAuth }: { gagal?: boolean; pesanAuth?: Record<string, unknown> } = {}) {
+async function gateway(page: Page, { gagal = false, pesanAuth, disela = false, ganda = false }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean } = {}) {
   let sisaGagal = gagal ? 1 : 0 // hanya sambungan pertama yang gagal
   const diterima: Record<string, unknown>[] = []
   let soket: WebSocketRoute | null = null
@@ -70,11 +70,28 @@ async function gateway(page: Page, { gagal = false, pesanAuth }: { gagal?: boole
       const m = JSON.parse(String(raw))
       diterima.push(m)
       if (m.type === 'auth') {
-        if (sisaGagal > 0) { sisaGagal -= 1; kirim({ type: 'error', code: 'VOICE_UNAVAILABLE', message: 'Wawancara suara sedang tidak tersedia.' }); ws.close({ code: 1000 }); return }
+        if (sisaGagal > 0) { sisaGagal -= 1; kirim({ type: 'error', code: 'VOICE_UNAVAILABLE', message: 'Wawancara suara sedang tidak tersedia. Lanjutkan dengan mengetik.' }); ws.close({ code: 1000 }); return }
         if (pesanAuth) { kirim(pesanAuth); return }
         kirim({ type: 'ready' })
         kirim({ type: 'caption', speaker: 'ai', text: 'Halo, apa kendala' })
+        if (ganda) {
+          // dua potong giliran AI tak disela berturut-turut (satu pertanyaan) = satu
+          kirim({ type: 'turn', turn: { id: 1, speaker: 'ai', text: 'Halo, terima kasih sudah bersedia.', at: '', mode: 'voice', interrupted: false, corrected: false } })
+          kirim({ type: 'turn', turn: { id: 2, speaker: 'ai', text: 'Apa kendala terbesar Anda bulan ini?', at: '', mode: 'voice', interrupted: false, corrected: false } })
+          return
+        }
+        if (disela) {
+          // UAT E-12: suara masuk memotong AI, giliran AI tersimpan dengan tanda interrupted
+          kirim({ type: 'turn', turn: { id: 1, speaker: 'ai', text: 'Halo, apa kendala terbesar (disela)', at: '', mode: 'voice', interrupted: true, corrected: false } })
+          kirim({ type: 'turn', turn: { id: 2, speaker: 'ai', text: 'Apa kendala terbesar Anda bulan ini? (disela)', at: '', mode: 'voice', interrupted: true, corrected: false } })
+          return
+        }
         kirim({ type: 'turn', turn: { id: 1, speaker: 'ai', text: 'Halo, apa kendala terbesar Anda?', at: '', mode: 'voice', interrupted: false, corrected: false } })
+      }
+      if (m.type === 'end_turn' && disela) {
+        kirim({ type: 'turn', turn: { id: 3, speaker: 'human', text: 'Tools tiket lambat', at: '', mode: 'voice', interrupted: false, corrected: false } })
+        kirim({ type: 'turn', turn: { id: 4, speaker: 'ai', text: 'Sejak kapan tools itu lambat? (disela)', at: '', mode: 'voice', interrupted: true, corrected: false } })
+        return
       }
       if (m.type === 'end_turn') {
         kirim({ type: 'caption', speaker: 'human', text: 'Tools tiket' })
@@ -85,7 +102,7 @@ async function gateway(page: Page, { gagal = false, pesanAuth }: { gagal?: boole
   return { diterima, putus: () => soket?.close({ code: 1011 }) }
 }
 
-async function setup(page: Page, izin: 'boleh' | 'tolak' = 'boleh', opsi: { gagal?: boolean; pesanAuth?: Record<string, unknown> } = {}) {
+async function setup(page: Page, izin: 'boleh' | 'tolak' = 'boleh', opsi: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean } = {}) {
   await mikrofon(page, izin)
   const { penangan: p, terkirim } = penangan()
   await mockApi(page, p)
@@ -164,7 +181,7 @@ test('Ketik saja pindah ke mode teks; sambungan suara gagal pindah otomatis deng
 test('ended provider (gateway gagal) -> teks dengan pesan dan Kembali ke suara', async ({ page }) => {
   const { terkirim } = await setup(page, 'boleh', { gagal: true })
   await setujuSuara(page)
-  await expect(page.getByText('Wawancara suara sedang tidak tersedia. Anda bisa melanjutkan dengan mengetik.')).toBeVisible()
+  await expect(page.getByText('Wawancara suara sedang tidak tersedia. Anda bisa melanjutkan dengan mengetik.', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Kembali ke suara' }).click()
   await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
@@ -186,4 +203,23 @@ test('galat keadaan (batas waktu) -> teks tanpa Kembali ke suara', async ({ page
   await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Kembali ke suara' })).toHaveCount(0)
   expect(terkirim.filter((t) => t.path === 'switch').map((t) => t.body)).toEqual([{ to: 'text' }])
+})
+
+// poc30-pa A2 (UAT E-12): penghitung naik per giliran pertanyaan AI di mode suara, walau giliran AI disela.
+// Rangkaian AI berturut-turut sebelum jawaban (mengulang pertanyaan yang disela) dihitung satu.
+test('A2: Pertanyaan n dari 5 naik per giliran pertanyaan AI walau AI disela', async ({ page }) => {
+  await setup(page, 'boleh', { disela: true })
+  await setujuSuara(page)
+  await expect(page.getByTestId('turn-ai')).toHaveCount(2)
+  await expect(page.getByText('Pertanyaan 1 dari 5')).toBeVisible()
+  await page.getByTestId('panel-suara').getByRole('button', { name: 'Selesai menjawab' }).click()
+  await expect(page.getByTestId('turn-ai')).toHaveCount(3)
+  await expect(page.getByText('Pertanyaan 2 dari 5')).toBeVisible()
+})
+
+test('A2: dua giliran AI tak disela berturut-turut tanpa jawaban dihitung satu pertanyaan', async ({ page }) => {
+  await setup(page, 'boleh', { ganda: true })
+  await setujuSuara(page)
+  await expect(page.getByTestId('turn-ai')).toHaveCount(2)
+  await expect(page.getByText('Pertanyaan 1 dari 5')).toBeVisible()
 })

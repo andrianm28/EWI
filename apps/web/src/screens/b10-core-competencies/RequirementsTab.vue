@@ -2,7 +2,7 @@
 // Persyaratan kompetensi per sumber (visi dan misi, atau nilai korporasi): KPI kesiapan, tabel gap, dan kelola oleh HR.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { cca, CLASS_LABEL, fmt, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
+import { cca, CLASS_LABEL, CLASS_TONE, fmt, GAP_CRITICAL, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
 import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar, type UiColumn } from '@/ui'
 
 const props = defineProps<{ group: GroupKey }>()
@@ -20,10 +20,11 @@ async function load() {
 }
 onMounted(load)
 
-// Klik baris (paritas P3, K-P3-4): ?ubah=<id> membuka panel ubah baris itu sampai CC-3 punya layar detail.
+// Klik baris (P-C TD-1, K-P5-1 diganti): membuka Detail gap persyaratan dengan asal tab ini.
+// ?ubah=<id> tetap membuka panel ubah (tombol "Ubah persyaratan" di Detail gap).
 const route = useRoute()
 const router = useRouter()
-const editTo = (r: Record<string, unknown>) => ({ query: { ...route.query, ubah: String(r.id) } })
+const gapTo = (r: Record<string, unknown>) => ({ name: 'cc-gap', query: { id: String(r.id), asal: isVm.value ? 'ccvm' : 'ccval' } })
 function openFromQuery() {
   const id = typeof route.query.ubah === 'string' ? route.query.ubah : ''
   const g = id ? data.value?.groups.find((x) => x.rows.some((r) => r.id === id)) : undefined
@@ -60,7 +61,7 @@ const columns = computed<UiColumn[]>(() => [
 ])
 // Paritas P5 CC-5: skala mockup (gap 35 = bar penuh), merah bila gap 20 atau lebih
 const gapWidth = (r: OverviewRow) => (r.gap === null ? 0 : Math.min(100, (r.gap / 35) * 100))
-const gapHot = (r: OverviewRow) => r.gap !== null && r.gap >= 20
+const gapHot = (r: OverviewRow) => r.gap !== null && r.gap >= GAP_CRITICAL
 // Baris yang sedang diubah, untuk status validasi dan tombol Validasi/Tolak di panel (P5 CC-3)
 const editingRow = computed(() => (editor.id ? data.value?.groups.flatMap((g) => g.rows).find((r) => r.id === editor.id) ?? null : null))
 const asRow = (r: Record<string, unknown>) => r as unknown as OverviewRow
@@ -154,7 +155,7 @@ const setStatus = (r: OverviewRow, status: 'validated' | 'rejected') =>
         </div>
         <UiDataTable
           :columns="columns" :rows="g.rows" row-key="id" :caption="`${isVm ? 'Persyaratan kompetensi' : 'Indikator perilaku'}: ${g.title}`" caption-hidden
-          :empty-text="`Belum ada ${rowWord}.`" style="margin-top: 16px" :row-to="editTo" row-link-key="name"
+          :empty-text="`Belum ada ${rowWord}.`" style="margin-top: 16px" :row-to="gapTo" row-link-key="name"
         >
           <template #cell-name="{ row }"><span class="cc-name">{{ row.name }}</span></template>
           <template #cell-actualScore="{ row }">{{ fmt(asRow(row).actualScore) }}</template>
@@ -166,7 +167,7 @@ const setStatus = (r: OverviewRow, status: 'validated' | 'rejected') =>
             <span v-else class="el-muted">-</span>
           </template>
           <template #cell-classification="{ row }">
-            <UiChip :tone="row.classification === 'perlu_ditinjau' ? 'review' : row.classification === 'dalam_batas' ? 'success' : 'neutral'">{{ CLASS_LABEL[asRow(row).classification] }}</UiChip>
+            <UiChip :tone="CLASS_TONE[asRow(row).classification]">{{ CLASS_LABEL[asRow(row).classification] }}</UiChip>
           </template>
         </UiDataTable>
 

@@ -320,11 +320,13 @@ run('B10 Core Competencies (Postgres)', () => {
 
     it('karyawan melihat penugasannya sendiri; pimpinan hanya melihat status; HR melihat hitungan tim', async () => {
       const mine = (await get('/assignments', 'a')).body.data;
-      expect(mine).toEqual({ role: 'employee', mine: { leader: null, employee: expect.objectContaining({ tier: 'employee', status: 'assigned', dueDate: future }) } });
+      // P-C AIV-5: jumlah pertanyaan wawancara (konstanta QUESTION_COUNT) ikut di daftar untuk kalimat kartu karyawan
+      expect(mine).toEqual({ role: 'employee', questionCount: 4, mine: { leader: null, employee: expect.objectContaining({ tier: 'employee', status: 'assigned', dueDate: future }) } });
       await stores.cca.completeAssignment(tenant.id, mine.mine.employee.id, { summary: 'Jawaban karyawan a.' });
 
       const spv = (await get('/assignments', 'spv')).body.data;
       expect(spv.canAssign).toBe(true);
+      expect(spv.questionCount).toBe(4); // akun pimpinan juga bisa membuka kartu karyawan di tampilan karyawan
       expect(spv.team).toEqual([
         { userId: u.a, name: 'a', jobRoleName: 'Engineer', status: 'completed' },
         { userId: u.b, name: 'b', jobRoleName: 'Engineer', status: 'assigned' },
@@ -332,6 +334,7 @@ run('B10 Core Competencies (Postgres)', () => {
       expect(JSON.stringify(spv)).not.toContain('Jawaban');
 
       const hr = (await get('/assignments')).body.data;
+      expect(hr.questionCount).toBe(4);
       expect(hr.kpis).toEqual({ leadersEligible: 3, leadersAssigned: 2, leadersCompleted: 2, employeesAssigned: 3, employeesCompleted: 1 });
       expect(hr.leaders.find((l) => l.userId === u.spv)).toMatchObject({ status: 'completed', teamTotal: 2, teamAssigned: 2, teamDone: 1 });
       expect(hr.leaders.find((l) => l.userId === u.spv2)).toMatchObject({ status: 'none', assignmentId: null });

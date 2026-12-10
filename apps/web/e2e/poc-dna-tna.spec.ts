@@ -29,7 +29,7 @@ async function loginAs(page: Page, role: string, id = 'u-1', extraFlags: Record<
   await page.route('**/api/me/access', (r) => r.fulfill({ json: { ...ACCESS, flags: { ...ACCESS.flags, ...extraFlags } } }))
   await page.route('**/api/auth/me', (r) => r.fulfill({ json: { user: { id, tenantId: 't-1', email: `${role}@demo.test`, role } } }))
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(`${role}@demo.test`)
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -313,7 +313,7 @@ test('karyawan: minta link masuk lalu masuk dari link email (R3-2)', async ({ pa
   await mockImports(page)
   await page.route('**/api/auth/email-link', async (r) => {
     requested = r.request().postDataJSON()
-    await r.fulfill({ status: 202, json: { message: 'Bila email terdaftar di organisasi ini, link masuk sudah dikirim. Periksa kotak masuk Anda.' } })
+    await r.fulfill({ status: 202, json: { message: 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.' } })
   })
   await page.route('**/api/auth/email-link/verify', async (r) => {
     verified = r.request().postDataJSON()
@@ -321,7 +321,7 @@ test('karyawan: minta link masuk lalu masuk dari link email (R3-2)', async ({ pa
   })
   await page.route('**/api/me/access', (r) => r.fulfill({ json: ACCESS }))
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill('dimas@demo.test')
   await page.getByRole('button', { name: 'Kirim link masuk' }).click()
   await expect(page.getByRole('status')).toContainText('link masuk sudah dikirim')

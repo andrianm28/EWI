@@ -12,7 +12,7 @@ const LINKS = [{ name: 'users', label: 'Pengguna & peran' }, { name: 'jobs', lab
 </script>
 
 <template>
-  <nav v-if="show" class="adm-links" aria-label="Layar Admin Tenant">
+  <nav v-if="show" class="adm-links" aria-label="Layar Admin">
     <RouterLink v-for="l in LINKS" :key="l.name" :to="{ name: l.name }" :aria-current="l.name === current ? 'page' : undefined">{{ l.label }}</RouterLink>
   </nav>
 </template>

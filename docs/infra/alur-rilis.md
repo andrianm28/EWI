@@ -7,9 +7,10 @@ P1-6, I-1, I-2, N-2 (PK-10). Asumsi: nilai ★ dipakai sampai PD-6 dan PD-11 dij
 
 ```
 branch fitur (dev per worktree di etavm2) ──PR (review)──> dev ──> deploy dev
-dev ──PR (review)──> main ──> CI ──> image ghcr.io/andrianm28/ewi-{api,web}:<sha> ──> staging (otomatis)
-uji asap staging ──> Actions > "Deploy staging/prod" > Run workflow (branch main, prod, image_tag=<sha>)
-                 ──> environment prod menunggu penyetuju ──> deploy produksi
+dev ──PR (review)──> main ──> CI + suite regresi penuh ──> image ghcr.io/andrianm28/ewi-{api,web}:<sha>
+    ──> staging (otomatis) ──> cek baca-saja staging
+UAT di staging ──> Actions > "Deploy staging/prod" > Run workflow (branch main, prod, image_tag=<sha>, uat_bukti=<tautan>)
+    ──> gerbang prod (SHA lulus regresi + staging) ──> environment prod menunggu penyetuju ──> deploy produksi
 ```
 
 | Peran | Orang |
@@ -27,12 +28,17 @@ uji asap staging ──> Actions > "Deploy staging/prod" > Run workflow (branch 
    dipromosikan.
 3. **Environment `prod` berpenyetuju dan hanya dari main.** Diatur di GitHub (bukan di repo), lihat
    langkah di bawah.
-4. **Berkas sensitif lewat review.** `.github/CODEOWNERS` mencakup `.github/workflows/`, `deploy/`,
+4. **Gerbang regresi dan UAT (keputusan user 10 Des).** Staging hanya menerima SHA yang lulus CI penuh termasuk
+   job `ci / regresi` (110 kasus + NFR di stack sementara, `tests/regresi/README.md`); setelah deploy, job
+   `cek-lingkungan` menjalankan cek baca-saja. Prod hanya menerima SHA yang sudah punya run staging dari push ke
+   main dengan ketiga job itu lulus (`tests/regresi/gerbang-sha.sh prod`), plus tautan bukti UAT (`uat_bukti`) yang
+   diperiksa penyetuju environment `prod`.
+5. **Berkas sensitif lewat review.** `.github/CODEOWNERS` mencakup `.github/workflows/`, `deploy/`,
    `infra/`, `docs/infra/`, `apps/api/migrations/`.
-5. **Terraform lewat role terbatas dan plan di PR** (`.github/workflows/terraform.yml`): PR yang
+6. **Terraform lewat role terbatas dan plan di PR** (`.github/workflows/terraform.yml`): PR yang
    mengubah `infra/` menjalankan plan dengan role baca-saja; apply hanya dari main lewat environment
    `infra` berpenyetuju. Tidak ada lagi apply manual dengan profil admin.
-6. **Profil SSO akun management tidak ada di etavm1** (P1-6): setelah akun ELGOS dan role Terraform
+7. **Profil SSO akun management tidak ada di etavm1** (P1-6): setelah akun ELGOS dan role Terraform
    ada, hapus `~/.aws/config` profil `eta-andrian` dan cache SSO di etavm1
    (`rm -rf ~/.aws/sso/cache ~/.aws/cli/cache`); login SSO dilakukan dari laptop admin saja.
 
@@ -65,9 +71,9 @@ image lama harus tetap jalan di atas skema baru:
 
 ## Checklist rilis produksi
 
-1. PR dev → main disetujui, CI hijau, staging terdeploy otomatis dengan SHA itu.
-2. Uji asap staging: login HR dan learner, alur inti, `/api/ready` 200.
+1. PR dev → main disetujui, CI hijau termasuk `regresi`, staging terdeploy otomatis dengan SHA itu dan `cek-lingkungan` lulus.
+2. UAT di staging untuk SHA itu; simpan bukti (lembar hasil UAT, tanda tangan HR pilot) di satu tautan https.
 3. Catat SHA dan ringkasan perubahan di deskripsi run.
-4. Run workflow `prod` + `image_tag`, penyetuju menyetujui di GitHub.
+4. Run workflow `prod` + `image_tag` + `uat_bukti`; gerbang prod memeriksa regresi, penyetuju memeriksa bukti UAT lalu menyetujui.
 5. Setelah sukses: cek `https://elgos.eliteacademy.id/api/ready` dan log `/srv/elgos-prod/deploy.log`.
-6. Rollback manual: Run workflow `prod` dengan SHA sebelumnya (`/srv/elgos-prod/previous.env`).
+6. Rollback manual: Run workflow `prod` dengan SHA sebelumnya (`/srv/elgos-prod/previous.env`) dan `uat_bukti` UAT SHA itu; SHA lama lolos gerbang karena run staging-nya dulu lulus.
