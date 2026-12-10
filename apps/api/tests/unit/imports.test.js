@@ -349,3 +349,66 @@ describe('R3-3 template', () => {
     }
   });
 });
+
+describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan.md)', () => {
+  it('T3: Jenjang & program menerima jabatan yang sudah ada tetapi belum punya jenjang; jabatan berjenjang tetap ditolak', () => {
+    const kind = getKind('dna_job_levels');
+    const ctx = () => ({ existing: [{ id: 'r1', name: 'Service Delivery L1', levels: [] }, { id: 'r2', name: 'NOC', levels: [{ id: 'l1', name: 'Junior' }] }], seen: new Set() });
+    expect(kind.validate({ jobRole: 'service delivery l1', level: 'Junior', programTier: 'basic' }, ctx()).value)
+      .toMatchObject({ jobRole: 'service delivery l1', existingRoleId: 'r1', level: 'Junior', programTier: 'basic' });
+    expect(kind.validate({ jobRole: 'NOC', level: 'Senior' }, ctx()).error).toMatch(/sudah punya jenjang/);
+    expect(kind.validate({ jobRole: 'Baru', level: 'Junior' }, ctx()).value.existingRoleId).toBeNull();
+  });
+
+  describe('T4: Hasil DNA manual dengan kamus per jenjang', () => {
+    const kind = getKind('dna_results');
+    const users = [
+      { id: 'u-jr', employeeId: 'E1', email: 'jr@x.test', jobRoleId: 'r1', careerLevelId: 'l-jr' },
+      { id: 'u-sr', employeeId: 'E2', email: 'sr@x.test', jobRoleId: 'r1', careerLevelId: 'l-sr' },
+      { id: 'u-mid', employeeId: 'E3', email: 'mid@x.test', jobRoleId: 'r1', careerLevelId: 'l-mid' },
+      { id: 'u-nolvl', employeeId: 'E4', email: 'no@x.test', jobRoleId: 'r1', careerLevelId: null },
+    ];
+    const find = (row) => users.find((u) => u.employeeId === row.employeeId) || null;
+    const comps = [
+      { id: 'c-jr', name: 'Incident Intake', jobRoleId: 'r1', careerLevelId: 'l-jr' },
+      { id: 'c-sr', name: 'Incident Intake', jobRoleId: 'r1', careerLevelId: 'l-sr' },
+      { id: 'c-all', name: 'RCA', jobRoleId: 'r1', careerLevelId: null },
+      { id: 'c-rca-sr', name: 'RCA', jobRoleId: 'r1', careerLevelId: 'l-sr' },
+      { id: 'c-other', name: 'Incident Intake', jobRoleId: 'r9', careerLevelId: null },
+    ];
+    const ctx = { find, comps };
+    const pick = (employeeId, competency) => kind.validate({ employeeId, competency, score: 2 }, ctx);
+    it('memilih kompetensi yang jenjangnya sama dengan jenjang karyawan', () => {
+      expect(pick('E1', 'incident intake').value.competencyId).toBe('c-jr');
+      expect(pick('E2', 'Incident Intake').value.competencyId).toBe('c-sr');
+    });
+    it('jenjang karyawan tidak punya baris khusus: memakai baris tanpa jenjang; tidak ada juga: tetap ditolak', () => {
+      expect(pick('E3', 'RCA').value.competencyId).toBe('c-all');
+      expect(pick('E2', 'RCA').value.competencyId).toBe('c-rca-sr');
+      expect(pick('E3', 'Incident Intake').error).toMatch(/beberapa jabatan atau jenjang/);
+      expect(pick('E4', 'Incident Intake').error).toMatch(/beberapa jabatan atau jenjang/);
+    });
+    it('review: satu-satunya kandidat di jabatan karyawan tetap dipakai walau jenjangnya lain (perilaku sebelum T4)', () => {
+      const ctx2 = { find, comps: [{ id: 'c-a-jr', name: 'SLA', jobRoleId: 'r1', careerLevelId: 'l-jr' }, { id: 'c-b', name: 'SLA', jobRoleId: 'r9', careerLevelId: null }] };
+      expect(kind.validate({ employeeId: 'E2', competency: 'SLA', score: 2 }, ctx2).value.competencyId).toBe('c-a-jr');
+      expect(kind.validate({ employeeId: 'E4', competency: 'SLA', score: 2 }, ctx2).value.competencyId).toBe('c-a-jr');
+    });
+    it('karyawan tidak ditemukan dilaporkan lebih dulu daripada nama kompetensi ganda', () => {
+      expect(pick('E-x', 'Incident Intake').error).toMatch(/Karyawan tidak ditemukan/);
+    });
+  });
+
+  it('T5: Katalog course membawa kolom LMS (moodle bawaan, elitementor); kode sama di LMS berbeda boleh, ganda di LMS sama ditolak', () => {
+    const kind = getKind('catalog_courses');
+    const ctx = { byName: new Map([['rca', ['c1']]]), seen: new Set(), targets: ['elitementor', 'moodle'] };
+    expect(kind.validate({ courseRef: 'SD-1', title: 'RCA', competencies: 'RCA' }, ctx).value.source).toBe('moodle');
+    expect(kind.validate({ courseRef: 'SD-1', title: 'RCA EM', competencies: 'RCA', source: 'EliteMentor' }, ctx).value.source).toBe('elitementor');
+    expect(kind.validate({ courseRef: 'sd-1', title: 'x', source: 'elitementor' }, ctx).error).toMatch(/lebih dari sekali/);
+    expect(kind.validate({ courseRef: 'SD-2', title: 'x', source: 'canvas' }, ctx).error).toMatch(/LMS harus moodle atau elitementor/);
+    expect(kind.validate({ courseRef: 'SD-3', title: 'x', source: 'elitementor' }, { ...ctx, targets: ['moodle'] }).error).toMatch(/belum diaktifkan untuk organisasi ini/);
+    // review: file lama tanpa kolom LMS tetap diterima walau tenant hanya memakai EliteMentor
+    expect(kind.validate({ courseRef: 'SD-4', title: 'x' }, { ...ctx, targets: ['elitementor'] }).value.source).toBe('moodle');
+    // review: kolom generik "Sumber" di ekspor lama bukan kolom LMS
+    expect(kind.fields.find((f) => f.key === 'source').aliases).not.toContain('sumber');
+  });
+});

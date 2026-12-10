@@ -1,12 +1,15 @@
 'use strict';
 // Port katalog pembelajaran untuk training plan. Kontrak API katalog EliteMentor (FR-EM) belum final, jadi
-// adapter EliteMentor masih stub. PK-18 (17 Nov): Moodle dilayani dari katalog statis yang diimpor HR
+// adapter EliteMentor memakai katalog statis (temuan UAT T5). PK-18 (17 Nov): Moodle dilayani dari katalog statis yang diimpor HR
 // (template "Katalog course" + pemetaan ke kompetensi); sinkron API Moodle menyusul setelah pilot (PO-1 opsi B).
 // Kontrak adapter: { source, findForCompetency({ tenantId, competency, tier }) -> [{ ref, title, url? }] }
 
-/** EliteMentor: menunggu endpoint katalog di repo EM (T2 token endpoint EM). Untuk sementara kosong. */
-function elitementorAdapter(/* client */) {
-  return { source: 'elitementor', async findForCompetency() { return []; } };
+/**
+ * EliteMentor: kontrak API katalog EM belum final. Temuan UAT 10 Des (T5): sampai saat itu dilayani dari katalog statis
+ * yang diimpor HR dengan kolom LMS = elitementor (sama seperti Moodle). Tanpa store hasilnya kosong.
+ */
+function elitementorAdapter(store) {
+  return staticAdapter('elitementor', store);
 }
 
 /**
@@ -14,11 +17,15 @@ function elitementorAdapter(/* client */) {
  * temuan, course dengan program yang sama diutamakan. store = stores.catalog; tanpa store hasilnya kosong.
  */
 function moodleAdapter(store) {
+  return staticAdapter('moodle', store);
+}
+
+function staticAdapter(source, store) {
   return {
-    source: 'moodle',
+    source,
     async findForCompetency({ tenantId, competency, tier }) {
       if (!store || !competency || !competency.id) return [];
-      const rows = await store.findForCompetency(tenantId, { source: 'moodle', competencyId: competency.id, tier });
+      const rows = await store.findForCompetency(tenantId, { source, competencyId: competency.id, tier });
       return rows.map(({ ref, title, url }) => ({ ref, title, url: url || null }));
     },
   };

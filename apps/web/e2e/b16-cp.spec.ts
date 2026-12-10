@@ -59,10 +59,10 @@ test('HR: peta per divisi, bukti, jalur jenjang, dan keputusan menunggu atasan',
   const map = page.getByTestId('cp-map')
   await expect(map).toContainText('Memenuhi syarat Senior')
   await expect(map).toContainText('Belum memenuhi kompetensi jabatan')
-  await expect(map).toContainText('Program lulus, OKR belum 80%')
-  await expect(map).toContainText('OKR saat ini 79%') // pembulatan tidak menyeberangi ambang
+  await expect(map).toContainText('Program lulus, kinerja belum 80%')
+  await expect(map).toContainText('Kinerja saat ini 79%') // pembulatan tidak menyeberangi ambang
   await expect(page.getByTestId('cp-evidence')).toContainText('Bukti untuk Ani')
-  await expect(page.getByTestId('cp-evidence')).toContainText('Pencapaian OKR (syarat ≥ 80%)')
+  await expect(page.getByTestId('cp-evidence')).toContainText('Pencapaian kinerja (syarat ≥ 80%)')
   await expect(page.getByTestId('cp-evidence')).toContainText('93% · terpenuhi')
   await page.getByRole('group', { name: 'Divisi' }).getByRole('button', { name: 'Sales' }).click()
   await expect(map.getByRole('table')).not.toContainText('Ani')
@@ -71,7 +71,7 @@ test('HR: peta per divisi, bukti, jalur jenjang, dan keputusan menunggu atasan',
 
   await page.getByRole('tab', { name: 'Jalur jenjang' }).click()
   await expect(page.getByTestId('cp-path')).toContainText('lulus program Basic (4 modul)')
-  await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: lulus program Intermediate dan OKR ≥ 80%')
+  await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: lulus program Intermediate dan kinerja ≥ 80%')
   await expect(page.getByTestId('cp-path')).toContainText('Jenjang tertinggi pada jalur ini.')
   await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
   await expect(page.getByTestId('cp-dec')).toContainText('Junior → Senior')
@@ -151,7 +151,7 @@ test('P7 CP-1..9: copy mockup, label Divisi, baris dipilih lewat nama, chip stat
   await page.goto('/cp')
   await expect(page.getByText('Seluruh divisi dan departemen.')).toBeVisible()
   await expect(page.getByText('Memenuhi syarat jenjang berikutnya')).toBeVisible()
-  await expect(page.getByText('program dan OKR ≥ 80%; belum keputusan')).toBeVisible()
+  await expect(page.getByText('program dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
   await expect(page.getByText('Belum memenuhi kompetensi jabatan', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('perlu lulus program tingkat jabatannya')).toBeVisible()
   await expect(page.getByTestId('cp-map').getByText('Divisi:', { exact: true })).toBeVisible()
@@ -160,8 +160,8 @@ test('P7 CP-1..9: copy mockup, label Divisi, baris dipilih lewat nama, chip stat
   const dedi = table.getByRole('row').filter({ hasText: 'Dedi' })
   await expect(dedi.locator('.el-chip', { hasText: 'Menuju Senior' })).toHaveClass(/el-chip--review/)
   await expect(dedi).toContainText('Perlu lulus Intermediate')
-  await expect(table.getByRole('row').filter({ hasText: 'Ani' })).toContainText('Program dan OKR terpenuhi; menunggu keputusan')
-  await expect(table.getByRole('row').filter({ hasText: 'Cici' })).toContainText('OKR saat ini 79%')
+  await expect(table.getByRole('row').filter({ hasText: 'Ani' })).toContainText('Program dan kinerja terpenuhi; menunggu keputusan')
+  await expect(table.getByRole('row').filter({ hasText: 'Cici' })).toContainText('Kinerja saat ini 79%')
   await expect(table.getByRole('row').filter({ hasText: 'Budi' })).toContainText('Perlu lulus Basic')
   await expect(table.locator('.el-chip .el-icon')).toHaveCount(0)
   await page.getByRole('button', { name: 'Pilih Dedi' }).click()
@@ -169,8 +169,8 @@ test('P7 CP-1..9: copy mockup, label Divisi, baris dipilih lewat nama, chip stat
   await expect(page.getByTestId('cp-evidence')).toContainText('Bukti untuk Dedi')
   await expect(page.getByTestId('cp-evidence')).toContainText('AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.')
   await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
-  await expect(page.getByTestId('cp-dec')).toContainText('HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan OKR) tidak otomatis disetujui.')
-  await expect(page.getByTestId('cp-dec')).toContainText('Program dan OKR terpenuhi')
+  await expect(page.getByTestId('cp-dec')).toContainText('HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan kinerja) tidak otomatis disetujui.')
+  await expect(page.getByTestId('cp-dec')).toContainText('Program dan kinerja terpenuhi')
 })
 
 // P-C C4 (docs/designs/poc30-pc.md 6.4): CP-4/CP-9 departemen di peta, bukti, dan Keputusan; CP-7 wawancara ulang dari LIM

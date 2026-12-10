@@ -49,6 +49,19 @@ test('persetujuan tanpa centang menampilkan ringkasan galat', async ({ page }) =
   await expect(page.getByTestId('consent-check')).toBeFocused()
 })
 
+test('AI selesai bertanya lebih cepat: kotak jawaban hilang dan pesan langkah berikutnya diumumkan (T10 UAT 11 Des)', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON })
+  await page.goto('/iv/s1')
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByRole('status').filter({ has: page.getByTestId('iv-ai-selesai') })).toHaveCount(0)
+  await page.getByLabel('Jawaban').fill('Saya belum pernah dilatih eskalasi.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByLabel('Jawaban')).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ has: page.getByTestId('iv-ai-selesai') }))
+    .toHaveText('AI sudah selesai bertanya. Klik Lihat ringkasan temuan untuk memeriksa jawaban Anda, lalu kirim ke HR.')
+})
+
 test('alur lengkap: persetujuan, jawaban, ringkasan, kirim ke HR', async ({ page }) => {
   const sent = await setup(page, { flags: SUMMARY_ON })
   await page.goto('/iv/s1')

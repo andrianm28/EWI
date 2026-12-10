@@ -238,7 +238,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     }
     // C1: tindakan INA yang lahir dari serah dicatat seperti POST /ina/actions (sumber daya ina.action) plus status temuan
     for (const act of out.actions) {
-      await audit.record(req, 'create', 'ina.action', { objectIds: [act.id], category: act.category, fromFinding: true, findingId: act.findingId, via: 'tna.handoff' });
+      await audit.record(req, 'create', 'ina.action', { objectIds: [act.id], category: act.category, fromFinding: true, findingId: act.findingId, via: 'tna.handoff', ...(act.ownerUserId ? { employeeIds: [act.ownerUserId] } : {}) });
       if (act.finding) {
         await audit.record(req, 'update', 'tna.finding', {
           objectIds: [act.finding.id], status: { from: act.finding.from, to: act.finding.to }, via: 'tna.handoff', ...(act.userId ? { employeeIds: [act.userId] } : {}),

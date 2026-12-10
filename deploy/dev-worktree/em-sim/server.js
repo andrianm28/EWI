@@ -14,6 +14,10 @@ const BASE_PATH = env('BASE_PATH', '/em-sim').replace(/\/+$/, '');
 const ISSUER = env('PLATFORM_ISSUER', 'https://elgos-dev.local').replace(/\/+$/, '');
 const CLIENT_ID = env('CLIENT_ID', 'elitementor-sim');
 const DEPLOYMENT_ID = env('DEPLOYMENT_ID', 'elgos-demo');
+// Client tambahan "client:deployment,client2:deployment2" agar satu simulator melayani beberapa tenant (client_id LTI unik
+// per tool). Dipakai suite regresi: tenant demo + tenant uat (apps/api/scripts/seed-uat-kosong.js).
+const CLIENTS = new Map([[CLIENT_ID, DEPLOYMENT_ID], ...env('EXTRA_CLIENTS', '').split(',').map((x) => x.trim()).filter(Boolean)
+  .map((x) => { const [c, d] = x.split(':'); if (!c || !d) throw new Error(`EXTRA_CLIENTS tidak valid: ${x}`); return [c, d]; })]);
 const AUTH_URL = env('PLATFORM_AUTH_URL', '/api/lti/authorize'); // dibuka browser (origin yang sama lewat nginx)
 const INTERNAL = env('ELGOS_INTERNAL_URL', 'http://api:4100').replace(/\/+$/, ''); // dipanggil server
 const JWKS_URL = env('PLATFORM_JWKS_URL', `${INTERNAL}/api/lti/jwks`);
@@ -55,12 +59,13 @@ async function verifyIdToken(token) {
   const c = JSON.parse(Buffer.from(p, 'base64url'));
   const now = Math.floor(Date.now() / 1000);
   if (c.iss !== ISSUER) throw new Error(`iss tidak cocok: ${c.iss}`);
-  if (![].concat(c.aud).includes(CLIENT_ID)) throw new Error('aud tidak cocok');
+  const clientId = [].concat(c.aud).find((a) => CLIENTS.has(a));
+  if (!clientId) throw new Error('aud tidak cocok');
   if (!c.exp || c.exp < now - 30) throw new Error('id_token kedaluwarsa');
-  if (c[`${C}/deployment_id`] !== DEPLOYMENT_ID) throw new Error('deployment_id tidak dikenal');
+  if (c[`${C}/deployment_id`] !== CLIENTS.get(clientId)) throw new Error('deployment_id tidak dikenal');
   if (c[`${C}/message_type`] !== 'LtiResourceLinkRequest') throw new Error('message_type tidak didukung');
   if (c[`${C}/version`] !== '1.3.0') throw new Error('versi LTI harus 1.3.0');
-  return c;
+  return { ...c, clientId };
 }
 
 // ---------- state ----------
@@ -73,19 +78,21 @@ function sweep() {
 }
 
 // ---------- AGS ----------
-let agsToken = { value: null, exp: 0 };
-async function accessToken() {
+const agsTokens = new Map(); // client_id -> { value, exp }
+async function accessToken(clientId) {
+  const agsToken = agsTokens.get(clientId) || { value: null, exp: 0 };
   if (agsToken.value && agsToken.exp - 60_000 > Date.now()) return agsToken.value;
   const now = Math.floor(Date.now() / 1000);
-  const assertion = signJwt({ iss: CLIENT_ID, sub: CLIENT_ID, aud: TOKEN_AUD, iat: now, exp: now + 300, jti: crypto.randomUUID() });
+  const assertion = signJwt({ iss: clientId, sub: clientId, aud: TOKEN_AUD, iat: now, exp: now + 300, jti: crypto.randomUUID() });
   const res = await fetch(TOKEN_URL, {
     method: 'POST', signal: AbortSignal.timeout(5000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials', client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: assertion, scope: SCOPE_SCORE }),
   });
   if (!res.ok) throw new Error(`Token AGS ditolak: ${res.status} ${await res.text()}`);
   const body = await res.json();
-  agsToken = { value: body.access_token, exp: Date.now() + (body.expires_in || 3600) * 1000 };
-  return agsToken.value;
+  const next = { value: body.access_token, exp: Date.now() + (body.expires_in || 3600) * 1000 };
+  agsTokens.set(clientId, next);
+  return next.value;
 }
 /** URL lineitem dari klaim adalah URL publik; simulator memanggilnya lewat jaringan internal compose. */
 const internalUrl = (u) => { const x = new URL(u, INTERNAL); return `${INTERNAL}${x.pathname}${x.search}`; };
@@ -94,7 +101,7 @@ async function sendScore(sess, body) {
   try {
     const res = await fetch(url, {
       method: 'POST', signal: AbortSignal.timeout(5000),
-      headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/vnd.ims.lis.v1.score+json' },
+      headers: { Authorization: `Bearer ${await accessToken(sess.claims.clientId)}`, 'Content-Type': 'application/vnd.ims.lis.v1.score+json' },
       body: JSON.stringify({ userId: sess.sub, timestamp: new Date().toISOString(), gradingProgress: 'NotReady', ...body }),
     });
     sess.sync = res.ok ? 'ok' : `gagal (${res.status})`;
@@ -260,14 +267,14 @@ async function handle(req, res) {
   }
   if (path === '/lti/login' && (req.method === 'GET' || req.method === 'POST')) {
     const p = req.method === 'POST' ? await readBody(req) : Object.fromEntries(url.searchParams);
-    if (String(p.iss || '').replace(/\/+$/, '') !== ISSUER || (p.client_id && p.client_id !== CLIENT_ID)) return send(res, 400, errorPage('Platform tidak terdaftar di EliteMentor (simulasi).'));
+    if (String(p.iss || '').replace(/\/+$/, '') !== ISSUER || (p.client_id && !CLIENTS.has(p.client_id))) return send(res, 400, errorPage('Platform tidak terdaftar di EliteMentor (simulasi).'));
     if (!p.login_hint || !p.target_link_uri) return send(res, 400, errorPage('Permintaan login LTI tidak lengkap.'));
     const target = new URL(p.target_link_uri);
     if (target.pathname !== `${BASE_PATH}/lti/launch`) return send(res, 400, errorPage('target_link_uri bukan alamat EliteMentor (simulasi).'));
     const state = crypto.randomBytes(16).toString('hex'); const nonce = crypto.randomBytes(16).toString('hex');
     states.set(state, { nonce, at: Date.now() });
     const auth = new URL(AUTH_URL, target.origin);
-    for (const [k, v] of Object.entries({ scope: 'openid', response_type: 'id_token', response_mode: 'form_post', prompt: 'none', client_id: CLIENT_ID,
+    for (const [k, v] of Object.entries({ scope: 'openid', response_type: 'id_token', response_mode: 'form_post', prompt: 'none', client_id: p.client_id || CLIENT_ID,
       redirect_uri: target.toString(), login_hint: p.login_hint, state, nonce, ...(p.lti_message_hint ? { lti_message_hint: p.lti_message_hint } : {}) })) auth.searchParams.set(k, v);
     return redirect(res, 302, auth.toString(), { 'Set-Cookie': cookie('em_state', state, 600) });
   }
@@ -299,4 +306,4 @@ async function handle(req, res) {
 
 http.createServer((req, res) => {
   handle(req, res).catch((e) => { console.error('[em-sim]', e); if (!res.headersSent) send(res, 500, errorPage('Terjadi kesalahan di simulator.')); else res.end(); });
-}).listen(PORT, () => console.log(`[em-sim] EliteMentor (simulasi) di :${PORT}${BASE_PATH}, issuer ${ISSUER}, client ${CLIENT_ID}`));
+}).listen(PORT, () => console.log(`[em-sim] EliteMentor (simulasi) di :${PORT}${BASE_PATH}, issuer ${ISSUER}, client ${[...CLIENTS.keys()].join(', ')}`));
