@@ -30,7 +30,7 @@ module "crypto" {
   # R2-5r (domain email) belum diputuskan: ganti bila sudah final.
   mail_from          = "noreply@eliteacademy.id"
   allowed_source_ips = ["${var.etavm2_ip}/32"]
-  tenant_ids         = [] # isi id tenant (req.tenantId) saat tenant diaktifkan, lalu apply
+  tenant_ids         = ["32451b65-0776-4cdb-a7cb-e4d58a91b539"] # tenant UAT Elitery (10 Des); tambah id tenant baru lalu apply
 }
 
 output "app_user_name" { value = module.crypto.app_user_name }
