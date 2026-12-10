@@ -11,11 +11,13 @@ API_PORT=${API_PORT:-4100}; WEB_PORT=${WEB_PORT:-4180}; SIM_PORT=${SIM_PORT:-430
 [[ "${DATABASE_URL%%\?*}" == *_regresi ]] || { echo "DATABASE_URL harus menunjuk DB berakhiran _regresi (pengaman: suite mengisi data seed)"; exit 2; }
 mkdir -p "$OUT"
 export NODE_ENV=development DB_SCHEMA=${DB_SCHEMA:-ewi} PORT=$API_PORT AI_PROVIDER=stub MAIL_PROVIDER=log
-export EWI_JWT_SECRET=${EWI_JWT_SECRET:-regresi-$(openssl rand -hex 24)} SESSION_SECRET=${SESSION_SECRET:-regresi-$(openssl rand -hex 24)}
+# Rahasia stack sementara: dibuat acak per run, tidak pernah ada nilai tetap di repo
+acak() { openssl rand -hex "$1"; }
+isi_acak() { local n=$1 v=$2 nilai; [ -n "${!v:-}" ] && return 0; nilai=$(acak "$n"); export "$v=$nilai"; }
+isi_acak 24 EWI_JWT_SECRET; isi_acak 24 SESSION_SECRET; isi_acak 12 DEV_SEED_PASSWORD; isi_acak 32 EWI_LOCAL_MASTER_KEY
 export ETA_ADMIN_EMAILS=eta@demo.test LOGIN_TENANT_PICKER=true
 export APP_BASE_URL=http://localhost:$WEB_PORT CORS_ORIGIN=http://localhost:$WEB_PORT
-export DEV_SEED_PASSWORD=${DEV_SEED_PASSWORD:-regresi-$(openssl rand -hex 12)}
-export ENCRYPTION_PROVIDER=local EWI_LOCAL_MASTER_KEY=${EWI_LOCAL_MASTER_KEY:-$(openssl rand -base64 32)}
+export ENCRYPTION_PROVIDER=local
 export EWI_UPLOAD_DIR=$OUT/_unggah LTI_ISSUER=https://elgos-regresi.local EM_SIM_JWKS_URL=http://localhost:$SIM_PORT/lti/keys
 mkdir -p "$EWI_UPLOAD_DIR"
 
