@@ -109,8 +109,11 @@ jobs:
   regresi:
     # Stack penuh sementara: Postgres + API + web build produksi + simulator EliteMentor, data seed (bukan data asli).
     # Nama job "regresi" dipakai tests/regresi/gerbang-sha.sh ("ci / regresi"); jangan diganti tanpa mengubah skrip itu.
-    # PR ke main (calon rilis) dan deploy.yml; PR fitur ke dev/scbrmb dan deploy-dev tidak menunggu ~25 menit
-    if: (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name != 'pull_request' && inputs.regresi)
+    # PR ke main (calon rilis), PR berlabel "regresi" (opt-in), dan deploy.yml; PR fitur lain dan deploy-dev
+    # tidak menunggu ~25 menit
+    if: >-
+      (github.event_name == 'pull_request' && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'regresi'))) ||
+      (github.event_name != 'pull_request' && inputs.regresi)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:

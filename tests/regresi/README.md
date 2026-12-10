@@ -24,7 +24,7 @@ Gerbang memeriksa SHA, belum digest image (tindak lanjut: deploy per digest). Ge
 
 | Gerbang | Syarat | Tempat |
 | --- | --- | --- |
-| PR ke main | `api`, `web`, `e2e`, `infra`, `regresi` hijau (PR ke dev/scbrmb tanpa `regresi`) | `ci.yml` |
+| PR ke main | `api`, `web`, `e2e`, `infra`, `regresi` hijau (PR lain menjalankan `regresi` bila diberi label `regresi`) | `ci.yml` |
 | Staging | CI penuh termasuk `ci / regresi` lulus untuk SHA, lalu `cek-lingkungan` | `deploy.yml` (push ke main) |
 | Prod | `gerbang-sha.sh prod` (run staging SHA yang sama lulus) + `uat_bukti` + penyetuju environment `prod` | `deploy.yml` (Run workflow) |
 
