@@ -41,8 +41,35 @@ export const DETAIL = {
   ],
 }
 
+/** B5b: Competency Lag per tahap (angka mengikuti HARAPAN data acuan apps/api/tests/fixtures/tna-acuan/acuan-v1.js). */
+export const PAPAN_TAHAP = {
+  stages: [
+    { stage: 'plan', label: 'Plan', lag: 0.2, competencies: 1, gapCompetencies: 1, importance: 4 },
+    { stage: 'organize', label: 'Organize', lag: 0.25, competencies: 1, gapCompetencies: 1, importance: 2 },
+    { stage: 'implement', label: 'Implement', lag: 1.2, competencies: 1, gapCompetencies: 1, importance: 5 },
+    { stage: 'monitor', label: 'Monitor', lag: 0, competencies: 1, gapCompetencies: 0, importance: 3 },
+    { stage: 'evaluate', label: 'Evaluate', lag: 1.6, competencies: 1, gapCompetencies: 1, importance: 5 },
+  ],
+  largestStage: 'evaluate', taggedCompetencies: 5, untaggedCompetencies: 1,
+  learners: [
+    { id: ID_DIMAS, name: 'Dimas', self: false, largestStage: 'implement', lags: { plan: 0, organize: null, implement: 2, monitor: 0, evaluate: 1 } },
+    { id: ID_SARI, name: 'Sari', self: false, largestStage: 'evaluate', lags: { plan: 0, organize: 0, implement: 1, monitor: 0, evaluate: 2 } },
+  ],
+}
+export const MISMATCH = {
+  rows: [
+    { competencyId: 'c-b1', code: 'ST-B1', name: 'Analisis akar masalah (5 Whys)', stage: 'evaluate', gap: 1.6, gapPct: 40, peopleWithGap: 5 },
+    { competencyId: 'c-a1', code: 'ST-A1', name: 'Klasifikasi prioritas insiden', stage: 'plan', gap: 0.2, gapPct: 5, peopleWithGap: 2 },
+  ],
+  total: 2,
+}
+
 export interface OpsiPapanGap {
   peran: Peran
+  /** Ganti respons GET /tna/gaps/stages (B5b). */
+  tahap?: ResponsApi
+  /** Ganti respons GET /tna/gaps/curriculum-mismatch (B5b). */
+  mismatch?: ResponsApi
   /** Ganti respons POST /tna/assignments, mis. untuk galat. */
   assign?: ResponsApi
   /** Ganti respons POST /tna/assignments/:id/cancel. */
@@ -67,6 +94,8 @@ export function papanGapTna(o: OpsiPapanGap): { penangan: Penangan; terkirim: Te
     if (cocok(req, 'GET /tna/gaps/competencies')) return data({ rows: [COMP], unapprovedCompetencies: 2 })
     if (cocok(req, 'GET /tna/gaps/okr')) return data({ rows: [OKR], period: '2026-11', periods: SUMMARY.periods })
     if (cocok(req, 'GET /tna/gaps/detail')) return data(DETAIL)
+    if (cocok(req, 'GET /tna/gaps/stages')) return o.tahap ?? data(PAPAN_TAHAP)
+    if (cocok(req, 'GET /tna/gaps/curriculum-mismatch')) return o.mismatch ?? data(MISMATCH)
     if (cocok(req, 'POST /tna/assignments')) {
       terkirim.push({ path: '/assignments', body: req.body })
       return o.assign ?? data({ assigned: [{ sessionId: 's-new', employeeId: ID_DIMAS, inviteExpiresAt: akhirHariWib(7), durationMinutes: 15, replaced: false }], skipped: [] }, 201)

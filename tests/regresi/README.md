@@ -6,11 +6,12 @@ regresi 8 Des (ID sesi dinamis, selektor terbaru).
 
 | Berkas | Isi |
 | --- | --- |
-| `kasus.mjs` | 110 kasus (smoke per peran, HR, Atasan, Karyawan, Admin, Super Admin, Pimpinan, keamanan/privasi, validasi, EliteMentor lewat LTI) |
+| `kasus.mjs` | 110 kasus (smoke per peran, HR, Atasan, Karyawan, Admin, Super Admin, Pimpinan, keamanan/privasi, validasi, EliteMentor lewat LTI) + kasus dari `kasus-tna.mjs` |
+| `kasus-tna.mjs` | TNA-01..06: angka papan gap Training Needs di layar terhadap data acuan plus lag per tahap dan Curriculum Mismatch B5b (tenant `acuan`, flag `tna.stage_lag` hanya di tenant itu, `docs/designs/uji-tna-brd.md`) |
 | `uat-penuh.mjs` | runner Playwright, satu konteks + video per kasus; kode keluar 1 bila ada kasus tidak PASS |
 | `nfr.mjs` | NFR-01 lebar ponsel 390 px, NFR-02 waktu muat < 3 dtk, NFR-03 nama aksesibel |
 | `token.mjs` | JWT akun seed lewat alur link email sungguhan (token dibaca dari log API, `MAIL_PROVIDER=log`) |
-| `jalankan.sh` | stack sementara: migrasi, `seed:dev`, `seed:lti-demo`, simulator EliteMentor, API, web build produksi, lalu suite + NFR |
+| `jalankan.sh` | stack sementara: migrasi, `seed:dev`, `seed:lti-demo`, `seed-regresi-tna.js` (tenant acuan), simulator EliteMentor, API, web build produksi, lalu suite + NFR |
 | `cek-lingkungan.mjs` | cek baca-saja setelah deploy ke staging/prod (GET publik, tanpa login) |
 | `gerbang-sha.sh` | syarat SHA: `staging` (lulus `ci / regresi`) untuk Run workflow dengan image_tag, `prod` (+ deploy staging + cek baca-saja) |
 
@@ -38,4 +39,4 @@ node tests/regresi/uat-penuh.mjs http://localhost:4180 /tmp/regresi/tokens.json 
 ```
 
 Butuh Node 24, `npm ci`, dan chromium Playwright (`npx playwright install chromium` di `apps/web`).
-Kasus baru: tambahkan ke `kasus.mjs` dengan `id` unik; runner menolak run penuh yang tidak menjalankan semua kasus.
+Kasus baru: tambahkan ke `kasus.mjs` (atau modul kasus yang diimpor `kasus.mjs`, mis. `kasus-tna.mjs`) dengan `id` unik; runner menolak run penuh yang tidak menjalankan semua kasus.

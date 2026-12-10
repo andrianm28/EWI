@@ -73,12 +73,63 @@ function competencyGaps({ members, assessments }) {
     const targetPct = toPct(target); const actualPct = toPct(actual);
     rows.push({
       key: `c:${comp.id}`, kind: 'competency', competencyId: comp.id, code: comp.code || null, name: comp.name,
+      stage: comp.stage || null, importance: comp.importance === undefined || comp.importance === null ? null : Number(comp.importance),
       target, actual, gap: round2(Math.max(0, target - actual)),
       targetPct, actualPct, gapPct: Math.max(0, targetPct - actualPct),
       assessed: scores.length, peopleWithGap, peopleTotal,
     });
   }
   return { rows: withPareto(rows), unapprovedCompetencies: unapproved.size };
+}
+
+// --- B5b: gap per tahap Plan-Evaluate dan Curriculum Mismatch (docs/designs/b5b-gap-per-tahap.md S1-S4) ---
+const STAGES = Object.freeze(['plan', 'organize', 'implement', 'monitor', 'evaluate']);
+const STAGE_LABEL = Object.freeze({ plan: 'Plan', organize: 'Organize', implement: 'Implement', monitor: 'Monitor', evaluate: 'Evaluate' });
+
+/** S1: rows = baris kompetensi (punya stage, gap, importance). Selalu lima baris berurutan POIME. */
+function stageLag(rows) {
+  return STAGES.map((stage) => {
+    const list = rows.filter((r) => r.stage === stage);
+    return {
+      stage, label: STAGE_LABEL[stage], lag: list.length ? round2(avg(list.map((r) => Number(r.gap) || 0))) : null,
+      competencies: list.length, gapCompetencies: list.filter((r) => r.gap > 0).length,
+      importance: list.reduce((sum, r) => sum + (Number(r.importance) || 0), 0),
+    };
+  });
+}
+
+/** S2: lag tertinggi > 0; seri = jumlah kepentingan terbesar, lalu urutan POIME. Tidak ada gap = null. */
+function largestStage(stages) {
+  let best = null;
+  for (const st of stages) {
+    if (!(st.lag > 0)) continue;
+    if (!best || st.lag > best.lag || (st.lag === best.lag && st.importance > best.importance)) best = st;
+  }
+  return best ? best.stage : null;
+}
+
+/**
+ * S3: lag per karyawan atas kompetensi posisinya yang disahkan, bertahap, dan sudah dinilai.
+ * members: [{ id, name?, competencies }]. Return [{ id, name, lags: {stage: n|null}, largestStage }].
+ */
+function learnerStageLags({ members, assessments }) {
+  const latest = latestScores(assessments);
+  return members.map((m) => {
+    const rows = [];
+    for (const c of m.competencies || []) {
+      if (!c.approvedAt || !STAGES.includes(c.stage)) continue;
+      const s = latest.get(`${m.id}|${c.id}`);
+      if (s === undefined) continue;
+      rows.push({ stage: c.stage, gap: Math.max(0, Number(c.requiredScore) - s), importance: c.importance });
+    }
+    const stages = stageLag(rows);
+    return { id: m.id, name: m.name, lags: Object.fromEntries(stages.map((x) => [x.stage, x.lag])), largestStage: largestStage(stages) };
+  });
+}
+
+/** S4: baris kompetensi bergap yang tidak punya item katalog aktif. covered: Set competencyId. */
+function curriculumMismatch(rows, covered) {
+  return rows.filter((r) => r.gap > 0 && !covered.has(r.competencyId));
 }
 
 const okrKey = (metricType, name, period) => `o:${metricType}|${metricKey(name)}|${period}`;
@@ -269,7 +320,7 @@ function evidenceFor(row, employees = []) {
   return out;
 }
 
-module.exports = { GAP_MATCH_COLUMNS,
+module.exports = { GAP_MATCH_COLUMNS, STAGES, STAGE_LABEL, stageLag, largestStage, learnerStageLags, curriculumMismatch,
   SCORE_MAX, HYPOTHESES, toPct, latestScores, withPareto, competencyGaps, okrGaps, gapKeyOf, linkSessions, findingsByGap, findingsInGap,
   visibility, classify, decorate, summarize, evidenceFor, isOpen,
 };

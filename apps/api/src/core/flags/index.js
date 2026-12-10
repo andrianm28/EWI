@@ -50,6 +50,8 @@ const FLAGS = Object.freeze({
   INA_AI_VERIFICATION: 'ina.ai_verification',
   // B5 (19 Nov): papan gap Training Needs (gap kompetensi + gap OKR, klasifikasi, detail gap)
   TNA_GAP_BOARD: 'tna.gap_board',
+  // B5b (10 Des): Competency Lag per tahap Plan-Evaluate, tahap gap terbesar, Curriculum Mismatch (b5b-gap-per-tahap.md)
+  TNA_STAGE_LAG: 'tna.stage_lag',
   // B5: penugasan wawancara akar masalah per gap (tenggat, durasi 15/30 menit) oleh HR atau atasan
   TNA_INTERVIEW_ASSIGNMENT: 'tna.interview_assignment',
   // B6: karyawan memeriksa ringkasan temuan AI (sesuai / ulangi) sebelum dikirim ke HR

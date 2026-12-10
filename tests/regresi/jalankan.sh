@@ -39,6 +39,7 @@ cd "$ROOT/apps/api"
 npm run migrate >"$OUT/migrate.log" 2>&1
 npm run seed:dev >"$OUT/seed.log" 2>&1
 node scripts/seed-lti-demo.js >>"$OUT/seed.log" 2>&1
+node scripts/seed-regresi-tna.js >>"$OUT/seed.log" 2>&1
 (PORT=$SIM_PORT PLATFORM_ISSUER=$LTI_ISSUER ELGOS_INTERNAL_URL=http://localhost:$API_PORT node "$ROOT/deploy/dev-worktree/em-sim/server.js" >"$OUT/em-sim.log" 2>&1) & pids+=($!)
 (node src/server.js >"$OUT/api.log" 2>&1) & pids+=($!)
 tunggu "http://localhost:$API_PORT/api/health"
