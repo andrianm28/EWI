@@ -388,6 +388,11 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
       expect(pick('E3', 'Incident Intake').error).toMatch(/beberapa jabatan atau jenjang/);
       expect(pick('E4', 'Incident Intake').error).toMatch(/beberapa jabatan atau jenjang/);
     });
+    it('review: satu-satunya kandidat di jabatan karyawan tetap dipakai walau jenjangnya lain (perilaku sebelum T4)', () => {
+      const ctx2 = { find, comps: [{ id: 'c-a-jr', name: 'SLA', jobRoleId: 'r1', careerLevelId: 'l-jr' }, { id: 'c-b', name: 'SLA', jobRoleId: 'r9', careerLevelId: null }] };
+      expect(kind.validate({ employeeId: 'E2', competency: 'SLA', score: 2 }, ctx2).value.competencyId).toBe('c-a-jr');
+      expect(kind.validate({ employeeId: 'E4', competency: 'SLA', score: 2 }, ctx2).value.competencyId).toBe('c-a-jr');
+    });
     it('karyawan tidak ditemukan dilaporkan lebih dulu daripada nama kompetensi ganda', () => {
       expect(pick('E-x', 'Incident Intake').error).toMatch(/Karyawan tidak ditemukan/);
     });

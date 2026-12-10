@@ -83,6 +83,12 @@ Di luar cakupan: URL EliteMentor staging dan registrasi tool LTI di staging (inf
 | Impor Status lulus course masih hanya Moodle | ⏳ Diterima: lulus course EM masuk lewat LTI AGS |
 | Pesan Sahkan "9 kompetensi" vs tabel 7 baris jabatan | ⏳ Diterima, dijelaskan di panduan (termasuk inti) |
 | `job-levels` commit tanpa transaksi luar | ⏳ Pola lama, tidak diubah |
+| Code review (mattpocock, spec): pemilih T4 menolak kandidat tunggal di jabatan karyawan berjenjang lain (dulu diterima) | ✅ Diperbaiki + unit test |
+| Code review (standards): `lmsTargets` menduplikasi `createSettingsService().get()`; teks bantuan "di Moodle"; huruf kecil "kinerja belum ada" | ✅ Diperbaiki |
+| Code review: nama `okrAchievement`/`okrMin` kini mencakup KPI/SLA | ⏳ Dipertahankan (kontrak API + kolom tersimpan), dicatat di komentar |
+| Code review: pemilik di `employeeIds` audit | ⏳ Dipertahankan: sama dengan audit `POST /ina/actions` yang sudah memakai `employeeIds: [ownerUserId]` |
+| Code review: T3/T5 tanpa flag | ⏳ Diterima: T3 melonggarkan validasi impor (bukan fitur baru); T5 dibatasi setelan `lms.targets` tenant dan kolom LMS opsional |
+| Code review: `addLevels` menyalin loop INSERT jenjang `createJobRole` | ⏳ Ditunda (refaktor kecil setelah UAT) |
 
 ## 8. Langkah deploy staging (untuk Andrian)
 

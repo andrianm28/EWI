@@ -1,5 +1,4 @@
 'use strict';
-const { DEFAULTS } = require('../../core/settings');
 // RG-1 + rapat 10 Nov: jenjang karier (mis. probation -> junior -> senior -> leader) dengan syarat program
 // per jenjang (Basic / Intermediate / Advanced). Jumlah & nama jenjang adalah konfigurasi per klien (RG-1g).
 
@@ -51,7 +50,10 @@ function recordScore(r) {
  * records: [{ metricType, name, target, actual, direction, valueType, isMet, period, createdAt }]
  * -> { achievement (dua desimal), period, count } | null
  */
-// Keputusan user 10 Des (temuan UAT T6): promosi menghitung OKR, KPI, dan SLA (satu sumber: core/settings DEFAULTS)
+const { DEFAULTS } = require('../../core/settings');
+
+// Keputusan user 10 Des (temuan UAT T6): promosi menghitung OKR, KPI, dan SLA (satu sumber: core/settings DEFAULTS).
+// Nama okrAchievement/okrMin/okr_achievement sengaja dipertahankan: bagian kontrak API dan kolom tersimpan.
 const DEFAULT_METRIC_TYPES = Object.freeze([...DEFAULTS.dna.promotion.metricTypes]);
 
 /** Periode terbesar per jenis metrik; baris tanpa periode hanya dipakai bila jenis itu tidak punya baris berperiode. */

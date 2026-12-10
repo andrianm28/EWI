@@ -4,7 +4,7 @@
 // Setelah disimpan, rencana training 'perlu modul' yang kompetensinya kini punya course langsung terisi.
 const v = require('../values');
 const { TIER_CHOICES } = require('./common');
-const { merge, normalize, DEFAULTS } = require('../../../core/settings');
+const { createSettingsService, DEFAULTS } = require('../../../core/settings');
 
 const ACTIVE_CHOICES = { active: ['aktif', 'ya', 'tampil', 'visible', '1', 'true'], inactive: ['nonaktif', 'tidak aktif', 'tidak', 'disembunyikan', 'hidden', '0', 'false'] };
 // Temuan UAT 10 Des (T5): course EliteMentor juga dari katalog statis sampai kontrak API katalog EM final
@@ -12,7 +12,7 @@ const STATIC_SOURCES = ['moodle', 'elitementor'];
 const SOURCE_CHOICES = { moodle: ['moodle', 'lms', 'lms perusahaan'], elitementor: ['elitementor', 'elite mentor', 'em'] };
 /** Tujuan LMS tenant dari setelan yang sudah dinormalisasi (setelan rusak jatuh ke bawaan, bukan 500). */
 async function lmsTargets(stores, tenantId) {
-  const conf = normalize(merge(DEFAULTS, (await stores.settings.getTenantSettings(tenantId)) || {}));
+  const conf = await createSettingsService(stores.settings).get(tenantId);
   const t = conf.lms && Array.isArray(conf.lms.targets) ? conf.lms.targets : DEFAULTS.lms.targets;
   return t.filter((s) => STATIC_SOURCES.includes(s));
 }
@@ -23,11 +23,11 @@ module.exports = {
   description: 'Daftar course LMS (Moodle atau EliteMentor) dan kompetensi yang dilatihnya. Dipakai rencana training untuk menunjuk course.',
   submodules: ['tna', 'dna'],
   fields: [
-    { key: 'courseRef', header: 'Kode Course', required: true, aliases: ['id course', 'course id', 'shortname', 'short name', 'kode', 'kode kursus', 'idnumber', 'id number'], example: 'SDL1-101', help: 'Kode unik course di Moodle (shortname atau ID).' },
+    { key: 'courseRef', header: 'Kode Course', required: true, aliases: ['id course', 'course id', 'shortname', 'short name', 'kode', 'kode kursus', 'idnumber', 'id number'], example: 'SDL1-101', help: 'Kode unik course di LMS (shortname Moodle atau kode modul EliteMentor).' },
     { key: 'title', header: 'Judul Course', required: true, aliases: ['nama course', 'fullname', 'full name', 'judul', 'nama kursus', 'course name', 'course'], example: 'Membaca SLA dan Kontrak Layanan' },
     { key: 'competencies', header: 'Kompetensi', aliases: ['kompetensi terkait', 'competency', 'competencies', 'nama kompetensi'], example: 'Memahami kontrak proyek', help: 'Nama kompetensi persis seperti di Kamus kompetensi; pisahkan dengan titik koma. Kosong = course masuk katalog tanpa pemetaan.' },
     { key: 'programTier', header: 'Program', aliases: ['learning program', 'tier', 'level program'], example: 'basic', help: 'Opsional: basic/dasar, intermediate/menengah, advanced/lanjutan.' },
-    { key: 'url', header: 'Tautan', aliases: ['url', 'link', 'course url', 'tautan course'], example: 'https://lms.perusahaan.co.id/course/view.php?id=101', help: 'Opsional: alamat course di Moodle.' },
+    { key: 'url', header: 'Tautan', aliases: ['url', 'link', 'course url', 'tautan course'], example: 'https://lms.perusahaan.co.id/course/view.php?id=101', help: 'Opsional: alamat course di LMS.' },
     { key: 'category', header: 'Kategori', aliases: ['category', 'kategori course'], example: 'Service Delivery' },
     { key: 'source', header: 'LMS', aliases: ['lms tujuan'], example: 'moodle', help: 'Opsional: moodle (bawaan) atau elitementor. Course elitementor bisa ditugaskan ke EliteMentor.' },
     { key: 'active', header: 'Status', aliases: ['aktif', 'visible', 'status course'], example: 'aktif', help: 'aktif (default) atau nonaktif. Course nonaktif tidak diusulkan ke rencana training.' },

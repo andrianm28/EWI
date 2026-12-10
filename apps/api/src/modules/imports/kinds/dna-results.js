@@ -7,7 +7,8 @@ const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND } = require('.
 /**
  * T4: dari kompetensi bernama sama, pilih yang berlaku untuk posisi karyawan. Urutan: jabatan karyawan dengan jenjang
  * karyawan, lalu jabatan karyawan tanpa jenjang, lalu kompetensi tanpa jabatan; satu-satunya kandidat selalu dipakai.
- * Lebih dari satu di tingkat yang sama -> null (ambigu).
+ * Lebih dari satu di tingkat yang sama -> null (ambigu). Tidak ada di tiga tingkat itu: satu-satunya kandidat di
+ * jabatan karyawan (apa pun jenjangnya) dipakai, seperti sebelum T4.
  */
 function pickForPosition(all, u) {
   if (all.length === 1) return all[0];
@@ -18,7 +19,9 @@ function pickForPosition(all, u) {
     all.filter((c) => !c.jobRoleId),
   ];
   for (const t of tiers) { if (t.length === 1) return t[0]; if (t.length > 1) return null; }
-  return null;
+  // Review: satu-satunya kompetensi bernama ini di jabatan karyawan tetap dipakai (perilaku sebelum T4)
+  const inRole = all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId);
+  return inRole.length === 1 ? inRole[0] : null;
 }
 
 module.exports = {

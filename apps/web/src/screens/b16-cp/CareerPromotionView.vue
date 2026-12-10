@@ -60,7 +60,7 @@ function statusSub(r: Pick<MapRow, 'status' | 'programs' | 'okr' | 'level' | 'ne
     case 'below_current': return firstMissing ? `Perlu lulus ${TIER_LABEL[firstMissing.tier]}` : ''
     case 'eligible': return 'Program dan kinerja terpenuhi; menunggu keputusan'
     case 'program_passed_okr_low': return r.okr ? `Kinerja saat ini ${fmtPct(r.okr.achievement)}` : ''
-    case 'program_passed_no_okr': return 'kinerja belum ada'
+    case 'program_passed_no_okr': return 'Kinerja belum ada'
     case 'top_level': return r.level?.name ?? ''
     case 'on_track': return r.nextLevel?.requiredProgramTier ? `Perlu lulus ${TIER_LABEL[r.nextLevel.requiredProgramTier]}` : ''
     default: return ''
