@@ -13,6 +13,7 @@ const { computeGap } = require('./gap');
 const { careerStatus, promotionSettings } = require('./career');
 const { careerRoutes } = require('./career-routes');
 const { importRouter } = require('../imports');
+const { dacumRouter } = require('../dacum/routes');
 const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { developmentRoutes, isUuid, orConflict, b4Flag } = require('./development-routes');
@@ -247,6 +248,8 @@ module.exports = {
 
     // R3-3: impor file XLSX/CSV dengan pemetaan kolom (karyawan, jenjang, kamus, status lulus, hasil DNA)
     r.use('/imports', importRouter({ submodule: 'dna', stores, audit, flags }));
+    // PK-U3: Paket DACUM (satu workbook mengisi jabatan, jenjang, job function, kamus, modul). Layar ada di Admin.
+    r.use('/dacum-package', dacumRouter({ stores, audit, flags, entitlements, guard: hr }));
 
     // --- Dashboard karier & gap (learner: dirinya, atasan: timnya, HR: semua) ---
     r.get('/employees', wrap(async (req, res) => {

@@ -5,6 +5,7 @@ const { QueryTypes } = require('sequelize');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
 const { createLiStores } = require('./li-stores');
+const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
 const { evaluate, effectiveRule, metricKey } = require('../modules/tna/performance');
@@ -1530,9 +1531,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
       );
       return imports.get(tenantId, b.id);
     },
-    async get(tenantId, id) {
+    async get(tenantId, id, opts) {
       const row = await one(`SELECT ${BATCH_COLS}, b.rows FROM import_batches b LEFT JOIN users u ON u.id = b.created_by
-                   WHERE b.tenant_id = :tenantId AND b.id = :id`, { tenantId, id });
+                   WHERE b.tenant_id = :tenantId AND b.id = :id`, { tenantId, id }, opts && opts.transaction);
       if (row) row.rows = await cipher.decryptJson(tenantId, row.rows);
       return row;
     },
@@ -1550,7 +1551,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                       WHERE b.tenant_id = :tenantId AND b.status = 'committed' AND b.kind IN (:kinds)
                       ORDER BY b.committed_at DESC NULLS LAST, b.created_at DESC LIMIT 1000`, { tenantId, kinds });
     },
-    async update(tenantId, id, patch) {
+    async update(tenantId, id, patch, opts) {
+      const transaction = opts && opts.transaction;
       const sets = []; const rep = { tenantId, id };
       for (const k of ['mapping', 'options', 'result', 'rows']) {
         if (patch[k] !== undefined) { sets.push(`${k} = CAST(:${k} AS jsonb)`); rep[k] = JSON.stringify(patch[k]); }
@@ -1558,8 +1560,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (patch.status) { sets.push('status = :status'); rep.status = patch.status; }
       if (patch.committedAt) { sets.push('committed_at = :committedAt'); rep.committedAt = patch.committedAt; }
       if (patch.committedBy) { sets.push('committed_by = :committedBy'); rep.committedBy = patch.committedBy; }
-      if (sets.length) await sequelize.query(`UPDATE import_batches SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id`, { replacements: rep });
-      return imports.get(tenantId, id);
+      if (sets.length) await sequelize.query(`UPDATE import_batches SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id`, { replacements: rep, transaction });
+      return imports.get(tenantId, id, { transaction });
     },
   };
 
@@ -1985,7 +1987,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
   };
 
-  return { people, settings, dna, interviews, tna, catalog, projectsExtra, imports, aiUsage, analysis, dataRequests, assistant, promotion, ...createLiStores(sequelize), ...createLdStores(sequelize), ...createLimStores(sequelize, { cipher }) };
+  return { people, settings, dna, interviews, tna, catalog, projectsExtra, imports, aiUsage, analysis, dataRequests, assistant, promotion, ...createLiStores(sequelize), ...createDacumStores(sequelize), ...createLdStores(sequelize), ...createLimStores(sequelize, { cipher }) };
 }
 
 module.exports = { createLnaStores, scopeSql };

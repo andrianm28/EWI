@@ -9,6 +9,7 @@ const { denyEmployeeContent } = require('../../core/rbac');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
 const { RATE } = require('../../core/auth/email-link');
 const { importRouter } = require('../imports');
+const { dacumRouter, KIND: DACUM_KIND } = require('../dacum/routes');
 const { requireSubmodule } = require('../../core/entitlement/guard');
 const { isUniqueViolation } = require('../../db/tenant-admin-stores');
 const { requireTenantAdmin, assignableRoles, roleLabel } = require('./access');
@@ -225,7 +226,7 @@ module.exports = {
 
     async function jobRoleRows(tenantId) {
       const [stats, withLevels, batches] = await Promise.all([
-        db.jobRoleStats(tenantId), stores.dna.listJobRoles(tenantId), stores.imports.listCommitted(tenantId, ['dna_competencies']),
+        db.jobRoleStats(tenantId), stores.dna.listJobRoles(tenantId), stores.imports.listCommitted(tenantId, ['dna_competencies', DACUM_KIND]),
       ]);
       return stats.map((s) => ({
         ...s,
@@ -321,6 +322,8 @@ module.exports = {
     // KPI/OKR per karyawan (tna_performance) adalah data karyawan: Super Admin ditolak seperti di /api/tna (24 Nov).
     // Model kompetensi per jabatan (dna) tetap konfigurasi.
     const CONTENT_IMPORTS = new Set(['tna']);
+    // PK-U3: Paket DACUM = model kompetensi (konfigurasi), gerbang sama dengan impor dna di atas
+    r.use('/dacum-package', requireSubmodule('dna', { entitlements, flags }, { tenantFlag: false }), dacumRouter({ stores, audit, flags, entitlements }));
     for (const [sm, only] of Object.entries(IMPORT_KINDS)) {
       r.use(`/imports/${sm}`, CONTENT_IMPORTS.has(sm) ? denyEmployeeContent : passThrough, requireSubmodule(sm, { entitlements, flags }, { tenantFlag: false }), importRouter({ submodule: sm, stores, audit, flags, guard: passThrough, only, ownDrafts: true }));
     }
