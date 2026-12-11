@@ -8,6 +8,12 @@ const { FLAGS, requireFlag } = require('../../core/flags');
 const { readSheets, writePackage, templatePackage } = require('./workbook');
 const { readPackage, planPackage, emptySnapshot } = require('./package');
 const { applyPlan } = require('./apply');
+const { convertDacum } = require('./convert');
+const { createJobs } = require('./jobs');
+const { estimateCost } = require('../../ai');
+
+// Satu antrean tugas Ubah DACUM per proses API, dipakai bersama jalur HR dan Admin (batas per tenant berlaku lintas jalur).
+const sharedJobs = createJobs();
 
 const KIND = 'dna_dacum_package';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -24,7 +30,7 @@ const batchView = (b) => ({
  * guard: gerbang peran tambahan (HR di /api/dna; Admin Tenant sudah digerbang router induknya).
  * Batch yang belum disimpan hanya terlihat oleh pengunggahnya (pola ownDrafts impor Admin).
  */
-function dacumRouter({ stores, audit, flags, entitlements, guard }) {
+function dacumRouter({ stores, audit, flags, entitlements, guard, ai, aiConfig = {}, jobs = sharedJobs }) {
   const r = express.Router();
   if (guard) r.use(guard);
   r.use(requireFlag(flags, FLAGS.DNA_DACUM_PACKAGE, 'Unggah Paket DACUM belum diaktifkan untuk organisasi Anda'));
@@ -77,6 +83,37 @@ function dacumRouter({ stores, audit, flags, entitlements, guard }) {
     const b = await createBatch(req, { filename, sheets });
     const { preview } = await evaluate(req, sheets);
     res.status(201).json({ data: { batch: batchView(b), preview } });
+  }));
+
+  // Ubah DACUM mentah: berjalan di latar (AI bisa beberapa menit); layar memeriksa status lalu membuka pratinjau batch.
+  r.post('/convert', express.raw({ type: (req) => !req.is('application/json'), limit: '10mb' }), wrap(async (req, res) => {
+    const jobRole = String(req.query.jobRole || '').trim().replace(/\s+/g, ' ');
+    const filename = String(req.query.filename || 'dacum.xlsx').slice(0, 255);
+    if (!jobRole) throw badRequest('Pilih atau ketik jabatan tujuan');
+    if (jobRole.length > 255) throw badRequest('Nama jabatan maksimal 255 karakter');
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw badRequest('Kirim isi file DACUM sebagai body (bukan JSON)');
+    if (!/\.xlsx$/i.test(filename)) throw badRequest('DACUM harus berkas .xlsx');
+    const buffer = req.body;
+    const owner = { tenantId: req.tenantId, userId: req.user.id };
+    const agentOn = await flags.isEnabled(req.tenantId, FLAGS.DNA_DACUM_AGENT);
+    const onUsage = async (usage) => {
+      for (const u of usage) {
+        await stores.aiUsage.record(req.tenantId, { ...u, userId: req.user.id, submodule: 'dna', costUsd: estimateCost(u, aiConfig) });
+      }
+    };
+    const id = jobs.start(owner, async () => {
+      const out = await convertDacum({ buffer, jobRole, ai, agentOn, onUsage });
+      const b = await createBatch(req, { filename, sheets: out.sheets, source: out.method });
+      await audit.record(req, 'create', `import.${KIND}.convert`, { batchId: b.id, filename, method: out.method });
+      return { batchId: b.id, method: out.method };
+    });
+    res.status(202).json({ data: { id } });
+  }));
+
+  r.get('/convert/:jobId', wrap(async (req, res) => {
+    const job = jobs.get({ tenantId: req.tenantId, userId: req.user.id }, String(req.params.jobId));
+    if (!job) throw notFound('Tugas Ubah DACUM tidak ditemukan atau sudah kedaluwarsa');
+    res.json({ data: job });
   }));
 
   r.get('/:id', wrap(async (req, res) => {

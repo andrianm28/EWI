@@ -69,7 +69,7 @@ async function assertRecoveryGrant(req, role, db) {
 module.exports = {
   key: 'tenant-admin',
   title: 'Admin Tenant',
-  router({ stores, flags, audit, settings, entitlements, links, elitementor = {} }) {
+  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, ai, aiConfig }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
     r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
@@ -323,7 +323,7 @@ module.exports = {
     // Model kompetensi per jabatan (dna) tetap konfigurasi.
     const CONTENT_IMPORTS = new Set(['tna']);
     // PK-U3: Paket DACUM = model kompetensi (konfigurasi), gerbang sama dengan impor dna di atas
-    r.use('/dacum-package', requireSubmodule('dna', { entitlements, flags }, { tenantFlag: false }), dacumRouter({ stores, audit, flags, entitlements }));
+    r.use('/dacum-package', requireSubmodule('dna', { entitlements, flags }, { tenantFlag: false }), dacumRouter({ stores, audit, flags, entitlements, ai, aiConfig }));
     for (const [sm, only] of Object.entries(IMPORT_KINDS)) {
       r.use(`/imports/${sm}`, CONTENT_IMPORTS.has(sm) ? denyEmployeeContent : passThrough, requireSubmodule(sm, { entitlements, flags }, { tenantFlag: false }), importRouter({ submodule: sm, stores, audit, flags, guard: passThrough, only, ownDrafts: true }));
     }

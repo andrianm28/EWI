@@ -249,7 +249,7 @@ module.exports = {
     // R3-3: impor file XLSX/CSV dengan pemetaan kolom (karyawan, jenjang, kamus, status lulus, hasil DNA)
     r.use('/imports', importRouter({ submodule: 'dna', stores, audit, flags }));
     // PK-U3: Paket DACUM (satu workbook mengisi jabatan, jenjang, job function, kamus, modul). Layar ada di Admin.
-    r.use('/dacum-package', dacumRouter({ stores, audit, flags, entitlements, guard: hr }));
+    r.use('/dacum-package', dacumRouter({ stores, audit, flags, entitlements, guard: hr, ai, aiConfig }));
 
     // --- Dashboard karier & gap (learner: dirinya, atasan: timnya, HR: semua) ---
     r.get('/employees', wrap(async (req, res) => {
