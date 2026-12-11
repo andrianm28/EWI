@@ -230,3 +230,27 @@ describe('kompetensi per jenjang (T4)', () => {
     expect(out.plan.competencies.update.map((u) => [u.id, u.patch.code])).toEqual([['cj', 'RC-J'], ['cs', 'RC-S']]);
   });
 });
+
+describe('temuan review egm diff (PK-U3)', () => {
+  it('jabatan berjenjang tetapi tidak ada nama jenjang paket yang cocok -> galat, bukan tambah 3 jenjang', () => {
+    const { pkg } = read(paketDasar({ jenjang: [['Jenjang', 'Program Wajib'], ['L1', 'basic'], ['L2', 'intermediate']] }));
+    const r = planPackage(pkg, snapshotAda());
+    expect(r.errors).toEqual(expect.arrayContaining([expect.objectContaining({ sheet: 'Jenjang', message: expect.stringContaining('tidak cocok dengan jenjang jabatan') })]));
+    expect(r.plan.levels.add).toEqual([]);
+  });
+
+  it('modul yang isinya sama dihitung "sama" dan tidak memberi peringatan modul bersama', () => {
+    const { pkg } = read(paketDasar());
+    const snap = snapshotAda({ modules: new Map([['ST-B1', { id: 'm1', name: 'Fondasi layanan', level: 'basic', stream: 'Specific Technical', objective: 'Memahami kontrak',
+      items: [{ kind: 'K', text: 'Isi kontrak SOW' }, { kind: 'S', text: 'Membaca SLA' }], jobRoles: [{ id: 'jr1', name: 'Engineer Layanan' }, { id: 'jr9', name: 'Sales' }] }]]) });
+    const r = planPackage(pkg, snap);
+    expect(r.summary.modules).toEqual({ created: 1, updated: 0, unchanged: 1 });
+    expect(r.warnings.filter((w) => w.sheet === 'Modul')).toEqual([]);
+  });
+
+  it('Deskripsi jabatan berbeda -> peringatan', () => {
+    const sheets = paketDasar().map((s) => (s.name === 'Jabatan' ? sheet('Jabatan', [['Job Role', 'Divisi', 'Deskripsi'], ['Engineer Layanan', 'Service Delivery', 'Deskripsi baru']]) : s));
+    const r = planPackage(read(sheets).pkg, snapshotAda());
+    expect(r.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ sheet: 'Jabatan', message: expect.stringContaining('Deskripsi') })]));
+  });
+});
