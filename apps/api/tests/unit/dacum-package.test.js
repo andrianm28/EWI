@@ -211,7 +211,7 @@ describe('planPackage: jabatan yang sudah ada', () => {
 });
 
 describe('kompetensi per jenjang (T4)', () => {
-  const kamus = (rows) => paketDasar({ kamus: [['Kode', 'Kompetensi', 'Jenjang', 'Level Program'], ...rows] })
+  const kamus = (rows) => paketDasar({ kamus: [['Kode', 'Kompetensi', 'Jenjang', 'Level Program'], ...rows], modul: [['Kode Modul', 'Tipe Butir', 'Butir']] })
   it('nama sama di jenjang berbeda diterima; di jenjang sama ditolak', () => {
     expect(readPackage(kamus([['RC-J', 'Analisis akar masalah', 'Junior', 'advanced'], ['RC-S', 'Analisis akar masalah', 'Senior', 'advanced']])).errors).toEqual([]);
     expect(readPackage(kamus([['RC-J', 'Analisis akar masalah', 'Junior', 'advanced'], ['RC-S', 'Analisis akar masalah', 'junior', 'advanced']])).errors)

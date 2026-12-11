@@ -183,8 +183,10 @@ function readPackage(sheets, opts = {}) {
       if (codes.has(lower(code))) { err('kamus', r.row, `Kode ${code} muncul lebih dari sekali`); continue; }
       codes.add(lower(code));
       if (name.length > 255) { err('kamus', r.row, 'Kompetensi maksimal 255 karakter'); continue; }
-      if (names.has(lower(name))) { err('kamus', r.row, `Kompetensi "${name}" muncul lebih dari sekali`); continue; }
-      names.add(lower(name));
+      // T4: nama yang sama boleh dipakai satu kompetensi per jenjang
+      const nameKey = `${lower(name)}|${lower(r.careerLevel)}`;
+      if (names.has(nameKey)) { err('kamus', r.row, `Kompetensi "${name}" muncul lebih dari sekali${v.blank(r.careerLevel) ? '' : ' di jenjang yang sama'}`); continue; }
+      names.add(nameKey);
       const kind = v.blank(r.kind) ? 'job' : v.choice(r.kind, COMP.KIND_CHOICES);
       if (!kind) { err('kamus', r.row, 'Jenis harus jabatan atau inti'); continue; }
       const programTier = v.blank(r.programTier) ? null : v.choice(r.programTier, TIER_CHOICES);
@@ -316,7 +318,9 @@ function planPackage(pkg, snap) {
 
   // --- Kompetensi ---
   const byCode = new Map(snap.competencies.filter((c) => c.code).map((c) => [lower(c.code), c]));
-  const byName = new Map(snap.competencies.map((c) => [lower(c.name), c]));
+  // nama + jenjang (T4: satu kompetensi bernama sama per jenjang)
+  const nameKey = (name, levelId) => `${lower(name)}|${levelId || ''}`;
+  const byName = new Map(snap.competencies.map((c) => [nameKey(c.name, c.careerLevelId), c]));
   const levelName = (id) => (existing.find((l) => l.id === id) || {}).name;
   let assessedChanged = 0;
   const status = new Map();
@@ -333,10 +337,10 @@ function planPackage(pkg, snap) {
     if (c.kind === 'core' && c.jobFunctions) err('Kamus', c.row, 'Job Function hanya untuk kompetensi jabatan');
     let found = byCode.get(lower(c.code)); let byNameMatch = false;
     if (!found) {
-      const n = byName.get(lower(c.name));
+      const n = byName.get(nameKey(c.name, levelId));
       if (n && n.code) err('Kamus', c.row, `Kompetensi "${c.name}" sudah ada dengan kode ${n.code}; ubah kodenya lewat layar kamus`);
       else if (n) { found = n; byNameMatch = true; }
-    } else if (lower(found.name) !== lower(c.name) && byName.has(lower(c.name)) && byName.get(lower(c.name)).id !== found.id) {
+    } else if (lower(found.name) !== lower(c.name) && byName.has(nameKey(c.name, levelId)) && byName.get(nameKey(c.name, levelId)).id !== found.id) {
       err('Kamus', c.row, `Kompetensi "${c.name}" sudah ada dengan kode lain; nama tidak bisa dipakai dua kompetensi`);
     }
     if (found) {
