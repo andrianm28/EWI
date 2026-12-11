@@ -240,10 +240,10 @@ run('Admin Tenant B11 (Postgres)', () => {
   it('impor kamus per jabatan dan KPI per periode, dengan sumber dan waktu unggah di ringkasan', async () => {
     // Tenant A hanya berlangganan dna: impor tna ditolak, dna terbuka walau flag module.dna mati
     expect((await get('/imports/tna/templates')).body.error.code).toBe('NOT_ENTITLED');
-    expect((await get('/imports/dna/templates')).body.data.map((k) => k.key)).toEqual(['dna_competencies']);
-    // jenis lain (karyawan, hasil DNA individu) tidak dibuka di layar admin
-    expect((await upload('dna', 'employees', 'k.csv', ['ID Karyawan,Nama,Email', 'E-77,Nn,nn@b11.test'])).status).toBe(404);
-    expect((await upload('dna', 'dna_results', 'h.csv', ['ID Karyawan,Kompetensi,Skor', 'E-2,X,3'])).status).toBe(404);
+    // PK-U4 (D4): semua jenis impor submodul terbuka di layar admin, termasuk karyawan dan hasil DNA individu
+    expect((await get('/imports/dna/templates')).body.data.map((k) => k.key)).toEqual(expect.arrayContaining(['dna_job_levels', 'employees', 'dna_competencies', 'dna_completions', 'dna_results', 'catalog_courses', 'catalog_completions']));
+    expect((await upload('dna', 'employees', 'k.csv', ['ID Karyawan,Nama,Email', 'E-77,Nn,nn@b11.test'])).status).toBe(201);
+    expect((await upload('dna', 'dna_results', 'h.csv', ['ID Karyawan,Kompetensi,Skor', 'E-2,X,3'])).status).toBe(201);
     // B2: perubahan peran (learner -> supervisor di test sebelumnya) menutup sesi lama; staf masuk lagi sebagai supervisor
     tok.staf = await tokens.sign({ id: id.staf, tenantId: A.id, role: 'supervisor', email: 'staf@b11.test' });
     expect((await get('/imports/dna/templates', 'staf')).status).toBe(403);
@@ -274,7 +274,7 @@ run('Admin Tenant B11 (Postgres)', () => {
     // KPI/OKR per periode (butuh entitlement tna)
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:a, 'tna')`, { replacements: { a: A.id } });
     const perf = await upload('tna', 'tna_performance', 'okr_q4_2026.csv', ['ID Karyawan,Jenis Metrik,Nama Metrik,Target,Realisasi', 'E-2,okr,MTTR insiden P1,90,72', 'E-2,okr,Kepatuhan SLA,95,97']);
-    expect((await upload('tna', 'employees', 'k.csv', ['ID Karyawan,Nama,Email', 'E-77,Nn,nn@b11.test'])).status).toBe(404);
+    expect((await upload('tna', 'employees', 'k.csv', ['ID Karyawan,Nama,Email', 'E-77,Nn,nn@b11.test'])).status).toBe(201);
     const pdone = await request(app).post(`${BASE}/imports/tna/batches/${perf.body.data.id}/commit`).set(as('admin')).send({ options: { period: '2026-Q4', source: 'HRIS' } });
     expect(pdone.body.data.result).toMatchObject({ imported: 2, red: 1 });
     sum = (await get('/imports/summary')).body.data;
@@ -294,7 +294,7 @@ run('Admin Tenant B11 (Postgres)', () => {
     expect(b.elitementor).toMatchObject({ status: 'belum_dikonfigurasi', organizationMapped: false });
   });
 
-  it('riwayat batch: jenis di luar daftar dan unggahan orang lain yang belum disimpan tidak terlihat', async () => {
+  it('riwayat batch: unggahan orang lain yang belum disimpan tidak terlihat (PK-U4: semua jenis terbuka)', async () => {
     const mk = async (kind, submodule, by) => {
       const [[row]] = await db.query(
         `INSERT INTO import_batches (id, tenant_id, submodule, kind, filename, row_count, headers, rows, mapping, created_by)
@@ -307,9 +307,9 @@ run('Admin Tenant B11 (Postgres)', () => {
     const milikSendiri = await mk('dna_competencies', 'dna', id.admin);
     const ids = (await get('/imports/dna/batches')).body.data.map((b) => b.id);
     expect(ids).toContain(milikSendiri);
-    expect(ids).not.toContain(hasil);
+    expect(ids).toContain(hasil);
     expect(ids).not.toContain(milikEta);
-    expect((await get(`/imports/dna/batches/${hasil}`)).status).toBe(404);
+    expect((await get(`/imports/dna/batches/${hasil}`)).status).toBe(200);
     expect((await get(`/imports/dna/batches/${milikEta}`)).status).toBe(404);
     expect((await post(`/imports/dna/batches/${milikEta}/commit`, {})).status).toBe(404);
     expect((await get(`/imports/dna/batches/${milikSendiri}`)).status).toBe(200);
@@ -338,6 +338,64 @@ run('Admin Tenant B11 (Postgres)', () => {
     expect((await request(app).get('/api/dna/imports/templates').set(as('stafB'))).status).toBe(403);
   });
 
+  describe('PK-U4: semua impor di Admin (urutan langkah, pilihan, undangan)', () => {
+    it('ringkasan membawa langkah impor berurutan dengan area submodul yang terbuka', async () => {
+      const steps = (await get('/imports/summary', 'adminB')).body.data.steps;
+      // full_suite, flag dna.development mati: Job function tidak tampil
+      expect(steps.map((x) => [x.no, x.key, x.area])).toEqual([
+        ['1.1', 'dna_job_levels', 'dna'], ['1.3', 'dna_competencies', 'dna'], ['1.4', 'li_modules', 'li'],
+        ['2.1', 'catalog_courses', 'tna'], ['3.1', 'employees', 'tna'], ['4.1', 'tna_performance', 'tna'],
+        ['5.1', 'dna_results', 'dna'], ['5.2', 'dna_completions', 'dna'], ['5.3', 'catalog_completions', 'tna'],
+        ['6.1', 'cca_program_results', 'cca'], ['6.2', 'lim_measurements', 'lim'],
+      ]);
+      expect(steps[0]).toMatchObject({ label: 'Jenjang & program', description: expect.any(String), lastImport: null });
+      await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:b, 'dna.development', true)`, { replacements: { b: B.id } });
+      expect((await get('/imports/summary', 'adminB')).body.data.steps.map((x) => x.no)).toContain('1.2');
+      // impor yang disimpan tampil sebagai berkas terakhir langkahnya
+      const up = await upload('dna', 'dna_job_levels', 'jenjang.csv', ['Job Role,Jenjang,Urutan', 'Jabatan C,Junior,1'], 'adminB');
+      expect(up.status).toBe(201);
+      expect((await post(`/imports/dna/batches/${up.body.data.id}/commit`, {}, 'adminB')).status).toBe(200);
+      const s11 = (await get('/imports/summary', 'adminB')).body.data.steps.find((x) => x.key === 'dna_job_levels');
+      expect(s11.lastImport).toMatchObject({ batchId: up.body.data.id, filename: 'jenjang.csv', imported: 1, uploadedByName: 'adminB' });
+      // tenant A (dna + tna saja): tanpa Library modul, Hasil program
+      const keysA = (await get('/imports/summary')).body.data.steps.map((x) => x.key);
+      expect(keysA).not.toContain('li_modules');
+      expect(keysA).not.toContain('cca_program_results');
+      expect(keysA).toContain('employees');
+    });
+
+    it('semua area impor terbuka bagi admin: li, cca, lim; HR tanpa peran admin ditolak', async () => {
+      for (const sm of ['li', 'cca', 'lim', 'tna', 'dna']) expect((await get(`/imports/${sm}/templates`, 'adminB')).status).toBe(200);
+      expect((await get('/imports/cca/templates', 'adminB')).body.data.map((k) => k.key)).toEqual(expect.arrayContaining(['cca_program_results', 'employees', 'dna_job_levels']));
+      expect((await get('/imports/li/templates', 'hrB')).status).toBe(403);
+    });
+
+    it('pilihan program, rencana, dan proyek untuk isian impor (nama dan id saja)', async () => {
+      await db.query(`INSERT INTO lna_projects (tenant_id, name, status) VALUES (:b, 'Pilot L1', 'active')`, { replacements: { b: B.id } });
+      await db.query(`INSERT INTO lim_plans (tenant_id, title) VALUES (:b, 'Rencana RCA')`, { replacements: { b: B.id } });
+      const c = (await get('/imports/choices', 'adminB')).body.data;
+      expect(c.projects).toEqual([{ id: expect.any(String), name: 'Pilot L1' }]);
+      expect(c.plans).toEqual([{ id: expect.any(String), name: 'Rencana RCA' }]);
+      expect(c.programs).toEqual([]);
+      // tenant A tanpa lim/cca: bagian itu kosong, proyek tenant B tidak bocor
+      const a = (await get('/imports/choices')).body.data;
+      expect(a).toMatchObject({ plans: [], programs: [] });
+      expect(a.projects.map((p) => p.name)).not.toContain('Pilot L1');
+    });
+
+    it('kirim undangan ke karyawan yang belum pernah masuk dari layar admin', async () => {
+      const before = mailer.sent.length;
+      const res = await post('/invitations/pending', {}, 'adminB');
+      expect(res.status).toBe(201);
+      expect(res.body.data.sent).toBeGreaterThanOrEqual(1);
+      expect(mailer.sent.length - before).toBe(res.body.data.sent);
+      expect(mailer.sent.slice(before).map((m) => m.to)).not.toContain('adminB@b11.test');
+      const log = await audits(B.id, 'invitation');
+      expect(log.at(-1).meta).toMatchObject({ count: res.body.data.sent, via: 'tenant-admin' });
+      expect((await post('/invitations/pending', {}, 'hrB')).status).toBe(403);
+    });
+  });
+
   describe('triase review egm 19 Nov', () => {
     it('CD-8/IR-2: atasan yang perannya diganti kehilangan izin temuan di luar pelatihan, dan pencabutannya tercatat', async () => {
       await addUser(A.id, 'spvLama', 'supervisor');
@@ -353,7 +411,8 @@ run('Admin Tenant B11 (Postgres)', () => {
       expect(await stores.tna.hasNonTrainingGrant(A.id, id.spvLama)).toBe(false);
     });
 
-    it('CD-10: riwayat batch admin tidak tertutup oleh lebih dari 100 batch HR yang lebih baru', async () => {
+    // PK-U4: semua jenis terbuka di admin, jadi batas 100 dijaga dengan menyaring draf orang lain di SQL
+    it('CD-10: riwayat batch admin tidak tertutup oleh lebih dari 100 draf HR yang lebih baru', async () => {
       const [[own]] = await db.query(
         `INSERT INTO import_batches (id, tenant_id, submodule, kind, filename, row_count, headers, rows, mapping, created_by, created_at)
          VALUES (gen_random_uuid(), :t, 'dna', 'dna_competencies', 'lama.xlsx', 0, '[]', '[]', '{}', :by, now() - interval '1 day') RETURNING id`,
@@ -361,7 +420,7 @@ run('Admin Tenant B11 (Postgres)', () => {
       await db.query(
         `INSERT INTO import_batches (id, tenant_id, submodule, kind, filename, row_count, headers, rows, mapping, created_by)
          SELECT gen_random_uuid(), :t, 'dna', 'employees', 'k.csv', 0, '[]', '[]', '{}', :by FROM generate_series(1, 105)`,
-        { replacements: { t: A.id, by: id.admin } });
+        { replacements: { t: A.id, by: id.hrA } });
       expect((await get('/imports/dna/batches')).body.data.map((b) => b.id)).toContain(own.id);
     });
 
