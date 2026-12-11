@@ -104,7 +104,15 @@ _Avoid_: Admin ETA (nama lama di kode: `eta_admin`), superuser
 
 **Admin Tenant**:
 Orang di perusahaan klien yang menyiapkan tenantnya sendiri: pengguna dan peran, jabatan, dan impor data.
+Sejak PK-U4 (keputusan D4, UAT 11 Des) semua **Impor data** hanya ada di layar Admin › Impor data & integrasi, berurutan
+langkah 1.1–6.2 dengan prasyarat. Admin Tenant mengimpor data karyawan dan hasil penilaian untuk seluruh tenant: ini
+pengecualian RG-3 yang disengaja (data masuk, bukan dilihat). Halaman HR hanya dashboard dan aksi.
 _Avoid_: admin HR, admin klien
+
+**Impor data**:
+Satu langkah unggah berkas (xlsx/csv) → petakan kolom → periksa → simpan untuk satu jenis data, di layar Admin.
+Satu jenis hanya disimpan satu proses sekaligus per tenant (klaim berpagar).
+_Avoid_: upload, panel impor HR
 
 **Modul tenant**:
 Satu dari delapan modul ELGOS (misalnya Training Needs) yang dinyalakan atau dimatikan Super Admin untuk satu tenant.

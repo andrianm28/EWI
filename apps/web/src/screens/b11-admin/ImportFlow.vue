@@ -18,6 +18,8 @@ const props = defineProps<{
   /** id teks prasyarat langkah, dihubungkan ke tombol Pilih berkas */
   describedBy?: string
   disabledReason?: string
+  /** nama langkah, ditambahkan tersembunyi ke tombol yang berulang di tiap langkah (Pilih berkas, Unduh) */
+  label?: string
 }>()
 const emit = defineEmits<{ imported: [] }>()
 
@@ -32,7 +34,7 @@ const notice = ref('')
 const busy = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const inputId = computed(() => `impor-berkas-${props.kind}`)
-const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.')
+const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Muat ulang halaman lalu coba lagi.')
 // isian jenis yang diisi di layar ini (yang `internal` diisi induk lewat props.options)
 const ownOptions = computed<ImportOption[]>(() => (meta.value?.options ?? []).filter((o) => !(props.options && o.key in props.options)))
 const allOptions = computed(() => ({ ...own.value, ...(props.options ?? {}) }))
@@ -49,15 +51,19 @@ function preset() {
   const out: Record<string, string> = {}
   for (const o of ownOptions.value) {
     const list = listFor(o)
-    out[o.key] = list && list.length === 1 && o.type !== 'project' ? list[0]!.value : ''
+    // isian yang sudah diketik admin tidak ditimpa saat daftar pilihan datang belakangan
+    out[o.key] = own.value[o.key] || (list && list.length === 1 && o.type !== 'project' ? list[0]!.value : '')
   }
   own.value = out
 }
 
-async function run(fn: () => Promise<void>) {
+// proses yang sedang berjalan diumumkan lewat role="status" yang sama dengan hasil (modern-web-guidance: forms)
+const working = ref('')
+async function run(fn: () => Promise<void>, label = '') {
   errors.value = []
   busy.value = true
-  try { await fn() } catch (e) { errors.value = [{ message: fail(e) }] } finally { busy.value = false }
+  working.value = label
+  try { await fn() } catch (e) { errors.value = [{ message: fail(e) }] } finally { busy.value = false; working.value = '' }
 }
 async function loadMeta() {
   meta.value = (await tenantAdmin.importKinds(props.area)).data.find((k) => k.key === props.kind) ?? null
@@ -84,17 +90,18 @@ const onFile = (ev: Event) => run(async () => {
   preview.value = null
   picked.value = file.name
   if (!meta.value) await loadMeta()
+  if (!meta.value) throw new Error('jenis tidak tersedia')
   batch.value = (await tenantAdmin.upload(props.area, props.kind, file)).data
   mapping.value = { ...batch.value.mapping }
-})
-const check = () => run(async () => { preview.value = (await tenantAdmin.preview(props.area, batch.value!.id, mapping.value, allOptions.value)).data })
+}, 'Mengunggah dan membaca berkas…')
+const check = () => run(async () => { preview.value = (await tenantAdmin.preview(props.area, batch.value!.id, mapping.value, allOptions.value)).data }, 'Memeriksa baris…')
 const save = () => run(async () => {
   const saved = (await tenantAdmin.commit(props.area, batch.value!.id, mapping.value, allOptions.value)).data
   const r = saved.result
   notice.value = `${r?.imported ?? 0} baris disimpan dari ${saved.filename}${r?.rejectedCount ? `, ${r.rejectedCount} baris dilewati` : ''}.`
   reset()
   emit('imported')
-})
+}, 'Menyimpan…')
 const mappedFields = computed(() => (meta.value?.fields ?? []).filter((f) => mapping.value[f.key]))
 const cell = (v: unknown) => (v === null || v === undefined || v === '' ? '–' : String(v))
 const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTemplate(props.area, props.kind, format))
@@ -103,13 +110,13 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
 <template>
   <div class="imp">
     <UiErrorSummary :errors="errors" />
-    <p class="imp__notice" role="status">{{ notice }}</p>
+    <p class="imp__notice" :class="{ 'imp__notice--busy': working }" role="status">{{ working || notice }}</p>
     <UiNote v-if="disabledReason" tone="warning">{{ disabledReason }}</UiNote>
     <template v-else>
       <div class="imp__row imp__tpl">
         <span class="el-muted">Templat:</span>
-        <UiButton variant="text" size="sm" icon="download" :disabled="busy" @click="download('xlsx')">Unduh XLSX</UiButton>
-        <UiButton variant="text" size="sm" icon="download" :disabled="busy" @click="download('csv')">Unduh CSV</UiButton>
+        <UiButton variant="text" size="sm" icon="download" :disabled="busy" @click="download('xlsx')">Unduh XLSX<span v-if="label" class="el-sr-only"> {{ label }}</span></UiButton>
+        <UiButton variant="text" size="sm" icon="download" :disabled="busy" @click="download('csv')">Unduh CSV<span v-if="label" class="el-sr-only"> {{ label }}</span></UiButton>
       </div>
 
       <div v-if="ownOptions.length" class="imp__opts">
@@ -127,7 +134,7 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
       <label class="el-label" :for="inputId">Berkas (.xlsx atau .csv)</label>
       <input :id="inputId" ref="fileInput" class="el-sr-only" tabindex="-1" type="file" accept=".xlsx,.csv" :disabled="busy" @change="onFile" />
       <div class="imp__row">
-        <UiButton variant="outlined" size="sm" icon="upload_file" :disabled="busy" :aria-describedby="describedBy" @click="choose">Pilih berkas</UiButton>
+        <UiButton variant="outlined" size="sm" icon="upload_file" :disabled="busy" :aria-describedby="describedBy" @click="choose">Pilih berkas<span v-if="label" class="el-sr-only"> {{ label }}</span></UiButton>
         <span class="el-muted imp__file">{{ picked || 'Belum ada berkas dipilih' }}</span>
       </div>
 
@@ -178,6 +185,7 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
 .imp__file { overflow-wrap: anywhere; }
 .imp__notice { color: var(--el-success); font-weight: 500; margin: 0 0 8px; }
 .imp__notice:empty { display: none; }
+.imp__notice--busy { color: var(--el-on-surface-variant); font-weight: 400; }
 .imp__opts { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 12px; }
 .imp__map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; }
 .imp__map .el-input, .imp__opt .el-input { height: 40px; width: 100%; }

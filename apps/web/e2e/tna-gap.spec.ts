@@ -245,7 +245,7 @@ test('flag penugasan mati: detail gap tanpa formulir penugasan', async ({ page }
 })
 
 // Paritas P5 (docs/designs/paritas-mockup/p5-lna.md)
-// ImportPanel bersama (B0 kode bersama) dikecualikan; lihat p5-lna.md "Tidak dikerjakan"
+// PK-U4: ImportPanel dihapus (impor di Admin), jadi tidak ada lagi pengecualian gaya
 test('P5 TN-2: papan menyala, pengelolaan TNA pindah ke /tna/kelola lewat tautan Kelola TNA, tanpa gaya Tailwind', async ({ page }) => {
   await setup(page, { flags: BOARD })
   await page.goto('/tna')

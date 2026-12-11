@@ -6,6 +6,11 @@ const { forbidden } = require('../errors');
  * { tenantFlag: false }: satu-satunya pengecualian aturan 3 (B11 Admin Tenant menyiapkan data sebelum modul
  * dinyalakan saat Go/No-Go). Entitlement tetap wajib dan saklar darurat global (R2-1) tetap dihormati.
  */
+async function killSwitchOn(flags, tenantId, submodule) {
+  const flag = (await flags.detail(tenantId)).find((f) => f.key === `module.${submodule}`);
+  return Boolean(flag && flag.killSwitch);
+}
+
 function requireSubmodule(submodule, { entitlements, flags }, { tenantFlag = true } = {}) {
   const label = submodule.toUpperCase();
   return async (req, _res, next) => {
@@ -19,8 +24,7 @@ function requireSubmodule(submodule, { entitlements, flags }, { tenantFlag = tru
         }
         return next();
       }
-      const flag = (await flags.detail(req.tenantId)).find((f) => f.key === `module.${submodule}`);
-      if (flag && flag.killSwitch) return next(forbidden('FEATURE_DISABLED', `${label} sedang dimatikan sementara oleh ETA`));
+      if (await killSwitchOn(flags, req.tenantId, submodule)) return next(forbidden('FEATURE_DISABLED', `${label} sedang dimatikan sementara oleh ETA`));
       return next();
     } catch (e) { return next(e); }
   };
@@ -36,9 +40,7 @@ async function submoduleActive({ entitlements, flags }, tenantId, submodule) {
  * saklar darurat global modul tidak menyala. Dipakai ringkasan langkah impor Admin untuk memilih area rute.
  */
 async function submoduleOpenForAdmin({ entitlements, flags }, tenantId, submodule) {
-  if (!(await entitlements.has(tenantId, submodule))) return false;
-  const flag = (await flags.detail(tenantId)).find((f) => f.key === `module.${submodule}`);
-  return !(flag && flag.killSwitch);
+  return (await entitlements.has(tenantId, submodule)) && !(await killSwitchOn(flags, tenantId, submodule));
 }
 
 module.exports = { requireSubmodule, submoduleActive, submoduleOpenForAdmin };

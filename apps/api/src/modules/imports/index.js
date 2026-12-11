@@ -57,6 +57,9 @@ function kindView(kind, on) {
  * configOnlyFor: daftar peran aktif yang hanya boleh memakai jenis `configData` (PK-U4: Super Admin di layar Admin).
  *       Fail closed: jenis tanpa `configData: true` (data karyawan) dijawab 403 di semua rute, termasuk templat dan batch.
  */
+/** PK-U4: jenis yang boleh dipakai peran konfigurasi saja (Super Admin): hanya data konfigurasi, fail closed. */
+const configKind = (key) => Boolean(getKind(key) && getKind(key).configData === true);
+
 function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts = false, configOnlyFor = null }) {
   const r = express.Router();
   const kinds = KINDS.filter((k) => k.submodules.includes(submodule) && (!only || only.includes(k.key)));
@@ -65,7 +68,7 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
   r.use(guard || requireRole(ROLES.HR_ADMIN));
   const configOnly = (req) => Boolean(configOnlyFor && configOnlyFor.includes(req.user.role));
   const privateKind = () => forbidden('EMPLOYEE_CONTENT_PRIVATE', 'Isi data karyawan tidak dibuka untuk Super Admin');
-  const permitted = (req, key) => !configOnly(req) || Boolean(getKind(key) && getKind(key).configData === true);
+  const permitted = (req, key) => !configOnly(req) || configKind(key);
   const visible = (req, b) => allowed.has(b.kind) && permitted(req, b.kind) && (!ownDrafts || b.status !== 'uploaded' || b.createdBy === req.user.id);
 
   async function enabled(req) {
@@ -151,13 +154,15 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
   }));
 
   // PK-U4 (U-10): klaim -> validasi ulang -> simpan -> tandai tersimpan dengan pagar token klaim. Galat apa pun setelah
-  // klaim melepas klaim (bersyarat token). Jenis allOrNothing eksklusif per tenant+jenis (dua batch tidak saling timpa).
+  // klaim melepas klaim (bersyarat token). Semua jenis eksklusif per tenant+jenis: dua admin dengan batch berbeda dari
+  // berkas yang sama tidak menyimpan bersamaan (riwayat draf hanya terlihat oleh pengunggahnya).
   r.post('/batches/:id/commit', wrap(async (req, res) => {
     const b = await loadBatch(req);
     if (b.status !== 'uploaded') throw new HttpError(409, 'INVALID_STATE', 'Impor ini sudah disimpan');
-    const claim = await stores.imports.claim(req.tenantId, b.id, req.user.id, { exclusive: Boolean(getKind(b.kind)?.allOrNothing) });
+    const claim = await stores.imports.claim(req.tenantId, b.id, req.user.id, { exclusive: true });
     if (!claim.ok) {
       if (claim.reason === 'committed') throw new HttpError(409, 'INVALID_STATE', 'Impor ini sudah disimpan');
+      if (claim.reason === 'missing') throw notFound('Impor tidak ditemukan');
       throw new HttpError(409, 'IMPORT_BUSY', 'Impor jenis ini sedang disimpan. Tunggu sebentar, lalu coba lagi.');
     }
     let saved = null;
@@ -170,10 +175,13 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
       const summary = await commitRows(kind, accepted, { stores, tenantId: req.tenantId, options, batchId: b.id, user: req.user, audit: boundAudit });
       const result = { imported: accepted.length, rejectedCount: rejected.length, rejected: rejected.slice(0, MAX_REJECTED).map(({ row, reason }) => ({ row, reason })), ...summary };
       saved = await stores.imports.markCommitted(req.tenantId, b.id, req.user.id, claim.claimedAt, { mapping, options, result });
-      if (!saved) throw new HttpError(409, 'IMPORT_BUSY', 'Penyimpanan impor ini diambil alih karena terlalu lama. Periksa riwayat impor sebelum mencoba lagi.');
-      await audit.record(req, 'create', `import.${kind.key}`, { batchId: b.id, filename: b.filename, imported: accepted.length, rejected: rejected.length });
+      if (!saved) throw new HttpError(409, 'IMPORT_BUSY', 'Penyimpanan impor ini diambil alih karena terlalu lama. Muat ulang halaman dan periksa status Terimpor di langkah ini sebelum mencoba lagi.');
+      // Batch sudah tersimpan: galat audit tidak boleh membuat klien mengira penyimpanan gagal lalu mengulang
+      await audit.record(req, 'create', `import.${kind.key}`, { batchId: b.id, filename: b.filename, imported: accepted.length, rejected: rejected.length })
+        .catch((e) => console.error(`[imports] audit simpan batch ${b.id} gagal: ${e.message}`));
     } finally {
-      if (!saved) await stores.imports.release(req.tenantId, b.id, req.user.id, claim.claimedAt);
+      // Galat pelepasan tidak boleh menutupi galat asli (mis. 400 validasi); klaim tetap kedaluwarsa sendiri setelah lease
+      if (!saved) await stores.imports.release(req.tenantId, b.id, req.user.id, claim.claimedAt).catch((e) => console.error(`[imports] lepas klaim batch ${b.id} gagal: ${e.message}`));
     }
     res.json({ data: batchSummary(saved) });
   }));
@@ -181,4 +189,4 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
   return r;
 }
 
-module.exports = { importRouter };
+module.exports = { importRouter, configKind };

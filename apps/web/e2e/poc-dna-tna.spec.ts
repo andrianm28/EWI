@@ -95,6 +95,9 @@ test('HR yang juga Admin tenant: "Kelola data di Admin" mengganti tampilan lalu 
   await expect(page).toHaveURL(/\/admin\/impor#cfg-kamus$/)
   expect(switched).toEqual([{ role: 'tenant_admin' }])
   await expect(page.getByTestId('cfg-kamus')).toBeVisible()
+  // fokus pindah ke judul kartu (tombol asal sudah hilang setelah ganti tampilan); hash kartu tidak membuka lipatan langkah
+  await expect(page.getByRole('heading', { name: '1. Model kompetensi' })).toBeFocused()
+  await expect(page.locator('#impor-dna_job_levels')).not.toHaveAttribute('open', '')
   await expect(page.getByTestId('langkah-dna_job_levels')).toContainText('1.1 Jenjang & program')
 })
 

@@ -520,3 +520,10 @@ describe('PK-U7 template dan pemetaan kinerja (F2-F4)', () => {
     expect(jm[2]).toMatch(/kosong = okr/i);
   });
 });
+
+describe('PK-U4: configKind (aturan tunggal Super Admin untuk importRouter dan ringkasan langkah)', () => {
+  const { configKind } = require('../../src/modules/imports');
+  it('jenis konfigurasi boleh, isi karyawan dan jenis tak dikenal ditolak (fail closed)', () => {
+    expect(['dna_competencies', 'catalog_courses', 'employees', 'dna_results', 'tidak_ada'].map(configKind)).toEqual([true, true, false, false, false]);
+  });
+});

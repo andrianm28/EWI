@@ -25,7 +25,7 @@ const last = computed(() => props.step.lastImport)
     <details :id="`impor-${step.key}`" class="adm__fold">
       <summary>Impor berkas <span class="el-sr-only">{{ step.label }}</span></summary>
       <slot />
-      <ImportFlow :area="step.area" :kind="step.key" :options="options" :choices="choices" :described-by="`prasyarat-${step.key}`" :disabled-reason="disabledReason" @imported="$emit('imported')" />
+      <ImportFlow :area="step.area" :kind="step.key" :label="step.label" :options="options" :choices="choices" :described-by="`prasyarat-${step.key}`" :disabled-reason="disabledReason" @imported="$emit('imported')" />
     </details>
   </section>
 </template>

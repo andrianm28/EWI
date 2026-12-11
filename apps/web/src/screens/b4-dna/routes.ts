@@ -1,6 +1,6 @@
 // B4 Developmental Needs (spek: docs/designs/b4-developmental-needs.md). Menggantikan screens/legacy-dna.
-// Halaman POC lama (impor, gap per karyawan, mulai wawancara) tetap di /m/dna (`dna-poc`) sampai penggantinya
-// terpasang: B8 `my` untuk karyawan dan B11 `cfg` untuk impor. Pemilik rute ini menghapus `dna-poc` saat itu.
+// Halaman POC lama (gap per karyawan, mulai wawancara) tetap di /m/dna (`dna-poc`) sampai B8 `my` menggantikannya.
+// Impor sudah pindah ke B11 `cfg` (PK-U4, D4 UAT 11 Des); halaman ini hanya menautkan ke sana.
 import type { RouteRecordRaw } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import type { ViewKey } from '@/shell/views'

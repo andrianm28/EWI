@@ -41,7 +41,7 @@ export interface ImportChoices { projects: { id: string; name: string }[]; progr
 export const SOURCE_LABEL: Record<string, string> = { berkas: 'Berkas', hris: 'HRIS', okr: 'Sistem OKR', dacum: 'DACUM', hr_rule: 'Aturan HR', cca: 'Core Competencies', both: 'DACUM dan Core Competencies' }
 
 const token = () => useSessionStore().token
-const kindCache = new Map<ImportArea, Promise<{ data: ImportKind[] }>>()
+const kindCache = new Map<string, Promise<{ data: ImportKind[] }>>()
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(`${ROOT}${path}`, init, token())
 const send = <T>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -56,17 +56,19 @@ export const tenantAdmin = {
   updateJobRole: (id: string, body: { name?: string; division?: string | null }) => send<{ data: JobRole }>('PATCH', `/job-roles/${id}`, body),
   competencies: (id: string) => call<{ data: Competency[] }>(`/job-roles/${id}/competencies`),
   importSummary: () => call<{ data: ImportSummary }>('/imports/summary'),
-  // alur impor yang sama dengan rute HR lama, lewat gerbang Admin Tenant. Jenis per area disimpan sekali per sesi halaman.
+  // alur impor yang sama dengan rute HR lama, lewat gerbang Admin Tenant. Jenis per area disimpan per token: masuk,
+  // keluar, atau ganti tampilan memutar token, jadi daftar jenis milik peran/tenant lain tidak terbawa.
   importKinds(area: ImportArea) {
-    let p = kindCache.get(area)
+    const key = `${token() ?? ''}:${area}`
+    let p = kindCache.get(key)
     if (!p) {
+      if (kindCache.size > 20) kindCache.clear()
       p = call<{ data: ImportKind[] }>(`/imports/${area}/templates`)
-      p.catch(() => kindCache.delete(area))
-      kindCache.set(area, p)
+      p.catch(() => kindCache.delete(key))
+      kindCache.set(key, p)
     }
     return p
   },
-  clearKindCache: () => kindCache.clear(),
   importChoices: () => call<{ data: ImportChoices }>('/imports/choices'),
   invitePending: () => send<{ data: { sent: number } }>('POST', '/invitations/pending', {}),
   downloadTemplate: (area: ImportArea, kind: string, format: 'xlsx' | 'csv') =>

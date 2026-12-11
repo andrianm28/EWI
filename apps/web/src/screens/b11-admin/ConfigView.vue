@@ -69,9 +69,9 @@ function openFromHash(hash: string) {
   if (!id) return
   const el = document.getElementById(id)
   if (!el) return
-  const details = el instanceof HTMLDetailsElement ? el : el.querySelector('details')
-  if (details) details.open = true
-  const heading = (el.closest('section') ?? el).querySelector<HTMLElement>('h2, h3')
+  // hanya #impor-<jenis> membuka lipatan; #cfg-<kartu> cukup gulir dan fokus judul kartu
+  if (el instanceof HTMLDetailsElement) el.open = true
+  const heading = (el instanceof HTMLDetailsElement ? el.closest('section') : el)?.querySelector<HTMLElement>('h2, h3')
   el.scrollIntoView({ block: 'start' })
   heading?.focus({ preventScroll: true })
 }
@@ -133,10 +133,11 @@ async function invite() {
         </ol>
       </UiCard>
 
+      <UiNote v-if="!steps.length">Belum ada modul langganan yang datanya diimpor dari layar ini. Hubungi ETA untuk mengaktifkan modul.</UiNote>
       <div class="el-grid el-grid-2 adm__start adm__section">
         <template v-for="c in cards" :key="c.id">
           <UiCard v-if="c.steps.length || c.id === 'cfg-kamus' || c.id === 'cfg-kpi'" :id="c.id" :data-testid="c.id">
-            <h2 class="el-h3">{{ c.title }}</h2>
+            <h2 class="el-h3 adm__card-title" tabindex="-1">{{ c.title }}</h2>
             <p class="el-muted">{{ c.lead }}</p>
 
             <template v-if="c.id === 'cfg-kamus'">
@@ -148,7 +149,7 @@ async function invite() {
                   <UiChip :tone="m.status === 'terimpor' ? 'success' : 'neutral'">{{ m.status === 'terimpor' ? `Terimpor · ${m.competencyCount} kompetensi` : 'Belum diimpor' }}</UiChip>
                 </li>
               </ul>
-              <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan. Mulai dari langkah 1.1 Jenjang &amp; program.</p>
+              <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan.<template v-if="stepOf('dna_job_levels')"> Mulai dari langkah {{ stepOf('dna_job_levels')!.no }} {{ stepOf('dna_job_levels')!.label }}.</template></p>
               <section v-if="showDacum && DacumPackagePanel" class="adm__section" aria-label="Paket DACUM">
                 <p class="el-muted">Cara cepat: satu berkas Paket DACUM mengisi jabatan, jenjang, job function, kamus, dan modul sekaligus. Langkah terpisah di bawah tetap bisa dipakai.</p>
                 <component :is="DacumPackagePanel" @saved="load" />
@@ -225,4 +226,5 @@ async function invite() {
 .adm__notice { color: var(--el-success); font-weight: 500; margin: 4px 0 0; }
 .adm__notice:empty { display: none; }
 .adm__error { color: var(--el-error, #b3261e); margin: 4px 0 0; }
+.adm__card-title:focus { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 </style>

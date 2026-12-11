@@ -7,11 +7,10 @@ const { FLAGS, requireFlag } = require('../../core/flags');
 const { ROLES } = require('../../core/rbac/roles');
 const { denyEmployeeContent } = require('../../core/rbac');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
-const { RATE } = require('../../core/auth/email-link');
-const { importRouter } = require('../imports');
+const { RATE, sendPendingInvites } = require('../../core/auth/email-link');
+const { importRouter, configKind } = require('../imports');
 const { requireSubmodule, submoduleOpenForAdmin } = require('../../core/entitlement/guard');
 const { getKind } = require('../imports/kinds');
-const { sendPendingInvites } = require('../../core/auth/email-link');
 const { IMPORT_STEPS, IMPORT_AREAS, PACKAGE_KIND, PACKAGE_STEPS } = require('./import-steps');
 const { isUniqueViolation } = require('../../db/tenant-admin-stores');
 const { requireTenantAdmin, assignableRoles, roleLabel } = require('./access');
@@ -328,7 +327,7 @@ module.exports = {
       const steps = [];
       for (const step of IMPORT_STEPS) {
         const kind = getKind(step.key);
-        if (!kind || (configOnly && kind.configData !== true)) continue;
+        if (!kind || (configOnly && !configKind(step.key))) continue;
         if (kind.flag && !(await flags.isEnabled(req.tenantId, kind.flag))) continue;
         const area = step.areas.find((sm) => open[sm] && kind.submodules.includes(sm));
         if (!area) continue;

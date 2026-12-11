@@ -379,18 +379,18 @@ run('Impor file R3-3 (Postgres)', () => {
       expect((await commit('tna', bid)).body.error.code).toBe('INVALID_STATE');
     });
 
-    it('jenis allOrNothing eksklusif: batch kedua jenis yang sama tidak disimpan selama batch pertama diklaim', async () => {
+    it('U-10 dua admin, dua batch jenis sama: selama batch pertama diklaim, simpan batch kedua lewat rute 409 IMPORT_BUSY (semua jenis eksklusif)', async () => {
       const mk = async (name) => (await upload('tna', 'tna_performance', name, kinerja(name))).body.data.id;
       const [x, y] = [await mk('x.csv'), await mk('y.csv')];
       const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
       const cx = await stores.imports.claim(tenant.id, x, hr.id, { exclusive: true });
       expect(cx.ok).toBe(true);
-      expect(await stores.imports.claim(tenant.id, y, hr.id, { exclusive: true })).toEqual({ ok: false, reason: 'busy' });
-      // jenis tidak eksklusif (kinerja biasa) tetap boleh paralel
-      const cy = await stores.imports.claim(tenant.id, y, hr.id);
-      expect(cy.ok).toBe(true);
+      const busy = await commit('tna', y);
+      expect([busy.status, busy.body.error?.code]).toEqual([409, 'IMPORT_BUSY']);
+      const [[n]] = await db.query('SELECT count(*)::int AS n FROM lna_performance_records WHERE tenant_id = :t AND import_batch_id = :b', { replacements: { t: tenant.id, b: y } });
+      expect(n.n).toBe(0);
       await stores.imports.release(tenant.id, x, hr.id, cx.claimedAt);
-      await stores.imports.release(tenant.id, y, hr.id, cy.claimedAt);
+      expect((await commit('tna', y)).status).toBe(200);
     });
 
     it('galat validasi setelah klaim melepas klaim (batch bisa disimpan lagi setelah pemetaan diperbaiki)', async () => {

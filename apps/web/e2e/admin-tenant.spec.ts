@@ -250,7 +250,8 @@ test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DA
   await page.getByLabel('Impor kamus untuk jabatan').selectOption('j-2')
   const kamusStep = page.getByTestId('langkah-dna_competencies')
   // U-03: tombol "Pilih berkas" yang jelas; input asli tetap punya label untuk pembaca layar
-  await expect(kamusStep.getByRole('button', { name: 'Pilih berkas' })).toBeVisible()
+  await expect(kamusStep.getByRole('button', { name: 'Pilih berkas Kamus kompetensi', exact: true })).toBeVisible()
+  await expect(kamusStep.getByRole('button', { name: 'Unduh XLSX Kamus kompetensi', exact: true })).toBeVisible()
   await expect(kamusStep).toContainText('Belum ada berkas dipilih')
   const chooser = page.waitForEvent('filechooser')
   await kamusStep.getByRole('button', { name: 'Pilih berkas' }).click()

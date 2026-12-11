@@ -1576,13 +1576,11 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async update(tenantId, id, patch) {
       const sets = []; const rep = { tenantId, id };
-      for (const k of ['mapping', 'options', 'result', 'rows']) {
+      // PK-U4: hanya pemetaan/opsi draf. Status tersimpan hanya lewat markCommitted (berpagar klaim).
+      for (const k of ['mapping', 'options']) {
         if (patch[k] !== undefined) { sets.push(`${k} = CAST(:${k} AS jsonb)`); rep[k] = JSON.stringify(patch[k]); }
       }
-      if (patch.status) { sets.push('status = :status'); rep.status = patch.status; }
-      if (patch.committedAt) { sets.push('committed_at = :committedAt'); rep.committedAt = patch.committedAt; }
-      if (patch.committedBy) { sets.push('committed_by = :committedBy'); rep.committedBy = patch.committedBy; }
-      if (sets.length) await sequelize.query(`UPDATE import_batches SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id`, { replacements: rep });
+      if (sets.length) await sequelize.query(`UPDATE import_batches SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id AND status = 'uploaded'`, { replacements: rep });
       return imports.get(tenantId, id);
     },
   };
