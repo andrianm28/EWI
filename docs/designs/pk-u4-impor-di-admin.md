@@ -110,10 +110,10 @@ Perbaikan (migrasi kecil `20261211000400-import-batch-claim.js`, dengan `down`):
 
 1. `imports.claim(tenantId, id, userId, { exclusive })` dalam satu transaksi (koneksi yang sama): `pg_advisory_xact_lock(hashtext('import:' || tenant || ':' || kind))`
    lalu `UPDATE … SET claimed_by, claimed_at = now() WHERE tenant_id AND id AND status = 'uploaded' AND (claimed_at IS NULL OR claimed_at < now() - LEASE)`
-   ditambah, bila `exclusive` (kind `allOrNothing`), `NOT EXISTS` batch lain tenant+kind sama (`id <> :id`) yang `status = 'uploaded'` dan
+   ditambah, bila `exclusive` (rute commit: **semua jenis**, revisi review diff 11 Des), `NOT EXISTS` batch lain tenant+kind sama (`id <> :id`) yang `status = 'uploaded'` dan
    klaimnya masih hidup. Mengembalikan `{ ok: true, claimedAt }` atau `{ ok: false, reason: 'committed' | 'busy' }`.
 2. Urutan di rute commit: **klaim → `run()` (validasi ulang) → `commitRows` → tulis `committed` bersyarat** `WHERE status = 'uploaded' AND claimed_by = :me AND claimed_at = :claimedAt`
-   (token pagar). 0 baris → 409. Galat apa pun setelah klaim (validasi, `allOrNothing`, `commitRows`) → `imports.release(tenantId, id, claimedAt)` bersyarat token yang sama (`finally`).
+   (token pagar). 0 baris → 409. Galat apa pun setelah klaim (validasi, `allOrNothing`, `commitRows`) → `imports.release(tenantId, id, userId, claimedAt)` bersyarat token yang sama (`finally`).
 3. Klaim gagal → 409 `IMPORT_BUSY` "Impor jenis ini sedang disimpan. Tunggu sebentar, lalu coba lagi." (tanpa nama orang lain) atau 409 `INVALID_STATE` "Impor ini sudah disimpan".
 4. `LEASE` = 15 menit (impor terbesar yang diuji, 10 MB karyawan, selesai jauh di bawah itu; kedaluwarsa hanya untuk proses yang mati).
 5. `batchSummary` tidak berubah (`committedAt` tetap hanya diisi saat `committed`).
@@ -214,3 +214,25 @@ sementara etavm2 + validasi panduan UAT semua peran (aturan user 11 Des).
 | DC-F12: kompetensi inti tidak punya layar | **Perbaiki**: pilihan "Kompetensi inti (semua jabatan)" di 1.3 |
 | IR-F1: kartu vs langkah | **Perbaiki**: tabel 2.1 |
 | IR-F9/F10/F11/F12 | **Perbaiki**: hash, `hasAnyRole`, helper regresi, path test, `lastImport` per kind |
+
+## 9. Review egm diff + code review (11 Des, codebase-details, implementation-readiness, standards, spec)
+
+| Temuan | Keputusan |
+| --- | --- |
+| IR-1: U-10 tidak tertutup: dua admin, dua batch berkas sama (draf hanya terlihat pengunggahnya) tersimpan ganda | **Perbaiki**: semua jenis eksklusif per tenant+jenis (§3.3 diperbarui, menggantikan "eksklusif hanya `allOrNothing`" di §8); test rute merah dulu. Unggah ulang berurutan berkas yang sama tetap ganda: **tunda** (peringatan hash berkas) |
+| CD-2: `imports.update` masih bisa menulis status tersimpan tanpa pagar | **Perbaiki**: hanya pemetaan/opsi draf, `AND status = 'uploaded'` |
+| CD-4/5: klaim hilang jadi 409, galat lepas klaim/audit menutupi hasil | **Perbaiki**: 404; `release` dan audit sesudah simpan ditangkap dan dicatat |
+| CD-6/7: aturan saklar darurat dan Super Admin ditulis dua kali | **Perbaiki**: `killSwitchOn`, `configKind` dipakai bersama |
+| IR-3/CD-8: hash `#cfg-*` tidak memfokus judul, membuka lipatan 1.1 | **Perbaiki**: judul kartu `tabindex=-1`, lipatan hanya untuk `#impor-*`; e2e `toBeFocused` merah dulu |
+| IR-4/CD-1: cache jenis impor tidak pernah dibersihkan | **Perbaiki**: kunci cache per token (masuk/keluar/ganti tampilan memutar token); jenis tak tersedia = pesan galat |
+| CD-9: isian yang diketik ditimpa saat pilihan datang | **Perbaiki** |
+| IR-9: tombol berulang tanpa nama langkah, proses tidak diumumkan | **Perbaiki**: nama langkah tersembunyi di Pilih berkas/Unduh, teks proses di `role="status"`. `disabled` → `aria-disabled`: **tunda** (UiButton bersama) |
+| IR-7: pesan ambil alih menunjuk riwayat impor yang tidak ada | **Perbaiki**: "periksa status Terimpor di langkah ini" |
+| IR-8: teks kosong menyebut langkah 1.1 walau tidak tampil | **Perbaiki** |
+| Spek (a)1-2: e2e kartu program 6.1 dan Core Competencies | **Perbaiki**: pilihan program 6.1 di e2e Admin; Core Competencies tetap lulus di e2e penuh |
+| Spek (a)3: test API tenant hanya TNA | **Tunda** (aturan area sama dengan rute, sudah diuji per area) |
+| Standards rule 3/7: tanpa flag baru, `tenantFlag:false` meluas, migrasi + kode bersama + auth | **Eskalasi ke Andrian** di PR. Pemindahan impor adalah keputusan user D4; rute HR lama tetap sebagai jalur mundur API |
+| Standards: pengecualian RG-3 tanpa ADR | **Tunda**: dicatat di CONTEXT.md + spek; ADR bila Andrian minta |
+| Smell: langkah di dua tempat (API `IMPORT_STEPS`, web `IMPORT_CARDS`), switch per kartu, data clump klaim | **Terima** (nomor/urutan milik API, pengelompokan kartu milik layar); dicatat untuk refaktor |
+| CD-11: CSS/format waktu ganda di ImportStepBlock | **Tunda** |
+

@@ -355,16 +355,20 @@ test('Impor data & integrasi: hasil DNA manual dengan pemetaan kolom, unduh temp
 })
 
 // D4: skor dampak belajar diimpor di Admin; rencana pengukuran dipilih dari daftar (satu rencana langsung terpilih)
-test('Impor data & integrasi: skor dampak belajar memakai rencana pengukuran dari daftar pilihan', async ({ page }) => {
+test('Impor data & integrasi: program 6.1 dan rencana pengukuran 6.2 dipilih dari daftar pilihan', async ({ page }) => {
   let previewBody: unknown = null
   await page.route('**/api/tenant-admin/**', (r) => {
     const method = r.request().method()
     const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
     if (path === '/imports/summary') {
       return json(r, { data: { competencyModel: [], performance: [], integrations: { elitementor: { status: 'belum', organizationMapped: false, sso: false, webhookSync: false }, lms: { targets: [], gapExport: false } },
-        steps: [{ no: '6.2', key: 'lim_measurements', area: 'lim', label: 'Skor dampak belajar', description: 'Skor per karyawan per kompetensi.', lastImport: null }] } })
+        steps: [{ no: '6.1', key: 'cca_program_results', area: 'cca', label: 'Hasil program nilai korporasi', description: 'Hasil per karyawan.', lastImport: null },
+          { no: '6.2', key: 'lim_measurements', area: 'lim', label: 'Skor dampak belajar', description: 'Skor per karyawan per kompetensi.', lastImport: null }] } })
     }
-    if (path === '/imports/choices') return json(r, { data: { projects: [], programs: [], plans: [{ id: 'p-1', name: 'Pilot L1' }] } })
+    if (path === '/imports/choices') return json(r, { data: { projects: [], programs: [{ key: 'pg-1', name: 'Elite Way' }, { key: 'pg-2', name: 'Elite Care' }], plans: [{ id: 'p-1', name: 'Pilot L1' }] } })
+    if (path === '/imports/cca/templates') {
+      return json(r, { data: [{ key: 'cca_program_results', label: 'Hasil program', description: '', options: [{ key: 'programKey', label: 'Program', type: 'text', required: true }], fields: [] }] })
+    }
     if (path === '/imports/lim/templates') {
       return json(r, { data: [{ key: 'lim_measurements', label: 'Skor dampak belajar', description: '', options: [{ key: 'planId', label: 'Rencana pengukuran', type: 'lim_plan', required: true }],
         fields: [{ key: 'competencyName', header: 'Nama Kompetensi', required: true, oneOf: null, help: null, example: null }] }] })
@@ -376,6 +380,11 @@ test('Impor data & integrasi: skor dampak belajar memakai rencana pengukuran dar
     return json(r, { error: { code: 'NOT_FOUND', message: 'tidak ada' } }, 404)
   })
   await login(page)
+  await page.goto('/admin/impor#impor-cca_program_results')
+  // 6.1: program dipilih dari daftar program CCA (lebih dari satu = belum terpilih)
+  const program = page.getByTestId('langkah-cca_program_results').getByLabel(/^Program/)
+  await expect(program.locator('option')).toHaveText(['Pilih', 'Elite Way', 'Elite Care'])
+  await expect(program).toHaveValue('')
   await page.goto('/admin/impor#impor-lim_measurements')
   const step = page.getByTestId('langkah-lim_measurements')
   await expect(step).toContainText('Rencana pengukuran dibuat HR lebih dulu di Impact Measurement.')
