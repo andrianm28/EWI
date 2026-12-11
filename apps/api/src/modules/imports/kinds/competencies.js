@@ -155,3 +155,5 @@ module.exports = {
     return { competencies: created, updated };
   },
 };
+// PK-U3: pilihan nilai dibagi pakai dengan Paket DACUM (modules/dacum/package.js), supaya aturannya satu sumber
+module.exports.CHOICES = { SOURCE_CHOICES, KIND_CHOICES, STAGE_CHOICES };

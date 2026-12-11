@@ -161,7 +161,7 @@ describe('planPackage: jabatan yang sudah ada', () => {
     ], modul: [['Kode Modul', 'Tipe Butir', 'Butir'], ['ST-B1', 'K', 'Isi kontrak SOW']] }));
     const r = planPackage(pkg, snapshotAda());
     expect(r.errors).toEqual([]);
-    expect(r.plan.competencies.update).toEqual([{ id: 'c1', patch: { name: 'Fondasi layanan managed service', requiredScore: 4 }, jobFunctionIds: null }]);
+    expect(r.plan.competencies.update).toEqual([{ id: 'c1', patch: { name: 'Fondasi layanan managed service', requiredScore: 4 }, jobFunctions: null }]);
     expect(r.summary.pendingApproval).toBe(1);
     expect(r.warnings).toContainEqual({ sheet: 'Kamus', row: null, message: '1 kompetensi yang sudah punya hasil asesmen ikut berubah; skor lama dibaca dengan definisi baru' });
   });
