@@ -84,7 +84,7 @@ function createVoiceModule(deps) {
     });
     ws.on('close', () => { if (!vs.ended) vs.stop('stopped'); });
     await audit.record(auditReq(claims), 'create', 'tna.voice_session', {
-      employeeIds: [claims.id], objectType: 'interview_session', objectIds: [sessionId], provider: provider.name, model: provider.model, location: provider.location,
+      employeeIds: [claims.id], objectType: 'interview_session', objectIds: [sessionId], provider: provider.name, model: provider.model, locations: provider.locations,
     });
     if (ws.readyState !== 1) { await vs.stop('stopped'); return; }
     await vs.start();
