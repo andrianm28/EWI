@@ -1,0 +1,176 @@
+import { test, expect, type Page, type Route } from '@playwright/test'
+import { tanggalWib } from './support/tanggal'
+
+// PK-U5 (keputusan D3, 11 Des): saran AI -> HR setujui + tenggat -> atasan langsung menerima (pengingat + email)
+// -> atasan Mulai kerjakan / Tandai selesai dengan catatan + tautan bukti -> HR melihat penyelesaian. API di-mock.
+// Spek: docs/designs/pk-u5-alur-improvement-needs.md.
+const FLAGS = { 'module.dna': true, 'module.tna': true, 'module.ina': true, 'ina.dashboard': true, 'ina.workflow': true }
+const KPIS = { total: 1, done: 0, process: 0, culture: 1, overdue: 0 }
+const TENGGAT = tanggalWib(7)
+
+const PENDING = {
+  id: 'a-1', title: 'Kerja sama antar shift kurang', category: 'budaya', subLabel: null, ownerUserId: 'u-spv', ownerName: 'Aji', ownerJobRoleName: 'Supervisor L1',
+  sourceRef: null, dueDate: null, status: 'new', overdue: false, lastVerification: null, findingId: 'f-1', involvesIndividual: false,
+  approvalStatus: 'pending', actionText: 'Bahas masalah ini dalam pertemuan tim dan sepakati cara kerja bersama.', isMine: false, completion: null,
+  suggestion: { category: 'budaya', subLabel: null, action: 'Bahas masalah ini dalam pertemuan tim dan sepakati cara kerja bersama.', reason: 'Saran otomatis dari kata kunci judul temuan.', source: 'aturan' },
+  approvedAt: null, notifiedAt: null, ownerEligible: true,
+}
+const SARAN_AI = { ...PENDING, actionText: 'Adakan sesi kesepakatan serah terima antar shift.', suggestion: { ...PENDING.suggestion, action: 'Adakan sesi kesepakatan serah terima antar shift.', reason: 'Masalah koordinasi tim.', source: 'ai' } }
+
+async function login(page: Page, role: string) {
+  const user = { id: role === 'supervisor' ? 'u-spv' : 'u-hr', tenantId: 't-1', email: `${role}@demo.test`, role }
+  await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route('**/api/auth/methods', (r) => r.fulfill({ json: { password: true, emailLink: true } }))
+  await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token: 't', user } }))
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { user } }))
+  await page.route('**/api/me/access', (r) => r.fulfill({ json: { submodules: ['dna', 'tna', 'ina'], flags: FLAGS } }))
+  await page.route(/\/api\/(dna|tna|dashboard)\//, (r) => r.fulfill({ json: { data: [] } }))
+  await page.goto('/login')
+  await page.getByLabel('Kode perusahaan').fill('demo')
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
+  await page.getByRole('button', { name: 'Masuk' }).click()
+  await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
+}
+const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, json: body })
+const pathOf = (r: Route) => new URL(r.request().url()).pathname.replace(/^.*\/api\/ina/, '')
+
+test('HR: baris Perlu persetujuan, saran AI dimuat, tenggat wajib, Setujui dan kirim ke pemilik', async ({ page }) => {
+  let action: Record<string, unknown> = structuredClone(PENDING)
+  let approveBody: Record<string, unknown> | null = null
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action], kpis: KPIS, meta: { level: 'manage', hiddenIndividual: 0, pending: action.approvalStatus === 'pending' ? 1 : 0 } })
+    if (path === '/actions/a-1' && method === 'GET') return json(r, { data: { ...action, detail: null } })
+    if (path === '/actions/a-1/suggestion') { action = structuredClone(SARAN_AI); return json(r, { data: action }) }
+    if (path === '/actions/a-1/approve') {
+      approveBody = r.request().postDataJSON()
+      action = { ...action, approvalStatus: 'approved', dueDate: approveBody!.dueDate, notifiedAt: '2026-12-12T01:00:00Z' }
+      return json(r, { data: action, notified: true })
+    }
+    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Aji', jobRoleName: 'Supervisor L1', canOwn: true }, { id: 'u-k', name: 'Karyawan', jobRoleName: null, canOwn: false }] })
+    if (path === '/access') return json(r, { data: [] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina')
+  const table = page.getByRole('table', { name: 'Tindakan perbaikan' })
+  await expect(table.getByText('Perlu persetujuan')).toBeVisible()
+  await expect(page.getByTestId('ina-menunggu')).toContainText('1 tindakan menunggu persetujuan')
+  await table.getByRole('link', { name: 'Kerja sama antar shift kurang' }).click()
+  const form = page.getByTestId('ina-form')
+  await expect(form.getByRole('heading', { name: 'Setujui tindakan' })).toBeFocused()
+  // saran aturan diganti saran AI begitu formulir terbuka
+  await expect(form.getByTestId('ina-saran')).toContainText('Masalah koordinasi tim.')
+  await expect(form.getByTestId('ina-saran')).toContainText('Saran AI')
+  await expect(form.getByLabel('Tindakan', { exact: true })).toHaveValue('Adakan sesi kesepakatan serah terima antar shift.')
+  // pemilik yang bukan Atasan/HR tidak ditawarkan
+  await expect(form.getByLabel('Pemilik').locator('option', { hasText: 'Karyawan' })).toHaveCount(0)
+  await form.getByRole('button', { name: 'Setujui dan kirim ke pemilik' }).click()
+  const errs = form.getByRole('alert')
+  await expect(errs).toBeFocused()
+  await expect(errs.getByRole('link', { name: 'Isi tenggat penyelesaian.' })).toBeVisible()
+  await expect(form.getByLabel('Tenggat')).toHaveAttribute('aria-invalid', 'true')
+  await form.getByLabel('Tenggat').fill(TENGGAT)
+  await form.getByRole('button', { name: 'Setujui dan kirim ke pemilik' }).click()
+  await expect(page.getByTestId('ina-info')).toHaveText('Tindakan disetujui dan dikirim ke Aji lewat email dan pengingat di aplikasi.')
+  expect(approveBody).toEqual({ category: 'budaya', subLabel: null, actionText: 'Adakan sesi kesepakatan serah terima antar shift.', dueDate: TENGGAT, ownerUserId: 'u-spv' })
+  await expect(table.getByText('Perlu persetujuan')).toHaveCount(0)
+})
+
+test('HR: email gagal terkirim memberi tombol Kirim ulang email', async ({ page }) => {
+  let action: Record<string, unknown> = { ...structuredClone(SARAN_AI), suggestion: { ...SARAN_AI.suggestion } }
+  let notified = 0
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action], kpis: KPIS, meta: { level: 'manage', hiddenIndividual: 0, pending: 0 } })
+    if (path === '/actions/a-1' && method === 'GET') return json(r, { data: { ...action, detail: null } })
+    if (path === '/actions/a-1/approve') { action = { ...action, approvalStatus: 'approved', dueDate: TENGGAT }; return json(r, { data: action, notified: false }) }
+    if (path === '/actions/a-1/notify') { notified += 1; action = { ...action, notifiedAt: '2026-12-12T01:00:00Z' }; return json(r, { data: action, notified: true }) }
+    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Aji', jobRoleName: null, canOwn: true }] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina?ubah=a-1')
+  const form = page.getByTestId('ina-form')
+  await form.getByLabel('Tenggat').fill(TENGGAT)
+  await form.getByRole('button', { name: 'Setujui dan kirim ke pemilik' }).click()
+  await expect(page.getByTestId('ina-info')).toContainText('Email ke Aji belum terkirim')
+  await page.getByRole('button', { name: 'Kirim ulang email' }).click()
+  await expect(page.getByTestId('ina-info')).toHaveText('Email terkirim ke Aji.')
+  expect(notified).toBe(1)
+})
+
+test('atasan: pengingat tindakan baru, Mulai kerjakan, Tandai selesai dengan catatan + tautan bukti', async ({ page }) => {
+  let action: Record<string, unknown> = { ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, isMine: true, suggestion: undefined }
+  const bodies: unknown[] = []
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'owner', pendingVerifications: 0, assignedActions: action.status === 'new' ? 1 : 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action], kpis: KPIS, meta: { level: 'owner' } })
+    if (path === '/actions/a-1/owner-status') {
+      const body = r.request().postDataJSON(); bodies.push(body)
+      action = body.status === 'done'
+        ? { ...action, status: 'done', completion: { note: body.note, evidenceUrl: body.evidenceUrl, completedByName: 'Aji', completedAt: '2026-12-12T02:00:00Z' } }
+        : { ...action, status: body.status }
+      return json(r, { data: action })
+    }
+    return json(r, { data: [] })
+  })
+  await login(page, 'supervisor')
+  const pengingat = page.getByTestId('ina-tugas')
+  await expect(pengingat).toContainText('1 tindakan perbaikan baru untuk Anda')
+  await pengingat.getByRole('link', { name: 'Buka' }).click()
+  await expect(page).toHaveURL(/\/ina$/)
+  await expect(page.getByTestId('ina-tugas')).toHaveCount(0)
+  await expect(page.getByText('Atasan melihat tindakan yang ditugaskan kepadanya')).toBeVisible()
+  // U-16: baris milik sendiri bisa diklik
+  await page.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('link', { name: 'Kerja sama antar shift kurang' }).click()
+  const panel = page.getByTestId('ina-tindak')
+  await expect(panel.getByRole('heading', { name: 'Tindak lanjut' })).toBeFocused()
+  await expect(panel).toContainText('Adakan sesi kesepakatan serah terima antar shift.')
+  await panel.getByRole('button', { name: 'Mulai kerjakan' }).click()
+  await expect(page.getByTestId('ina-info')).toHaveText('Status "Kerja sama antar shift kurang" menjadi Berjalan.')
+  await page.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('link', { name: 'Kerja sama antar shift kurang' }).click()
+  await panel.getByRole('button', { name: 'Tandai selesai' }).click()
+  await panel.getByRole('button', { name: 'Simpan penyelesaian' }).click()
+  await expect(panel.getByRole('alert')).toBeFocused()
+  await expect(panel.getByRole('alert').getByRole('link')).toHaveText(['Tulis catatan penyelesaian, minimal 10 karakter.', 'Isi tautan bukti yang diawali https:// atau http://.'])
+  await panel.getByLabel('Catatan penyelesaian').fill('Sesi tim sudah dilakukan 12 Des, notulen terlampir.')
+  await panel.getByLabel('Tautan bukti').fill('javascript:alert(1)')
+  await panel.getByRole('button', { name: 'Simpan penyelesaian' }).click()
+  await expect(panel.getByRole('alert').getByRole('link')).toHaveText(['Isi tautan bukti yang diawali https:// atau http://.'])
+  await expect(panel.getByLabel('Tautan bukti')).toHaveAttribute('type', 'url')
+  await panel.getByLabel('Tautan bukti').fill('https://drive.google.com/notulen')
+  await panel.getByRole('button', { name: 'Simpan penyelesaian' }).click()
+  await expect(page.getByTestId('ina-info')).toHaveText('Status "Kerja sama antar shift kurang" menjadi Selesai.')
+  expect(bodies).toEqual([{ status: 'in_progress' }, { status: 'done', note: 'Sesi tim sudah dilakukan 12 Des, notulen terlampir.', evidenceUrl: 'https://drive.google.com/notulen' }])
+  await expect(page.getByTestId('ina-tindak')).toHaveCount(0)
+})
+
+test('HR melihat penyelesaian: catatan, penyelesai, dan tautan bukti di tab baru', async ({ page }) => {
+  const action = {
+    ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done',
+    completion: { note: 'Sesi tim sudah dilakukan.', evidenceUrl: 'https://drive.google.com/notulen', completedByName: 'Aji', completedAt: '2026-12-12T02:00:00Z' },
+  }
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action], kpis: { ...KPIS, done: 1 }, meta: { level: 'manage', hiddenIndividual: 0, pending: 0 } })
+    if (path === '/actions/a-1' && method === 'GET') return json(r, { data: { ...action, detail: null } })
+    if (path === '/owners') return json(r, { data: [] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina?ubah=a-1')
+  const done = page.getByTestId('ina-penyelesaian')
+  await expect(done).toContainText('Sesi tim sudah dilakukan.')
+  await expect(done).toContainText('Aji')
+  await expect(done).toContainText('12 Des 2026')
+  const link = done.getByRole('link', { name: /Buka tautan bukti/ })
+  await expect(link).toHaveAttribute('href', 'https://drive.google.com/notulen')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(link).toHaveAttribute('target', '_blank')
+})

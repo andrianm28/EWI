@@ -1196,7 +1196,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * Teruskan temuan Improvement Needs yang sudah diputus ke modul Improvement Needs. Satu UPDATE bersyarat, jadi dua
      * permintaan bersamaan tidak menandai dua kali. Return { handedOff, already, skipped } berisi id.
      */
-    async handoffImprovement(tenantId, ids, userId, { categorize = () => 'lainnya' } = {}) {
+    async handoffImprovement(tenantId, ids, userId, { categorize = () => 'lainnya', suggest = null } = {}) {
       // Demo 25 Nov (C1): tandai temuan dan buat tindakan Improvement Needs dalam satu transaksi, jadi temuan tidak
       // pernah bertanda "diteruskan" tanpa tindakannya. Kolom dan pemindahan status temuan mengikuti
       // ina-stores createAction + moveFinding (jaga keduanya tetap sejalan). Hanya judul yang dibawa (tanpa rincian
@@ -1222,19 +1222,25 @@ function createLnaStores(sequelize, { cipher } = {}) {
         const opened = await open(tenantId, [...rows, ...orphans], ['title']);
         const created = [];
         for (const f of opened) {
-          const category = categorize(f.title);
+          // PK-U5 (flag ina.workflow): `suggest` ada -> tindakan menunggu persetujuan HR dengan saran aturan (tanpa AI, triase egm)
+          const sug = suggest ? suggest(f.title) : null;
+          const category = sug ? sug.category : categorize(f.title);
           const [[act]] = await sequelize.query(
             // Keputusan user 10 Des (temuan UAT T7): pemilik awal = atasan langsung karyawan asal temuan (akun tidak nonaktif di tenant
             // yang sama), supaya atasan yang diberi akses langsung melihatnya; HR bisa menggantinya. Tanpa atasan: kosong.
-            `INSERT INTO ina_actions (tenant_id, finding_id, title, category, owner_user_id, source_ref, competency_id, performance_record_id, involves_individual, created_by)
+            `INSERT INTO ina_actions (tenant_id, finding_id, title, category, owner_user_id, source_ref, competency_id, performance_record_id, involves_individual, created_by,
+                                      approval_status, sub_label, action_text, suggested_category, suggested_sub_label, suggested_action, suggestion_reason, suggestion_source)
              VALUES (:tenantId, :findingId, :title, :category,
                      (SELECT s.id FROM users e JOIN users s ON s.id = e.supervisor_id AND s.tenant_id = e.tenant_id
                        WHERE e.tenant_id = :tenantId AND e.id = :employeeId AND s.status <> 'disabled'),
-                     (SELECT name FROM lna_competencies WHERE tenant_id = :tenantId AND id = :competencyId), :competencyId, :performanceRecordId, false, :userId)
+                     (SELECT name FROM lna_competencies WHERE tenant_id = :tenantId AND id = :competencyId), :competencyId, :performanceRecordId, false, :userId,
+                     :approvalStatus, :subLabel, :actionText, :sCategory, :subLabel, :actionText, :sReason, :sSource)
              ON CONFLICT (tenant_id, finding_id) WHERE finding_id IS NOT NULL DO NOTHING
              RETURNING id, owner_user_id AS "ownerUserId"`,
             { replacements: { tenantId, findingId: f.id, employeeId: f.userId || null, title: await enc(tenantId, String(f.title || 'Temuan Improvement Needs').slice(0, 255)), category,
-              competencyId: f.competencyId || null, performanceRecordId: f.performanceRecordId || null, userId }, transaction },
+              competencyId: f.competencyId || null, performanceRecordId: f.performanceRecordId || null, userId,
+              approvalStatus: sug ? 'pending' : 'approved', subLabel: sug ? sug.subLabel : null, actionText: sug ? await enc(tenantId, sug.action) : null,
+              sCategory: sug ? sug.category : null, sReason: sug ? await enc(tenantId, sug.reason) : null, sSource: sug ? sug.source : null }, transaction },
           );
           if (!act) continue;
           const [[moved]] = await sequelize.query(`UPDATE lna_findings x SET status = 'planned' FROM lna_findings old

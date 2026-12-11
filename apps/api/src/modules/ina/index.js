@@ -7,8 +7,13 @@ const { ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { LEVELS, inaAccess, requireLevel } = require('./access');
-const { CATEGORIES, STATUSES, canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId } = require('./domain');
+const {
+  CATEGORIES, STATUSES, canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId,
+  canOwnerTransition, isEvidenceUrl, todayWib, ruleSuggestion,
+} = require('./domain');
 const { createVerificationAi } = require('./verification-ai');
+const { createSuggestionAi } = require('./suggestion-ai');
+const { estimateCost } = require('../../ai');
 const { isAcceptedConsentVersion } = require('../../core/consent');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -33,10 +38,16 @@ function text(body, key, label, max, { required = false, min = 1 } = {}) {
 module.exports = {
   key: 'ina',
   title: 'Improvement Needs',
-  router({ stores, flags, audit, ai } = {}) {
+  router({ stores, flags, audit, ai, aiConfig = {}, mailer = null, appBaseUrl = '' } = {}) {
     const r = express.Router();
     const db = stores.ina;
     const verifier = createVerificationAi(ai);
+    const suggester = createSuggestionAi(ai);
+    // PK-U5 (keputusan D3): alur persetujuan HR + tindak lanjut pemilik. Spek docs/designs/pk-u5-alur-improvement-needs.md
+    const workflow = requireFlag(flags, FLAGS.INA_WORKFLOW, 'Alur persetujuan Improvement Needs belum diaktifkan untuk organisasi Anda');
+    const workflowOn = (req) => flags.isEnabled(req.tenantId, FLAGS.INA_WORKFLOW);
+    const level = async (req, levels) => requireLevel(req, stores, levels, { workflow: await workflowOn(req) });
+    const accessOf = async (req) => inaAccess(req, stores, { workflow: await workflowOn(req) });
     const dashboard = requireFlag(flags, FLAGS.INA_DASHBOARD, 'Improvement Needs belum diaktifkan untuk organisasi Anda');
     const aiFlag = requireFlag(flags, FLAGS.INA_AI_VERIFICATION, 'Verifikasi AI belum diaktifkan untuk organisasi Anda');
 
@@ -44,15 +55,18 @@ module.exports = {
 
     // Untuk menu di web. Sengaja di luar flag ina.dashboard: flag mati dijawab level null, bukan galat.
     r.get('/access/me', wrap(async (req, res) => {
-      const [dash, aiOn] = await Promise.all([flags.isEnabled(req.tenantId, FLAGS.INA_DASHBOARD), flags.isEnabled(req.tenantId, FLAGS.INA_AI_VERIFICATION)]);
-      const level = dash ? (await inaAccess(req, stores)).level : null;
+      const [dash, aiOn, wf] = await Promise.all([flags.isEnabled(req.tenantId, FLAGS.INA_DASHBOARD), flags.isEnabled(req.tenantId, FLAGS.INA_AI_VERIFICATION), workflowOn(req)]);
+      const lvl = dash ? (await inaAccess(req, stores, { workflow: wf })).level : null;
       const pendingVerifications = dash && aiOn ? await db.countPending(req.tenantId, req.user.id) : 0;
-      res.json({ data: { level, pendingVerifications } });
+      const data = { level: lvl, pendingVerifications };
+      // PK-U5: pengingat in-app untuk pemilik tindakan yang baru disetujui HR
+      if (wf) data.assignedActions = dash && lvl ? await db.countAssigned(req.tenantId, req.user.id) : 0;
+      res.json({ data });
     }));
 
     // ---------- bentuk jawaban ----------
     /** level read (atasan) tidak menerima rujukan temuan dan status yang dilaporkan pemilik. */
-    function publicAction(a, level, { detail = false } = {}) {
+    function publicAction(a, level, { detail = false, me = null } = {}) {
       const manage = level === LEVELS.MANAGE;
       const out = {
         id: a.id, title: a.title, category: a.category, subLabel: a.subLabel, ownerUserId: a.ownerUserId, ownerName: a.ownerName,
@@ -61,7 +75,20 @@ module.exports = {
           ? { id: a.verificationId, status: a.verificationStatus, endedAt: a.verificationEndedAt, ...(manage ? { reportedStatus: a.verificationReportedStatus } : {}) }
           : null,
         createdAt: a.createdAt, updatedAt: a.updatedAt,
+        // PK-U5
+        approvalStatus: a.approvalStatus, actionText: a.actionText ?? null, isMine: Boolean(me && a.ownerUserId === me),
+        completion: a.status === 'done' && a.completedAt
+          ? { note: a.completionNote ?? null, evidenceUrl: a.evidenceUrl ?? null, completedByName: a.completedByName ?? null, completedAt: a.completedAt }
+          : null,
       };
+      if (manage) {
+        Object.assign(out, {
+          suggestion: a.suggestionSource
+            ? { category: a.suggestedCategory, subLabel: a.suggestedSubLabel, action: a.suggestedAction, reason: a.suggestionReason, source: a.suggestionSource }
+            : null,
+          approvedAt: a.approvedAt, notifiedAt: a.notifiedAt, ownerEligible: Boolean(a.ownerEligible),
+        });
+      }
       if (manage) Object.assign(out, { findingId: a.findingId, competencyId: a.competencyId, performanceRecordId: a.performanceRecordId, involvesIndividual: a.involvesIndividual });
       if (detail) out.detail = a.detail;
       return out;
@@ -82,35 +109,39 @@ module.exports = {
 
     // ---------- Tindakan perbaikan ----------
     r.get('/actions', dashboard, wrap(async (req, res) => {
-      const access = await requireLevel(req, stores, [LEVELS.MANAGE, LEVELS.READ, LEVELS.SUMMARY]);
+      const access = await level(req, [LEVELS.MANAGE, LEVELS.READ, LEVELS.SUMMARY, LEVELS.OWNER]);
+      const approvedOnly = access.level !== LEVELS.MANAGE;
       const { status, category } = req.query;
       if (status && !STATUSES.includes(status)) throw badRequest('status tidak dikenal');
       if (category && !CATEGORIES.includes(category)) throw badRequest('category tidak dikenal');
       const hidden = req.query.hidden === '1';
       if (hidden && access.level !== LEVELS.MANAGE) throw forbidden('ROLE_FORBIDDEN', 'Hanya HR yang bisa melihat tindakan yang menyangkut individu');
 
-      const all = await db.listActions(req.tenantId, { scope: access.scope, hidden });
+      const all = await db.listActions(req.tenantId, { scope: access.scope, hidden, approvedOnly });
       const meta = { level: access.level };
-      if (access.level === LEVELS.MANAGE) meta.hiddenIndividual = await db.countHidden(req.tenantId);
+      if (access.level === LEVELS.MANAGE) {
+        meta.hiddenIndividual = await db.countHidden(req.tenantId);
+        if (await workflowOn(req)) meta.pending = await db.countPendingApproval(req.tenantId);
+      }
       // KPI dari himpunan utama yang boleh dilihat pemanggil, sebelum filter query. Tindakan yang menyangkut
       // individu tidak pernah ikut KPI, juga saat HR membuka daftar hidden=1.
-      const visible = hidden ? await db.listActions(req.tenantId, { scope: access.scope, hidden: false }) : all;
+      const visible = hidden ? await db.listActions(req.tenantId, { scope: access.scope, hidden: false, approvedOnly }) : all;
       const body = { data: [], kpis: kpis(visible, today()), meta };
       if (access.level !== LEVELS.SUMMARY) {
         const rows = all.filter((a) => (!status || a.status === status) && (!category || a.category === category));
         await audit.readIndividual(req, 'ina.actions', { employeeIds: rows.map((a) => a.ownerUserId), objectType: 'ina_action', objectIds: rows.map((a) => a.id) });
-        body.data = rows.map((a) => publicAction(a, access.level));
+        body.data = rows.map((a) => publicAction(a, access.level, { me: req.user.id }));
       }
       res.json(body);
     }));
 
     /** Tindakan yang boleh dilihat pemanggil; selain itu 404 (keberadaannya tidak dibocorkan). */
-    async function loadAction(req, levels = [LEVELS.MANAGE, LEVELS.READ]) {
-      const access = await requireLevel(req, stores, levels);
+    async function loadAction(req, levels = [LEVELS.MANAGE, LEVELS.READ, LEVELS.OWNER]) {
+      const access = await level(req, levels);
       const a = isUuid(req.params.id) ? await db.getAction(req.tenantId, req.params.id) : null;
       if (!a) throw notFound('Tindakan tidak ditemukan');
       if (access.level !== LEVELS.MANAGE) {
-        const visible = !a.involvesIndividual && (access.scope.all || (a.ownerUserId && access.scope.userIds.includes(a.ownerUserId)));
+        const visible = !a.involvesIndividual && a.approvalStatus === 'approved' && (access.scope.all || (a.ownerUserId && access.scope.userIds.includes(a.ownerUserId)));
         if (!visible) throw notFound('Tindakan tidak ditemukan');
       }
       return { action: a, access };
@@ -119,13 +150,16 @@ module.exports = {
     r.get('/actions/:id', dashboard, wrap(async (req, res) => {
       const { action, access } = await loadAction(req);
       await audit.readIndividual(req, 'ina.action', { employeeIds: [action.ownerUserId], objectType: 'ina_action', objectIds: [action.id] });
-      res.json({ data: publicAction(action, access.level, { detail: true }) });
+      res.json({ data: publicAction(action, access.level, { detail: true, me: req.user.id }) });
     }));
 
     // Pilihan pemilik untuk formulir HR: akun aktif tenant (nama dan jabatan saja)
     r.get('/owners', dashboard, wrap(async (req, res) => {
-      await requireLevel(req, stores, MANAGE);
-      res.json({ data: await db.ownerOptions(req.tenantId) });
+      await level(req, MANAGE);
+      const rows = await db.ownerOptions(req.tenantId);
+      // PK-U5: canOwn (bisa jadi pemilik tindakan yang disetujui) hanya saat alur persetujuan menyala
+      const wf = await workflowOn(req);
+      res.json({ data: wf ? rows : rows.map(({ canOwn, ...o }) => o) }); // eslint-disable-line no-unused-vars
     }));
 
     /** Validasi field tindakan yang ada di body; rujukan dicari ulang dalam tenant. */
@@ -138,6 +172,7 @@ module.exports = {
         out.category = body.category;
       }
       if (has(body, 'subLabel')) out.subLabel = text(body, 'subLabel', 'Sub-label', 64);
+      if (has(body, 'actionText')) out.actionText = text(body, 'actionText', 'Tindakan', 1000, { min: 3 });
       if (has(body, 'sourceRef')) out.sourceRef = text(body, 'sourceRef', 'Asal gap', 255);
       if (has(body, 'dueDate')) {
         if (body.dueDate !== null && !isDate(body.dueDate)) throw badRequest('Tenggat harus berformat YYYY-MM-DD');
@@ -176,9 +211,15 @@ module.exports = {
     };
 
     r.post('/actions', dashboard, wrap(async (req, res) => {
-      await requireLevel(req, stores, MANAGE);
-      const body = req.body || {};
+      await level(req, MANAGE);
+      const body = { ...(req.body || {}) };
+      // PK-U5: saat alur persetujuan menyala tindakan manual juga menunggu persetujuan; isian kosong diisi saran aturan
+      const wf = await workflowOn(req);
+      const sug = wf && typeof body.title === 'string' ? ruleSuggestion(body.title) : null;
+      if (sug && body.category === undefined) { body.category = sug.category; if (sug.subLabel && body.subLabel === undefined) body.subLabel = sug.subLabel; }
+      if (sug && body.actionText === undefined) body.actionText = sug.action;
       const fields = await readFields(req, body, { creating: true });
+      if (wf) Object.assign(fields, { approvalStatus: 'pending', suggestion: sug });
       if (fields.subLabel && fields.category !== 'lainnya') throw badRequest('Sub-label hanya untuk kategori lainnya');
 
       let finding = null;
@@ -206,7 +247,7 @@ module.exports = {
       if (!created) throw conflict('DUPLICATE', 'Temuan ini sudah punya tindakan perbaikan');
       await auditAction(req, 'create', created, { category: created.category, fromFinding: Boolean(created.findingId) });
       await auditFinding(req, created.effects.finding, finding && finding.userId);
-      res.status(201).json({ data: publicAction(created, LEVELS.MANAGE, { detail: true }) });
+      res.status(201).json({ data: publicAction(created, LEVELS.MANAGE, { detail: true, me: req.user.id }) });
     }));
 
     r.patch('/actions/:id', dashboard, wrap(async (req, res) => {
@@ -222,6 +263,18 @@ module.exports = {
       const changed = Object.keys(patch).filter((k) => patch[k] !== current[k]);
       if (!changed.length) return res.json({ data: publicAction(current, LEVELS.MANAGE, { detail: true }) });
 
+      // PK-U5: tindakan yang menunggu persetujuan hanya bisa ditolak; yang sudah disetujui wajib punya pemilik dan tenggat
+      const wf = await workflowOn(req);
+      if (current.approvalStatus === 'pending' && changed.includes('status') && patch.status !== 'rejected') {
+        throw conflict('NOT_APPROVED', 'Setujui tindakan ini dulu sebelum mengubah statusnya');
+      }
+      const ownerChanged = wf && current.approvalStatus === 'approved' && changed.includes('ownerUserId');
+      if (wf && current.approvalStatus === 'approved') {
+        if (changed.includes('dueDate') && !patch.dueDate) throw badRequest('Tenggat wajib untuk tindakan yang sudah disetujui');
+        if (ownerChanged && !(patch.ownerUserId && (await db.eligibleOwner(req.tenantId, patch.ownerUserId)))) {
+          throw new HttpError(400, 'OWNER_ROLE', 'Pemilik harus akun berperan Atasan atau HR');
+        }
+      }
       const next = { ...current, ...patch };
       if (next.subLabel && next.category !== 'lainnya') {
         if (changed.includes('subLabel')) throw badRequest('Sub-label hanya untuk kategori lainnya');
@@ -246,6 +299,7 @@ module.exports = {
       }
       const saved = await db.updateAction(req.tenantId, current.id, Object.fromEntries(changed.map((k) => [k, patch[k]])), current.status, {
         cancelVerifications: Boolean(reason), finding: findingStatus ? { id: current.findingId, status: findingStatus } : null,
+        actorId: req.user.id, resetNotified: ownerChanged,
       });
       if (!saved) throw conflict('INVALID_TRANSITION', 'Status tindakan ini baru saja diubah orang lain. Muat ulang lalu coba lagi.');
       const cancelled = saved.effects.cancelled;
@@ -261,13 +315,133 @@ module.exports = {
         });
       }
       await auditFinding(req, saved.effects.finding);
-      const fresh = cancelled.length ? await db.getAction(req.tenantId, saved.id) : saved;
-      return res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true }) });
+      let notified;
+      if (ownerChanged) {
+        notified = await notifyOwner(req, saved);
+        await auditAction(req, 'update', saved, { event: 'owner_changed', owner: { from: current.ownerUserId, to: saved.ownerUserId }, notified, employeeIds: [current.ownerUserId, saved.ownerUserId].filter(Boolean) });
+      }
+      const fresh = cancelled.length || ownerChanged ? await db.getAction(req.tenantId, saved.id) : saved;
+      return res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true, me: req.user.id }), ...(notified === undefined ? {} : { notified }) });
+    }));
+
+    // ---------- PK-U5: saran AI, persetujuan HR, notifikasi, tindak lanjut pemilik ----------
+    async function recordUsage(req, usage) {
+      if (!stores.aiUsage || !Array.isArray(usage)) return;
+      for (const u of usage) {
+        try {
+          await stores.aiUsage.record(req.tenantId, {
+            userId: req.user.id, submodule: 'ina', operation: u.operation, provider: u.provider, model: u.model,
+            inputTokens: u.inputTokens, outputTokens: u.outputTokens, latencyMs: u.latencyMs, costUsd: estimateCost(u, aiConfig),
+          });
+        } catch (e) { console.error('Gagal mencatat pemakaian AI saran INA:', e.message); }
+      }
+    }
+    const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+    /** Email ke pemilik. Tanpa judul temuan dan teks tindakan (bisa memuat detail operasional). Gagal -> false. */
+    async function notifyOwner(req, action) {
+      if (!mailer || !action.ownerUserId) return false;
+      const u = await db.contact(req.tenantId, action.ownerUserId);
+      if (!u || !u.email) return false;
+      try {
+        await mailer.send({
+          to: u.email,
+          subject: 'Tindakan perbaikan baru untuk Anda',
+          text: [
+            `Halo ${u.name || ''},`.replace(' ,', ','), '',
+            'HR menugaskan satu tindakan perbaikan kepada Anda di ELGOS.',
+            `Kategori: ${{ sop: 'SOP', alat: 'Alat', sistem: 'Sistem', budaya: 'Budaya', lainnya: 'Lainnya' }[action.category] || action.category}.`,
+            action.dueDate ? `Tenggat: ${fmtDate(action.dueDate)}.` : '', '',
+            'Buka Improvement Needs untuk melihat rinciannya, lalu perbarui statusnya: Mulai kerjakan, dan Tandai selesai dengan catatan serta tautan bukti.',
+            appBaseUrl ? `${String(appBaseUrl).replace(/\/$/, '')}/ina` : '', '',
+            'Pesan ini dikirim oleh tim HR lewat ELGOS.',
+          ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n'),
+        });
+      } catch (e) {
+        console.error(`[ina.notify] gagal kirim: ${e.message}`);
+        return false;
+      }
+      await db.markNotified(req.tenantId, action.id);
+      return true;
+    }
+
+    r.post('/actions/:id/suggestion', dashboard, workflow, wrap(async (req, res) => {
+      const { action } = await loadAction(req, MANAGE);
+      if (action.approvalStatus !== 'pending') throw conflict('ALREADY_APPROVED', 'Tindakan ini sudah disetujui');
+      const competencyName = action.competencyId ? await db.competencyName(req.tenantId, action.competencyId) : null;
+      const sug = await suggester.suggest({ title: action.title, competencyName });
+      await recordUsage(req, sug.usage);
+      if (!(await db.applySuggestion(req.tenantId, action.id, sug))) throw conflict('ALREADY_APPROVED', 'Tindakan ini baru saja disetujui');
+      await auditAction(req, 'update', action, { event: 'suggested', source: sug.source });
+      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }) });
+    }));
+
+    r.post('/actions/:id/approve', dashboard, workflow, wrap(async (req, res) => {
+      const { action } = await loadAction(req, MANAGE);
+      if (action.approvalStatus !== 'pending') throw conflict('ALREADY_APPROVED', 'Tindakan ini sudah disetujui');
+      if (action.status !== 'new') throw conflict('INVALID_STATE', 'Hanya tindakan berstatus Baru yang bisa disetujui');
+      const body = req.body || {};
+      if (!CATEGORIES.includes(body.category)) throw badRequest(`Kategori harus salah satu dari: ${CATEGORIES.join(', ')}`);
+      const subLabel = body.category === 'lainnya' ? text(body, 'subLabel', 'Sub-label', 64, { required: true }) : null;
+      const actionText = text(body, 'actionText', 'Tindakan', 1000, { required: true, min: 3 });
+      if (!isDate(body.dueDate)) throw badRequest('Tenggat wajib diisi dengan format YYYY-MM-DD');
+      if (body.dueDate < todayWib()) throw badRequest('Tenggat tidak boleh sebelum hari ini');
+      const owner = has(body, 'ownerUserId') && body.ownerUserId !== null ? normId(body.ownerUserId) : action.ownerUserId;
+      if (!owner) throw new HttpError(400, 'NO_OWNER', 'Pilih pemilik tindakan');
+      if (!(isUuid(owner) && (await db.eligibleOwner(req.tenantId, owner)))) throw new HttpError(400, 'OWNER_ROLE', 'Pemilik harus akun berperan Atasan atau HR');
+      if (action.findingId) {
+        const finding = await db.finding(req.tenantId, action.findingId);
+        if (finding && finding.frozen) throw conflict('CONSENT_WITHDRAWN', 'Karyawan menarik persetujuan wawancara ini. Temuan dan rencananya dibekukan.');
+      }
+      const saved = await db.approveAction(req.tenantId, action.id, { category: body.category, subLabel, actionText, dueDate: body.dueDate, ownerUserId: owner, approvedBy: req.user.id });
+      if (!saved) throw conflict('ALREADY_APPROVED', 'Tindakan ini baru saja disetujui atau diubah. Muat ulang lalu coba lagi.');
+      const notified = await notifyOwner(req, saved);
+      await auditAction(req, 'update', saved, {
+        event: 'approved', notified, category: saved.category, fromSuggestion: saved.suggestedCategory === saved.category && saved.suggestedAction === saved.actionText,
+      });
+      const fresh = await db.getAction(req.tenantId, action.id);
+      res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true, me: req.user.id }), notified });
+    }));
+
+    r.post('/actions/:id/notify', dashboard, workflow, wrap(async (req, res) => {
+      const { action } = await loadAction(req, MANAGE);
+      if (action.approvalStatus !== 'approved') throw conflict('NOT_APPROVED', 'Setujui tindakan ini dulu sebelum mengirim email');
+      if (!action.ownerUserId) throw new HttpError(400, 'NO_OWNER', 'Tindakan ini belum punya pemilik');
+      const notified = await notifyOwner(req, action);
+      await auditAction(req, 'update', action, { event: 'notified', notified });
+      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }), notified });
+    }));
+
+    // Pemilik (biasanya atasan langsung) menindaklanjuti tindakan yang ditugaskan kepadanya. Selain pemilik: 404.
+    r.post('/actions/:id/owner-status', dashboard, workflow, wrap(async (req, res) => {
+      const access = await accessOf(req);
+      if (!access.level) throw forbidden('ROLE_FORBIDDEN', 'Tindakan perbaikan hanya untuk HR dan atasan');
+      const a = isUuid(req.params.id) ? await db.getAction(req.tenantId, req.params.id) : null;
+      if (!a || a.ownerUserId !== req.user.id || a.approvalStatus !== 'approved' || a.involvesIndividual) throw notFound('Tindakan tidak ditemukan');
+      const body = req.body || {};
+      const to = body.status;
+      if (!['in_progress', 'done'].includes(to) || !canOwnerTransition(a.status, to)) {
+        throw conflict('INVALID_TRANSITION', `Status tidak bisa berubah dari ${a.status} ke ${to}`);
+      }
+      let note = null; let evidenceUrl = null;
+      if (to === 'done') {
+        note = text(body, 'note', 'Catatan penyelesaian', 2000, { required: true, min: 10 });
+        evidenceUrl = typeof body.evidenceUrl === 'string' ? body.evidenceUrl.trim() : '';
+        if (!isEvidenceUrl(evidenceUrl)) throw badRequest('Tautan bukti wajib berupa alamat http:// atau https:// tanpa nama pengguna dan sandi');
+      }
+      const saved = await db.ownerStatus(req.tenantId, a.id, { from: a.status, to, ownerId: req.user.id, note, evidenceUrl });
+      if (!saved) throw conflict('INVALID_TRANSITION', 'Tindakan ini baru saja diubah. Muat ulang lalu coba lagi.');
+      const cancelled = saved.effects.cancelled;
+      await auditAction(req, 'update', saved, { event: 'owner_status', status: { from: a.status, to }, ...(cancelled.length ? { cancelledVerifications: cancelled } : {}) });
+      for (const vid of cancelled) {
+        await audit.record(req, 'update', 'ina.verification', { objectIds: [vid], actionId: a.id, employeeIds: [a.ownerUserId], event: 'cancelled', reason: 'action_closed' });
+      }
+      await auditFinding(req, saved.effects.finding);
+      res.json({ data: publicAction(saved, access.level, { detail: true, me: req.user.id }) });
     }));
 
     // ---------- Akses atasan (K1 = PM-6; izin yang sama dengan daftar temuan di luar pelatihan TNA) ----------
     r.get('/access', dashboard, wrap(async (req, res) => {
-      await requireLevel(req, stores, MANAGE);
+      await level(req, MANAGE);
       const [grants, supervisors] = await Promise.all([
         stores.tna.nonTrainingGrants(req.tenantId),
         stores.people.list(req.tenantId, { all: true }, { roles: [ROLES.SUPERVISOR] }),
@@ -282,7 +456,7 @@ module.exports = {
     }));
 
     async function loadSupervisor(req) {
-      await requireLevel(req, stores, MANAGE);
+      await level(req, MANAGE);
       const person = isUuid(req.params.supervisorId) ? await stores.people.get(req.tenantId, req.params.supervisorId) : null;
       if (!person || person.role !== ROLES.SUPERVISOR) throw notFound('Atasan tidak ditemukan');
       return person;
@@ -311,6 +485,7 @@ module.exports = {
       const { action } = await loadAction(req, MANAGE);
       const body = req.body || {};
       if (has(body, 'dueDate') && body.dueDate !== null && !isDate(body.dueDate)) throw badRequest('Tenggat verifikasi harus berformat YYYY-MM-DD');
+      if (action.approvalStatus === 'pending') throw conflict('NOT_APPROVED', 'Setujui tindakan ini dulu sebelum diverifikasi');
       if (!action.ownerUserId) throw new HttpError(400, 'NO_OWNER', 'Tindakan ini belum punya pemilik');
       if (action.involvesIndividual) throw conflict('INVALID_STATE', 'Tindakan yang menyangkut individu tidak diverifikasi lewat AI');
       if (!isOpen(action.status)) throw conflict('INVALID_STATE', 'Hanya tindakan berstatus Baru atau Berjalan yang bisa diverifikasi');
@@ -329,7 +504,7 @@ module.exports = {
     }));
 
     r.get('/verifications', ...verif, wrap(async (req, res) => {
-      await requireLevel(req, stores, MANAGE);
+      await level(req, MANAGE);
       const rows = await db.listVerifications(req.tenantId);
       await audit.readIndividual(req, 'ina.verification_summary', { employeeIds: rows.map((v) => v.ownerUserId), objectType: 'ina_verification', objectIds: rows.map((v) => v.id) });
       res.json({ data: rows.map(publicVerification) });
@@ -360,7 +535,7 @@ module.exports = {
         await audit.readIndividual(req, 'ina.verification_transcript', { employeeIds: [v.ownerUserId], objectType: 'ina_verification', objectIds: [v.id] });
         return res.json({ data: { ...ownerView(v), turns } });
       }
-      if ((await inaAccess(req, stores)).level !== LEVELS.MANAGE) throw notFound('Verifikasi tidak ditemukan');
+      if ((await accessOf(req)).level !== LEVELS.MANAGE) throw notFound('Verifikasi tidak ditemukan');
       await audit.readIndividual(req, 'ina.verification_summary', { employeeIds: [v.ownerUserId], objectType: 'ina_verification', objectIds: [v.id] });
       return res.json({ data: publicVerification(v) }); // tanpa turns (PO-6)
     }));
@@ -426,7 +601,7 @@ module.exports = {
     }));
 
     r.post('/verifications/:id/cancel', ...verif, wrap(async (req, res) => {
-      await requireLevel(req, stores, MANAGE);
+      await level(req, MANAGE);
       const v = await loadVerification(req);
       if (!(await db.moveVerification(req.tenantId, v.id, ['assigned', 'in_progress'], 'cancelled'))) {
         throw conflict('INVALID_STATE', 'Verifikasi ini sudah ditutup');

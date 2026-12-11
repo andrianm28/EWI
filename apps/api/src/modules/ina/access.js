@@ -7,19 +7,22 @@ const { ROLES } = require('../../core/rbac');
 const { scopeFor } = require('../../core/rbac/scope');
 const { forbidden } = require('../../core/errors');
 
-const LEVELS = Object.freeze({ MANAGE: 'manage', READ: 'read', SUMMARY: 'summary' });
+// PK-U5: OWNER = atasan tanpa izin K1 saat flag ina.workflow menyala; hanya tindakan yang ditugaskan kepadanya
+const LEVELS = Object.freeze({ MANAGE: 'manage', READ: 'read', SUMMARY: 'summary', OWNER: 'owner' });
 
 /**
  * -> { level: 'manage'|'read'|'summary'|null, scope?, reason? }
  * stores: { tna.hasNonTrainingGrant, people.directReportIds }
  */
-async function inaAccess(req, stores) {
+async function inaAccess(req, stores, { workflow = false } = {}) {
   const { role, id } = req.user;
   if (role === ROLES.HR_ADMIN) return { level: LEVELS.MANAGE, scope: { all: true } };
   if (role === ROLES.ETA_ADMIN) return { level: LEVELS.READ, scope: { all: true } };
   if (role === ROLES.PIMPINAN) return { level: LEVELS.SUMMARY, scope: { all: true } };
   if (role === ROLES.SUPERVISOR) {
-    if (!(await stores.tna.hasNonTrainingGrant(req.tenantId, id))) return { level: null, reason: 'NO_INA_ACCESS' };
+    if (!(await stores.tna.hasNonTrainingGrant(req.tenantId, id))) {
+      return workflow ? { level: LEVELS.OWNER, scope: { userIds: [id] } } : { level: null, reason: 'NO_INA_ACCESS' };
+    }
     // aturan arsitektur 4: dirinya dan bawahan langsung
     return { level: LEVELS.READ, scope: await scopeFor(req, stores.people) };
   }
@@ -33,8 +36,8 @@ function denied(access) {
 }
 
 /** Ambil akses dan tolak bila levelnya tidak termasuk `levels`. */
-async function requireLevel(req, stores, levels) {
-  const access = await inaAccess(req, stores);
+async function requireLevel(req, stores, levels, opts) {
+  const access = await inaAccess(req, stores, opts);
   if (!access.level) throw denied(access);
   if (!levels.includes(access.level)) throw forbidden('ROLE_FORBIDDEN', 'Anda tidak punya akses untuk tindakan ini');
   return access;

@@ -96,7 +96,9 @@ run('PK-U5 alur Improvement Needs (Postgres)', () => {
     expect(a.approvalStatus).toBe('approved');
     expect((await post(`/actions/${id.aLama}/owner-status`, { status: 'in_progress' }, 'spv')).body.error.code).toBe('FEATURE_DISABLED');
     expect((await post(`/actions/${id.aLama}/approve`, {})).body.error.code).toBe('FEATURE_DISABLED');
-    expect((await get('/access/me', 'spv')).body.data).toMatchObject({ level: null, assignedActions: 0 });
+    expect((await get('/access/me', 'spv')).body.data).toEqual({ level: null, pendingVerifications: 0 });
+    // tindakan B9 lama tetap approved; pemiliknya dikosongkan supaya hitungan berikut hanya memuat alur baru
+    expect((await patch(`/actions/${id.aLama}`, { ownerUserId: null })).status).toBe(200);
   });
 
   it('flag menyala: serah membuat pending + saran aturan + pemilik atasan langsung; atasan tidak melihat pending', async () => {
@@ -152,7 +154,9 @@ run('PK-U5 alur Improvement Needs (Postgres)', () => {
     }
     expect((await post(`/actions/${id.aTanpa}/approve`, { ...ok, category: 'alat' })).body.error.code).toBe('OWNER_ROLE');
     expect((await post(`/actions/${id.aBudaya}/approve`, ok, 'spv')).status).toBe(403);
+    await flag(B.id, 'ina.workflow');
     expect((await request(app).post(`${BASE}/actions/${id.aBudaya}/approve`).set(as('hrB')).send(ok)).status).toBe(404);
+    expect((await request(app).post(`${BASE}/actions/${id.aBudaya}/suggestion`).set(as('hrB')).send({})).status).toBe(404);
   });
 
   it('setujui: tersimpan, email ke atasan tanpa judul, pengingat in-app, audit; setujui kedua 409', async () => {
@@ -241,7 +245,7 @@ run('PK-U5 alur Improvement Needs (Postgres)', () => {
   });
 
   it('POST manual saat flag menyala dibuat pending dengan saran aturan', async () => {
-    const r = await post('/actions', { title: 'Prosedur serah terima shift belum jelas' });
+    const r = await post('/actions', { title: 'Jadwal rapat mingguan sering bentrok' });
     expect(r.status).toBe(201);
     expect(r.body.data).toMatchObject({ approvalStatus: 'pending', category: 'lainnya', subLabel: 'Perlu ditinjau HR' });
   });

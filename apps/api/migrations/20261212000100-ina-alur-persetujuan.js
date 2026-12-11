@@ -3,6 +3,9 @@
 // Baris lama bernilai approval_status = 'approved' (perilaku B9). Teks bebas dienkripsi per tenant (R2-3).
 // Spek: docs/designs/pk-u5-alur-improvement-needs.md bagian 7.
 const S = process.env.DB_SCHEMA || 'ewi';
+// Catatan reviewer (CLAUDE.md aturan 7): migrasi ini juga melebarkan CHECK operation ai_usage_logs (kode bersama)
+// dengan 'suggest_improvement' (saran AI tindakan perbaikan).
+const OPS = "'next_question','assess_competencies','analyze_tna','assistant_reply','summarize_cca','lim_question','summarize_lim','voice_live'";
 
 module.exports = {
   async up(qi) {
@@ -24,11 +27,16 @@ module.exports = {
         ADD COLUMN completed_by uuid REFERENCES users(id) ON DELETE SET NULL;
       CREATE INDEX ina_actions_owner_open_idx ON ina_actions (tenant_id, owner_user_id)
         WHERE approval_status = 'approved' AND status IN ('new','in_progress');
+      ALTER TABLE ai_usage_logs DROP CONSTRAINT ai_usage_logs_operation_check;
+      ALTER TABLE ai_usage_logs ADD CONSTRAINT ai_usage_logs_operation_check CHECK (operation IN (${OPS},'suggest_improvement'));
     `);
   },
   async down(qi) {
     await qi.sequelize.query(`
       SET search_path TO "${S}";
+      DELETE FROM ai_usage_logs WHERE operation = 'suggest_improvement';
+      ALTER TABLE ai_usage_logs DROP CONSTRAINT ai_usage_logs_operation_check;
+      ALTER TABLE ai_usage_logs ADD CONSTRAINT ai_usage_logs_operation_check CHECK (operation IN (${OPS}));
       DROP INDEX IF EXISTS ina_actions_owner_open_idx;
       ALTER TABLE ina_actions
         DROP COLUMN IF EXISTS completed_by, DROP COLUMN IF EXISTS evidence_url, DROP COLUMN IF EXISTS completion_note,
