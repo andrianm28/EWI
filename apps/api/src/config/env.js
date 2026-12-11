@@ -3,6 +3,7 @@
 // (keputusan B22: ELGOS punya secret & audience JWT sendiri, tanpa fallback hardcoded).
 require('dotenv').config();
 const { DEFAULT_PRICES: DEFAULT_VOICE_PRICES } = require('../voice/pricing');
+const { voiceConsentCoversLocation, currentVoiceConsentVersion } = require('../core/consent');
 
 // Domain internal yang boleh menerima email dari staging bila MAIL_ALLOWED_DOMAINS kosong.
 const STAGING_DEFAULT_MAIL_DOMAINS = Object.freeze(['eliteacademy.id', 'elitery.com']);
@@ -205,6 +206,10 @@ function loadAiConfig(env, errors) {
 }
 
 const VOICE_PROVIDERS = ['gemini-vertex', 'fake', 'none'];
+const DEFAULT_VOICE_LOCATIONS = 'asia-south1,us-central1';
+const MAX_VOICE_LOCATIONS = 2;
+// Sama dengan limits.readyTimeoutMs bawaan sesi gateway (src/modules/voice/session.js)
+const VOICE_READY_TIMEOUT_MS = 10000;
 
 /** B19 bagian 9: penyedia suara. Bawaan fake di luar produksi, none (suara tidak tersedia) di produksi. */
 function loadVoiceConfig(env, errors) {
@@ -212,11 +217,25 @@ function loadVoiceConfig(env, errors) {
   const provider = env.VOICE_PROVIDER || (production ? 'none' : 'fake');
   if (!VOICE_PROVIDERS.includes(provider)) errors.push(`VOICE_PROVIDER harus ${VOICE_PROVIDERS.join(', ')}`);
   if (production && provider === 'fake') errors.push('VOICE_PROVIDER=fake tidak boleh di produksi (pakai gemini-vertex atau none)');
-  // Smoke etavm2 25 Nov: gemini-3.8-live tidak ada di asia-southeast1/global; asia-south1 suara pertama ±0,5 dtk
-  const location = env.VOICE_LOCATION || 'asia-south1';
-  if (!/^[a-z0-9-]+$/.test(location)) errors.push('VOICE_LOCATION hanya boleh huruf kecil, angka, dan tanda hubung (mis. asia-south1 atau us-central1)');
+  // B19b (ADR 0005): daftar lokasi berurutan, yang berikutnya dipakai bila yang sebelumnya gagal sebelum sambungan siap.
+  // Tabel lokasi Vertex 10 Des + smoke 25 Nov: gemini-3.8-live ada di asia-south1 dan us-central1, tidak di global/asia-southeast1.
+  const locations = String(env.VOICE_LOCATION || DEFAULT_VOICE_LOCATIONS).split(',').map((l) => l.trim()).filter(Boolean);
+  if (!locations.length) errors.push('VOICE_LOCATION tidak boleh kosong (mis. asia-south1,us-central1)');
+  if (locations.length > MAX_VOICE_LOCATIONS) errors.push(`VOICE_LOCATION paling banyak ${MAX_VOICE_LOCATIONS} lokasi (utama, cadangan)`);
+  if (new Set(locations).size !== locations.length) errors.push('VOICE_LOCATION memuat lokasi yang sama dua kali');
+  if (locations.some((l) => !/^[a-z0-9-]+$/.test(l))) errors.push('VOICE_LOCATION hanya boleh huruf kecil, angka, tanda hubung, dan koma (mis. asia-south1,us-central1)');
   // Spek 4.5: endpoint global bisa memproses audio di region mana pun; harus dipilih sadar saat deploy.
-  if (location === 'global' && env.VOICE_ALLOW_GLOBAL !== 'true') errors.push('VOICE_LOCATION=global perlu VOICE_ALLOW_GLOBAL=true (audio bisa diproses di luar Asia)');
+  if (locations.includes('global') && env.VOICE_ALLOW_GLOBAL !== 'true') errors.push('VOICE_LOCATION=global perlu VOICE_ALLOW_GLOBAL=true (audio bisa diproses di luar Asia)');
+  if (provider === 'gemini-vertex') {
+    // Audio hanya boleh diproses di wilayah yang disebut teks persetujuan suara yang disetujui karyawan.
+    const uncovered = locations.filter((l) => !voiceConsentCoversLocation('tna', l));
+    if (uncovered.length) errors.push(`VOICE_LOCATION ${uncovered.join(', ')} tidak disebut teks persetujuan suara ${currentVoiceConsentVersion('tna')}; ganti teks dan versinya dulu (src/core/consent)`);
+  }
+  const attemptTimeoutMs = numberOr(env.VOICE_ATTEMPT_TIMEOUT_MS, 4000);
+  if (Number.isNaN(attemptTimeoutMs) || attemptTimeoutMs < 1000 || attemptTimeoutMs > 8000
+    || attemptTimeoutMs * Math.max(locations.length - 1, 0) >= VOICE_READY_TIMEOUT_MS) {
+    errors.push(`VOICE_ATTEMPT_TIMEOUT_MS harus 1000-8000 dan x (jumlah lokasi - 1) di bawah batas siap ${VOICE_READY_TIMEOUT_MS} ms`);
+  }
   const credentialsFile = env.GOOGLE_APPLICATION_CREDENTIALS || '';
   let project = env.GOOGLE_CLOUD_PROJECT || '';
   if (provider === 'gemini-vertex') {
@@ -246,7 +265,7 @@ function loadVoiceConfig(env, errors) {
   };
   for (const [k, v] of Object.entries(nums)) if (Number.isNaN(v)) errors.push(`Nilai ${k} untuk suara tidak valid`);
   return Object.freeze({
-    provider, model, location, project, credentialsFile,
+    provider, model, locations: Object.freeze(locations), attemptTimeoutMs, project, credentialsFile,
     voiceName: env.VOICE_NAME || '', ...nums,
   });
 }

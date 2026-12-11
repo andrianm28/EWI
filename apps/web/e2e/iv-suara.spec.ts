@@ -8,7 +8,7 @@ import { sesiWawancara } from './support/wawancara'
 // Spek: docs/designs/b19-wawancara-suara.md bagian 2, 7, 10, 11. Alur sungguhan: apps/api/tests/integration/b19-suara.test.js.
 
 const FLAGS = { 'tna.interview_summary': true, 'voice.realtime': true }
-const VOICE_VERSION = 'tna-voice-consent-id-v0.2'
+const VOICE_VERSION = 'tna-voice-consent-id-v0.3'
 
 /** Mikrofon palsu (osilator) atau izin ditolak, dipasang sebelum halaman dimuat. */
 async function mikrofon(page: Page, izin: 'boleh' | 'tolak') {
@@ -111,7 +111,9 @@ test('Suara: persetujuan suara terkirim, panel menampilkan status, caption, dan 
   await page.getByTestId('consent-check').check()
   await mode.getByRole('radio', { name: 'Suara' }).check()
   // Teks persetujuan suara menyebut penyedia dan wilayah pemrosesan yang sebenarnya, bukan Singapura
-  await expect(mode).toContainText('Google Gemini Live di Google Cloud wilayah Mumbai, India')
+  await expect(mode).toContainText('Google Gemini Live di Google Cloud wilayah Mumbai, India, atau, bila wilayah itu sedang tidak tersedia, wilayah Amerika Serikat')
+  // B19b: teks persetujuan terhubung ke kotak centangnya untuk pembaca layar
+  await expect(page.getByTestId('voice-consent-check')).toHaveAccessibleDescription(/wilayah Amerika Serikat/)
   await expect(mode).toContainText('bukan oleh Claude di Singapura')
   await expect(mode).toContainText('ELGOS tidak menyimpan rekaman suara')
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()

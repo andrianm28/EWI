@@ -14,8 +14,8 @@ const names = (ev) => ev.map(([n]) => n);
 
 describe('penyedia suara fake (B19)', () => {
   test('naskah: sapaan, tiga jawaban, alat akhiri, penutup', async () => {
-    const p = createVoiceProvider({ provider: 'fake', model: 'fake-live', location: 'lokal' });
-    expect(p).toMatchObject({ name: 'fake', model: 'fake-live', location: 'lokal' });
+    const p = createVoiceProvider({ provider: 'fake', model: 'fake-live', locations: ['lokal'] });
+    expect(p).toMatchObject({ name: 'fake', model: 'fake-live', locations: ['lokal'] });
     const s = await p.openSession({ systemInstruction: 'x', tools: [] });
     const ev = record(s);
     await tick();
@@ -57,9 +57,19 @@ describe('penyedia suara fake (B19)', () => {
     expect(ev[ev.length - 1]).toEqual(['close', { code: 1000, reason: '' }]);
   });
 
+  test('B19b: fake memancarkan attempt dan ready dengan lokasi pertama', async () => {
+    const p = createVoiceProvider({ provider: 'fake', locations: ['asia-south1', 'us-central1'] });
+    const s = await p.openSession({ systemInstruction: 'x', tools: [] });
+    const ev = [];
+    for (const n of ['attempt', 'ready']) s.on(n, (x) => ev.push([n, x]));
+    await tick(); await tick();
+    expect(ev).toEqual([['attempt', { location: 'asia-south1' }], ['ready', { location: 'asia-south1' }]]);
+    s.close();
+  });
+
   test('penyedia none tidak bisa membuka sesi', async () => {
     const p = createVoiceProvider({ provider: 'none' });
-    expect(p.name).toBe('none');
+    expect(p).toMatchObject({ name: 'none', locations: [] });
     await expect(p.openSession({})).rejects.toMatchObject({ code: 'VOICE_UNAVAILABLE' });
   });
 });
