@@ -45,17 +45,19 @@ module.exports = {
   description: 'Target dan realisasi per karyawan (mis. ekspor HappyFive). Target yang tidak tercapai menjadi pemicu TNA.',
   submodules: ['tna'],
   VALUE_TYPES: Object.keys(VALUE_TYPES),
+  // PK-U7 (D2): kolom wajib di depan (ID Karyawan/Email, Nama OKR, Target, Realisasi, Periode); sisanya opsional.
+  // Urutan alias = prioritas pemetaan otomatis (mapping.js memakai alias pertama yang ada di berkas).
   fields: [
     ...EMPLOYEE_FIELDS,
-    { key: 'metricType', header: 'Jenis Metrik', required: true, aliases: ['tipe metrik', 'metric type', 'jenis'], example: 'kpi', help: 'okr, kpi, atau sla.' },
-    { key: 'name', header: 'Nama Metrik', required: true, aliases: ['metrik', 'nama kpi', 'indikator', 'key result', 'name'], example: 'Resolusi tiket < 4 jam' },
-    { key: 'valueType', header: 'Tipe Nilai', aliases: ['tipe kpi', 'value type', 'satuan nilai'], example: 'persen', help: 'angka (default), persen, rating, biner, atau tenggat.' },
-    { key: 'target', header: 'Target', required: true, aliases: ['target nilai', 'goal'], example: '90%' },
-    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'pencapaian', 'capaian'], example: '72%' },
-    { key: 'direction', header: 'Arah', aliases: ['arah target', 'direction', 'polaritas'], example: 'lebih tinggi lebih baik', help: 'lebih tinggi lebih baik (default) atau lebih rendah lebih baik. Tenggat selalu lebih awal lebih baik.' },
-    { key: 'tolerance', header: 'Toleransi', aliases: ['batas toleransi', 'tolerance', 'deviasi', 'toleransi meleset'], example: 5, help: 'Selisih dari target yang masih dianggap tercapai, dalam satuan target (persen-poin untuk persen, hari untuk tenggat). Contoh: target 90%, toleransi 5 -> 85% masih tercapai. Kosong = aturan KPI tersimpan atau 0. Biner tidak memakai toleransi.' },
-    { key: 'unit', header: 'Satuan', aliases: ['unit', 'satuan ukur'], example: '%' },
-    { key: 'period', header: 'Periode', aliases: ['period', 'bulan', 'kuartal'], example: '2026-11', help: 'Kosong = memakai periode di layar impor.' },
+    { key: 'name', header: 'Nama OKR', required: true, matchKey: false, aliases: ['nama metrik', 'key result', 'kr', 'goal', 'goal name', 'nama goal', 'okr', 'objective', 'metrik', 'nama kpi', 'indikator'], example: 'Tiket P2 selesai tepat waktu', help: 'Satu baris per OKR/goal per karyawan (mis. ekspor HappyFive).' },
+    { key: 'target', header: 'Target', required: true, aliases: ['target value', 'nilai target', 'target nilai'], example: 90 },
+    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'current value', 'pencapaian', 'capaian', 'nilai akhir', 'hasil akhir', 'progress'], example: 72, help: 'Bila ekspor hanya memberi persen capaian (progress), isi Target 100 dan Tipe Nilai persen.' },
+    { key: 'period', header: 'Periode', aliases: ['period', 'quarter', 'kuartal', 'triwulan', 'cycle', 'siklus', 'bulan', 'q'], example: 'Q1 2026', help: 'Mis. Q1 2026 (disimpan 2026-Q1) atau 2026-11. Kuartal wajib bertahun. Kosong = memakai periode di layar impor.' },
+    { key: 'metricType', header: 'Jenis Metrik', aliases: ['tipe metrik', 'metric type', 'jenis'], example: 'okr', help: 'Opsional: okr, kpi, atau sla. Kosong = okr (atau jenis aturan tersimpan untuk nama yang sama).' },
+    { key: 'valueType', header: 'Tipe Nilai', aliases: ['tipe kpi', 'value type', 'satuan nilai'], example: 'angka', help: 'Opsional: angka (default), persen, rating, biner, atau tenggat.' },
+    { key: 'direction', header: 'Arah', aliases: ['arah target', 'direction', 'polaritas'], example: 'lebih tinggi lebih baik', help: 'Opsional: lebih tinggi lebih baik (default) atau lebih rendah lebih baik. Tenggat selalu lebih awal lebih baik.' },
+    { key: 'tolerance', header: 'Toleransi', aliases: ['batas toleransi', 'tolerance', 'deviasi', 'toleransi meleset'], example: '', help: 'Opsional. Selisih dari target yang masih dianggap tercapai, dalam satuan target (persen-poin untuk persen, hari untuk tenggat). Contoh: target 90%, toleransi 5 -> 85% masih tercapai. Kosong = aturan tersimpan atau 0. Biner tidak memakai toleransi.' },
+    { key: 'unit', header: 'Satuan', aliases: ['unit', 'satuan ukur'], example: '', help: 'Opsional.' },
   ],
   options: [
     // C5 demo 25 Nov: tidak wajib bila kolom Periode di berkas terisi; wajib bila ada baris tanpa periode (checkOptions)
