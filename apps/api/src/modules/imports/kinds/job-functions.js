@@ -10,6 +10,8 @@ module.exports = {
   label: 'Job function',
   description: 'Fungsi kerja per jabatan (DACUM Tool 1), bernomor urut. Impor ini sebelum Kamus kompetensi.',
   submodules: ['dna'],
+  // PK-U4: konfigurasi, boleh diimpor Super Admin
+  configData: true,
   flag: 'dna.development', // B4: jenis ini hanya ada bila flag menyala
   fields: [
     { key: 'jobRole', header: 'Job Role', required: true, aliases: ['jabatan', 'posisi'], example: 'Engineer Service Delivery', help: 'Jabatan harus sudah ada (impor Jenjang & program dulu).' },

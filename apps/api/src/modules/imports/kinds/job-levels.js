@@ -10,6 +10,8 @@ module.exports = {
   label: 'Jenjang & program',
   description: 'Job role, jenjang karier dari terendah, dan program (Basic/Intermediate/Advanced) per jenjang.',
   submodules: ['dna', 'cca'],
+  // PK-U4: konfigurasi, boleh diimpor Super Admin
+  configData: true,
   fields: [
     { key: 'jobRole', header: 'Job Role', required: true, aliases: ['jabatan', 'posisi', 'job role'], example: 'Service Delivery L1' },
     { key: 'division', header: 'Divisi', aliases: ['departemen', 'unit', 'division'], example: 'Service Delivery' },

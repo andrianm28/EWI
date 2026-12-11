@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
-const { badRequest, notFound, HttpError } = require('../../core/errors');
+const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
 const { KINDS, getKind } = require('./kinds');
 const { parseUpload } = require('./parse');
 const { suggestMapping, checkMapping, applyMapping } = require('./mapping');
@@ -54,29 +54,36 @@ function kindView(kind, on) {
  * ownDrafts: true = unggahan yang belum disimpan hanya terlihat oleh pengunggahnya (baris mentahnya memuat data
  *       per karyawan). Dipakai layar Admin Tenant, yang pelakunya belum tentu HR.
  * flags: layanan flag untuk `kindView` (B4). Tanpa flags = semua flag mati.
+ * configOnlyFor: daftar peran aktif yang hanya boleh memakai jenis `configData` (PK-U4: Super Admin di layar Admin).
+ *       Fail closed: jenis tanpa `configData: true` (data karyawan) dijawab 403 di semua rute, termasuk templat dan batch.
  */
-function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts = false }) {
+function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts = false, configOnlyFor = null }) {
   const r = express.Router();
   const kinds = KINDS.filter((k) => k.submodules.includes(submodule) && (!only || only.includes(k.key)));
   const allowed = new Set(kinds.map((k) => k.key));
   const names = flagNames(kinds);
   r.use(guard || requireRole(ROLES.HR_ADMIN));
-  const visible = (req, b) => allowed.has(b.kind) && (!ownDrafts || b.status !== 'uploaded' || b.createdBy === req.user.id);
+  const configOnly = (req) => Boolean(configOnlyFor && configOnlyFor.includes(req.user.role));
+  const privateKind = () => forbidden('EMPLOYEE_CONTENT_PRIVATE', 'Isi data karyawan tidak dibuka untuk Super Admin');
+  const permitted = (req, key) => !configOnly(req) || Boolean(getKind(key) && getKind(key).configData === true);
+  const visible = (req, b) => allowed.has(b.kind) && permitted(req, b.kind) && (!ownDrafts || b.status !== 'uploaded' || b.createdBy === req.user.id);
 
   async function enabled(req) {
     const on = new Set();
     for (const n of names) if (flags && await flags.isEnabled(req.tenantId, n)) on.add(n);
     return on;
   }
-  const kindsFor = async (req) => { const on = await enabled(req); return kinds.map((k) => kindView(k, on)).filter(Boolean); };
+  const kindsFor = async (req) => { const on = await enabled(req); return kinds.filter((k) => permitted(req, k.key)).map((k) => kindView(k, on)).filter(Boolean); };
   const kindOf = async (req, key) => {
     const k = getKind(key);
     const view = k && allowed.has(k.key) ? kindView(k, await enabled(req)) : null;
     if (!view) throw notFound('Jenis impor tidak dikenal');
+    if (!permitted(req, view.key)) throw privateKind();
     return view;
   };
   async function loadBatch(req) {
     const b = await stores.imports.get(req.tenantId, req.params.id);
+    if (b && b.submodule === submodule && allowed.has(b.kind) && !permitted(req, b.kind)) throw privateKind();
     if (!b || b.submodule !== submodule || !visible(req, b)) throw notFound('Impor tidak ditemukan');
     return b;
   }
@@ -107,7 +114,9 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
   }));
 
   r.get('/batches', wrap(async (req, res) => {
-    res.json({ data: (await stores.imports.list(req.tenantId, submodule, only ? kinds.map((k) => k.key) : null)).filter((b) => visible(req, b)).map(batchSummary) });
+    const keys = only || configOnly(req) ? kinds.filter((k) => permitted(req, k.key)).map((k) => k.key) : null;
+    const rows = await stores.imports.list(req.tenantId, submodule, keys, { draftsOf: ownDrafts ? req.user.id : null });
+    res.json({ data: rows.filter((b) => visible(req, b)).map(batchSummary) });
   }));
 
   r.get('/batches/:id', wrap(async (req, res) => {
@@ -141,18 +150,31 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
     });
   }));
 
+  // PK-U4 (U-10): klaim -> validasi ulang -> simpan -> tandai tersimpan dengan pagar token klaim. Galat apa pun setelah
+  // klaim melepas klaim (bersyarat token). Jenis allOrNothing eksklusif per tenant+jenis (dua batch tidak saling timpa).
   r.post('/batches/:id/commit', wrap(async (req, res) => {
     const b = await loadBatch(req);
     if (b.status !== 'uploaded') throw new HttpError(409, 'INVALID_STATE', 'Impor ini sudah disimpan');
-    const { kind, mapping, options, accepted, rejected } = await run(req, b);
-    if (!accepted.length) throw badRequest('Tidak ada baris valid untuk disimpan');
-    // Jenis impor yang mengganti seluruh data lama (kind.allOrNothing) hanya disimpan bila semua baris valid
-    if (kind.allOrNothing && rejected.length) throw badRequest(`Impor ini mengganti seluruh data lama, jadi semua baris harus valid. Perbaiki ${rejected.length} baris yang ditolak, lalu unggah ulang.`);
-    const boundAudit = { record: (action, resource, meta) => audit.record(req, action, resource, meta) };
-    const summary = await commitRows(kind, accepted, { stores, tenantId: req.tenantId, options, batchId: b.id, user: req.user, audit: boundAudit });
-    const result = { imported: accepted.length, rejectedCount: rejected.length, rejected: rejected.slice(0, MAX_REJECTED).map(({ row, reason }) => ({ row, reason })), ...summary };
-    const saved = await stores.imports.update(req.tenantId, b.id, { mapping, options, result, status: 'committed', committedAt: new Date(), committedBy: req.user.id, rows: [] });
-    await audit.record(req, 'create', `import.${kind.key}`, { batchId: b.id, filename: b.filename, imported: accepted.length, rejected: rejected.length });
+    const claim = await stores.imports.claim(req.tenantId, b.id, req.user.id, { exclusive: Boolean(getKind(b.kind)?.allOrNothing) });
+    if (!claim.ok) {
+      if (claim.reason === 'committed') throw new HttpError(409, 'INVALID_STATE', 'Impor ini sudah disimpan');
+      throw new HttpError(409, 'IMPORT_BUSY', 'Impor jenis ini sedang disimpan. Tunggu sebentar, lalu coba lagi.');
+    }
+    let saved = null;
+    try {
+      const { kind, mapping, options, accepted, rejected } = await run(req, b);
+      if (!accepted.length) throw badRequest('Tidak ada baris valid untuk disimpan');
+      // Jenis impor yang mengganti seluruh data lama (kind.allOrNothing) hanya disimpan bila semua baris valid
+      if (kind.allOrNothing && rejected.length) throw badRequest(`Impor ini mengganti seluruh data lama, jadi semua baris harus valid. Perbaiki ${rejected.length} baris yang ditolak, lalu unggah ulang.`);
+      const boundAudit = { record: (action, resource, meta) => audit.record(req, action, resource, meta) };
+      const summary = await commitRows(kind, accepted, { stores, tenantId: req.tenantId, options, batchId: b.id, user: req.user, audit: boundAudit });
+      const result = { imported: accepted.length, rejectedCount: rejected.length, rejected: rejected.slice(0, MAX_REJECTED).map(({ row, reason }) => ({ row, reason })), ...summary };
+      saved = await stores.imports.markCommitted(req.tenantId, b.id, req.user.id, claim.claimedAt, { mapping, options, result });
+      if (!saved) throw new HttpError(409, 'IMPORT_BUSY', 'Penyimpanan impor ini diambil alih karena terlalu lama. Periksa riwayat impor sebelum mencoba lagi.');
+      await audit.record(req, 'create', `import.${kind.key}`, { batchId: b.id, filename: b.filename, imported: accepted.length, rejected: rejected.length });
+    } finally {
+      if (!saved) await stores.imports.release(req.tenantId, b.id, req.user.id, claim.claimedAt);
+    }
     res.json({ data: batchSummary(saved) });
   }));
 

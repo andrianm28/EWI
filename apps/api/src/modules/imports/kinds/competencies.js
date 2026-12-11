@@ -24,6 +24,8 @@ module.exports = {
   label: 'Kamus kompetensi',
   description: 'Kompetensi per job role/jenjang dengan skor minimal (0-4), bobot kepentingan, kode modul, rumpun, dan level program.',
   submodules: ['dna'],
+  // PK-U4: konfigurasi, boleh diimpor Super Admin
+  configData: true,
   fields: [
     { key: 'jobRole', header: 'Job Role', aliases: ['jabatan', 'posisi'], example: 'Service Delivery L1', help: 'Kosongkan untuk kompetensi inti yang berlaku semua job role.' },
     { key: 'careerLevel', header: 'Jenjang', aliases: ['grade', 'jenjang karier'], flagOffAliases: { flag: B4_FLAG, aliases: ['level'] }, example: 'Junior', help: 'Jenjang karier (mis. Junior/Senior), bukan Basic/Intermediate/Advanced. Kosong = berlaku semua jenjang job role ini.' },

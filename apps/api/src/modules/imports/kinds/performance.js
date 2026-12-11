@@ -37,6 +37,8 @@ module.exports = {
   label: 'Kinerja KPI/OKR/SLA',
   description: 'Target dan realisasi per karyawan (mis. ekspor HappyFive). Target yang tidak tercapai menjadi pemicu TNA.',
   submodules: ['tna'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   VALUE_TYPES: Object.keys(VALUE_TYPES),
   fields: [
     ...EMPLOYEE_FIELDS,

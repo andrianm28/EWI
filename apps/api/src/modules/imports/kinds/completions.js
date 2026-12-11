@@ -14,6 +14,8 @@ module.exports = {
   label: 'Status lulus program',
   description: 'Status Learning Program Basic/Intermediate/Advanced tiap karyawan.',
   submodules: ['dna'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   fields: [
     ...EMPLOYEE_FIELDS,
     { key: 'programTier', header: 'Program', required: true, aliases: ['learning program', 'tier', 'program pembelajaran'], example: 'basic', help: 'basic/dasar, intermediate/menengah, advanced/lanjutan.' },

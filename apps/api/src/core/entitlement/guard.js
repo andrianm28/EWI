@@ -31,4 +31,14 @@ async function submoduleActive({ entitlements, flags }, tenantId, submodule) {
   return (await entitlements.has(tenantId, submodule)) && (await flags.isEnabled(tenantId, `module.${submodule}`));
 }
 
-module.exports = { requireSubmodule, submoduleActive };
+/**
+ * PK-U4: aturan yang sama dengan requireSubmodule(..., { tenantFlag: false }), sebagai fungsi: entitlement aktif dan
+ * saklar darurat global modul tidak menyala. Dipakai ringkasan langkah impor Admin untuk memilih area rute.
+ */
+async function submoduleOpenForAdmin({ entitlements, flags }, tenantId, submodule) {
+  if (!(await entitlements.has(tenantId, submodule))) return false;
+  const flag = (await flags.detail(tenantId)).find((f) => f.key === `module.${submodule}`);
+  return !(flag && flag.killSwitch);
+}
+
+module.exports = { requireSubmodule, submoduleActive, submoduleOpenForAdmin };

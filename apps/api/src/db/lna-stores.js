@@ -1520,11 +1520,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return row;
     },
     /** kinds (opsional): batasi jenis di SQL agar batas 100 tidak memotong jenis yang diminta (B11 CD-10). */
-    async list(tenantId, submodule, kinds = null) {
+    // draftsOf (PK-U4): unggahan yang belum disimpan hanya milik akun ini, disaring di SQL sebelum batas 100 (ownDrafts).
+    async list(tenantId, submodule, kinds = null, { draftsOf = null } = {}) {
       const byKind = kinds ? ' AND b.kind IN (:kinds)' : '';
+      const byOwner = draftsOf ? " AND (b.status <> 'uploaded' OR b.created_by = :draftsOf)" : '';
       if (kinds && !kinds.length) return [];
       return select(`SELECT ${BATCH_COLS} FROM import_batches b LEFT JOIN users u ON u.id = b.created_by
-                      WHERE b.tenant_id = :tenantId AND b.submodule = :submodule${byKind} ORDER BY b.created_at DESC LIMIT 100`, { tenantId, submodule, kinds });
+                      WHERE b.tenant_id = :tenantId AND b.submodule = :submodule${byKind}${byOwner} ORDER BY b.created_at DESC LIMIT 100`, { tenantId, submodule, kinds, draftsOf });
     },
     /** B11: impor yang sudah disimpan untuk jenis tertentu, terbaru dulu (ringkasan Admin Tenant; tanpa baris mentah). */
     async listCommitted(tenantId, kinds) {
@@ -1532,6 +1534,45 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return select(`SELECT ${BATCH_COLS} FROM import_batches b LEFT JOIN users u ON u.id = b.created_by
                       WHERE b.tenant_id = :tenantId AND b.status = 'committed' AND b.kind IN (:kinds)
                       ORDER BY b.committed_at DESC NULLS LAST, b.created_at DESC LIMIT 1000`, { tenantId, kinds });
+    },
+    /**
+     * PK-U4 (U-10): klaim simpan. Satu transaksi dengan kunci advisory per tenant+jenis, supaya pemeriksaan "batch lain
+     * sedang disimpan" (exclusive, jenis allOrNothing) tidak balapan. Klaim hidup = claimed_at lebih baru dari lease.
+     * Return { ok: true, claimedAt } | { ok: false, reason: 'missing' | 'committed' | 'busy' }. claimedAt = teks agar mikrodetik utuh untuk pagar.
+     */
+    async claim(tenantId, id, userId, { exclusive = false, leaseMinutes = 15 } = {}) {
+      return sequelize.transaction(async (transaction) => {
+        const q = (sql, replacements) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
+        const [b] = await q('SELECT kind, status FROM import_batches WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
+        if (!b) return { ok: false, reason: 'missing' };
+        await q("SELECT pg_advisory_xact_lock(hashtext('import:' || :tenantId || ':' || :kind))", { tenantId, kind: b.kind });
+        const lease = `now() - make_interval(mins => ${Number(leaseMinutes) | 0})`;
+        const [row] = await q(
+          `UPDATE import_batches SET claimed_by = :userId, claimed_at = clock_timestamp()
+            WHERE tenant_id = :tenantId AND id = :id AND status = 'uploaded' AND (claimed_at IS NULL OR claimed_at < ${lease})
+              ${exclusive ? `AND NOT EXISTS (SELECT 1 FROM import_batches o WHERE o.tenant_id = :tenantId AND o.kind = :kind AND o.id <> :id
+                                AND o.status = 'uploaded' AND o.claimed_at >= ${lease})` : ''}
+            RETURNING claimed_at::text AS "claimedAt"`, { tenantId, id, userId, kind: b.kind });
+        if (row) return { ok: true, claimedAt: row.claimedAt };
+        const [now] = await q('SELECT status FROM import_batches WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
+        return { ok: false, reason: now && now.status === 'committed' ? 'committed' : 'busy' };
+      });
+    },
+    /** Lepas klaim hanya bila token (claimed_by + claimed_at) masih milik pemanggil. */
+    async release(tenantId, id, userId, claimedAt) {
+      await sequelize.query(`UPDATE import_batches SET claimed_by = NULL, claimed_at = NULL
+                              WHERE tenant_id = :tenantId AND id = :id AND status = 'uploaded' AND claimed_by = :userId AND claimed_at = CAST(:claimedAt AS timestamptz)`,
+      { replacements: { tenantId, id, userId, claimedAt } });
+    },
+    /** Tandai tersimpan dengan pagar token klaim. Return batch, atau null bila klaim sudah diambil alih. */
+    async markCommitted(tenantId, id, userId, claimedAt, patch) {
+      const [rows] = await sequelize.query(
+        `UPDATE import_batches SET mapping = CAST(:mapping AS jsonb), options = CAST(:options AS jsonb), result = CAST(:result AS jsonb),
+                rows = '[]'::jsonb, status = 'committed', committed_at = now(), committed_by = :userId, claimed_by = NULL, claimed_at = NULL
+          WHERE tenant_id = :tenantId AND id = :id AND status = 'uploaded' AND claimed_by = :userId AND claimed_at = CAST(:claimedAt AS timestamptz)
+          RETURNING id`,
+        { replacements: { tenantId, id, userId, claimedAt, mapping: JSON.stringify(patch.mapping || {}), options: JSON.stringify(patch.options || {}), result: JSON.stringify(patch.result || null) } });
+      return rows.length ? imports.get(tenantId, id) : null;
     },
     async update(tenantId, id, patch) {
       const sets = []; const rep = { tenantId, id };
