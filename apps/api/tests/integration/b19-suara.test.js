@@ -94,7 +94,7 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     };
     tenant = await mk('a'); other = await mk('b');
     await flag(tenant.id, 'voice.realtime', true);
-    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi']) await addUser(tenant.id, k, 'learner');
+    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi', 'ira']) await addUser(tenant.id, k, 'learner');
     await addUser(tenant.id, 'eta', 'eta_admin');
     await addUser(other.id, 'luar', 'learner');
     const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B19') RETURNING id`, { replacements: { t: tenant.id } });
@@ -123,7 +123,7 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
   it('alur utuh: persetujuan suara, tiket, WS, giliran mode suara, ai_done, ringkasan, kirim ke HR', async () => {
     const sid = await newSession('ani');
     const view0 = (await request(app).get(base(sid)).set(as('ani'))).body.data;
-    expect(view0).toMatchObject({ voiceAvailable: true, hasVoiceConsent: false, aiDone: false, voiceConsentVersionRequired: 'tna-voice-consent-id-v0.2' });
+    expect(view0).toMatchObject({ voiceAvailable: true, hasVoiceConsent: false, aiDone: false, voiceConsentVersionRequired: 'tna-voice-consent-id-v0.3' });
     const c0 = await consentVoice('ani', sid);
     expect(c0.body.data).toEqual({ status: 'in_progress', consentVersion: currentConsentVersion('tna'), mode: 'voice', question: null });
     const { c } = await openStream('ani', sid);
@@ -222,6 +222,23 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     // kembali ke suara
     const back = await request(app).post(`${base(sid2)}/voice/switch`).set(as('fani')).send({ to: 'voice' });
     expect(back.body.data).toEqual({ mode: 'voice' });
+  });
+
+  it('B19b: persetujuan suara versi lama (v0.2, hanya Mumbai) tidak lagi berlaku; setuju ulang v0.3 menimpanya', async () => {
+    const sid = await voiceReady('ira');
+    await db.query(`UPDATE lna_interview_sessions SET voice_consent_version = 'tna-voice-consent-id-v0.2' WHERE id = :sid`, { replacements: { sid } });
+    const view = (await request(app).get(base(sid)).set(as('ira'))).body.data;
+    expect(view).toMatchObject({ hasVoiceConsent: false, voiceConsentVersionRequired: 'tna-voice-consent-id-v0.3' });
+    const t = await ticket('ira', sid);
+    expect([t.status, t.body.error.code]).toEqual([409, 'INVALID_STATE']);
+    expect(t.body.error.message).toMatch(/persetujuan suara sudah berubah/i);
+    expect((await request(app).post(`${base(sid)}/voice/switch`).set(as('ira')).send({ to: 'text' })).status).toBe(200);
+    expect((await request(app).post(`${base(sid)}/voice/switch`).set(as('ira')).send({ to: 'voice' })).status).toBe(400);
+    const back = await request(app).post(`${base(sid)}/voice/switch`).set(as('ira')).send({ to: 'voice', voiceConsentVersion: 'tna-voice-consent-id-v0.3' });
+    expect(back.status).toBe(200);
+    const [row] = await q('SELECT voice_consent_version AS v FROM lna_interview_sessions WHERE id = :sid', { sid });
+    expect(row.v).toBe('tna-voice-consent-id-v0.3');
+    expect((await ticket('ira', sid)).status).toBe(200);
   });
 
   it('koreksi jawaban terbaru: bukan terbaru 409, Super Admin 403, teks asli tetap ada', async () => {
