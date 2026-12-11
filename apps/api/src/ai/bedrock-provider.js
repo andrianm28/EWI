@@ -161,6 +161,14 @@ function createBedrockProvider(config, { client } = {}) {
       return { scores: value, usage };
     },
 
+    // PK-U5: saran kategori dan tindakan Improvement Needs (hanya judul temuan + nama kompetensi)
+    async suggestImprovement({ title, competencyName }) {
+      const p = P.improvementSuggestionPrompt({ title, competencyName });
+      const { value, usage } = await converseParsed('suggest_improvement', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+        P.parseImprovementSuggestion, 'saran tindakan perbaikan');
+      return { ...value, usage };
+    },
+
     // B17: jawaban Asisten ELGOS dari fakta yang sudah disaring server
     async assistantReply({ roleLabel, facts, pages, question }) {
       const p = P.assistantPrompt({ roleLabel, facts, pages, question });

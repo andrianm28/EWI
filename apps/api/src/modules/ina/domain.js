@@ -65,7 +65,43 @@ const isUuid = (v) => typeof v === 'string' && UUID.test(v);
 /** id dari klien dibandingkan dan disimpan dalam huruf kecil (UUID dari Postgres selalu huruf kecil). */
 const normId = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v);
 
+// ---------- PK-U5 (11 Des, keputusan D3): alur persetujuan HR dan tindak lanjut pemilik ----------
+
+// Pemilik hanya bisa maju; menolak dan membuka ulang tetap hak HR (PATCH).
+const OWNER_TRANSITIONS = Object.freeze({ new: ['in_progress', 'done'], in_progress: ['done'] });
+const canOwnerTransition = (from, to) => (OWNER_TRANSITIONS[from] || []).includes(to);
+
+const MAX_EVIDENCE_URL = 2000;
+/** Tautan bukti: http/https tanpa nama pengguna atau sandi. Isinya tidak diperiksa. */
+function isEvidenceUrl(v) {
+  if (typeof v !== 'string' || !v || v.length > MAX_EVIDENCE_URL) return false;
+  let u;
+  try { u = new URL(v); } catch { return false; }
+  return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && Boolean(u.hostname);
+}
+
+/** Tanggal hari ini di WIB (UTC+7, tanpa musim panas) sebagai 'YYYY-MM-DD'. */
+const todayWib = (now = new Date()) => new Date(now.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+const RULE_ACTION = Object.freeze({
+  sop: 'Tinjau dan perbarui SOP terkait, lalu sosialisasikan ke tim.',
+  alat: 'Periksa kebutuhan alat kerja tim dan ajukan perbaikan atau penggantian.',
+  sistem: 'Laporkan kendala sistem ke tim TI dan pantau sampai akses atau kinerjanya normal.',
+  budaya: 'Bahas masalah ini dalam pertemuan tim dan sepakati cara kerja bersama.',
+  lainnya: 'Bahas akar masalah dengan tim dan tentukan langkah perbaikan bersama HR.',
+});
+const RULE_SUB_LABEL = 'Perlu ditinjau HR';
+/** Saran tanpa AI: kategori dari kata kunci judul, tindakan bawaan per kategori. Tidak pernah kosong (U-15). */
+function ruleSuggestion(title) {
+  const category = inferCategory(title);
+  return {
+    category, subLabel: category === 'lainnya' ? RULE_SUB_LABEL : null, action: RULE_ACTION[category],
+    reason: 'Saran otomatis dari kata kunci judul temuan.', source: 'aturan',
+  };
+}
+
 module.exports = {
+  canOwnerTransition, isEvidenceUrl, todayWib, ruleSuggestion, MAX_EVIDENCE_URL, RULE_SUB_LABEL,
   CATEGORIES, CATEGORY_LABEL, PROCESS_CATEGORIES, STATUSES, STATUS_LABEL, OPEN_STATUSES, TRANSITIONS,
   canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId, inferCategory,
 };

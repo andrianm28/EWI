@@ -48,6 +48,9 @@ const FLAGS = Object.freeze({
   ASSISTANT: 'assistant',
   // B9 (19 Nov): verifikasi tindakan perbaikan lewat wawancara singkat AI ke pemiliknya (butuh ina.dashboard)
   INA_AI_VERIFICATION: 'ina.ai_verification',
+  // PK-U5 (11 Des, keputusan D3): saran AI + persetujuan HR + tindakan diteruskan ke atasan langsung + penyelesaian
+  // oleh pemilik dengan catatan dan tautan bukti (butuh ina.dashboard)
+  INA_WORKFLOW: 'ina.workflow',
   // B5 (19 Nov): papan gap Training Needs (gap kompetensi + gap OKR, klasifikasi, detail gap)
   TNA_GAP_BOARD: 'tna.gap_board',
   // B5b (10 Des): Competency Lag per tahap Plan-Evaluate, tahap gap terbesar, Curriculum Mismatch (b5b-gap-per-tahap.md)
