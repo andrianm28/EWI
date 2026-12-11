@@ -95,4 +95,4 @@ function recognizeEta(sheets, { jobRole }) {
   return { jobRole: { name: text(jobRole), division: null, description: null }, levels: LEVELS.map((l) => ({ ...l })), jobFunctions, competencies, modules };
 }
 
-module.exports = { recognizeEta };
+module.exports = { recognizeEta, LEVELS };

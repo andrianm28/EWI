@@ -25,10 +25,11 @@ function createJobs({ now = Date.now, perTenant = 1, global = 2 } = {}) {
       job.done = Promise.resolve().then(fn).then(
         (out) => Object.assign(job, { status: 'done', method: out.method, batchId: out.batchId }),
         (e) => {
-          // galat yang disengaja (HttpError < 500) ditampilkan apa adanya; selain itu dicatat dan diganti pesan umum
+          // HttpError membawa pesan untuk pengguna (termasuk 503 AI tidak tersedia) dan ditampilkan apa adanya;
+          // hanya galat < 500 yang dianggap wajar. Galat lain dicatat dan diganti pesan umum.
           const expected = e instanceof HttpError && e.status < 500;
           if (!expected) console.error(`dacum convert ${id} tenant ${owner.tenantId} gagal:`, e);
-          return Object.assign(job, { status: 'failed', method: e.method || null, error: expected || e instanceof HttpError ? e.message : 'Gagal mengubah DACUM. Coba lagi atau hubungi ETA.' });
+          return Object.assign(job, { status: 'failed', method: e.method || null, error: e instanceof HttpError ? e.message : 'Gagal mengubah DACUM. Coba lagi atau hubungi ETA.' });
         },
       );
       jobs.set(id, job);

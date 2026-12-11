@@ -69,7 +69,7 @@ describe('convertDacum', () => {
   });
 
   it('sheetsText membuang lembar kosong', () => {
-    expect(sheetsText([{ name: 'A', grid: [] }, { name: 'B', grid: [{ n: 1, vals: ['x', null, 'y'] }] }])).toBe('## B\nx\t\ty');
+    expect(sheetsText([{ name: 'A', grid: [] }, { name: 'B', grid: [{ n: 1, vals: ['x', null, 'y'] }] }])).toBe('## B\nx\ty');
   });
 
   it('stub tidak punya AI: galat AI_UNAVAILABLE', async () => {
@@ -154,5 +154,18 @@ describe('tugas Ubah DACUM di memori', () => {
     await jobs.settled(id);
     c.add(30 * 60 * 1000 + 1);
     expect(jobs.get({ tenantId: 't1', userId: 'u1' }, id)).toBeNull();
+  });
+});
+
+describe('temuan code review (PK-U3): jalur AI', () => {
+  const { sheetsText } = require('../../src/modules/dacum/convert');
+  it('teks untuk AI hanya memuat sel berisi', () => {
+    const t = sheetsText([{ name: 'A', grid: [{ n: 1, vals: ['x', null, '', 'y', null] }, { n: 2, vals: [null, ''] }] }]);
+    expect(t).toBe('## A\nx\ty');
+  });
+  it('AI tanpa jenjang -> Junior/Senior/Lead bawaan (spek 4)', async () => {
+    const ai = fakeAi({ ...aiPackage, levels: [] });
+    const out = await convertDacum({ buffer: await rawBuffer(), jobRole: 'X', ai, agentOn: true });
+    expect(out.pkg.levels.map((l) => [l.name, l.programTier])).toEqual([['Junior', 'basic'], ['Senior', 'intermediate'], ['Lead', 'advanced']]);
   });
 });

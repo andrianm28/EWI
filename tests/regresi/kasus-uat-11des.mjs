@@ -61,6 +61,7 @@ const UAT_1A = { ...dasar, id: 'UAT-1a', peran: HR, akun: 'uat-hr', modul: 'Impo
   harapan: 'Jabatan + 2 jenjang + 2 job function + 9 kompetensi (termasuk 1 kompetensi per jenjang dan 2 inti berjabatan) + 2 modul tersimpan dari satu berkas; semua kompetensi disahkan (T2).',
   async jalan(U) {
     const b = await berkas()
+    await U.ke('/dna') // pemilih Tampilan ada di top bar halaman yang sudah termuat
     await tampilan(U, 'Admin')
     // Selalu kembali ke HR walau langkah Admin gagal: runner menyimpan token terakhir untuk kasus uat-hr berikutnya
     try {
@@ -95,6 +96,7 @@ const UAT_1A_UBAH = { ...dasar, id: 'UAT-1a-ubah', peran: HR, akun: 'uat-hr', mo
   harapan: 'Form DACUM ETA dikenali tanpa AI; jabatan baru dengan 2 kompetensi dan 2 modul tersimpan.',
   async jalan(U) {
     const b = await berkas()
+    await U.ke('/dna') // pemilih Tampilan ada di top bar halaman yang sudah termuat
     await tampilan(U, 'Admin')
     try {
       await U.ke('/admin/impor')

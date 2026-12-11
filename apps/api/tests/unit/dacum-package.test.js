@@ -32,7 +32,7 @@ describe('readPackage', () => {
     expect(pkg.jobRole).toEqual({ name: 'Engineer Layanan', division: 'Service Delivery', description: null });
     expect(pkg.levels.map((l) => [l.name, l.programTier])).toEqual([['Junior', 'basic'], ['Senior', 'intermediate'], ['Lead', 'advanced']]);
     expect(pkg.jobFunctions).toEqual([{ order: 1, name: 'Menyiapkan layanan', row: 2 }, { order: 2, name: 'Menangani insiden', row: 3 }]);
-    expect(pkg.competencies[0]).toMatchObject({ code: 'ST-B1', name: 'Fondasi layanan', kind: 'job', programTier: 'basic', indicators: ['SOW', 'SLA'], jobFunctions: [1], requiredScore: 3, importance: 3 });
+    expect(pkg.competencies[0]).toMatchObject({ code: 'ST-B1', name: 'Fondasi layanan', kind: 'job', programTier: 'basic', indicators: ['SOW', 'SLA'], jobFunctions: [1], requiredScore: null, importance: null });
     expect(pkg.modules.map((m) => [m.code, m.items.length])).toEqual([['ST-B1', 2], ['ST-I1', 1]]);
   });
 
@@ -179,9 +179,9 @@ describe('planPackage: jabatan yang sudah ada', () => {
       { ...snapshotAda().competencies[0], id: 'c2', code: 'ST-I1', name: 'Lama lain' },
     ] });
     const { pkg } = read(paketDasar({ kamus: [
-      ['Kode', 'Kompetensi', 'Level Program'],
-      ['ST-B1', 'Fondasi layanan', 'basic'],
-      ['ST-I9', 'Lama lain', 'intermediate'],
+      ['Kode', 'Kompetensi', 'Level Program', 'Jenjang'],
+      ['ST-B1', 'Fondasi layanan', 'basic', ''],
+      ['ST-I9', 'Lama lain', 'intermediate', ''],
     ], modul: [['Kode Modul', 'Tipe Butir', 'Butir'], ['ST-B1', 'K', 'x']] }));
     const r = planPackage(pkg, snap);
     expect(r.errors).toEqual([
@@ -252,5 +252,36 @@ describe('temuan review egm diff (PK-U3)', () => {
     const sheets = paketDasar().map((s) => (s.name === 'Jabatan' ? sheet('Jabatan', [['Job Role', 'Divisi', 'Deskripsi'], ['Engineer Layanan', 'Service Delivery', 'Deskripsi baru']]) : s));
     const r = planPackage(read(sheets).pkg, snapshotAda());
     expect(r.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ sheet: 'Jabatan', message: expect.stringContaining('Deskripsi') })]));
+  });
+});
+
+describe('temuan code review (PK-U3)', () => {
+  it('sel Skor Minimal/Kepentingan kosong tidak menimpa nilai lama', () => {
+    const snap = snapshotAda({ competencies: [{ ...snapshotAda().competencies[0], requiredScore: 4, importance: 5 }] });
+    const { pkg } = read(paketDasar({ kamus: [
+      ['Kode', 'Kompetensi', 'Rumpun', 'Level Program', 'Definisi', 'Indikator', 'Job Function', 'Skor Minimal', 'Kepentingan'],
+      ['ST-B1', 'Fondasi layanan', 'Specific Technical', 'basic', 'Memahami kontrak', 'SOW; SLA', '1', '', ''],
+    ], modul: [['Kode Modul', 'Tipe Butir', 'Butir'], ['ST-B1', 'K', 'Isi kontrak SOW']] }));
+    const r = planPackage(pkg, snap);
+    expect(r.plan.competencies.update).toEqual([]);
+    expect(r.summary.competencies).toEqual({ created: 0, updated: 0, unchanged: 1 });
+  });
+
+  it('kompetensi baru dengan skor kosong tetap memakai bawaan 3', () => {
+    const { pkg } = read(paketDasar({ kamus: [
+      ['Kode', 'Kompetensi', 'Level Program', 'Skor Minimal', 'Kepentingan'],
+      ['ST-B9', 'Kompetensi baru', 'basic', '', ''],
+    ], modul: [['Kode Modul', 'Tipe Butir', 'Butir']] }));
+    const r = planPackage(pkg, emptySnapshot());
+    expect(r.plan.competencies.create[0]).toMatchObject({ requiredScore: 3, importance: 3 });
+  });
+
+  it('Kamus tanpa kolom Jenjang tidak menolak kompetensi lama yang berjenjang', () => {
+    const snap = snapshotAda({ competencies: [{ ...snapshotAda().competencies[0], careerLevelId: 'l1' }] });
+    const { pkg } = read(paketDasar({ kamus: [
+      ['Kode', 'Kompetensi', 'Level Program'],
+      ['ST-B1', 'Fondasi layanan', 'basic'],
+    ], modul: [['Kode Modul', 'Tipe Butir', 'Butir'], ['ST-B1', 'K', 'Isi kontrak SOW']] }));
+    expect(planPackage(pkg, snap).errors).toEqual([]);
   });
 });

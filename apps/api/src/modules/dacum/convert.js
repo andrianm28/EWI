@@ -6,7 +6,7 @@ const { HttpError } = require('../../core/errors');
 const { AI_ERRORS } = require('../../ai/errors');
 const { parseDacumPackage } = require('../../ai/prompts');
 const { readSheets, writePackage } = require('./workbook');
-const { recognizeEta } = require('./eta-format');
+const { recognizeEta, LEVELS } = require('./eta-format');
 const { readPackage } = require('./package');
 
 const MAX_TEXT = 150000;
@@ -21,7 +21,7 @@ const cellText = (x) => {
 /** Lembar -> teks untuk AI: "## nama" lalu satu baris per baris berisi, sel dipisah tab; lembar kosong dibuang. */
 function sheetsText(sheets) {
   return sheets.filter((s) => s.grid.length)
-    .map((s) => [`## ${s.name}`, ...s.grid.map((r) => r.vals.map(cellText).join('\t'))].join('\n'))
+    .map((s) => [`## ${s.name}`, ...s.grid.map((r) => r.vals.map(cellText).filter(Boolean).join('\t')).filter(Boolean)].join('\n'))
     .join('\n\n');
 }
 
@@ -56,6 +56,8 @@ async function convertDacum({ buffer, jobRole, ai, agentOn, onUsage }) {
     }
   }
   pkg.jobRole = { ...(pkg.jobRole || {}), name: jobRole };
+  // spek 4: Ubah DACUM tanpa jenjang memakai Junior/Senior/Lead (bawaan di server, bukan hanya di prompt)
+  if (!pkg.levels || !pkg.levels.length) pkg.levels = LEVELS.map((l) => ({ ...l }));
   const sheets = await readSheets(await writePackage(pkg));
   return { method, pkg: readPackage(sheets).pkg, sheets, usage };
 }

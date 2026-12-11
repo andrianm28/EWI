@@ -191,10 +191,11 @@ function readPackage(sheets, opts = {}) {
       if (!kind) { err('kamus', r.row, 'Jenis harus jabatan atau inti'); continue; }
       const programTier = v.blank(r.programTier) ? null : v.choice(r.programTier, TIER_CHOICES);
       if (!v.blank(r.programTier) && !programTier) { err('kamus', r.row, `Level Program harus ${TIER_LABEL}`); continue; }
-      const requiredScore = v.blank(r.requiredScore) ? 3 : v.integer(r.requiredScore);
-      if (!(requiredScore >= 0 && requiredScore <= 4)) { err('kamus', r.row, 'Skor Minimal harus bilangan bulat 0-4'); continue; }
-      const importance = v.blank(r.importance) ? 3 : v.integer(r.importance);
-      if (!(importance >= 1 && importance <= 5)) { err('kamus', r.row, 'Kepentingan harus bilangan bulat 1-5'); continue; }
+      // sel kosong = tidak diisi (null): kompetensi baru memakai bawaan 3, kompetensi lama tidak ditimpa (code review)
+      const requiredScore = v.blank(r.requiredScore) ? null : v.integer(r.requiredScore);
+      if (requiredScore !== null && !(requiredScore >= 0 && requiredScore <= 4)) { err('kamus', r.row, 'Skor Minimal harus bilangan bulat 0-4'); continue; }
+      const importance = v.blank(r.importance) ? null : v.integer(r.importance);
+      if (importance !== null && !(importance >= 1 && importance <= 5)) { err('kamus', r.row, 'Kepentingan harus bilangan bulat 1-5'); continue; }
       const stream = v.text(r.stream) || null;
       if (stream && stream.length > 64) { err('kamus', r.row, 'Rumpun maksimal 64 karakter'); continue; }
       const stage = v.blank(r.stage) ? null : v.choice(r.stage, COMP.STAGE_CHOICES);
@@ -353,14 +354,14 @@ function planPackage(input, snap) {
       err('Kamus', c.row, `Kompetensi "${c.name}" sudah ada dengan kode lain; nama tidak bisa dipakai dua kompetensi`);
     }
     if (found) {
-      if ((found.careerLevelId || null) !== levelId) {
+      if (pkg.kamusColumns.has('careerLevel') && (found.careerLevelId || null) !== levelId) {
         err('Kamus', c.row, `Kompetensi ${c.code} sudah ada ${found.careerLevelId ? `dengan jenjang ${levelName(found.careerLevelId)}` : 'tanpa jenjang'}; jenjang tidak diubah lewat paket`);
       }
       if (found.kind !== c.kind && pkg.kamusColumns.has('kind')) err('Kamus', c.row, `Kompetensi ${c.code} sudah ada sebagai kompetensi ${found.kind === 'core' ? 'inti' : 'jabatan'}; jenis tidak diubah lewat paket`);
     }
     if (errors.length > before) continue;
     if (!found) {
-      plan.competencies.create.push({ ...c, careerLevelRef: c.careerLevel ? lower(c.careerLevel) : null, row: undefined });
+      plan.competencies.create.push({ ...c, requiredScore: c.requiredScore ?? 3, importance: c.importance ?? 3, careerLevelRef: c.careerLevel ? lower(c.careerLevel) : null, row: undefined });
       summary.competencies.created += 1; summary.pendingApproval += 1; status.set(c, 'baru');
       continue;
     }

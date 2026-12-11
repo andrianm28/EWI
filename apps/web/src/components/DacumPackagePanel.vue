@@ -92,7 +92,7 @@ const save = () => run('Menyimpan paket', async () => {
     const { data } = await dacum.commit(batch.value!.id)
     const s = data.summary
     const total = s.competencies.created + s.competencies.updated + s.competencies.unchanged
-    notice.value = `Paket DACUM tersimpan: ${total} kompetensi, ${s.modules.created + s.modules.updated} modul.${s.pendingApproval ? ` ${s.pendingApproval} kompetensi menunggu Sahkan HR di layar kamus.` : ''}`
+    notice.value = `Paket DACUM tersimpan: ${total} kompetensi, ${s.modules.created + s.modules.updated + s.modules.unchanged} modul.${s.pendingApproval ? ` ${s.pendingApproval} kompetensi menunggu Sahkan HR di layar kamus.` : ''}`
     reset()
     emit('saved')
   } catch (e) {
