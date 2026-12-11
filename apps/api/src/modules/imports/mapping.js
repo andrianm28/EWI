@@ -9,7 +9,8 @@ function suggestMapping(headers, fields) {
   const used = new Set();
   const mapping = {};
   for (const f of fields) {
-    const candidates = [f.header, f.key, ...(f.aliases || [])].map(norm);
+    // matchKey: false = kunci internal bukan judul kolom (mis. kinerja `name`, agar kolom "Name" karyawan tidak terambil)
+    const candidates = [f.header, ...(f.matchKey === false ? [] : [f.key]), ...(f.aliases || [])].map(norm);
     const hit = candidates.map((c) => byNorm.get(c)).find((h) => h && !used.has(h));
     mapping[f.key] = hit || null;
     if (hit) used.add(hit);

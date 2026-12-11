@@ -172,7 +172,7 @@ run('Impor file R3-3 (Postgres)', () => {
 
     // 6. Kinerja (TNA) dengan tipe nilai BT-26
     up = await upload('tna', 'tna_performance', 'happyfive.csv', csv([
-      'NIK,Jenis,Key Result,Tipe,Goal,Pencapaian,Arah',
+      'NIK,Jenis,Key Result,Tipe,Target,Pencapaian,Arah',
       'E-1001,kpi,Resolusi tiket,persen,90%,"72,5%",',
       'E-1001,sla,Laporan bulanan,tenggat,30/11/2026,2026-11-28,',
       'E-1001,okr,Ikut kelas,biner,,tidak,',
@@ -197,7 +197,7 @@ run('Impor file R3-3 (Postgres)', () => {
 
     // C5 demo 25 Nov: isian Periode kosong, periode dibaca dari kolom berkas; baris tanpa periode tetap ditolak per baris
     up = await upload('tna', 'tna_performance', 'kpi-periode.csv', csv([
-      'NIK,Jenis,Key Result,Goal,Pencapaian,Periode',
+      'NIK,Jenis,Key Result,Target,Pencapaian,Periode',
       'E-1001,kpi,Tiket per jam C5,10,8,2026-10',
       'E-1001,kpi,Tiket per jam C5,10,11,',
     ]));
@@ -210,6 +210,27 @@ run('Impor file R3-3 (Postgres)', () => {
     expect(done.body.data.result).toMatchObject({ imported: 1, rejectedCount: 1 });
     const c5 = (await request(app).get('/api/tna/performance').set(as('hr'))).body.data.filter((p) => p.name === 'Tiket per jam C5');
     expect(c5.map((p) => p.period)).toEqual(['2026-10']);
+
+    // PK-U7 (D2): format sederhana lima kolom (ekspor HappyFive), tanpa Jenis Metrik -> okr, kuartal dinormalkan
+    up = await upload('tna', 'tna_performance', 'happyfive-sederhana.csv', csv([
+      'ID Karyawan,Nama OKR,Target,Realisasi,Periode',
+      'E-1001,OKR sederhana A,100,85,Q1 2026',
+      'E-1001,OKR sederhana B,100,60,Q1 2026',
+      'E-1001,OKR sederhana C,100,90,Q1',
+    ]));
+    id = up.body.data.id;
+    expect(up.body.data.mapping).toMatchObject({ employeeId: 'ID Karyawan', name: 'Nama OKR', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: null });
+    const pvSimple = await request(app).post(`/api/tna/imports/batches/${id}/preview`).set(as('hr')).send({ mapping: up.body.data.mapping, options: {} });
+    expect(pvSimple.status).toBe(200);
+    expect(pvSimple.body.data).toMatchObject({ valid: 2, rejectedCount: 1 });
+    expect(pvSimple.body.data.rejected[0].reason).toMatch(/harus menyertakan tahun/);
+    done = await request(app).post(`/api/tna/imports/batches/${id}/commit`).set(as('hr')).send({ mapping: up.body.data.mapping, options: {} });
+    expect(done.status).toBe(200);
+    expect(done.body.data.result).toMatchObject({ imported: 2, rejectedCount: 1, red: 2 });
+    const simple = (await request(app).get('/api/tna/performance').set(as('hr'))).body.data.filter((p) => p.name.startsWith('OKR sederhana'));
+    expect(simple.map((p) => [p.name, p.metricType, p.period, p.isMet]).sort()).toEqual([
+      ['OKR sederhana A', 'okr', '2026-Q1', false], ['OKR sederhana B', 'okr', '2026-Q1', false],
+    ]);
   });
 
   it('flag dna.development mati: impor kamus berperilaku seperti sebelum B4 (tanpa kolom B4, "Level" = Jenjang, tanpa jenis Job function)', async () => {

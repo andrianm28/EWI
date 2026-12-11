@@ -159,13 +159,13 @@ describe('Audit 24 Nov: XLSX jarang dan lebar tidak menghabiskan memori (8-9)', 
 describe('R3-3 pemetaan kolom', () => {
   const kind = getKind('tna_performance');
   it('menyarankan pemetaan dari judul dan sinonim (ekspor HappyFive)', () => {
-    const m = suggestMapping(['NIK', 'Key Result', 'Goal', 'Pencapaian', 'Tipe'], kind.fields);
-    expect(m).toMatchObject({ employeeId: 'NIK', name: 'Key Result', target: 'Goal', actual: 'Pencapaian', email: null });
+    const m = suggestMapping(['NIK', 'Key Result', 'Target', 'Pencapaian', 'Tipe'], kind.fields);
+    expect(m).toMatchObject({ employeeId: 'NIK', name: 'Key Result', target: 'Target', actual: 'Pencapaian', email: null });
   });
   it('wajib memetakan kolom wajib dan salah satu identitas karyawan', () => {
     const headers = ['NIK', 'Jenis', 'Nama', 'T', 'R'];
     expect(checkMapping({ metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/ID Karyawan atau Email/);
-    expect(checkMapping({ employeeId: 'NIK', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/Jenis Metrik/);
+    expect(checkMapping({ employeeId: 'NIK', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/Nama OKR/);
     expect(checkMapping({ employeeId: 'NIK', metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'X' }, headers, kind.fields)).toMatch(/tidak ada di file/);
     expect(checkMapping({ employeeId: 'NIK', metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toBeNull();
     expect(applyMapping({ NIK: 'E-1', T: 3 }, { employeeId: 'NIK', target: 'T', email: null })).toEqual({ employeeId: 'E-1', target: 3 });
@@ -410,5 +410,102 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
     expect(kind.validate({ courseRef: 'SD-4', title: 'x' }, { ...ctx, targets: ['elitementor'] }).value.source).toBe('moodle');
     // review: kolom generik "Sumber" di ekspor lama bukan kolom LMS
     expect(kind.fields.find((f) => f.key === 'source').aliases).not.toContain('sumber');
+  });
+});
+
+describe('PK-U7 periode kuartal dinormalkan (F5)', () => {
+  it('berbagai tulisan kuartal menjadi YYYY-Qn', () => {
+    for (const s of ['Q1 2026', '2026 Q1', 'Q1-2026', 'Q1/2026', '2026-q1', 'TW1 2026', 'TW I 2026', 'Triwulan 1 2026', 'triwulan I 2026', 'Kuartal 1 2026', 'Quarter 1 2026']) {
+      expect(v.period(s)).toEqual({ value: '2026-Q1' });
+    }
+    expect(v.period('Q4 2025')).toEqual({ value: '2025-Q4' });
+    expect(v.period('TW IV 2025')).toEqual({ value: '2025-Q4' });
+  });
+  it('periode bukan kuartal tetap apa adanya; kosong = null', () => {
+    expect(v.period('2026-11')).toEqual({ value: '2026-11' });
+    expect(v.period(' Semester 1 2026 ')).toEqual({ value: 'Semester 1 2026' });
+    expect(v.period('')).toEqual({ value: null });
+  });
+  it('kuartal tanpa tahun ditolak', () => {
+    expect(v.period('Q1').error).toMatch(/harus menyertakan tahun/);
+    expect(v.period('TW 2').error).toMatch(/harus menyertakan tahun/);
+  });
+  it('tulisan kuartal yang tidak dikenali ditolak, bukan disimpan apa adanya (review code-review)', () => {
+    for (const s of ['Q5 2026', 'Q0 2026', 'Quarter 1 FY2026', 'Q1 26', '2026 Q5', 'TW V 2026']) expect(v.period(s).error).toMatch(/kuartal tidak dikenali/);
+    expect(v.period('Quarterly review')).toEqual({ value: 'Quarterly review' });
+  });
+  it('urutan teks hasil normalisasi = urutan waktu (T6 memilih periode terbaru dengan perbandingan teks)', () => {
+    const sorted = ['Q1 2026', 'Q4 2025', 'Q2 2026'].map((s) => v.period(s).value).sort();
+    expect(sorted).toEqual(['2025-Q4', '2026-Q1', '2026-Q2']);
+  });
+});
+
+describe('PK-U7 kinerja format sederhana (keputusan D2)', () => {
+  const kind = getKind('tna_performance');
+  const c = (rules = []) => ({ find: () => ({ id: 'u1' }), rules: new Map(rules.map((r) => [`${r.metricType}|${r.metricKey}`, r])) });
+  const simple = { employeeId: 'E-1', name: 'Tiket P2 selesai tepat waktu', target: 90, actual: 72, period: 'Q1 2026' };
+  it('tanpa Jenis Metrik = okr, arah lebih tinggi lebih baik, periode kuartal dinormalkan', () => {
+    expect(kind.validate(simple, c(), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher', tolerance: 0, isMet: false, period: '2026-Q1', valueType: 'angka' });
+    expect(kind.validate({ ...simple, metricType: 'KPI' }, c(), {}).value.metricType).toBe('kpi');
+    expect(kind.validate({ ...simple, metricType: 'nps' }, c(), {}).error).toMatch(/okr, kpi, atau sla/);
+  });
+  it('isian Periode di layar ikut dinormalkan; kuartal tanpa tahun ditolak', () => {
+    expect(kind.validate({ ...simple, period: '' }, c(), { period: 'TW 4 2025' }).value.period).toBe('2025-Q4');
+    expect(kind.validate({ ...simple, period: 'Q1' }, c(), {}).error).toMatch(/harus menyertakan tahun/);
+    expect(kind.validate({ ...simple, period: '' }, c(), { period: 'Q2' }).error).toMatch(/harus menyertakan tahun/);
+    // isian layar yang salah dihentikan sekali di checkOptions, bukan per baris
+    expect(kind.checkOptions({ period: 'Q2' }, [simple])).toMatch(/harus menyertakan tahun/);
+    expect(kind.checkOptions({ period: 'Q2 2026' }, [simple])).toBeNull();
+  });
+  it('F4c: Jenis Metrik di baris sebelumnya dalam berkas yang sama juga dipakai', () => {
+    const ctx = c();
+    const kpi = { employeeId: 'E-1', name: 'Waktu insiden P2', metricType: 'kpi', direction: 'lebih rendah lebih baik', target: 4, actual: 3, period: '2026-11' };
+    expect(kind.validate(kpi, ctx, {}).value.metricType).toBe('kpi');
+    expect(kind.validate({ ...kpi, metricType: '', direction: '', employeeId: 'E-2' }, ctx, {}).value).toMatchObject({ metricType: 'kpi', direction: 'lower' });
+  });
+  it('pesan memakai istilah Nama OKR', () => {
+    expect(kind.validate({ ...simple, name: '' }, c(), {}).error).toBe('Nama OKR wajib diisi');
+  });
+  it('F4c: tanpa Jenis Metrik memakai aturan KPI/SLA tersimpan tunggal dengan nama sama', () => {
+    const saved = [{ metricType: 'kpi', metricKey: 'waktu insiden p2', direction: 'lower', tolerance: 0.5 }];
+    const row = { employeeId: 'E-1', name: 'Waktu insiden P2', target: 4, actual: 4.4, period: '2026-11' };
+    expect(kind.validate(row, c(saved), {}).value).toMatchObject({ metricType: 'kpi', direction: 'lower', tolerance: 0.5, isMet: true });
+    // aturan okr dengan nama sama menang
+    const withOkr = [...saved, { metricType: 'okr', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
+    expect(kind.validate(row, c(withOkr), {}).value.metricType).toBe('okr');
+    // dua jenis lain dengan nama sama = ambigu -> okr
+    const two = [...saved, { metricType: 'sla', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
+    expect(kind.validate(row, c(two), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher' });
+  });
+});
+
+describe('PK-U7 template dan pemetaan kinerja (F2-F4)', () => {
+  const kind = getKind('tna_performance');
+  it('kolom wajib di depan: identitas, Nama OKR, Target, Realisasi, Periode; sisanya opsional', () => {
+    expect(kind.fields.map((f) => f.header)).toEqual(['ID Karyawan', 'Email', 'Nama OKR', 'Target', 'Realisasi', 'Periode', 'Jenis Metrik', 'Tipe Nilai', 'Arah', 'Toleransi', 'Satuan']);
+    expect(kind.fields.filter((f) => f.required).map((f) => f.header)).toEqual(['Nama OKR', 'Target', 'Realisasi']);
+  });
+  it('berkas lima kolom lolos pemetaan tanpa Jenis Metrik', () => {
+    const headers = ['ID Karyawan', 'Nama OKR', 'Target', 'Realisasi', 'Periode'];
+    const m = suggestMapping(headers, kind.fields);
+    expect(m).toMatchObject({ employeeId: 'ID Karyawan', name: 'Nama OKR', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: null });
+    expect(checkMapping(m, headers, kind.fields)).toBeNull();
+  });
+  it('berkas lama (Nama Metrik, Jenis Metrik) tetap terpetakan', () => {
+    const headers = ['Email', 'Jenis Metrik', 'Nama Metrik', 'Tipe Nilai', 'Target', 'Realisasi', 'Arah', 'Toleransi', 'Satuan', 'Periode'];
+    expect(suggestMapping(headers, kind.fields)).toEqual({ employeeId: null, email: 'Email', name: 'Nama Metrik', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: 'Jenis Metrik', valueType: 'Tipe Nilai', direction: 'Arah', tolerance: 'Toleransi', unit: 'Satuan' });
+  });
+  it('ekspor bergaya HappyFive terpetakan; Key Result didahulukan dari Objective; kolom Name bukan Nama OKR', () => {
+    const hf = ['Employee ID', 'Name', 'Objective', 'Key Result', 'Target Value', 'Current Value', 'Quarter'];
+    expect(suggestMapping(hf, kind.fields)).toMatchObject({ employeeId: 'Employee ID', name: 'Key Result', target: 'Target Value', actual: 'Current Value', period: 'Quarter' });
+    expect(suggestMapping(['Employee ID', 'Name', 'Goal', 'Target', 'Progress', 'Quarter'], kind.fields)).toMatchObject({ name: 'Goal', actual: 'Progress' });
+  });
+  it('lembar Petunjuk template menandai Jenis Metrik opsional dengan default okr', async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await templateXlsx(kind));
+    const rows = []; wb.getWorksheet('Petunjuk').eachRow((r) => rows.push(r.values.slice(1)));
+    const jm = rows.find((r) => r[0] === 'Jenis Metrik');
+    expect(jm[1]).toBe('Tidak');
+    expect(jm[2]).toMatch(/kosong = okr/i);
   });
 });
