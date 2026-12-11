@@ -13,6 +13,17 @@ const VALUE_TYPES = { angka: ['number', 'nilai', 'jumlah'], persen: ['persentase
 const DIRECTION_CHOICES = { higher: ['lebih tinggi lebih baik', 'naik', 'tinggi', 'max', 'maksimal'], lower: ['lebih rendah lebih baik', 'turun', 'rendah', 'min', 'minimal'] };
 const DAY = 86400000;
 
+/**
+ * F4c: jenis untuk baris tanpa Jenis Metrik. Aturan tersimpan dan baris sebelumnya di berkas yang sama (fileRules)
+ * dibaca bersama: okr bila ada aturan okr, atau bila tidak tepat satu jenis lain untuk nama itu.
+ */
+function typeForBlank(ruleMaps, key) {
+  const has = (t) => ruleMaps.some((m) => m && m.has(`${t}|${key}`));
+  if (has('okr')) return 'okr';
+  const others = ['kpi', 'sla'].filter(has);
+  return others.length === 1 ? others[0] : 'okr';
+}
+
 /** target/realisasi sesuai tipe nilai -> { target, actual, direction } atau { error }. */
 function values(valueType, rawTarget, rawActual, direction) {
   if (valueType === 'biner') {
@@ -40,17 +51,19 @@ module.exports = {
   // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
   configData: false,
   VALUE_TYPES: Object.keys(VALUE_TYPES),
+  // PK-U7 (D2): kolom wajib di depan (ID Karyawan/Email, Nama OKR, Target, Realisasi, Periode); sisanya opsional.
+  // Urutan alias = prioritas pemetaan otomatis (mapping.js memakai alias pertama yang ada di berkas).
   fields: [
     ...EMPLOYEE_FIELDS,
-    { key: 'metricType', header: 'Jenis Metrik', required: true, aliases: ['tipe metrik', 'metric type', 'jenis'], example: 'kpi', help: 'okr, kpi, atau sla.' },
-    { key: 'name', header: 'Nama Metrik', required: true, aliases: ['metrik', 'nama kpi', 'indikator', 'key result', 'name'], example: 'Resolusi tiket < 4 jam' },
-    { key: 'valueType', header: 'Tipe Nilai', aliases: ['tipe kpi', 'value type', 'satuan nilai'], example: 'persen', help: 'angka (default), persen, rating, biner, atau tenggat.' },
-    { key: 'target', header: 'Target', required: true, aliases: ['target nilai', 'goal'], example: '90%' },
-    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'pencapaian', 'capaian'], example: '72%' },
-    { key: 'direction', header: 'Arah', aliases: ['arah target', 'direction', 'polaritas'], example: 'lebih tinggi lebih baik', help: 'lebih tinggi lebih baik (default) atau lebih rendah lebih baik. Tenggat selalu lebih awal lebih baik.' },
-    { key: 'tolerance', header: 'Toleransi', aliases: ['batas toleransi', 'tolerance', 'deviasi', 'toleransi meleset'], example: 5, help: 'Selisih dari target yang masih dianggap tercapai, dalam satuan target (persen-poin untuk persen, hari untuk tenggat). Contoh: target 90%, toleransi 5 -> 85% masih tercapai. Kosong = aturan KPI tersimpan atau 0. Biner tidak memakai toleransi.' },
-    { key: 'unit', header: 'Satuan', aliases: ['unit', 'satuan ukur'], example: '%' },
-    { key: 'period', header: 'Periode', aliases: ['period', 'bulan', 'kuartal'], example: '2026-11', help: 'Kosong = memakai periode di layar impor.' },
+    { key: 'name', header: 'Nama OKR', required: true, matchKey: false, aliases: ['nama metrik', 'key result', 'kr', 'goal', 'goal name', 'nama goal', 'nama okr', 'objective', 'okr', 'metrik', 'nama kpi', 'indikator'], example: 'Tiket P2 selesai tepat waktu', help: 'Satu baris per OKR/goal per karyawan (mis. ekspor HappyFive).' },
+    { key: 'target', header: 'Target', required: true, aliases: ['target value', 'nilai target', 'target nilai'], example: 90 },
+    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'current value', 'pencapaian', 'capaian', 'nilai akhir', 'hasil akhir', 'progress'], example: 72, help: 'Bila ekspor hanya memberi persen capaian (progress), isi Target 100 dan Tipe Nilai persen.' },
+    { key: 'period', header: 'Periode', aliases: ['period', 'quarter', 'kuartal', 'triwulan', 'cycle', 'siklus', 'bulan', 'q'], example: 'Q1 2026', help: 'Mis. Q1 2026 (disimpan 2026-Q1) atau 2026-11. Kuartal wajib bertahun. Kosong = memakai periode di layar impor.' },
+    { key: 'metricType', header: 'Jenis Metrik', aliases: ['tipe metrik', 'metric type', 'jenis'], example: 'okr', help: 'Opsional: okr, kpi, atau sla. Kosong = okr (atau jenis aturan tersimpan untuk nama yang sama).' },
+    { key: 'valueType', header: 'Tipe Nilai', aliases: ['tipe kpi', 'value type', 'satuan nilai'], example: 'angka', help: 'Opsional: angka (default), persen, rating, biner, atau tenggat.' },
+    { key: 'direction', header: 'Arah', aliases: ['arah target', 'direction', 'polaritas'], example: 'lebih tinggi lebih baik', help: 'Opsional: lebih tinggi lebih baik atau lebih rendah lebih baik. Kosong = aturan tersimpan untuk metrik ini, lalu lebih tinggi lebih baik. Tenggat selalu lebih awal lebih baik.' },
+    { key: 'tolerance', header: 'Toleransi', aliases: ['batas toleransi', 'tolerance', 'deviasi', 'toleransi meleset'], example: '', help: 'Opsional. Selisih dari target yang masih dianggap tercapai, dalam satuan target (persen-poin untuk persen, hari untuk tenggat). Contoh: target 90%, toleransi 5 -> 85% masih tercapai. Kosong = aturan tersimpan atau 0. Biner tidak memakai toleransi.' },
+    { key: 'unit', header: 'Satuan', aliases: ['unit', 'satuan ukur'], example: '', help: 'Opsional.' },
   ],
   options: [
     // C5 demo 25 Nov: tidak wajib bila kolom Periode di berkas terisi; wajib bila ada baris tanpa periode (checkOptions)
@@ -62,6 +75,8 @@ module.exports = {
   checkOptions(o, rows = []) {
     // Satu baris saja yang punya periode sudah cukup untuk membaca berkas: baris lain tanpa periode ditolak per baris
     if (!v.text(o.period) && !rows.some((r) => r && v.text(r.period))) return 'Periode wajib diisi: isi kolom Periode di berkas atau isian Periode (mis. 2026-11)';
+    const screenPeriod = v.period(o.period); // F5: isian layar yang salah dihentikan sekali, bukan per baris
+    if (screenPeriod.error) return screenPeriod.error;
     if (v.text(o.source).length > 64) return 'Sumber data maksimal 64 karakter';
     return null;
   },
@@ -73,10 +88,18 @@ module.exports = {
   },
   validate(row, ctx, options = {}) {
     const e = employeeError(row); if (e) return { error: e };
-    const metricType = v.choice(row.metricType, METRIC_CHOICES);
-    if (!metricType) return { error: 'Jenis Metrik harus okr, kpi, atau sla' };
     const name = v.text(row.name);
-    if (!name) return { error: 'Nama Metrik wajib diisi' };
+    if (!name) return { error: 'Nama OKR wajib diisi' };
+    const key = metricKey(name);
+    // PK-U7 (D2): Jenis Metrik opsional. Kosong = okr, kecuali nama ini hanya punya satu aturan tersimpan
+    // berjenis lain (F4c): metrik yang dulu diimpor sebagai KPI/SLA tidak boleh diam-diam dinilai ulang sebagai OKR.
+    if (!ctx.fileRules) ctx.fileRules = new Map();
+    let metricType;
+    if (v.blank(row.metricType)) metricType = typeForBlank([ctx.rules, ctx.fileRules], key);
+    else {
+      metricType = v.choice(row.metricType, METRIC_CHOICES);
+      if (!metricType) return { error: 'Jenis Metrik harus okr, kpi, atau sla (atau kosongkan untuk okr)' };
+    }
     const valueType = v.blank(row.valueType) ? 'angka' : v.choice(row.valueType, VALUE_TYPES);
     if (!valueType) return { error: 'Tipe Nilai harus angka, persen, rating, biner, atau tenggat' };
     const dirGiven = !v.blank(row.direction);
@@ -85,19 +108,21 @@ module.exports = {
     const tolGiven = !v.blank(row.tolerance);
     const parsedTol = tolGiven ? v.number(row.tolerance) : null;
     if (tolGiven && !(Number.isFinite(parsedTol) && parsedTol >= 0)) return { error: 'Toleransi harus angka 0 atau lebih' };
-    if (tolGiven && valueType === 'biner' && parsedTol !== 0) return { error: 'KPI biner tidak memakai toleransi (kosongkan atau isi 0)' };
-    const key = metricKey(name); const rk = `${metricType}|${key}`;
-    if (!ctx.fileRules) ctx.fileRules = new Map();
+    if (tolGiven && valueType === 'biner' && parsedTol !== 0) return { error: 'Metrik biner tidak memakai toleransi (kosongkan atau isi 0)' };
+    const rk = `${metricType}|${key}`;
     const saved = ctx.rules ? ctx.rules.get(rk) : null; const inFile = ctx.fileRules.get(rk);
     const base = inFile || saved || { direction: valueType === 'tenggat' ? 'lower' : 'higher', tolerance: 0 };
     const rule = effectiveRule(valueType, { direction: parsedDir || base.direction, tolerance: tolGiven ? parsedTol : Number(base.tolerance) });
     if (inFile && (inFile.direction !== rule.direction || inFile.tolerance !== rule.tolerance)) {
-      return { error: `Arah/Toleransi KPI "${name}" berbeda dengan baris sebelumnya di file` };
+      return { error: `Arah/Toleransi metrik "${name}" berbeda dengan baris sebelumnya di file` };
     }
     const val = values(valueType, row.target, row.actual, rule.direction);
     if (val.error) return { error: val.error };
     const u = ctx.find(row); if (!u) return { error: NOT_FOUND };
-    if (ctx.rowPeriodRequired && !v.text(row.period)) return { error: 'Periode kosong: isi kolom Periode atau isian Periode di layar impor' };
+    // F5: periode kuartal dari kolom atau isian layar dinormalkan ke YYYY-Qn
+    const periodResult = v.period(v.blank(row.period) ? options.period : row.period);
+    if (periodResult.error) return { error: periodResult.error };
+    if (ctx.rowPeriodRequired && !periodResult.value) return { error: 'Periode kosong: isi kolom Periode atau isian Periode di layar impor' };
     if (!inFile) ctx.fileRules.set(rk, { direction: rule.direction, tolerance: rule.tolerance });
     const ruleChanged = (dirGiven || tolGiven) && (!saved || saved.direction !== rule.direction || Number(saved.tolerance) !== rule.tolerance);
     const { isMet } = evaluate({ ...val, tolerance: rule.tolerance });
@@ -105,7 +130,7 @@ module.exports = {
       value: {
         userId: u.id, metricType, name, metricKey: key, valueType, target: val.target, actual: val.actual, direction: val.direction,
         tolerance: rule.tolerance, isMet, ruleChanged,
-        unit: v.text(row.unit) || (valueType === 'persen' ? '%' : null), period: v.text(row.period) || v.text(options.period),
+        unit: v.text(row.unit) || (valueType === 'persen' ? '%' : null), period: periodResult.value,
       },
     };
   },

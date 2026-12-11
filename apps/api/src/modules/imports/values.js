@@ -67,4 +67,29 @@ function choice(v, map) {
 const email = (v) => { const s = text(v).toLowerCase(); return s || null; };
 const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
-module.exports = { text, blank, number, integer, binary, date, isoDate, choice, email, isEmail };
+// PK-U7 F5: periode kuartal (mis. ekspor HappyFive per kuartal) dinormalkan ke YYYY-Qn supaya urutan teks = urutan
+// waktu (promosi T6 memilih periode terbaru per jenis metrik dengan perbandingan teks). Format lain disimpan apa adanya.
+const QUARTER_NUM = { 1: 1, 2: 2, 3: 3, 4: 4, i: 1, ii: 2, iii: 3, iv: 4 };
+const QUARTER_MARK = '(?:q|tw|triwulan|kuartal|quarter)';
+const QUARTER_N = '(iv|iii|ii|i|[1-4])';
+const Q_THEN_YEAR = new RegExp(`^${QUARTER_MARK}\\s*${QUARTER_N}\\s*[-/ ]?\\s*(\\d{4})$`);
+const YEAR_THEN_Q = new RegExp(`^(\\d{4})\\s*[-/ ]?\\s*${QUARTER_MARK}\\s*${QUARTER_N}$`);
+const Q_ONLY = new RegExp(`^${QUARTER_MARK}\\s*${QUARTER_N}$`);
+// Tampak seperti kuartal (penanda + nomor, atau tahun + penanda) tetapi tidak cocok pola: ditolak, bukan disimpan mentah
+const Q_LIKE = new RegExp(`^(?:${QUARTER_MARK}\\s*[-/ ]?\\s*[0-9iv]|\\d{4}\\s*[-/ ]?\\s*${QUARTER_MARK}\\s*[0-9iv])`);
+
+/** Teks periode -> { value } (null bila kosong) atau { error }. */
+function period(v) {
+  const s = text(v);
+  if (!s) return { value: null };
+  const low = s.toLowerCase().replace(/\s+/g, ' ');
+  let m = low.match(Q_THEN_YEAR);
+  if (m) return { value: `${m[2]}-Q${QUARTER_NUM[m[1]]}` };
+  m = low.match(YEAR_THEN_Q);
+  if (m) return { value: `${m[1]}-Q${QUARTER_NUM[m[2]]}` };
+  if (Q_ONLY.test(low)) return { error: `Periode kuartal harus menyertakan tahun, mis. Q1 2026 (tertulis "${s}")` };
+  if (Q_LIKE.test(low)) return { error: `Periode kuartal tidak dikenali, tulis mis. Q1 2026 (tertulis "${s}")` };
+  return { value: s };
+}
+
+module.exports = { text, blank, number, integer, binary, date, isoDate, choice, email, isEmail, period };
