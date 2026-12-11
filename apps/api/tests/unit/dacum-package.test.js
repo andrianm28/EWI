@@ -209,3 +209,24 @@ describe('planPackage: jabatan yang sudah ada', () => {
     expect(r.warnings).toContainEqual({ sheet: 'Modul', row: 2, message: 'Modul ST-B1 juga dipakai jabatan SRE; butirnya ikut berubah untuk jabatan itu' });
   });
 });
+
+describe('kompetensi per jenjang (T4)', () => {
+  const kamus = (rows) => paketDasar({ kamus: [['Kode', 'Kompetensi', 'Jenjang', 'Level Program'], ...rows] })
+  it('nama sama di jenjang berbeda diterima; di jenjang sama ditolak', () => {
+    expect(readPackage(kamus([['RC-J', 'Analisis akar masalah', 'Junior', 'advanced'], ['RC-S', 'Analisis akar masalah', 'Senior', 'advanced']])).errors).toEqual([]);
+    expect(readPackage(kamus([['RC-J', 'Analisis akar masalah', 'Junior', 'advanced'], ['RC-S', 'Analisis akar masalah', 'junior', 'advanced']])).errors)
+      .toEqual([{ sheet: 'Kamus', row: 3, message: 'Kompetensi "Analisis akar masalah" muncul lebih dari sekali di jenjang yang sama' }]);
+  });
+  it('kompetensi lama tanpa kode dicocokkan lewat nama + jenjang', () => {
+    const { pkg } = readPackage(kamus([['RC-J', 'Analisis akar masalah', 'Junior', 'advanced'], ['RC-S', 'Analisis akar masalah', 'Senior', 'advanced']]));
+    const snap = snapshotAda({
+      competencies: [
+        { id: 'cj', code: null, name: 'Analisis akar masalah', kind: 'job', careerLevelId: 'l1', definition: null, indicators: [], requiredScore: 3, importance: 3, stream: null, programTier: 'advanced', stage: null, jobFunctionIds: [], assessed: false },
+        { id: 'cs', code: null, name: 'Analisis akar masalah', kind: 'job', careerLevelId: 'l2', definition: null, indicators: [], requiredScore: 3, importance: 3, stream: null, programTier: 'advanced', stage: null, jobFunctionIds: [], assessed: false },
+      ],
+    });
+    const out = planPackage(pkg, snap);
+    expect(out.errors).toEqual([]);
+    expect(out.plan.competencies.update.map((u) => [u.id, u.patch.code])).toEqual([['cj', 'RC-J'], ['cs', 'RC-S']]);
+  });
+});
