@@ -22,14 +22,24 @@ const CONSENT_VERSIONS = Object.freeze({
 // tetap mati untuk tenant sungguhan sampai teks v1.0 terbit dari legal (Fasha).
 // v0.2 (25 Nov): teks menyebut wilayah pemrosesan Google Cloud Mumbai, India (VOICE_LOCATION asia-south1) dan bahwa suara
 // tidak diproses Claude di Singapura. v0.1 hanya menulis "tidak dijamin di Indonesia", jadi dicabut (karyawan setuju ulang).
-// Bila VOICE_LOCATION diganti, teks di PersetujuanTna.vue dan versi ini wajib ikut berubah.
+// v0.3 (11 Des, B19b/ADR 0005): Mumbai, atau AS bila Mumbai tidak tersedia (lokasi cadangan). v0.2 dicabut karena hanya
+// menyebut Mumbai. Lokasi Vertex yang disebut tiap teks ada di VOICE_CONSENT_LOCATIONS dan dicek saat boot (env.js), jadi
+// VOICE_LOCATION di luar cakupan teks gagal boot. Mengubah lokasi = teks PersetujuanTna.vue + versi + daftar ini.
 const VOICE_CONSENT_VERSIONS = Object.freeze({
-  tna: Object.freeze(['tna-voice-consent-id-v0.2']),
+  tna: Object.freeze(['tna-voice-consent-id-v0.3']),
+});
+const VOICE_CONSENT_LOCATIONS = Object.freeze({
+  'tna-voice-consent-id-v0.3': Object.freeze(['asia-south1', 'us-central1']),
 });
 
 const latest = (list) => (list && list.length ? list[list.length - 1] : null);
 const currentVoiceConsentVersion = (submodule) => latest(VOICE_CONSENT_VERSIONS[submodule]);
 const isAcceptedVoiceConsentVersion = (submodule, version) => (VOICE_CONSENT_VERSIONS[submodule] || []).includes(version);
+/** B19b: apakah teks persetujuan suara terbaru submodul menyebut wilayah lokasi Vertex ini. */
+const voiceConsentCoversLocation = (submodule, location) => {
+  const v = currentVoiceConsentVersion(submodule);
+  return Boolean(v && (VOICE_CONSENT_LOCATIONS[v] || []).includes(location));
+};
 
 const currentConsentVersion = (submodule) => {
   const list = CONSENT_VERSIONS[submodule] || [];
@@ -38,4 +48,4 @@ const currentConsentVersion = (submodule) => {
 
 const isAcceptedConsentVersion = (submodule, version) => (CONSENT_VERSIONS[submodule] || []).includes(version);
 
-module.exports = { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion };
+module.exports = { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, VOICE_CONSENT_LOCATIONS };
