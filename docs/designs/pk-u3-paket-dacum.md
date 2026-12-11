@@ -91,7 +91,7 @@ Setiap galat di lembar mana pun → simpan ditolak (all-or-nothing).
 | Jabatan | nama | dibuat | dipakai; Divisi/Deskripsi berbeda = peringatan, tidak diubah |
 | Jenjang | nama | **hanya ditambah di atas jenjang tertinggi**: `level_order = max + 1, +2, …` urut paket | Program Wajib berbeda → diubah + peringatan. **Galat** bila jenjang baru diletakkan di antara/di bawah jenjang lama, atau urutan jenjang lama di paket berbeda dari DB |
 | Job function | No | dibuat | nama berbeda → diubah + peringatan; **galat** bila nama baru sudah dipakai JF lain (tukar nama) |
-| Kompetensi | Kode (huruf kecil), lalu nama + jenjang bila kompetensi lama belum berkode | dibuat, sumber `dacum` | kolom berbeda di antara: nama, definisi, indikator, skor, kepentingan, rumpun, level program, tahap, kode (bila cocok lewat nama) → diubah, **pengesahan direset** (A7), versi naik; peringatan menyebut jumlah kompetensi yang sudah punya asesmen. **Galat** bila Jenjang/Jenis di paket berbeda dari DB atau kode baru dipakai kompetensi lain. Sumber tidak diubah. Kolom Job Function diisi → pemetaan diganti |
+| Kompetensi | Kode (huruf kecil), lalu nama + jenjang bila kompetensi lama belum berkode. Nama unik per (nama, jenjang) di paket (T4: satu kompetensi bernama sama per jenjang) | dibuat, sumber `dacum` | kolom berbeda di antara: nama, definisi, indikator, skor, kepentingan, rumpun, level program, tahap, kode (bila cocok lewat nama) → diubah, **pengesahan direset** (A7), versi naik; peringatan menyebut jumlah kompetensi yang sudah punya asesmen. **Galat** bila Jenjang/Jenis di paket berbeda dari DB atau kode baru dipakai kompetensi lain. Sumber tidak diubah. Kolom Job Function diisi → pemetaan diganti |
 | Modul LI | Kode Modul (huruf besar), per tenant | dibuat, tertaut ke jabatan + kompetensi | nama/level/rumpun/tujuan/butir diganti isi paket; tautan **ditambah** untuk jabatan ini dan kompetensinya, tautan ke jabatan/kompetensi lain **dipertahankan**. Modul yang juga tertaut ke jabatan lain → peringatan "butirnya ikut berubah untuk jabatan X" |
 
 Peringatan tidak memblokir. Pratinjau menampilkan semua galat dan peringatan.
@@ -107,7 +107,7 @@ Modul `apps/api/src/modules/dacum/`:
 - `workbook.js`: `readSheets(buffer)` → `[{ name, grid: [{ n, vals }] }]` semua lembar (pengaman ukuran parser lama,
   diekstrak dari `imports/parse.js`; `parseUpload` tidak berubah perilakunya), sel gabungan diisi ke kanan/bawah untuk
   pengenal ETA; `tableOf(grid)` → `{ headers, rows }` (judul kembar = galat lembar); `writePackage(pkg)` → buffer xlsx
-  (string apa adanya, tidak pernah rumus; awalan `= + - @` diberi apostrof).
+  (string apa adanya, tidak pernah rumus; sel berawalan `= + - @` diberi format Teks `@` supaya nilainya tetap sama saat dibaca ulang dan Excel tidak menganggapnya rumus saat disunting) [drift implementasi: semula apostrof, yang mengubah nilai].
 - `package.js` (murni): `readPackage(sheets, { stageLag })` → `{ pkg, errors }`; `planPackage(pkg, snapshot)` →
   `{ plan, summary, errors, warnings, sample }`. Tipe di bagian 6.1.
 - `eta-format.js` (murni): `recognizeEta(sheets, { jobRole })` → `Package | null` (bagian 6.2).
@@ -150,7 +150,7 @@ Modul `apps/api/src/modules/dacum/`:
 
 | Sumber | Paket |
 |---|---|
-| Lembar bernama `tool 1 - jcm` (bukan `- note`): baris dengan sel A `n.0` (1.0..99.0) dan sel B teks | Job Function No n, nama sel B |
+| Lembar bernama `tool 1 - jcm` (bukan `- note`): sel angka pertama di baris (1 atau `1.0`) yang diikuti teks bukan angka di sel kanannya; kolom JOB ROLE di kiri boleh berisi (sel gabungan) dan baris judul tahap 1..5 dilewati | Job Function No n, nama sel kanan [drift: berkas asli menaruh nomor di kolom B, nama di C] |
 | Lembar `tool 2 - lc ksa consolidation`: baris judul berisi `LEVEL`, `COURSE`, `KSA`, `CONTEXT`, `CODING`, `LEARNING TOPIC`, `LEARNING OBJECTIVE` (kolom `SUB STREAMING` opsional) | satu baris = satu butir |
 | COURSE (kode `XX-B1`) | Kode kompetensi = Kode Modul |
 | LEARNING TOPIC / LEARNING OBJECTIVE (pertama per kode) | Kompetensi / Definisi; Nama Modul / Tujuan |
@@ -159,7 +159,7 @@ Modul `apps/api/src/modules/dacum/`:
 | KSA (K/S/A) + CONTEXT | Tipe Butir + Butir; Indikator kompetensi = CONTEXT unik |
 | digit pertama tiap kode di CODING (`1.1.a//4.1.b`) | Job Function kompetensi (hanya nomor yang ada di Tool 1) |
 | Lembar `tool 3 - learning road map` (`XX-B1 · Nama`) | nama kompetensi bila LEARNING TOPIC kosong |
-| — | Jenjang: Junior/Senior/Lead, Program Wajib basic/intermediate/advanced; Skor 3, Kepentingan 3; Jenis jabatan |
+| — | Jenjang: Junior/Senior/Lead, Program Wajib basic/intermediate/advanced; Skor 3, Kepentingan 4 (sama dengan konversi tangan UAT); Jenis jabatan |
 
 Tidak dikenali (lembar atau judul kolom tidak ada) → `null`.
 
@@ -167,7 +167,7 @@ Tidak dikenali (lembar atau judul kolom tidak ada) → `null`.
 
 Store lama mendapat parameter opsional `{ transaction }` (kompatibel; tanpa itu membuka transaksi sendiri seperti
 sekarang): `createJobRole`, `createJobFunction`, `createCompetency`, `updateCompetency` (kini juga `indicators`, menaikkan
-`version`), `setCompetencyJobFunctions`, `li.upsertModules` (opsi baru `linkJobRoleId`: tautan jabatan/kompetensi lain
+`version`), `setCompetencyJobFunctions`, `li.upsertModules` (opsi baru `transaction` dan `additiveLinks`: tautan jabatan/kompetensi lain
 dipertahankan), dan baru `dna.appendLevels(tenantId, jobRoleId, levels, { transaction })`,
 `dna.setLevelTier(...)`, `dna.renameJobFunction(...)`.
 `stores.dacum` (`db/dacum-stores.js`): `snapshot(tenantId, name, { transaction })` dan
@@ -227,7 +227,7 @@ menjadi langkah 1 di layarnya. Rute HR `/api/dna/dacum-package` tetap dipasang (
 - Tombol berlabel (bukan input file mentah, U-03/U-05): **"Unggah Paket DACUM"** dan **"Ubah DACUM mentah"**, tautan
   "Unduh template Paket DACUM". Ubah DACUM meminta jabatan tujuan (pilih yang ada atau ketik baru) dan menampilkan
   pemberitahuan pengiriman ke AI.
-- Proses: `role="status"` + `aria-busy`; Ubah DACUM memeriksa status tiap 3 dtk.
+- Proses: `<progress>` berlabel (modern-web-guidance: "Don't use live regions for interstitial states"); `role="status"` hanya untuk pesan sukses; Ubah DACUM memeriksa status tiap 3 dtk. Panel tampil bila ringkasan Admin mengirim `dacumPackage: true` (flag `dna.dacum_package` + `dna.development`).
 - Pratinjau: judul (fokus pindah ke sini), sumber ("Paket DACUM", "Dikenali sebagai form DACUM ETA", atau "Diubah oleh AI,
   periksa setiap lembar"), tabel ringkasan per entitas, `UiErrorSummary` untuk galat (Simpan nonaktif dengan alasan),
   daftar peringatan, 10 kompetensi contoh, "Unduh workbook" (hasil Ubah), tombol "Simpan paket".
@@ -273,15 +273,15 @@ konversi tangan UAT (48 kompetensi, 8 JF, 48 modul, 194 butir). Berkas asli tida
 
 ## 12. Daftar perubahan
 
-- [ ] `docs/adr/0005-paket-dacum.md` (baru), `CONTEXT.md` (istilah bagian 3)
-- [ ] `apps/api/src/modules/imports/parse.js` (ekstrak pembaca lembar), `kinds/competencies.js` + `kinds/li-modules.js` (ekspor validasi bersama)
-- [ ] `apps/api/src/modules/dacum/{workbook,package,eta-format,convert,jobs,apply,routes}.js`
-- [ ] `apps/api/src/db/lna-stores.js`, `db/li-stores.js` (opsi transaksi + metode baru), `db/dacum-stores.js`, `db/stores.js`
-- [ ] `apps/api/src/core/flags/index.js` (`DNA_DACUM_PACKAGE`, `DNA_DACUM_AGENT`)
-- [ ] `apps/api/src/ai/{index,stub-provider,bedrock-provider,prompts}.js`; migrasi `convert_dacum`
-- [ ] `apps/api/src/modules/dna/index.js`, `modules/tenant-admin/index.js` (router + ringkasan)
-- [ ] `apps/web/src/api/dacum.ts`, `components/DacumPackagePanel.vue`, `screens/b11-admin/ConfigView.vue`, `apps/web/e2e/dacum-paket.spec.ts`
-- [ ] `apps/api/scripts/seed-uat-kosong.js`, `tests/regresi/berkas-uat/bangun.mjs`, `tests/regresi/kasus-uat-11des.mjs`
+- [x] `docs/adr/0005-paket-dacum.md` (baru), `CONTEXT.md` (istilah bagian 3)
+- [x] `apps/api/src/modules/imports/parse.js` (ekstrak pembaca lembar), `kinds/competencies.js` + `kinds/li-modules.js` (ekspor validasi bersama)
+- [x] `apps/api/src/modules/dacum/{workbook,package,eta-format,convert,jobs,apply,routes}.js`
+- [x] `apps/api/src/db/lna-stores.js`, `db/li-stores.js` (opsi transaksi + metode baru), `db/dacum-stores.js`, `db/stores.js`
+- [x] `apps/api/src/core/flags/index.js` (`DNA_DACUM_PACKAGE`, `DNA_DACUM_AGENT`)
+- [x] `apps/api/src/ai/{index,stub-provider,bedrock-provider,prompts}.js`; migrasi `convert_dacum`
+- [x] `apps/api/src/modules/dna/index.js`, `modules/tenant-admin/index.js` (router + ringkasan)
+- [x] `apps/web/src/api/dacum.ts`, `components/DacumPackagePanel.vue`, `screens/b11-admin/ConfigView.vue`, `apps/web/e2e/dacum-paket.spec.ts`
+- [x] `apps/api/scripts/seed-uat-kosong.js`, `tests/regresi/berkas-uat/bangun.mjs`, `tests/regresi/kasus-uat-11des.mjs`
 
 ## 13. Risiko
 
