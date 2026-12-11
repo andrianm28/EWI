@@ -435,3 +435,33 @@ describe('PK-U7 periode kuartal dinormalkan (F5)', () => {
     expect(sorted).toEqual(['2025-Q4', '2026-Q1', '2026-Q2']);
   });
 });
+
+describe('PK-U7 kinerja format sederhana (keputusan D2)', () => {
+  const kind = getKind('tna_performance');
+  const c = (rules = []) => ({ find: () => ({ id: 'u1' }), rules: new Map(rules.map((r) => [`${r.metricType}|${r.metricKey}`, r])) });
+  const simple = { employeeId: 'E-1', name: 'Tiket P2 selesai tepat waktu', target: 90, actual: 72, period: 'Q1 2026' };
+  it('tanpa Jenis Metrik = okr, arah lebih tinggi lebih baik, periode kuartal dinormalkan', () => {
+    expect(kind.validate(simple, c(), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher', tolerance: 0, isMet: false, period: '2026-Q1', valueType: 'angka' });
+    expect(kind.validate({ ...simple, metricType: 'KPI' }, c(), {}).value.metricType).toBe('kpi');
+    expect(kind.validate({ ...simple, metricType: 'nps' }, c(), {}).error).toMatch(/okr, kpi, atau sla/);
+  });
+  it('isian Periode di layar ikut dinormalkan; kuartal tanpa tahun ditolak', () => {
+    expect(kind.validate({ ...simple, period: '' }, c(), { period: 'TW 4 2025' }).value.period).toBe('2025-Q4');
+    expect(kind.validate({ ...simple, period: 'Q1' }, c(), {}).error).toMatch(/harus menyertakan tahun/);
+    expect(kind.validate({ ...simple, period: '' }, c(), { period: 'Q2' }).error).toMatch(/harus menyertakan tahun/);
+  });
+  it('pesan memakai istilah Nama OKR', () => {
+    expect(kind.validate({ ...simple, name: '' }, c(), {}).error).toBe('Nama OKR wajib diisi');
+  });
+  it('F4c: tanpa Jenis Metrik memakai aturan KPI/SLA tersimpan tunggal dengan nama sama', () => {
+    const saved = [{ metricType: 'kpi', metricKey: 'waktu insiden p2', direction: 'lower', tolerance: 0.5 }];
+    const row = { employeeId: 'E-1', name: 'Waktu insiden P2', target: 4, actual: 4.4, period: '2026-11' };
+    expect(kind.validate(row, c(saved), {}).value).toMatchObject({ metricType: 'kpi', direction: 'lower', tolerance: 0.5, isMet: true });
+    // aturan okr dengan nama sama menang
+    const withOkr = [...saved, { metricType: 'okr', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
+    expect(kind.validate(row, c(withOkr), {}).value.metricType).toBe('okr');
+    // dua jenis lain dengan nama sama = ambigu -> okr
+    const two = [...saved, { metricType: 'sla', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
+    expect(kind.validate(row, c(two), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher' });
+  });
+});
