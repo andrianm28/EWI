@@ -412,3 +412,26 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
     expect(kind.fields.find((f) => f.key === 'source').aliases).not.toContain('sumber');
   });
 });
+
+describe('PK-U7 periode kuartal dinormalkan (F5)', () => {
+  it('berbagai tulisan kuartal menjadi YYYY-Qn', () => {
+    for (const s of ['Q1 2026', '2026 Q1', 'Q1-2026', 'Q1/2026', '2026-q1', 'TW1 2026', 'TW I 2026', 'Triwulan 1 2026', 'triwulan I 2026', 'Kuartal 1 2026', 'Quarter 1 2026']) {
+      expect(v.period(s)).toEqual({ value: '2026-Q1' });
+    }
+    expect(v.period('Q4 2025')).toEqual({ value: '2025-Q4' });
+    expect(v.period('TW IV 2025')).toEqual({ value: '2025-Q4' });
+  });
+  it('periode bukan kuartal tetap apa adanya; kosong = null', () => {
+    expect(v.period('2026-11')).toEqual({ value: '2026-11' });
+    expect(v.period(' Semester 1 2026 ')).toEqual({ value: 'Semester 1 2026' });
+    expect(v.period('')).toEqual({ value: null });
+  });
+  it('kuartal tanpa tahun ditolak', () => {
+    expect(v.period('Q1').error).toMatch(/harus menyertakan tahun/);
+    expect(v.period('TW 2').error).toMatch(/harus menyertakan tahun/);
+  });
+  it('urutan teks hasil normalisasi = urutan waktu (T6 memilih periode terbaru dengan perbandingan teks)', () => {
+    const sorted = ['Q1 2026', 'Q4 2025', 'Q2 2026'].map((s) => v.period(s).value).sort();
+    expect(sorted).toEqual(['2025-Q4', '2026-Q1', '2026-Q2']);
+  });
+});
