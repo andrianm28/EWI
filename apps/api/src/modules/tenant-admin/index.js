@@ -292,11 +292,14 @@ module.exports = {
         db.tenantInfo(req.tenantId), settings.get(req.tenantId),
         flags.isEnabled(req.tenantId, FLAGS.SSO_ELITEMENTOR), flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC),
       ]);
+      // PK-U3: panel Paket DACUM hanya tampil bila rutenya terbuka (flag paket + kamus per job function)
+      const dacumPackage = (await flags.isEnabled(req.tenantId, FLAGS.DNA_DACUM_PACKAGE)) && (await flags.isEnabled(req.tenantId, FLAGS.DNA_DEVELOPMENT));
       const organizationMapped = Boolean(tenant && tenant.organizationMapped);
       // hanya boolean: URL, client id, secret, dan id organisasi tidak pernah dikirim ke klien
       const serverConfigured = Boolean(elitementor.baseUrl && elitementor.tokenUrl && elitementor.clientId && elitementor.clientSecret);
       res.json({
         data: {
+          dacumPackage,
           competencyModel: roles.map((x) => ({
             jobRoleId: x.id, jobRoleName: x.name, competencyCount: x.competencyCount,
             status: x.competencyCount > 0 ? 'terimpor' : 'belum', lastImport: x.lastImport,
