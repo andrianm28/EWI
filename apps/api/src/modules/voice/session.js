@@ -62,6 +62,11 @@ function createVoiceSession(deps) {
   let conn = null; // statistik sambungan aktif untuk baris biaya
   let everReady = false;
   let handle = null;
+  // B19b: handle hanya berlaku di lokasi Vertex penerbitnya; jejak lokasi untuk audit residensi data
+  let handleLocation = null;
+  const locationsContacted = [];
+  const locationsServed = [];
+  const addOnce = (list, loc) => { if (loc && !list.includes(loc)) list.push(loc); };
   let failures = [];
   let resumedWithoutHandle = false;
   let openHuman = '';
@@ -139,7 +144,10 @@ function createVoiceSession(deps) {
     const systemInstruction = await deps.instructions(resumeHandle ? [] : transcript);
     let u;
     try {
-      u = await provider.openSession({ systemInstruction, tools: VOICE_TOOLS, resumptionHandle: resumeHandle });
+      u = await provider.openSession({
+        systemInstruction, tools: VOICE_TOOLS, resumptionHandle: resumeHandle,
+        ...(resumeHandle && handleLocation ? { location: handleLocation } : {}),
+      });
     } catch (e) {
       return onUpstreamFailure({ code: e.code || 'VOICE_UPSTREAM' });
     }
@@ -149,8 +157,10 @@ function createVoiceSession(deps) {
     conn = c;
     const mine = (fn) => (p) => enqueue(() => (up === u && !ended ? fn(p) : undefined));
     const readyTimer = later(() => enqueue(() => (up === u && !c.ready ? onUpstreamFailure({ code: 'VOICE_UNAVAILABLE', setup: true }) : undefined)), limits.readyTimeoutMs);
-    u.on('ready', mine(() => {
+    u.on('attempt', mine((p) => addOnce(locationsContacted, p && p.location)));
+    u.on('ready', mine((p) => {
       clearTimeout(readyTimer);
+      addOnce(locationsServed, p && p.location);
       c.ready = true;
       if (!everReady) { everReady = true; send({ type: 'ready' }); }
       if (!resumeHandle) u.sendText(transcript.length ? RESUME_TEXT : START_TEXT);
@@ -173,7 +183,7 @@ function createVoiceSession(deps) {
     }));
     u.on('turnComplete', mine(onTurnComplete));
     u.on('toolCall', mine(onToolCall));
-    u.on('resumption', mine(({ handle: h }) => { handle = h; }));
+    u.on('resumption', mine(({ handle: h, location }) => { handle = h; handleLocation = location || null; }));
     u.on('goAway', mine(async () => {
       await retireUpstream();
       if (!handle) { await flushHuman(); if (!ended) await flushAi(); } // sambungan baru membaca transkrip dari DB
@@ -278,6 +288,7 @@ function createVoiceSession(deps) {
     return {
       reason: endReason, topics: topics.size, turns: totals.turns,
       audioSecondsIn: round2(totals.audioIn / PCM_IN_BPS), audioSecondsOut: round2(totals.audioOut / PCM_OUT_BPS),
+      locationsContacted: [...locationsContacted], locationsServed: [...locationsServed],
     };
   }
 
