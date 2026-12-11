@@ -75,6 +75,8 @@ const QUARTER_N = '(iv|iii|ii|i|[1-4])';
 const Q_THEN_YEAR = new RegExp(`^${QUARTER_MARK}\\s*${QUARTER_N}\\s*[-/ ]?\\s*(\\d{4})$`);
 const YEAR_THEN_Q = new RegExp(`^(\\d{4})\\s*[-/ ]?\\s*${QUARTER_MARK}\\s*${QUARTER_N}$`);
 const Q_ONLY = new RegExp(`^${QUARTER_MARK}\\s*${QUARTER_N}$`);
+// Tampak seperti kuartal (penanda + nomor, atau tahun + penanda) tetapi tidak cocok pola: ditolak, bukan disimpan mentah
+const Q_LIKE = new RegExp(`^(?:${QUARTER_MARK}\\s*[-/ ]?\\s*[0-9iv]|\\d{4}\\s*[-/ ]?\\s*${QUARTER_MARK}\\s*[0-9iv])`);
 
 /** Teks periode -> { value } (null bila kosong) atau { error }. */
 function period(v) {
@@ -86,6 +88,7 @@ function period(v) {
   m = low.match(YEAR_THEN_Q);
   if (m) return { value: `${m[1]}-Q${QUARTER_NUM[m[2]]}` };
   if (Q_ONLY.test(low)) return { error: `Periode kuartal harus menyertakan tahun, mis. Q1 2026 (tertulis "${s}")` };
+  if (Q_LIKE.test(low)) return { error: `Periode kuartal tidak dikenali, tulis mis. Q1 2026 (tertulis "${s}")` };
   return { value: s };
 }
 
