@@ -143,7 +143,7 @@ async function invite() {
                   <UiChip :tone="m.status === 'terimpor' ? 'success' : 'neutral'">{{ m.status === 'terimpor' ? `Terimpor · ${m.competencyCount} kompetensi` : 'Belum diimpor' }}</UiChip>
                 </li>
               </ul>
-              <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan.<template v-if="stepOf('dna_job_levels')"> Mulai dari langkah {{ stepOf('dna_job_levels')!.no }} {{ stepOf('dna_job_levels')!.label }}.</template></p>
+              <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan.<template v-if="summary.dacumPackage"> Unggah Paket DACUM di bawah<template v-if="stepOf('dna_job_levels')">, atau mulai dari langkah {{ stepOf('dna_job_levels')!.no }} {{ stepOf('dna_job_levels')!.label }}</template>.</template><template v-else-if="stepOf('dna_job_levels')"> Mulai dari langkah {{ stepOf('dna_job_levels')!.no }} {{ stepOf('dna_job_levels')!.label }}.</template></p>
               <section v-if="summary.dacumPackage" class="adm__section" aria-label="Paket DACUM">
                 <p class="el-muted">Cara cepat: satu berkas Paket DACUM mengisi jabatan, jenjang, job function, kamus, dan modul sekaligus. Langkah terpisah di bawah tetap bisa dipakai.</p>
                 <DacumPackagePanel :job-roles="summary.competencyModel.map((m) => m.jobRoleName)" @saved="load" />
