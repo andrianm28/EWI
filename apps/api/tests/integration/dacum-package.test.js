@@ -5,6 +5,7 @@ const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { memoryMailer } = require('../../src/integrations/mailer');
 const { makeConfig, sessionSigner } = require('../helpers');
+const ExcelJS = require('exceljs');
 const { writePackage } = require('../../src/modules/dacum/workbook');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -31,6 +32,22 @@ function paket(over = {}) {
   };
 }
 
+async function xlsx(sheets) {
+  const wb = new ExcelJS.Workbook();
+  for (const [name, rows] of Object.entries(sheets)) { const ws = wb.addWorksheet(name); rows.forEach((r) => ws.addRow(r)); }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+/** Form DACUM layout ETA sintetis. */
+const dacumEta = () => xlsx({
+  'Tool 1 - JCM': [['JOB ROLE', 'JOB FUNCTIONS'], ['Engineer', 1, 'Menyiapkan layanan pelanggan'], ['Engineer', 2, 'Menangani insiden']],
+  'Tool 2 - LC KSA Consolidation': [
+    ['LEVEL', 'COURSE', 'SUB STREAMING', 'KSA', 'CONTEXT', 'CODING', 'LEARNING TOPIC', 'LEARNING OBJECTIVE'],
+    ['Basic', 'EK-B1', 'Teknis', 'K', 'Isi kontrak SOW', '1.1.a', 'Fondasi Layanan', 'Memahami kontrak'],
+    ['Basic', 'EK-I1', 'Teknis', 'S', 'Eskalasi insiden', '2.1.a', 'Eskalasi', 'Mengelola eskalasi'],
+  ],
+});
+const dacumLain = () => xlsx({ 'Form lain': [['Tugas', 'Pengetahuan'], ['Menyiapkan server', 'Linux dasar']] });
+
 run('Paket DACUM PK-U3 (Postgres)', () => {
   let db; let app; let stores; let tokens; let A; let B;
   const tok = {};
@@ -38,6 +55,16 @@ run('Paket DACUM PK-U3 (Postgres)', () => {
   const upload = async (pkg, who = 'admin', base = ADMIN, filename = 'paket.xlsx') => request(app)
     .post(`${base}?filename=${encodeURIComponent(filename)}`).set(as(who)).set('Content-Type', 'application/octet-stream').send(await writePackage(pkg));
   const commit = (id, who = 'admin', base = ADMIN) => request(app).post(`${base}/${id}/commit`).set(as(who)).send({});
+  const convert = async (buffer, jobRole, who = 'admin', theApp = app) => request(theApp)
+    .post(`${ADMIN}/convert?jobRole=${encodeURIComponent(jobRole)}&filename=dacum.xlsx`).set(as(who)).set('Content-Type', 'application/octet-stream').send(buffer);
+  async function waitJob(id, who = 'admin', theApp = app) {
+    for (let i = 0; i < 100; i += 1) {
+      const res = await request(theApp).get(`${ADMIN}/convert/${id}`).set(as(who));
+      if (res.status !== 200 || res.body.data.status !== 'running') return res;
+      await new Promise((r) => { setTimeout(r, 20); });
+    }
+    throw new Error('tugas tidak selesai');
+  }
   const roleByName = async (tenantId, name) => (await stores.dna.listJobRoles(tenantId)).find((r) => r.name === name);
 
   async function addUser(tenantId, key, role) {
@@ -198,5 +225,58 @@ run('Paket DACUM PK-U3 (Postgres)', () => {
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('FEATURE_DISABLED');
     } finally { await setFlag(A.id, 'dna.dacum_package', true); }
+  });
+
+  describe('Ubah DACUM mentah', () => {
+    it('form DACUM ETA -> tugas selesai tanpa AI -> batch paket dengan pratinjau dan workbook', async () => {
+      const start = await convert(await dacumEta(), 'Engineer Dari DACUM');
+      expect(start.status).toBe(202);
+      const job = await waitJob(start.body.data.id);
+      expect(job.body.data).toMatchObject({ status: 'done', method: 'eta' });
+      const b = await request(app).get(`${ADMIN}/${job.body.data.batchId}`).set(as('admin'));
+      expect(b.body.data.batch.source).toBe('eta');
+      expect(b.body.data.preview).toMatchObject({ jobRole: 'Engineer Dari DACUM', canCommit: true, summary: { jobFunctions: { created: 2 }, competencies: { created: 2 }, modules: { created: 2 } } });
+      const wb = await request(app).get(`${ADMIN}/${job.body.data.batchId}/workbook.xlsx`).set(as('admin')).buffer(true)
+        .parse((r, cb) => { const d = []; r.on('data', (c) => d.push(c)); r.on('end', () => cb(null, Buffer.concat(d))); });
+      expect(wb.status).toBe(200);
+      // tugas orang lain tidak terlihat
+      expect((await request(app).get(`${ADMIN}/convert/${start.body.data.id}`).set(as('adminB'))).status).toBe(404);
+    });
+
+    it('jabatan tujuan wajib', async () => {
+      expect((await convert(await dacumEta(), '')).status).toBe(400);
+    });
+
+    it('format lain + agen mati -> tugas gagal dengan pesan format tidak dikenali', async () => {
+      const job = await waitJob((await convert(await dacumLain(), 'Jabatan X')).body.data.id);
+      expect(job.body.data).toMatchObject({ status: 'failed', error: expect.stringContaining('Format DACUM tidak dikenali') });
+    });
+
+    it('format lain + agen nyala -> AI mengubah, pemakaian token tercatat', async () => {
+      await setFlag(A.id, 'dna.dacum_agent', true);
+      const ai = {
+        name: 'palsu', model: 'm', async verify() { return true; },
+        async convertDacum() {
+          return {
+            package: {
+              levels: [{ name: 'Junior', programTier: 'basic' }], jobFunctions: [{ order: 1, name: 'Menyiapkan server' }],
+              competencies: [{ code: 'AI-B1', name: 'Administrasi Linux', programTier: 'basic', definition: 'Server', indicators: ['Linux'], jobFunctions: [1] }],
+              modules: [],
+            },
+            usage: [{ operation: 'convert_dacum', provider: 'bedrock', model: 'm', inputTokens: 1200, outputTokens: 300, latencyMs: 900 }],
+          };
+        },
+      };
+      const aiApp = createApp({ config: makeConfig(), stores, mailer: memoryMailer(), ai });
+      try {
+        const job = await waitJob((await convert(await dacumLain(), 'Jabatan AI', 'admin', aiApp)).body.data.id, 'admin', aiApp);
+        expect(job.body.data).toMatchObject({ status: 'done', method: 'ai' });
+        const b = await request(aiApp).get(`${ADMIN}/${job.body.data.batchId}`).set(as('admin'));
+        expect(b.body.data.batch.source).toBe('ai');
+        expect(b.body.data.preview.summary.competencies.created).toBe(1);
+        const [[log]] = await db.query(`SELECT submodule, operation, input_tokens AS "in" FROM ai_usage_logs WHERE tenant_id = :t AND operation = 'convert_dacum'`, { replacements: { t: A.id } });
+        expect(log).toEqual({ submodule: 'dna', operation: 'convert_dacum', in: 1200 });
+      } finally { await setFlag(A.id, 'dna.dacum_agent', false); }
+    });
   });
 });
