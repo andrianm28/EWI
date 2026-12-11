@@ -55,7 +55,7 @@ seperti v0.2):
 - `global`: tidak dipakai karena model tidak tersedia. Mekanisme daftar sudah mendukungnya bila Google merilis
   (`VOICE_LOCATION=global,us-central1` + `VOICE_ALLOW_GLOBAL=true` + teks persetujuan baru).
 - `deploy/` dan `.env` server (milik thread infra): nilai `VOICE_LOCATION` staging/prod diganti setelah UAT dan dengan
-  persetujuan user. Paket ini hanya mengubah kode, `.env.example` root, dan dokumen.
+  persetujuan user. Paket ini hanya mengubah kode dan dokumen (`.env.example` root tidak memuat `VOICE_*`; contoh server ada di `deploy/vps/.env.example` milik thread infra).
 - Pengingat lokasi sehat antarsesi (circuit breaker). Saat Mumbai tidak menjawab, setiap sambungan baru (termasuk sambung ulang goAway kira-kira tiap 10 menit) menunggu sampai 4 detik [⏳ DITERIMA, ADR 0005].
 - Pilihan per tenant untuk menolak cadangan AS [⏳ DITERIMA]: saat ini tenant yang menolak transfer ke AS mematikan `voice.realtime`. Pemilik: legal (Fasha) saat menyusun teks v1.0.
 - Smoke nyata jalur cadangan (lokasi pertama sengaja salah) di etavm2 setelah UAT, dengan persetujuan user.
@@ -85,7 +85,7 @@ seperti v0.2):
 - [ ] `apps/api/src/modules/interviews/index.js` (`hasVoiceConsent`, pindah ke suara), `src/db/lna-stores.js` (`setMode` menimpa versi), `src/server.js` (log)
 - [ ] `apps/web/src/screens/b6-iv/PersetujuanTna.vue` (kalimat persetujuan)
 - [ ] test unit/integrasi/e2e terkait
-- [ ] `.env.example`, `docs/designs/b19-wawancara-suara.md` 4.5 + 6.4 + 7.1, `docs/adr/0005-*.md`
+- [ ] `docs/designs/b19-wawancara-suara.md` 2 + 4.5 + 6.4 + 7.1 + 9, `docs/adr/0005-*.md`
 
 ## 8. Triase review spek (ikan mas, 11 Des)
 
