@@ -7,6 +7,7 @@ import { tenantAdmin, SOURCE_LABEL, type ImportSummary, type LastImport } from '
 import { UiCard, UiChip, UiField, UiIcon, UiNote } from '@/ui'
 import AdminLinks from './AdminLinks.vue'
 import ImportFlow from './ImportFlow.vue'
+import DacumPackagePanel from '@/components/DacumPackagePanel.vue'
 
 const summary = ref<ImportSummary | null>(null)
 const loading = ref(true)
@@ -68,7 +69,7 @@ const emDetail = computed(() => {
               <UiChip :tone="m.status === 'terimpor' ? 'success' : 'neutral'">{{ m.status === 'terimpor' ? `Terimpor · ${m.competencyCount} kompetensi` : 'Belum diimpor' }}</UiChip>
             </li>
           </ul>
-          <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan. <RouterLink :to="{ name: 'jobs' }">Tambah jabatan</RouterLink> lebih dulu.</p>
+          <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan. <template v-if="summary.dacumPackage">Unggah Paket DACUM di bawah, atau </template><RouterLink :to="{ name: 'jobs' }">{{ summary.dacumPackage ? 'tambah jabatan' : 'Tambah jabatan' }}</RouterLink> lebih dulu.</p>
           <!-- P-D CFG-3: formulir impor dilipat (kartu mockup ringkas); isi tidak di-unmount saat ditutup -->
           <details v-else class="adm__fold">
             <summary>Impor berkas <span class="el-sr-only">model kompetensi</span></summary>
@@ -79,6 +80,8 @@ const emDetail = computed(() => {
             </UiField>
             <ImportFlow area="dna" :options="dnaOptions" @imported="load" />
           </details>
+          <!-- PK-U3: Paket DACUM (satu berkas DACUM mengisi jabatan sampai modul); tampil juga saat belum ada jabatan -->
+          <DacumPackagePanel v-if="summary.dacumPackage" :job-roles="summary.competencyModel.map((m) => m.jobRoleName)" @saved="load" />
         </UiCard>
 
         <UiCard data-testid="cfg-kpi">

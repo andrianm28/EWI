@@ -98,3 +98,5 @@ module.exports = {
     return { modules: modules.length, created, updated, items };
   },
 };
+// PK-U3: pilihan nilai dibagi pakai dengan Paket DACUM (modules/dacum/package.js)
+module.exports.CHOICES = { KIND_CHOICES, LEVEL_CHOICES };

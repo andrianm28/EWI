@@ -175,3 +175,22 @@ _Avoid_: notifikasi, reminder (di teks UI)
 **Kamus tersedia**:
 Keadaan jabatan yang sudah punya minimal satu kompetensi di kamus kompetensinya.
 _Avoid_: jabatan aktif, kamus terimpor
+
+### Model kompetensi (DACUM)
+
+**Paket DACUM**:
+Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, tidak pernah menghapus data, dan tidak mengesahkan kamus.
+_Avoid_: berkas impor kamus, template DACUM
+
+**DACUM mentah**:
+Berkas hasil lokakarya DACUM sebelum diubah ke Paket DACUM (misalnya form Tool 1 sampai 3 buatan ETA).
+_Avoid_: DACUM asli, file DACUM
+
+**Ubah DACUM**:
+Langkah mengubah DACUM mentah menjadi Paket DACUM untuk jabatan yang dipilih pengguna, lalu menampilkan pratinjaunya sebelum disimpan. Form DACUM ETA dikenali tanpa AI; format lain memakai agen AI bila diaktifkan.
+_Avoid_: konversi, splitter, agen DACUM (agen hanya salah satu jalannya)
+
+**Form DACUM ETA**:
+DACUM mentah berlayout ETA v2.x: job function bernomor di Tool 1 dan satu baris per butir K/S/A per kode kursus di Tool 2 (LC KSA Consolidation).
+_Avoid_: format Elitery, DACUM v2.1 (itu satu berkas, bukan formatnya)
+

@@ -2,6 +2,7 @@
 // Penyedia AI tiruan yang deterministik (tanpa LLM). Bawaan untuk test dan di luar produksi (PK-06).
 // Skor yang dihasilkan selalu ber-confidence rendah dan wajib dinilai ulang.
 const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion } = require('./prompts');
+const { AI_ERRORS } = require('./errors');
 
 const STUB_NOTE = 'Skor sementara dari penyedia AI tiruan (stub); perlu dinilai ulang.';
 const NON_TRAINING_HINTS = ['sop', 'tools', 'tool', 'aplikasi', 'sistem', 'akses', 'jaringan', 'prosedur'];
@@ -177,6 +178,9 @@ function createStubProvider() {
     async summarizeLim({ competencies }) {
       return { scores: competencies.map((c) => ({ competencyId: c.id, score: 60, reason: STUB_NOTE })), usage: usage('summarize_lim') };
     },
+
+    // PK-U3: stub tidak mengubah DACUM; jalur ETA (tanpa AI) tetap berjalan
+    async convertDacum() { throw AI_ERRORS.unavailable(); },
 
     async assistantReply(args) {
       return { ...stubAssistantReply(args), usage: usage('assistant_reply') };

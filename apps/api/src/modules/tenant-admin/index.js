@@ -9,6 +9,7 @@ const { denyEmployeeContent } = require('../../core/rbac');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
 const { RATE } = require('../../core/auth/email-link');
 const { importRouter } = require('../imports');
+const { dacumRouter, KIND: DACUM_KIND } = require('../dacum/routes');
 const { requireSubmodule } = require('../../core/entitlement/guard');
 const { isUniqueViolation } = require('../../db/tenant-admin-stores');
 const { requireTenantAdmin, assignableRoles, roleLabel } = require('./access');
@@ -68,7 +69,7 @@ async function assertRecoveryGrant(req, role, db) {
 module.exports = {
   key: 'tenant-admin',
   title: 'Admin Tenant',
-  router({ stores, flags, audit, settings, entitlements, links, elitementor = {} }) {
+  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, ai, aiConfig }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
     r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
@@ -225,7 +226,7 @@ module.exports = {
 
     async function jobRoleRows(tenantId) {
       const [stats, withLevels, batches] = await Promise.all([
-        db.jobRoleStats(tenantId), stores.dna.listJobRoles(tenantId), stores.imports.listCommitted(tenantId, ['dna_competencies']),
+        db.jobRoleStats(tenantId), stores.dna.listJobRoles(tenantId), stores.imports.listCommitted(tenantId, ['dna_competencies', DACUM_KIND]),
       ]);
       return stats.map((s) => ({
         ...s,
@@ -291,11 +292,14 @@ module.exports = {
         db.tenantInfo(req.tenantId), settings.get(req.tenantId),
         flags.isEnabled(req.tenantId, FLAGS.SSO_ELITEMENTOR), flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC),
       ]);
+      // PK-U3: panel Paket DACUM hanya tampil bila rutenya terbuka (flag paket + kamus per job function)
+      const dacumPackage = (await flags.isEnabled(req.tenantId, FLAGS.DNA_DACUM_PACKAGE)) && (await flags.isEnabled(req.tenantId, FLAGS.DNA_DEVELOPMENT));
       const organizationMapped = Boolean(tenant && tenant.organizationMapped);
       // hanya boolean: URL, client id, secret, dan id organisasi tidak pernah dikirim ke klien
       const serverConfigured = Boolean(elitementor.baseUrl && elitementor.tokenUrl && elitementor.clientId && elitementor.clientSecret);
       res.json({
         data: {
+          dacumPackage,
           competencyModel: roles.map((x) => ({
             jobRoleId: x.id, jobRoleName: x.name, competencyCount: x.competencyCount,
             status: x.competencyCount > 0 ? 'terimpor' : 'belum', lastImport: x.lastImport,
@@ -321,6 +325,8 @@ module.exports = {
     // KPI/OKR per karyawan (tna_performance) adalah data karyawan: Super Admin ditolak seperti di /api/tna (24 Nov).
     // Model kompetensi per jabatan (dna) tetap konfigurasi.
     const CONTENT_IMPORTS = new Set(['tna']);
+    // PK-U3: Paket DACUM = model kompetensi (konfigurasi), gerbang sama dengan impor dna di atas
+    r.use('/dacum-package', requireSubmodule('dna', { entitlements, flags }, { tenantFlag: false }), dacumRouter({ stores, audit, flags, entitlements, ai, aiConfig }));
     for (const [sm, only] of Object.entries(IMPORT_KINDS)) {
       r.use(`/imports/${sm}`, CONTENT_IMPORTS.has(sm) ? denyEmployeeContent : passThrough, requireSubmodule(sm, { entitlements, flags }, { tenantFlag: false }), importRouter({ submodule: sm, stores, audit, flags, guard: passThrough, only, ownDrafts: true }));
     }

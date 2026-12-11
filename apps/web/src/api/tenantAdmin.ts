@@ -22,6 +22,8 @@ export interface JobRole {
 export interface Competency { id: string; name: string; kind: string; source: string | null; definition?: string | null }
 export interface LastImport { batchId: string; filename: string; source: string | null; uploadedAt: string; uploadedByName: string | null }
 export interface ImportSummary {
+  /** PK-U3: panel Paket DACUM terbuka (flag dna.dacum_package + dna.development) */
+  dacumPackage?: boolean
   competencyModel: { jobRoleId: string; jobRoleName: string; competencyCount: number; status: 'terimpor' | 'belum'; lastImport: (LastImport & { imported: number | null }) | null }[]
   performance: { period: string; records: number; missed: number; lastImport: LastImport | null }[]
   integrations: {
@@ -32,7 +34,7 @@ export interface ImportSummary {
 export type ImportArea = 'dna' | 'tna'
 /** Jenis impor yang dibuka layar admin (sama dengan IMPORT_KINDS di API). */
 export const ADMIN_IMPORT_KIND: Record<ImportArea, string> = { dna: 'dna_competencies', tna: 'tna_performance' }
-export const SOURCE_LABEL: Record<string, string> = { berkas: 'Berkas', hris: 'HRIS', okr: 'Sistem OKR', dacum: 'DACUM', hr_rule: 'Aturan HR', cca: 'Core Competencies', both: 'DACUM dan Core Competencies' }
+export const SOURCE_LABEL: Record<string, string> = { berkas: 'Berkas', hris: 'HRIS', okr: 'Sistem OKR', dacum: 'DACUM', hr_rule: 'Aturan HR', cca: 'Core Competencies', both: 'DACUM dan Core Competencies', eta: 'Form DACUM ETA', ai: 'DACUM diubah AI' }
 
 const token = () => useSessionStore().token
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(`${ROOT}${path}`, init, token())

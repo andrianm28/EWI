@@ -5,6 +5,7 @@ const { QueryTypes } = require('sequelize');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
 const { createLiStores } = require('./li-stores');
+const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
 const { evaluate, effectiveRule, metricKey } = require('../modules/tna/performance');
@@ -116,12 +117,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
   if (!cipher) throw new Error('createLnaStores butuh cipher (R2-3)');
   const enc = (tenantId, v) => cipher.encrypt(tenantId, v);
   const open = (tenantId, rows, fields) => cipher.open(tenantId, rows, fields);
-  const select = (sql, replacements = {}) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
-  const one = async (sql, replacements) => (await select(sql, replacements))[0] || null;
-  const insert = async (sql, replacements) => {
-    const [rows] = await sequelize.query(sql, { replacements });
+  // transaction opsional (PK-U3): store dipanggil di dalam transaksi Paket DACUM atau membuka transaksinya sendiri
+  const select = (sql, replacements = {}, transaction) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
+  const one = async (sql, replacements, transaction) => (await select(sql, replacements, transaction))[0] || null;
+  const insert = async (sql, replacements, transaction) => {
+    const [rows] = await sequelize.query(sql, { replacements, transaction });
     return rows[0];
   };
+  /** Jalankan fn(t) di transaksi pemanggil bila ada, kalau tidak di transaksi terkelola baru. */
+  const inTx = (opts, fn) => (opts && opts.transaction ? fn(opts.transaction) : sequelize.transaction(fn));
 
   const people = {
     async directReportIds(tenantId, userId) {
@@ -252,27 +256,36 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (jobRoleId) { sql += ' AND job_role_id = :jobRoleId'; rep.jobRoleId = jobRoleId; }
       return select(`${sql} ORDER BY level_order`, rep);
     },
-    async createJobRole(tenantId, { name, division, description, levels }) {
-      const t = await sequelize.transaction();
-      try {
+    async createJobRole(tenantId, { name, division, description, levels }, opts) {
+      return inTx(opts, async (t) => {
         const [[role]] = await sequelize.query(
           `INSERT INTO lna_job_roles (tenant_id, name, division, description) VALUES (:tenantId, :name, :division, :description)
            RETURNING id, name, division, description`,
           { replacements: { tenantId, name, division: division ?? null, description: description ?? null }, transaction: t },
         );
+        const created = await dna.appendLevels(tenantId, role.id, (levels || []).map((l, i) => ({ ...l, order: i })), { transaction: t });
+        return { ...role, levels: created };
+      });
+    },
+    /** PK-U3: sisipkan jenjang dengan level_order yang sudah ditentukan pemanggil (paket hanya menambah di atas jenjang tertinggi). */
+    async appendLevels(tenantId, jobRoleId, levels, opts) {
+      return inTx(opts, async (t) => {
         const created = [];
-        for (const [i, l] of (levels || []).entries()) {
+        for (const l of levels) {
           const [[lvl]] = await sequelize.query(
             `INSERT INTO lna_career_levels (tenant_id, job_role_id, name, level_order, required_program_tier)
-             VALUES (:tenantId, :roleId, :name, :order, :tier)
+             VALUES (:tenantId, :jobRoleId, :name, :order, :tier)
              RETURNING id, job_role_id AS "jobRoleId", name, level_order AS "levelOrder", required_program_tier AS "requiredProgramTier"`,
-            { replacements: { tenantId, roleId: role.id, name: l.name, order: i, tier: l.programTier ?? null }, transaction: t },
+            { replacements: { tenantId, jobRoleId, name: l.name, order: l.order, tier: l.programTier ?? null }, transaction: t },
           );
           created.push(lvl);
         }
-        await t.commit();
-        return { ...role, levels: created };
-      } catch (e) { await t.rollback(); throw e; }
+        return created;
+      });
+    },
+    async setLevelTier(tenantId, levelId, programTier, opts) {
+      return insert(`UPDATE lna_career_levels SET required_program_tier = :programTier WHERE tenant_id = :tenantId AND id = :levelId RETURNING id`,
+        { tenantId, levelId, programTier: programTier ?? null }, opts && opts.transaction);
     },
     /**
      * T3 (temuan UAT 10 Des): isi jenjang job role yang belum punya jenjang. Dicek ulang di dalam transaksi dengan kunci
@@ -285,17 +298,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
         if (!role) throw notFound('Jabatan tidak ditemukan');
         const [[{ n }]] = await q('SELECT count(*)::int AS n FROM lna_career_levels WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId', { tenantId, jobRoleId });
         if (n) throw conflict('Jabatan ini sudah punya jenjang; ubah lewat layar DNA');
-        const created = [];
-        for (const [i, l] of levels.entries()) {
-          const [[lvl]] = await q(
-            `INSERT INTO lna_career_levels (tenant_id, job_role_id, name, level_order, required_program_tier)
-             VALUES (:tenantId, :jobRoleId, :name, :order, :tier)
-             RETURNING id, job_role_id AS "jobRoleId", name, level_order AS "levelOrder", required_program_tier AS "requiredProgramTier"`,
-            { tenantId, jobRoleId, name: l.name, order: i, tier: l.programTier ?? null },
-          );
-          created.push(lvl);
-        }
-        return created;
+        return dna.appendLevels(tenantId, jobRoleId, levels.map((l, i) => ({ ...l, order: i })), { transaction });
       });
     },
     async listCompetencies(tenantId, { jobRoleId, careerLevelId } = {}) {
@@ -321,21 +324,25 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async getCompetency(tenantId, id) {
       return one(`SELECT ${COMPETENCY_COLS} FROM lna_competencies c WHERE c.tenant_id = :tenantId AND c.id = :id`, { tenantId, id });
     },
-    async createCompetency(tenantId, c) {
+    async createCompetency(tenantId, c, opts) {
       return insert(`INSERT INTO lna_competencies (tenant_id, job_role_id, career_level_id, kind, name, definition, indicators, source, required_score, importance,
                                                     code, stream, program_tier, stage)
                      VALUES (:tenantId, :jobRoleId, :careerLevelId, :kind, :name, :definition, CAST(:indicators AS jsonb), :source, :requiredScore, :importance,
                              :code, :stream, :programTier, :stage)
                      RETURNING ${COMPETENCY_RETURNING}`,
-      withNulls({ tenantId, ...c, indicators: JSON.stringify(c.indicators || []) }, ['code', 'stream', 'programTier', 'stage']));
+      withNulls({ tenantId, ...c, indicators: JSON.stringify(c.indicators || []) }, ['code', 'stream', 'programTier', 'stage']), opts && opts.transaction);
     },
-    /** B4: ubah sebagian kolom; pengesahan direset karena isi kamus berubah (A7). */
-    async updateCompetency(tenantId, id, patch) {
-      const cols = { name: 'name', definition: 'definition', code: 'code', stream: 'stream', programTier: 'program_tier', requiredScore: 'required_score', importance: 'importance', stage: 'stage' };
+    /** B4: ubah sebagian kolom; pengesahan direset dan versi naik karena isi kamus berubah (A7). */
+    async updateCompetency(tenantId, id, patch, opts) {
+      const cols = { name: 'name', definition: 'definition', code: 'code', stream: 'stream', programTier: 'program_tier', requiredScore: 'required_score', importance: 'importance', stage: 'stage', indicators: 'indicators' };
       const keys = Object.keys(patch).filter((k) => Object.hasOwn(cols, k));
-      if (!keys.length) return dna.getCompetency(tenantId, id);
-      return insert(`UPDATE lna_competencies SET ${keys.map((k) => `${cols[k]} = :${k}`).join(', ')}, approved_at = NULL, approved_by = NULL
-                      WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, { tenantId, id, ...patch });
+      const transaction = opts && opts.transaction;
+      if (!keys.length) return one(`SELECT ${COMPETENCY_COLS} FROM lna_competencies c WHERE c.tenant_id = :tenantId AND c.id = :id`, { tenantId, id }, transaction);
+      const rep = { tenantId, id, ...patch };
+      if (keys.includes('indicators')) rep.indicators = JSON.stringify(patch.indicators || []);
+      const set = keys.map((k) => (k === 'indicators' ? 'indicators = CAST(:indicators AS jsonb)' : `${cols[k]} = :${k}`));
+      return insert(`UPDATE lna_competencies SET ${set.join(', ')}, version = version + 1, approved_at = NULL, approved_by = NULL
+                      WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, rep, transaction);
     },
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
@@ -370,13 +377,12 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return select(`SELECT ${JOB_FUNCTION_COLS} FROM lna_job_functions f
                       WHERE f.tenant_id = :tenantId AND f.job_role_id = :jobRoleId ORDER BY f.fn_order`, { tenantId, jobRoleId });
     },
-    async getJobFunction(tenantId, id) {
-      return one(`SELECT ${JOB_FUNCTION_COLS} FROM lna_job_functions f WHERE f.tenant_id = :tenantId AND f.id = :id`, { tenantId, id });
+    async getJobFunction(tenantId, id, opts) {
+      return one(`SELECT ${JOB_FUNCTION_COLS} FROM lna_job_functions f WHERE f.tenant_id = :tenantId AND f.id = :id`, { tenantId, id }, opts && opts.transaction);
     },
     /** order kosong = nomor terakhir + 1. Pemetaan ditulis dalam transaksi yang sama. */
-    async createJobFunction(tenantId, { jobRoleId, name, order, competencyIds = [] }) {
-      const t = await sequelize.transaction();
-      try {
+    async createJobFunction(tenantId, { jobRoleId, name, order, competencyIds = [] }, opts) {
+      return inTx(opts, async (t) => {
         const [[row]] = await sequelize.query(
           `INSERT INTO lna_job_functions (tenant_id, job_role_id, fn_order, name)
            VALUES (:tenantId, :jobRoleId,
@@ -384,9 +390,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                    :name) RETURNING id`,
           { replacements: { tenantId, jobRoleId, name, order: order ?? null }, transaction: t });
         await dna.writeJobFunctionCompetencies(tenantId, row.id, competencyIds, t);
-        await t.commit();
-        return dna.getJobFunction(tenantId, row.id);
-      } catch (e) { await t.rollback(); throw e; }
+        return dna.getJobFunction(tenantId, row.id, { transaction: t });
+      });
     },
     async writeJobFunctionCompetencies(tenantId, jobFunctionId, competencyIds, transaction) {
       await sequelize.query('DELETE FROM lna_job_function_competencies WHERE tenant_id = :tenantId AND job_function_id = :jobFunctionId',
@@ -406,9 +411,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return dna.getJobFunction(tenantId, jobFunctionId);
     },
     /** Impor: ganti daftar job function satu kompetensi (kebalikan arah setJobFunctionCompetencies). */
-    async setCompetencyJobFunctions(tenantId, competencyId, jobFunctionIds) {
-      const t = await sequelize.transaction();
-      try {
+    async setCompetencyJobFunctions(tenantId, competencyId, jobFunctionIds, opts) {
+      await inTx(opts, async (t) => {
         await sequelize.query('DELETE FROM lna_job_function_competencies WHERE tenant_id = :tenantId AND competency_id = :competencyId',
           { replacements: { tenantId, competencyId }, transaction: t });
         for (const jobFunctionId of [...new Set(jobFunctionIds)]) {
@@ -416,8 +420,12 @@ function createLnaStores(sequelize, { cipher } = {}) {
             'INSERT INTO lna_job_function_competencies (tenant_id, job_function_id, competency_id) VALUES (:tenantId, :jobFunctionId, :competencyId)',
             { replacements: { tenantId, jobFunctionId, competencyId }, transaction: t });
         }
-        await t.commit();
-      } catch (e) { await t.rollback(); throw e; }
+      });
+    },
+    /** PK-U3: ganti nama job function (nomor dan pemetaan tetap). */
+    async renameJobFunction(tenantId, id, name, opts) {
+      return insert('UPDATE lna_job_functions SET name = :name WHERE tenant_id = :tenantId AND id = :id RETURNING id',
+        { tenantId, id, name }, opts && opts.transaction);
     },
     async updateJobFunction(tenantId, id, { name, order }) {
       await sequelize.query(
@@ -1513,9 +1521,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
       );
       return imports.get(tenantId, b.id);
     },
-    async get(tenantId, id) {
+    async get(tenantId, id, opts) {
       const row = await one(`SELECT ${BATCH_COLS}, b.rows FROM import_batches b LEFT JOIN users u ON u.id = b.created_by
-                   WHERE b.tenant_id = :tenantId AND b.id = :id`, { tenantId, id });
+                   WHERE b.tenant_id = :tenantId AND b.id = :id`, { tenantId, id }, opts && opts.transaction);
       if (row) row.rows = await cipher.decryptJson(tenantId, row.rows);
       return row;
     },
@@ -1533,7 +1541,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                       WHERE b.tenant_id = :tenantId AND b.status = 'committed' AND b.kind IN (:kinds)
                       ORDER BY b.committed_at DESC NULLS LAST, b.created_at DESC LIMIT 1000`, { tenantId, kinds });
     },
-    async update(tenantId, id, patch) {
+    async update(tenantId, id, patch, opts) {
+      const transaction = opts && opts.transaction;
       const sets = []; const rep = { tenantId, id };
       for (const k of ['mapping', 'options', 'result', 'rows']) {
         if (patch[k] !== undefined) { sets.push(`${k} = CAST(:${k} AS jsonb)`); rep[k] = JSON.stringify(patch[k]); }
@@ -1541,8 +1550,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (patch.status) { sets.push('status = :status'); rep.status = patch.status; }
       if (patch.committedAt) { sets.push('committed_at = :committedAt'); rep.committedAt = patch.committedAt; }
       if (patch.committedBy) { sets.push('committed_by = :committedBy'); rep.committedBy = patch.committedBy; }
-      if (sets.length) await sequelize.query(`UPDATE import_batches SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id`, { replacements: rep });
-      return imports.get(tenantId, id);
+      if (sets.length) await sequelize.query(`UPDATE import_batches SET ${sets.join(', ')} WHERE tenant_id = :tenantId AND id = :id`, { replacements: rep, transaction });
+      return imports.get(tenantId, id, { transaction });
     },
   };
 
@@ -1968,7 +1977,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
   };
 
-  return { people, settings, dna, interviews, tna, catalog, projectsExtra, imports, aiUsage, analysis, dataRequests, assistant, promotion, ...createLiStores(sequelize), ...createLdStores(sequelize), ...createLimStores(sequelize, { cipher }) };
+  return { people, settings, dna, interviews, tna, catalog, projectsExtra, imports, aiUsage, analysis, dataRequests, assistant, promotion, ...createLiStores(sequelize), ...createDacumStores(sequelize), ...createLdStores(sequelize), ...createLimStores(sequelize, { cipher }) };
 }
 
 module.exports = { createLnaStores, scopeSql };
