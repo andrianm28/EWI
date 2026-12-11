@@ -16,6 +16,9 @@ const FLAGS = Object.freeze({
   PROMOTION_RECOMMENDATION: 'promotion.recommendation',
   // B4 (19 Nov): kamus per job function, kurikulum BIA, tahap & rencana pengembangan. Mati = POC DNA (/m/dna)
   DNA_DEVELOPMENT: 'dna.development',
+  // PK-U3 (11 Des, keputusan D1): Paket DACUM satu unggahan + pengenal form DACUM ETA; agen AI pengubah DACUM mentah
+  DNA_DACUM_PACKAGE: 'dna.dacum_package',
+  DNA_DACUM_AGENT: 'dna.dacum_agent',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',

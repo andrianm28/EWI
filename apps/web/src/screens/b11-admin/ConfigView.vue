@@ -2,23 +2,18 @@
 // B11 · Impor data & integrasi. PK-U4 (D4, UAT 11 Des): SEMUA impor ada di sini, berurutan, dengan prasyarat tertulis per
 // langkah. Spek docs/designs/pk-u4-impor-di-admin.md bagian 2 dan 4. Kartu 1 (model kompetensi) dan 4 (KPI dan OKR)
 // mempertahankan ringkasan mockup; langkah datang dari API (`summary.steps`), kartu dan prasyarat dari importSteps.ts.
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import { tenantAdmin, SOURCE_LABEL, type ImportChoices, type ImportStep, type ImportSummary, type LastImport } from '@/api/tenantAdmin'
-import { useSessionStore } from '@/stores/session'
 import { UiButton, UiCard, UiChip, UiField, UiIcon, UiNote } from '@/ui'
 import AdminLinks from './AdminLinks.vue'
 import ImportStepBlock from './ImportStepBlock.vue'
 import { IMPORT_CARDS, prerequisiteText } from './importSteps'
+import DacumPackagePanel from '@/components/DacumPackagePanel.vue'
 
-// PK-U3 "Paket DACUM" (thread lain): dipasang bila komponennya sudah ada di repo dan flag dna.dacum_package menyala.
-const dacumModules = import.meta.glob<{ default: Component }>('@/components/DacumPackagePanel.vue')
-const dacumLoader = Object.values(dacumModules)[0]
-const DacumPackagePanel = dacumLoader ? defineAsyncComponent(dacumLoader) : null
 
-const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
 const summary = ref<ImportSummary | null>(null)
@@ -61,7 +56,6 @@ const steps = computed<ImportStep[]>(() => summary.value?.steps ?? [])
 const stepOf = (key: string) => steps.value.find((s) => s.key === key)
 const cards = computed(() => IMPORT_CARDS.map((c) => ({ ...c, steps: c.keys.map(stepOf).filter((s): s is ImportStep => !!s) })))
 const prereq = (key: string) => prerequisiteText(key, steps.value)
-const showDacum = computed(() => !!DacumPackagePanel && session.hasFlag('dna.dacum_package'))
 
 /** Hash #impor-<jenis> atau #cfg-<kartu>: buka lipatan langkah, gulir, dan fokus judulnya (dari tautan HR atau daftar urutan). */
 function openFromHash(hash: string) {
@@ -150,9 +144,9 @@ async function invite() {
                 </li>
               </ul>
               <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan.<template v-if="stepOf('dna_job_levels')"> Mulai dari langkah {{ stepOf('dna_job_levels')!.no }} {{ stepOf('dna_job_levels')!.label }}.</template></p>
-              <section v-if="showDacum && DacumPackagePanel" class="adm__section" aria-label="Paket DACUM">
+              <section v-if="summary.dacumPackage" class="adm__section" aria-label="Paket DACUM">
                 <p class="el-muted">Cara cepat: satu berkas Paket DACUM mengisi jabatan, jenjang, job function, kamus, dan modul sekaligus. Langkah terpisah di bawah tetap bisa dipakai.</p>
-                <component :is="DacumPackagePanel" @saved="load" />
+                <DacumPackagePanel :job-roles="summary.competencyModel.map((m) => m.jobRoleName)" @saved="load" />
               </section>
             </template>
 
