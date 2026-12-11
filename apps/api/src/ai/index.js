@@ -21,6 +21,9 @@
 //     -> { question: { text, options[<=3] }, usage }                    (operasi lim_question)
 //   summarizeLim({ competencies: [{ id, name, definition, indicators }], turns })
 //     -> { scores: [{ competencyId, score 0-100, reason<=200 }], usage }   (operasi summarize_lim)
+//   suggestImprovement({ title, competencyName })                                                        (PK-U5, opsional)
+//     -> { category sop|alat|sistem|budaya|lainnya, subLabel|null, action, reason, usage }  (operasi suggest_improvement)
+//     Penyedia tanpa metode ini (stub) -> saran aturan di modules/ina/suggestion-ai.js
 //   UsageRecord = { operation, provider, model, inputTokens, outputTokens, latencyMs }   (satu per panggilan model, R3-6)
 //
 // context = { competencies, triggers } sudah diminimalkan oleh pemanggil (lihat aiContext di modul interviews):
