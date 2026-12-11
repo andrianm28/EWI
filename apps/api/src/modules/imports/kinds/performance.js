@@ -13,6 +13,13 @@ const VALUE_TYPES = { angka: ['number', 'nilai', 'jumlah'], persen: ['persentase
 const DIRECTION_CHOICES = { higher: ['lebih tinggi lebih baik', 'naik', 'tinggi', 'max', 'maksimal'], lower: ['lebih rendah lebih baik', 'turun', 'rendah', 'min', 'minimal'] };
 const DAY = 86400000;
 
+/** F4c: jenis untuk baris tanpa Jenis Metrik. okr bila ada aturan okr atau tidak tepat satu aturan jenis lain. */
+function typeFromSavedRules(rules, key) {
+  if (!rules || rules.has(`okr|${key}`)) return 'okr';
+  const others = ['kpi', 'sla'].filter((t) => rules.has(`${t}|${key}`));
+  return others.length === 1 ? others[0] : 'okr';
+}
+
 /** target/realisasi sesuai tipe nilai -> { target, actual, direction } atau { error }. */
 function values(valueType, rawTarget, rawActual, direction) {
   if (valueType === 'biner') {
@@ -71,10 +78,17 @@ module.exports = {
   },
   validate(row, ctx, options = {}) {
     const e = employeeError(row); if (e) return { error: e };
-    const metricType = v.choice(row.metricType, METRIC_CHOICES);
-    if (!metricType) return { error: 'Jenis Metrik harus okr, kpi, atau sla' };
     const name = v.text(row.name);
-    if (!name) return { error: 'Nama Metrik wajib diisi' };
+    if (!name) return { error: 'Nama OKR wajib diisi' };
+    const key = metricKey(name);
+    // PK-U7 (D2): Jenis Metrik opsional. Kosong = okr, kecuali nama ini hanya punya satu aturan tersimpan
+    // berjenis lain (F4c): metrik yang dulu diimpor sebagai KPI/SLA tidak boleh diam-diam dinilai ulang sebagai OKR.
+    let metricType;
+    if (v.blank(row.metricType)) metricType = typeFromSavedRules(ctx.rules, key);
+    else {
+      metricType = v.choice(row.metricType, METRIC_CHOICES);
+      if (!metricType) return { error: 'Jenis Metrik harus okr, kpi, atau sla (atau kosongkan untuk okr)' };
+    }
     const valueType = v.blank(row.valueType) ? 'angka' : v.choice(row.valueType, VALUE_TYPES);
     if (!valueType) return { error: 'Tipe Nilai harus angka, persen, rating, biner, atau tenggat' };
     const dirGiven = !v.blank(row.direction);
@@ -83,19 +97,22 @@ module.exports = {
     const tolGiven = !v.blank(row.tolerance);
     const parsedTol = tolGiven ? v.number(row.tolerance) : null;
     if (tolGiven && !(Number.isFinite(parsedTol) && parsedTol >= 0)) return { error: 'Toleransi harus angka 0 atau lebih' };
-    if (tolGiven && valueType === 'biner' && parsedTol !== 0) return { error: 'KPI biner tidak memakai toleransi (kosongkan atau isi 0)' };
-    const key = metricKey(name); const rk = `${metricType}|${key}`;
+    if (tolGiven && valueType === 'biner' && parsedTol !== 0) return { error: 'Metrik biner tidak memakai toleransi (kosongkan atau isi 0)' };
+    const rk = `${metricType}|${key}`;
     if (!ctx.fileRules) ctx.fileRules = new Map();
     const saved = ctx.rules ? ctx.rules.get(rk) : null; const inFile = ctx.fileRules.get(rk);
     const base = inFile || saved || { direction: valueType === 'tenggat' ? 'lower' : 'higher', tolerance: 0 };
     const rule = effectiveRule(valueType, { direction: parsedDir || base.direction, tolerance: tolGiven ? parsedTol : Number(base.tolerance) });
     if (inFile && (inFile.direction !== rule.direction || inFile.tolerance !== rule.tolerance)) {
-      return { error: `Arah/Toleransi KPI "${name}" berbeda dengan baris sebelumnya di file` };
+      return { error: `Arah/Toleransi metrik "${name}" berbeda dengan baris sebelumnya di file` };
     }
     const val = values(valueType, row.target, row.actual, rule.direction);
     if (val.error) return { error: val.error };
     const u = ctx.find(row); if (!u) return { error: NOT_FOUND };
-    if (ctx.rowPeriodRequired && !v.text(row.period)) return { error: 'Periode kosong: isi kolom Periode atau isian Periode di layar impor' };
+    // F5: periode kuartal dari kolom atau isian layar dinormalkan ke YYYY-Qn
+    const per = v.period(v.blank(row.period) ? options.period : row.period);
+    if (per.error) return { error: per.error };
+    if (ctx.rowPeriodRequired && !per.value) return { error: 'Periode kosong: isi kolom Periode atau isian Periode di layar impor' };
     if (!inFile) ctx.fileRules.set(rk, { direction: rule.direction, tolerance: rule.tolerance });
     const ruleChanged = (dirGiven || tolGiven) && (!saved || saved.direction !== rule.direction || Number(saved.tolerance) !== rule.tolerance);
     const { isMet } = evaluate({ ...val, tolerance: rule.tolerance });
@@ -103,7 +120,7 @@ module.exports = {
       value: {
         userId: u.id, metricType, name, metricKey: key, valueType, target: val.target, actual: val.actual, direction: val.direction,
         tolerance: rule.tolerance, isMet, ruleChanged,
-        unit: v.text(row.unit) || (valueType === 'persen' ? '%' : null), period: v.text(row.period) || v.text(options.period),
+        unit: v.text(row.unit) || (valueType === 'persen' ? '%' : null), period: per.value,
       },
     };
   },
