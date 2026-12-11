@@ -1,6 +1,6 @@
 // Klien API layar Admin Tenant (B11). Bentuk data mengikuti apps/api/src/modules/tenant-admin; spek docs/designs/b11-admin-tenant.md.
 import { ApiError, api } from '@/api/client'
-import type { ImportBatch, ImportKind, ImportPreview, Mapping } from '@/api/imports'
+import { downloadFile, type ImportBatch, type ImportKind, type ImportPreview, type Mapping } from '@/api/imports'
 import { useSessionStore } from '@/stores/session'
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
@@ -28,13 +28,20 @@ export interface ImportSummary {
     elitementor: { status: 'terkonfigurasi' | 'belum_dikonfigurasi'; organizationMapped: boolean; sso: boolean; webhookSync: boolean }
     lms: { targets: string[]; gapExport: boolean }
   }
+  /** PK-U4: langkah impor berurutan (nomor statis, hanya langkah yang terbuka untuk tenant dan aktor). */
+  steps: ImportStep[]
 }
-export type ImportArea = 'dna' | 'tna'
-/** Jenis impor yang dibuka layar admin (sama dengan IMPORT_KINDS di API). */
-export const ADMIN_IMPORT_KIND: Record<ImportArea, string> = { dna: 'dna_competencies', tna: 'tna_performance' }
+/** Submodul rute impor admin (PK-U4: semua jenis impor ada di layar Admin). */
+export type ImportArea = 'dna' | 'tna' | 'li' | 'cca' | 'lim'
+export interface ImportStep {
+  no: string; key: string; area: ImportArea; label: string; description: string
+  lastImport: { batchId: string; filename: string; uploadedAt: string; uploadedByName: string | null; imported: number | null } | null
+}
+export interface ImportChoices { projects: { id: string; name: string }[]; programs: { key: string; name: string }[]; plans: { id: string; name: string }[] }
 export const SOURCE_LABEL: Record<string, string> = { berkas: 'Berkas', hris: 'HRIS', okr: 'Sistem OKR', dacum: 'DACUM', hr_rule: 'Aturan HR', cca: 'Core Competencies', both: 'DACUM dan Core Competencies' }
 
 const token = () => useSessionStore().token
+const kindCache = new Map<ImportArea, Promise<{ data: ImportKind[] }>>()
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(`${ROOT}${path}`, init, token())
 const send = <T>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -49,13 +56,26 @@ export const tenantAdmin = {
   updateJobRole: (id: string, body: { name?: string; division?: string | null }) => send<{ data: JobRole }>('PATCH', `/job-roles/${id}`, body),
   competencies: (id: string) => call<{ data: Competency[] }>(`/job-roles/${id}/competencies`),
   importSummary: () => call<{ data: ImportSummary }>('/imports/summary'),
-  // alur impor yang sama dengan layar HR, lewat gerbang Admin Tenant
-  importKinds: (area: ImportArea) => call<{ data: ImportKind[] }>(`/imports/${area}/templates`),
-  async upload(area: ImportArea, file: File) {
+  // alur impor yang sama dengan rute HR lama, lewat gerbang Admin Tenant. Jenis per area disimpan sekali per sesi halaman.
+  importKinds(area: ImportArea) {
+    let p = kindCache.get(area)
+    if (!p) {
+      p = call<{ data: ImportKind[] }>(`/imports/${area}/templates`)
+      p.catch(() => kindCache.delete(area))
+      kindCache.set(area, p)
+    }
+    return p
+  },
+  clearKindCache: () => kindCache.clear(),
+  importChoices: () => call<{ data: ImportChoices }>('/imports/choices'),
+  invitePending: () => send<{ data: { sent: number } }>('POST', '/invitations/pending', {}),
+  downloadTemplate: (area: ImportArea, kind: string, format: 'xlsx' | 'csv') =>
+    downloadFile(`${ROOT}/imports/${area}/templates/${kind}.${format}`, `template-elgos-${kind}.${format}`),
+  async upload(area: ImportArea, kind: string, file: File) {
     const headers = new Headers({ 'Content-Type': 'application/octet-stream' })
     const t = token()
     if (t) headers.set('Authorization', `Bearer ${t}`)
-    const res = await fetch(`${BASE}${ROOT}/imports/${area}/${ADMIN_IMPORT_KIND[area]}?filename=${encodeURIComponent(file.name)}`, { method: 'POST', headers, body: file })
+    const res = await fetch(`${BASE}${ROOT}/imports/${area}/${kind}?filename=${encodeURIComponent(file.name)}`, { method: 'POST', headers, body: file })
     const body = await res.json().catch(() => ({}))
     if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? 'Terjadi kesalahan')
     return body as { data: ImportBatch }

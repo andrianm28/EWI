@@ -1,73 +1,140 @@
 <script setup lang="ts">
-// B11: alur impor satu berkas untuk layar Admin Tenant (unggah, petakan kolom, periksa, simpan).
-// Memakai mesin impor yang sama dengan layar HR lewat /api/tenant-admin/imports/<area>.
-import { computed, ref, watch } from 'vue'
+// B11 + PK-U4: alur impor satu jenis untuk layar Admin (unggah, petakan kolom, periksa, simpan). Semua jenis impor ada di
+// layar Admin sejak D4 (spek docs/designs/pk-u4-impor-di-admin.md bagian 4); perilaku ImportPanel HR lama dipindah ke sini:
+// deskripsi dan templat jenis, isian opsi jenis, satu pilihan langsung terpilih, ubah pemetaan/isian membatalkan pratinjau.
+// U-03 (UAT 11 Des): tombol "Pilih berkas" berlabel, nama berkas terpilih tampil, bukan input file mentah.
+import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
-import type { ImportBatch, ImportKind, ImportPreview, Mapping } from '@/api/imports'
-import { tenantAdmin, ADMIN_IMPORT_KIND, type ImportArea } from '@/api/tenantAdmin'
+import type { ImportBatch, ImportKind, ImportOption, ImportPreview, Mapping } from '@/api/imports'
+import { tenantAdmin, type ImportArea, type ImportChoices } from '@/api/tenantAdmin'
 import { UiButton, UiErrorSummary, UiNote } from '@/ui'
 
-const props = defineProps<{ area: ImportArea; options: Record<string, string>; disabledReason?: string }>()
+const props = defineProps<{
+  area: ImportArea
+  kind: string
+  /** isian khusus dari induk (mis. jabatan + sumber untuk kamus, periode + sumber untuk kinerja) */
+  options?: Record<string, string>
+  choices?: ImportChoices | null
+  /** id teks prasyarat langkah, dihubungkan ke tombol Pilih berkas */
+  describedBy?: string
+  disabledReason?: string
+}>()
 const emit = defineEmits<{ imported: [] }>()
 
-const kind = ref<ImportKind | null>(null)
+const meta = ref<ImportKind | null>(null)
 const batch = ref<ImportBatch | null>(null)
+const picked = ref('')
 const mapping = ref<Mapping>({})
+const own = ref<Record<string, string>>({})
 const preview = ref<ImportPreview | null>(null)
 const errors = ref<{ message: string }[]>([])
 const notice = ref('')
 const busy = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
-const inputId = computed(() => `impor-berkas-${props.area}`)
+const inputId = computed(() => `impor-berkas-${props.kind}`)
 const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.')
+// isian jenis yang diisi di layar ini (yang `internal` diisi induk lewat props.options)
+const ownOptions = computed<ImportOption[]>(() => (meta.value?.options ?? []).filter((o) => !(props.options && o.key in props.options)))
+const allOptions = computed(() => ({ ...own.value, ...(props.options ?? {}) }))
+
+function listFor(o: ImportOption): { value: string; label: string }[] | null {
+  const c = props.choices
+  if (o.type === 'project') return (c?.projects ?? []).map((p) => ({ value: p.id, label: p.name }))
+  if (o.type === 'lim_plan') return (c?.plans ?? []).map((p) => ({ value: p.id, label: p.name }))
+  if (o.key === 'programKey') return (c?.programs ?? []).map((p) => ({ value: p.key, label: p.name }))
+  return null
+}
+/** Satu pilihan program/rencana = langsung terpilih (perilaku ImportPanel presetOptions). Proyek boleh kosong. */
+function preset() {
+  const out: Record<string, string> = {}
+  for (const o of ownOptions.value) {
+    const list = listFor(o)
+    out[o.key] = list && list.length === 1 && o.type !== 'project' ? list[0]!.value : ''
+  }
+  own.value = out
+}
 
 async function run(fn: () => Promise<void>) {
   errors.value = []
   busy.value = true
   try { await fn() } catch (e) { errors.value = [{ message: fail(e) }] } finally { busy.value = false }
 }
+async function loadMeta() {
+  meta.value = (await tenantAdmin.importKinds(props.area)).data.find((k) => k.key === props.kind) ?? null
+  preset()
+}
+onMounted(() => run(loadMeta))
+watch(() => props.choices, preset)
+
 function reset() {
   batch.value = null
   preview.value = null
   mapping.value = {}
+  picked.value = ''
   if (fileInput.value) fileInput.value.value = ''
 }
-// mengganti jabatan, periode, atau pemetaan membatalkan pratinjau lama
-watch([() => props.options, mapping], () => { preview.value = null }, { deep: true })
+// mengganti jabatan, periode, isian, atau pemetaan membatalkan pratinjau lama
+watch([() => props.options, own, mapping], () => { preview.value = null }, { deep: true })
 
+const choose = () => fileInput.value?.click()
 const onFile = (ev: Event) => run(async () => {
   const file = (ev.target as HTMLInputElement).files?.[0]
   if (!file) return
   notice.value = ''
   preview.value = null
-  if (!kind.value) kind.value = (await tenantAdmin.importKinds(props.area)).data.find((k) => k.key === ADMIN_IMPORT_KIND[props.area]) ?? null
-  batch.value = (await tenantAdmin.upload(props.area, file)).data
+  picked.value = file.name
+  if (!meta.value) await loadMeta()
+  batch.value = (await tenantAdmin.upload(props.area, props.kind, file)).data
   mapping.value = { ...batch.value.mapping }
 })
-const check = () => run(async () => { preview.value = (await tenantAdmin.preview(props.area, batch.value!.id, mapping.value, props.options)).data })
+const check = () => run(async () => { preview.value = (await tenantAdmin.preview(props.area, batch.value!.id, mapping.value, allOptions.value)).data })
 const save = () => run(async () => {
-  const saved = (await tenantAdmin.commit(props.area, batch.value!.id, mapping.value, props.options)).data
+  const saved = (await tenantAdmin.commit(props.area, batch.value!.id, mapping.value, allOptions.value)).data
   const r = saved.result
   notice.value = `${r?.imported ?? 0} baris disimpan dari ${saved.filename}${r?.rejectedCount ? `, ${r.rejectedCount} baris dilewati` : ''}.`
   reset()
   emit('imported')
 })
+const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTemplate(props.area, props.kind, format))
 </script>
 
 <template>
   <div class="imp">
     <UiErrorSummary :errors="errors" />
-    <p v-if="notice" class="imp__notice" role="status">{{ notice }}</p>
+    <p class="imp__notice" role="status">{{ notice }}</p>
     <UiNote v-if="disabledReason" tone="warning">{{ disabledReason }}</UiNote>
     <template v-else>
+      <div class="imp__row imp__tpl">
+        <span class="el-muted">Templat:</span>
+        <UiButton variant="text" size="sm" icon="download" :disabled="busy" @click="download('xlsx')">Unduh XLSX</UiButton>
+        <UiButton variant="text" size="sm" icon="download" :disabled="busy" @click="download('csv')">Unduh CSV</UiButton>
+      </div>
+
+      <div v-if="ownOptions.length" class="imp__opts">
+        <div v-for="o in ownOptions" :key="o.key" class="imp__opt">
+          <label class="el-label" :for="`opt-${kind}-${o.key}`">{{ o.label }}{{ o.required ? ' *' : '' }}</label>
+          <select v-if="listFor(o)" :id="`opt-${kind}-${o.key}`" v-model="own[o.key]" class="el-input">
+            <option value="">{{ o.type === 'project' ? 'Tanpa proyek' : 'Pilih' }}</option>
+            <option v-for="c in listFor(o)!" :key="c.value" :value="c.value">{{ c.label }}</option>
+          </select>
+          <input v-else :id="`opt-${kind}-${o.key}`" v-model="own[o.key]" class="el-input" :type="o.type === 'date' ? 'date' : 'text'" />
+        </div>
+      </div>
+
+      <!-- U-03: input file disembunyikan visual tetapi tetap berlabel; tombol yang jelas memicunya -->
       <label class="el-label" :for="inputId">Berkas (.xlsx atau .csv)</label>
-      <input :id="inputId" ref="fileInput" type="file" accept=".xlsx,.csv" :disabled="busy" @change="onFile" />
-      <div v-if="batch && kind" class="imp__gap" :data-testid="`impor-pemetaan-${area}`">
+      <input :id="inputId" ref="fileInput" class="el-sr-only" tabindex="-1" type="file" accept=".xlsx,.csv" :disabled="busy" @change="onFile" />
+      <div class="imp__row">
+        <UiButton variant="outlined" size="sm" icon="upload_file" :disabled="busy" :aria-describedby="describedBy" @click="choose">Pilih berkas</UiButton>
+        <span class="el-muted imp__file">{{ picked || 'Belum ada berkas dipilih' }}</span>
+      </div>
+
+      <div v-if="batch && meta" class="imp__gap" :data-testid="`impor-pemetaan-${kind}`">
         <p class="el-muted">{{ batch.filename }} · {{ batch.rowCount }} baris. Cocokkan kolom berkas dengan isian ELGOS; yang bertanda * wajib.</p>
         <div class="imp__map">
-          <template v-for="f in kind.fields" :key="f.key">
-            <label :for="`map-${area}-${f.key}`">{{ f.header }}{{ f.required ? ' *' : '' }}</label>
-            <select :id="`map-${area}-${f.key}`" v-model="mapping[f.key]" class="el-input">
+          <template v-for="f in meta.fields" :key="f.key">
+            <label :for="`map-${kind}-${f.key}`">{{ f.header }}{{ f.required ? ' *' : '' }}<span v-if="f.oneOf" class="el-muted"> (salah satu)</span></label>
+            <select :id="`map-${kind}-${f.key}`" v-model="mapping[f.key]" class="el-input">
               <option :value="null">Tidak dipakai</option>
               <option v-for="h in batch.headers" :key="h" :value="h">{{ h }}</option>
             </select>
@@ -78,7 +145,7 @@ const save = () => run(async () => {
           <UiButton v-if="preview && preview.valid" size="sm" :disabled="busy" @click="save">Simpan {{ preview.valid }} baris</UiButton>
           <UiButton variant="text" size="sm" :disabled="busy" @click="reset">Batal</UiButton>
         </div>
-        <div v-if="preview" class="imp__gap" :data-testid="`impor-pratinjau-${area}`">
+        <div v-if="preview" class="imp__gap" :data-testid="`impor-pratinjau-${kind}`">
           <p>{{ preview.valid }} baris valid<span v-if="preview.rejectedCount">, {{ preview.rejectedCount }} baris akan dilewati</span>.</p>
           <ul v-if="preview.rejected.length" class="imp__rejected">
             <li v-for="r in preview.rejected" :key="r.row">Baris {{ r.row }}: {{ r.reason }}</li>
@@ -92,9 +159,13 @@ const save = () => run(async () => {
 <style scoped>
 .imp { margin-top: 12px; }
 .imp__gap { margin-top: 12px; }
-.imp__row { display: flex; gap: 8px; flex-wrap: wrap; }
+.imp__row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.imp__tpl { margin-bottom: 8px; }
+.imp__file { overflow-wrap: anywhere; }
 .imp__notice { color: var(--el-success); font-weight: 500; margin: 0 0 8px; }
+.imp__notice:empty { display: none; }
+.imp__opts { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 12px; }
 .imp__map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; }
-.imp__map .el-input { height: 40px; }
+.imp__map .el-input, .imp__opt .el-input { height: 40px; width: 100%; }
 .imp__rejected { margin: 4px 0 0; padding-left: 20px; max-height: 160px; overflow-y: auto; color: var(--el-warning); }
 </style>
