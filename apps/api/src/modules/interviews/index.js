@@ -8,7 +8,7 @@ const { buildContext, aiContext, callAi } = require('./ai-calls');
 const { requireRole, denyRoles, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
-const { currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion } = require('../../core/consent');
+const { currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, hasValidVoiceConsent } = require('../../core/consent');
 const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES, EXTEND_MAX_DAYS } = require('./invitation');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
@@ -92,7 +92,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     // R2-2: baca transkrip individu selalu dicatat
     await audit.readIndividual(req, `${submodule}.interview_transcript`, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] });
     const voiceFields = voiceSupported ? {
-      aiDone: Boolean(s.aiDoneAt), hasVoiceConsent: Boolean(s.voiceConsentAt), voiceAvailable: Boolean(await voiceAvailable(req.tenantId)),
+      aiDone: Boolean(s.aiDoneAt), hasVoiceConsent: hasValidVoiceConsent(submodule, s), voiceAvailable: Boolean(await voiceAvailable(req.tenantId)),
       voiceConsentVersionRequired: currentVoiceConsentVersion(submodule),
     } : {};
     return res.json({ data: { ...view, ...voiceFields, turns, transcriptVisible: true, consentVersionRequired: currentConsentVersion(submodule) } });
@@ -334,7 +334,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       if (to === 'voice') {
         if (!(await voiceEnabled(req.tenantId))) throw forbidden('FEATURE_DISABLED', 'Wawancara suara belum diaktifkan untuk organisasi Anda');
         let version = null;
-        if (!s.voiceConsentAt) {
+        if (!hasValidVoiceConsent(submodule, s)) {
           version = String(voiceConsentVersion || '').trim();
           if (!version) throw badRequest(`voiceConsentVersion wajib diisi (versi berlaku: ${currentVoiceConsentVersion(submodule)})`);
           if (!isAcceptedVoiceConsentVersion(submodule, version)) throw new HttpError(409, 'CONSENT_VERSION_OUTDATED', 'Teks persetujuan suara sudah berubah');

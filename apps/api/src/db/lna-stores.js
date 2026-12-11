@@ -696,12 +696,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                  WHERE tenant_id = :tenantId AND id = :id RETURNING voice_epoch AS "voiceEpoch"`, { tenantId, id });
       return row ? row.voiceEpoch : null;
     },
-    /** B19: pindah mode jawaban. Epoch selalu naik; voiceConsentVersion dicatat bila belum ada persetujuan suara. */
+    /**
+     * B19: pindah mode jawaban. Epoch selalu naik. voiceConsentVersion (diisi hanya bila belum ada persetujuan suara yang
+     * berlaku) mencatat persetujuan baru dan menimpa versi lama yang sudah dicabut (B19b).
+     */
     async setMode(tenantId, id, mode, { voiceConsentVersion = null } = {}) {
       return (await insert(`UPDATE lna_interview_sessions
                         SET mode = :mode, voice_epoch = voice_epoch + 1,
-                            voice_consent_version = COALESCE(voice_consent_version, CAST(:voiceConsentVersion AS varchar)),
-                            voice_consent_at = CASE WHEN voice_consent_at IS NULL AND CAST(:voiceConsentVersion AS varchar) IS NOT NULL THEN now() ELSE voice_consent_at END
+                            voice_consent_version = COALESCE(CAST(:voiceConsentVersion AS varchar), voice_consent_version),
+                            voice_consent_at = CASE WHEN CAST(:voiceConsentVersion AS varchar) IS NOT NULL THEN now() ELSE voice_consent_at END
                       WHERE tenant_id = :tenantId AND id = :id AND status = 'in_progress' AND summary_at IS NULL AND ai_done_at IS NULL
                       RETURNING id, mode, voice_epoch AS "voiceEpoch", voice_consent_at AS "voiceConsentAt"`, { tenantId, id, mode, voiceConsentVersion })) || null;
     },

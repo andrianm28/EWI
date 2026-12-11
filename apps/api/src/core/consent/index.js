@@ -35,6 +35,8 @@ const VOICE_CONSENT_LOCATIONS = Object.freeze({
 const latest = (list) => (list && list.length ? list[list.length - 1] : null);
 const currentVoiceConsentVersion = (submodule) => latest(VOICE_CONSENT_VERSIONS[submodule]);
 const isAcceptedVoiceConsentVersion = (submodule, version) => (VOICE_CONSENT_VERSIONS[submodule] || []).includes(version);
+/** B19b: persetujuan suara sesi berlaku bila sudah diberikan dan versinya masih diterima (versi lama = setuju ulang). */
+const hasValidVoiceConsent = (submodule, s) => Boolean(s && s.voiceConsentAt && isAcceptedVoiceConsentVersion(submodule, s.voiceConsentVersion));
 /** B19b: apakah teks persetujuan suara terbaru submodul menyebut wilayah lokasi Vertex ini. */
 const voiceConsentCoversLocation = (submodule, location) => {
   const v = currentVoiceConsentVersion(submodule);
@@ -48,4 +50,4 @@ const currentConsentVersion = (submodule) => {
 
 const isAcceptedConsentVersion = (submodule, version) => (CONSENT_VERSIONS[submodule] || []).includes(version);
 
-module.exports = { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, VOICE_CONSENT_LOCATIONS };
+module.exports = { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, hasValidVoiceConsent, VOICE_CONSENT_LOCATIONS };
