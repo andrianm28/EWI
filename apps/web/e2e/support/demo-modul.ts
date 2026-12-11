@@ -280,7 +280,6 @@ export const penanganLimDemo: Penangan = (req) => {
   if (cocok(req, 'GET /lim/plans/p-1/queue')) return data(LIM_QUEUE)
   if (cocok(req, 'GET /lim/plans/p-1/reinterviews/u-a')) return data(LIM_HASIL)
   if (cocok(req, 'GET /lim/options')) return data({ modules: [], jobRoles: [] })
-  if (cocok(req, 'GET /lim/imports/templates') || cocok(req, 'GET /lim/imports/batches')) return data([])
   return undefined
 }
 
@@ -327,6 +326,13 @@ const ADMIN_SUMMARY = {
   ],
   performance: [{ period: '2026-Q4', records: 3, missed: 2, lastImport: { batchId: 'b-2', filename: 'okr_q4_2026.csv', source: 'berkas', uploadedAt: '2026-11-18T04:00:00Z', uploadedByName: null } }],
   integrations: { elitementor: { status: 'terkonfigurasi', organizationMapped: true, sso: true, webhookSync: true }, lms: { targets: ['elitementor', 'moodle'], gapExport: true } },
+  // PK-U4: langkah impor berurutan di Admin (bentuk GET /tenant-admin/imports/summary)
+  steps: [
+    { no: '1.1', key: 'dna_job_levels', area: 'dna', label: 'Jenjang & program', description: 'Jabatan beserta jenjang dan program.', lastImport: { batchId: 'b-0', filename: 'jenjang_SD.xlsx', uploadedAt: '2026-11-18T02:00:00Z', uploadedByName: 'Admin Satu', imported: 3 } },
+    { no: '1.3', key: 'dna_competencies', area: 'dna', label: 'Kamus kompetensi', description: 'Kompetensi per jabatan.', lastImport: { batchId: 'b-1', filename: 'DACUM_SD_v2.1.xlsx', uploadedAt: '2026-11-18T03:00:00Z', uploadedByName: 'Admin Satu', imported: 12 } },
+    { no: '3.1', key: 'employees', area: 'tna', label: 'Data karyawan & posisi', description: 'Karyawan, atasan, jabatan, dan jenjang.', lastImport: null },
+    { no: '4.1', key: 'tna_performance', area: 'tna', label: 'Kinerja KPI/OKR/SLA', description: 'Target dan realisasi per periode.', lastImport: { batchId: 'b-2', filename: 'okr_q4_2026.csv', uploadedAt: '2026-11-18T04:00:00Z', uploadedByName: null, imported: 3 } },
+  ],
 }
 
 /** B11: pengguna & peran, jabatan & kamus, impor & integrasi. */
@@ -336,6 +342,7 @@ export const penanganAdminDemo: Penangan = (req) => {
   if (cocok(req, 'GET /tenant-admin/job-roles')) return data(ADMIN_JOBS)
   if (cocok(req, 'GET /tenant-admin/job-roles/:id/competencies')) return data([{ id: 'c-1', name: 'Root Cause Analysis', kind: 'job', source: 'dacum' }])
   if (cocok(req, 'GET /tenant-admin/imports/summary')) return data(ADMIN_SUMMARY)
+  if (cocok(req, 'GET /tenant-admin/imports/choices')) return data({ projects: [], programs: [], plans: [] })
   if (cocok(req, 'GET /tenant-admin/imports/:sm/templates') || cocok(req, 'GET /tenant-admin/imports/:sm/batches')) return data([])
   return undefined
 }

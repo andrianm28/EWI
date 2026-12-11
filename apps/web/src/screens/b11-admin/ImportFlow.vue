@@ -95,6 +95,8 @@ const save = () => run(async () => {
   reset()
   emit('imported')
 })
+const mappedFields = computed(() => (meta.value?.fields ?? []).filter((f) => mapping.value[f.key]))
+const cell = (v: unknown) => (v === null || v === undefined || v === '' ? '–' : String(v))
 const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTemplate(props.area, props.kind, format))
 </script>
 
@@ -150,6 +152,18 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
           <ul v-if="preview.rejected.length" class="imp__rejected">
             <li v-for="r in preview.rejected" :key="r.row">Baris {{ r.row }}: {{ r.reason }}</li>
           </ul>
+          <div v-if="preview.sample.length && meta" class="imp__sample" tabindex="0" role="region" aria-label="Contoh baris valid">
+            <table>
+              <caption class="el-sr-only">Contoh baris valid</caption>
+              <thead><tr><th scope="col">Baris</th><th v-for="f in mappedFields" :key="f.key" scope="col">{{ f.header }}</th></tr></thead>
+              <tbody>
+                <tr v-for="r in preview.sample.slice(0, 5)" :key="r.row">
+                  <td>{{ r.row }}</td>
+                  <td v-for="f in mappedFields" :key="f.key">{{ cell(r.values[f.key]) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </template>
@@ -167,5 +181,9 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
 .imp__opts { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 12px; }
 .imp__map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; }
 .imp__map .el-input, .imp__opt .el-input { height: 40px; width: 100%; }
+.imp__sample { margin-top: 8px; overflow-x: auto; font-size: 13px; }
+.imp__sample table { border-collapse: collapse; width: 100%; }
+.imp__sample th, .imp__sample td { padding: 4px 8px; text-align: left; border-top: 1px solid var(--el-outline-variant); }
+.imp__sample th { color: var(--el-on-surface-variant); font-weight: 500; }
 .imp__rejected { margin: 4px 0 0; padding-left: 20px; max-height: 160px; overflow-y: auto; color: var(--el-warning); }
 </style>

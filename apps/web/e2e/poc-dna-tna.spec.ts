@@ -1,29 +1,9 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Route } from '@playwright/test'
 
 // Alur POC DNA + TNA dengan API di-mock (tanpa backend/LLM).
 const ACCESS = { submodules: ['cca', 'dna', 'tna', 'ina'], flags: { 'module.dna': true, 'module.tna': true, 'module.cca': false, 'module.ina': false } as Record<string, boolean> }
 
-// R3-3: daftar template & riwayat impor kosong secara default; test impor menimpanya
-const KINDS = {
-  dna: [{ key: 'dna_results', label: 'Hasil DNA manual (gap)', description: 'Skor 0-4 per karyawan per kompetensi.', options: [
-    { key: 'assessor', label: 'Pewawancara (bila kolom kosong)', type: 'text' }, { key: 'assessedAt', label: 'Tanggal wawancara (bila kolom kosong)', type: 'date' }],
-  fields: [
-    { key: 'employeeId', header: 'ID Karyawan', required: false, oneOf: 'employee', help: null, example: 'E-1' },
-    { key: 'email', header: 'Email', required: false, oneOf: 'employee', help: null, example: null },
-    { key: 'competency', header: 'Kompetensi', required: false, oneOf: 'competency', help: null, example: null },
-    { key: 'score', header: 'Skor', required: true, oneOf: null, help: 'Bilangan bulat 0-4.', example: 2 },
-  ] }],
-  tna: [{ key: 'tna_performance', label: 'Kinerja KPI/OKR/SLA', description: 'Target dan realisasi.', options: [{ key: 'period', label: 'Periode (bila kolom kosong)', type: 'text', required: true }], fields: [] }],
-}
-async function mockImports(page: Page) {
-  for (const sm of ['dna', 'tna'] as const) {
-    await page.route(`**/api/${sm}/imports/templates`, (r) => r.fulfill({ json: { data: KINDS[sm] } }))
-    await page.route(`**/api/${sm}/imports/batches`, (r) => r.fulfill({ json: { data: [] } }))
-  }
-}
-
 async function loginAs(page: Page, role: string, id = 'u-1', extraFlags: Record<string, boolean> = {}) {
-  await mockImports(page)
   await page.route('**/api/auth/methods', (r) => r.fulfill({ json: { password: true, emailLink: true } }))
   await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token: 't', user: { id, tenantId: 't-1', email: `${role}@demo.test`, role } } }))
   await page.route('**/api/me/access', (r) => r.fulfill({ json: { ...ACCESS, flags: { ...ACCESS.flags, ...extraFlags } } }))
@@ -64,57 +44,58 @@ test('HR: dashboard DNA menampilkan kandidat promosi (modul promosi aktif) dan g
   expect(sessionsRequested).toBe(false)
 })
 
-test('HR: impor hasil DNA manual dari file dengan pemetaan kolom (R3-3)', async ({ page }) => {
-  let uploaded = ''; let previewBody: unknown = null; let commitBody: unknown = null; let reloads = 0
-  await page.route('**/api/dna/employees', (r) => { reloads += 1; return r.fulfill({ json: { data: [] } }) })
-  await loginAs(page, 'hr_admin')
-  await page.route(/\/api\/dna\/imports\/dna_results\?filename=/, async (r) => {
-    uploaded = new URL(r.request().url()).searchParams.get('filename') ?? ''
-    expect(r.request().headers()['content-type']).toBe('application/octet-stream')
-    await r.fulfill({ status: 201, json: { data: { id: 'b1', kind: 'dna_results', filename: uploaded, status: 'uploaded', rowCount: 3, headers: ['NIK', 'Nama Kompetensi', 'Nilai'], mapping: { employeeId: 'NIK', email: null, competency: null, score: 'Nilai' }, options: {}, result: null, createdAt: '2026-11-13T10:00:00Z', committedAt: null, createdByName: 'HR' } } })
-  })
-  await page.route('**/api/dna/imports/batches/b1/preview', async (r) => {
-    previewBody = r.request().postDataJSON()
-    await r.fulfill({ json: { data: { valid: 2, rejectedCount: 1, rejected: [{ row: 4, reason: 'Kompetensi tidak ada di kamus kompetensi organisasi ini' }], sample: [{ row: 2, values: { employeeId: 'D-RINA', competency: 'Memahami kontrak proyek', score: 4 } }] } } })
-  })
-  await page.route('**/api/dna/imports/batches/b1/commit', async (r) => {
-    commitBody = r.request().postDataJSON()
-    await r.fulfill({ json: { data: { id: 'b1', kind: 'dna_results', filename: uploaded, status: 'committed', rowCount: 3, headers: [], mapping: {}, options: {}, result: { imported: 2, rejectedCount: 1, rejected: [] }, createdAt: '2026-11-13T10:00:00Z', committedAt: '2026-11-13T10:01:00Z', createdByName: 'HR' } } })
-  })
-  await page.goto('/m/dna')
-  await expect(page.getByTestId('dna-candidates')).toHaveCount(0) // modul promosi mati (G2-A)
-  const panel = page.getByTestId('import-panel')
-  await expect(panel.getByLabel('Jenis data')).toHaveValue('dna_results')
-  await panel.getByLabel('File (.xlsx atau .csv)').setInputFiles({ name: 'hasil-elgos.csv', mimeType: 'text/csv', buffer: Buffer.from('NIK,Nama Kompetensi,Nilai\nD-RINA,Memahami kontrak proyek,4\n') })
-  const mapping = page.getByTestId('import-mapping')
-  await expect(mapping).toContainText('hasil-elgos.csv · 3 baris')
-  await expect(mapping.getByLabel('ID Karyawan')).toHaveValue('NIK')
-  await mapping.getByLabel('Kompetensi').selectOption('Nama Kompetensi')
-  await mapping.getByLabel('Pewawancara (bila kolom kosong)').fill('Tim ETA')
-  await mapping.getByLabel('Tanggal wawancara (bila kolom kosong)').fill('2026-10-20')
-  await panel.getByRole('button', { name: 'Periksa' }).click()
-  await expect(page.getByTestId('import-preview')).toContainText('2 baris valid, 1 baris akan dilewati')
-  await expect(page.getByTestId('import-preview')).toContainText('Baris 4: Kompetensi tidak ada')
-  await expect(page.getByTestId('import-preview')).toContainText('Memahami kontrak proyek')
-  const expected = { mapping: { employeeId: 'NIK', email: null, competency: 'Nama Kompetensi', score: 'Nilai' }, options: { assessor: 'Tim ETA', assessedAt: '2026-10-20' } }
-  expect(previewBody).toEqual(expected)
-  const before = reloads
-  await panel.getByRole('button', { name: 'Simpan 2 baris' }).click()
-  await expect(panel.getByRole('status')).toHaveText('2 baris disimpan, 1 baris dilewati.')
-  expect(commitBody).toEqual(expected)
-  expect(uploaded).toBe('hasil-elgos.csv')
-  await expect(page.getByTestId('import-mapping')).toHaveCount(0)
-  await expect.poll(() => reloads).toBeGreaterThan(before)
-})
-
-test('HR: unduh template impor', async ({ page }) => {
+// PK-U4 (D4, UAT 11 Des): impor, template, dan undangan pindah ke Admin › Impor data & integrasi (e2e/admin-tenant.spec.ts).
+// Halaman DNA tinggal dashboard dan aksi; HR tanpa peran Admin hanya mendapat catatan siapa yang mengimpor.
+test('HR: halaman DNA tanpa panel impor; catatan menunjuk Admin (D4)', async ({ page }) => {
   await page.route('**/api/dna/employees', (r) => r.fulfill({ json: { data: [] } }))
   await loginAs(page, 'hr_admin')
-  await page.route('**/api/dna/imports/templates/dna_results.xlsx', (r) => r.fulfill({ body: Buffer.from('xlsx'), headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } }))
   await page.goto('/m/dna')
-  const download = page.waitForEvent('download')
-  await page.getByTestId('import-panel').getByRole('button', { name: 'Unduh XLSX' }).click()
-  expect((await download).suggestedFilename()).toBe('template-elgos-dna_results.xlsx')
+  const note = page.getByTestId('kelola-data-admin')
+  await expect(note).toContainText('Data diimpor oleh Admin tenant di menu Admin › Impor data & integrasi.')
+  await expect(note).toContainText('Minta ETA menyalakan menu Admin')
+  await expect(note.getByRole('button')).toHaveCount(0)
+  await expect(page.getByTestId('import-panel')).toHaveCount(0)
+  await expect(page.getByLabel('Jenis data')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Unduh XLSX' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Kirim undangan masuk ke karyawan yang belum pernah masuk' })).toHaveCount(0)
+})
+
+test('HR yang juga Admin tenant: "Kelola data di Admin" mengganti tampilan lalu membuka kartu kamus', async ({ page }) => {
+  const ROLES = [{ role: 'hr_admin', view: 'hr', label: 'HR / L&D' }, { role: 'tenant_admin', view: 'admin', label: 'Admin' }]
+  const base = { id: 'u-1', tenantId: 't-1', email: 'hr@demo.test', roles: ['hr_admin', 'tenant_admin'] }
+  const bearer = (r: Route) => r.request().headers()['authorization'] ?? ''
+  const switched: unknown[] = []
+  await page.route('**/api/auth/methods', (r) => r.fulfill({ json: { password: true, emailLink: true } }))
+  await page.route('**/api/auth/login', (r) => r.fulfill({ json: { token: 'tok-hr', user: { ...base, role: 'hr_admin' } } }))
+  await page.route('**/api/auth/me', (r) => r.fulfill({ json: { user: { ...base, role: bearer(r).includes('tok-admin') ? 'tenant_admin' : 'hr_admin' } } }))
+  await page.route('**/api/me/access', (r) => {
+    const admin = bearer(r).includes('tok-admin')
+    return r.fulfill({ json: { ...ACCESS, flags: { ...ACCESS.flags, 'admin.tenant': true }, roles: ROLES, role: admin ? 'tenant_admin' : 'hr_admin', view: admin ? 'admin' : 'hr' } })
+  })
+  await page.route('**/api/auth/switch-role', (r) => {
+    switched.push(r.request().postDataJSON())
+    return r.fulfill({ json: { token: 'tok-admin', user: { ...base, role: 'tenant_admin', view: 'admin' } } })
+  })
+  await page.route('**/api/dna/employees', (r) => r.fulfill({ json: { data: [] } }))
+  await page.route('**/api/tenant-admin/**', (r) => {
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
+    if (path === '/imports/summary') return r.fulfill({ json: { data: { competencyModel: [], performance: [], integrations: { elitementor: { status: 'belum', organizationMapped: false, sso: false, webhookSync: false }, lms: { targets: [], gapExport: false } },
+      steps: [{ no: '1.1', key: 'dna_job_levels', area: 'dna', label: 'Jenjang & program', description: '', lastImport: null }] } } })
+    if (path === '/imports/choices') return r.fulfill({ json: { data: { projects: [], programs: [], plans: [] } } })
+    return r.fulfill({ json: { data: [] } })
+  })
+  await page.goto('/login')
+  await page.getByLabel('Kode perusahaan').fill('demo')
+  await page.getByLabel('Email').fill('hr@demo.test')
+  await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
+  await page.getByRole('button', { name: 'Masuk', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
+  await page.goto('/m/dna')
+  await page.getByTestId('kelola-data-admin').getByRole('button', { name: 'Kelola data di Admin' }).click()
+  await expect(page).toHaveURL(/\/admin\/impor#cfg-kamus$/)
+  expect(switched).toEqual([{ role: 'tenant_admin' }])
+  await expect(page.getByTestId('cfg-kamus')).toBeVisible()
+  await expect(page.getByTestId('langkah-dna_job_levels')).toContainText('1.1 Jenjang & program')
 })
 
 test('atasan: tidak melihat kartu kandidat promosi', async ({ page }) => {
@@ -310,7 +291,6 @@ test('PM-6 atasan: temuan di luar pelatihan tampil hanya bila HR memberi akses',
 
 test('karyawan: minta link masuk lalu masuk dari link email (R3-2)', async ({ page }) => {
   let requested: unknown = null; let verified: unknown = null
-  await mockImports(page)
   await page.route('**/api/auth/email-link', async (r) => {
     requested = r.request().postDataJSON()
     await r.fulfill({ status: 202, json: { message: 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.' } })
@@ -340,15 +320,6 @@ test('link masuk tidak valid menampilkan pesan', async ({ page }) => {
   await page.goto('/masuk#token=abcdefghijklmnopqrstuvwxyz012345')
   await page.getByRole('button', { name: 'Lanjutkan masuk' }).click()
   await expect(page.getByRole('alert')).toContainText('Minta link baru')
-})
-
-test('HR: kirim undangan masuk ke karyawan baru', async ({ page }) => {
-  await page.route('**/api/dna/employees', (r) => r.fulfill({ json: { data: [] } }))
-  await loginAs(page, 'hr_admin')
-  await page.route('**/api/invitations', (r) => r.fulfill({ status: 201, json: { data: { sent: 12 } } }))
-  await page.goto('/m/dna')
-  await page.getByRole('button', { name: 'Kirim undangan masuk ke karyawan yang belum pernah masuk' }).click()
-  await expect(page.getByTestId('import-panel').getByRole('status')).toHaveText('Undangan masuk dikirim ke 12 karyawan.')
 })
 
 // PK-14: review hasil AI oleh HR sebelum hasil tampil (PD-14 ★A, PM-5 ★A)
