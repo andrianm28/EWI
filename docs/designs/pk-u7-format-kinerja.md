@@ -28,7 +28,7 @@ Di luar cakupan: memindah impor ke menu Admin (D4, thread PK-U4, branch `claude/
 | F4c | — | Baris tanpa Jenis Metrik: bila tidak ada aturan tersimpan `okr\|<nama>` tetapi ada **tepat satu** aturan tersimpan `kpi`/`sla` dengan nama sama, jenis itu dipakai (arah/toleransi ikut). Lebih dari satu = `okr` | Review egm #2: berkas sederhana untuk metrik yang dulu diimpor sebagai KPI berarah "lebih rendah" tidak boleh diam-diam dinilai "lebih tinggi" dan membuat gap ganda |
 | F6 | Periode wajib dari kolom atau isian layar | Tetap (kolom Periode atau isian "Periode (bila kolom kosong)"). Kolom Periode tidak dijadikan wajib dipetakan supaya berkas tanpa kolom periode + isian layar tetap jalan | Keputusan D2 menyebut periode wajib; aturan C5 yang ada sudah menolak baris tanpa periode |
 
-T6 (F7): `okrAchievement()` (`modules/dna/career.js`) sudah memfilter ke jenis yang dikonfigurasi lalu merata-rata baris yang ada. Periode terbaru dihitung per jenis yang punya baris. Jadi berkas yang hanya berisi OKR menghasilkan pencapaian dari OKR saja, tanpa mensyaratkan KPI/SLA. `[⚠️ BELUM TERVERIFIKASI]` sebelum paket ini, tidak ada test yang mengunci perilaku "hanya OKR dengan default tiga jenis" dan "satu jenis punya periode lebih baru dari jenis lain". Paket ini menambah test unit untuk keduanya. Tidak ada perubahan kode di `career.js` kecuali test membuktikan sebaliknya.
+T6 (F7): `okrAchievement()` (`modules/dna/career.js`) sudah memfilter ke jenis yang dikonfigurasi lalu merata-rata baris yang ada. Periode terbaru dihitung per jenis yang punya baris. Jadi berkas yang hanya berisi OKR menghasilkan pencapaian dari OKR saja, tanpa mensyaratkan KPI/SLA. `[⚠️ BELUM TERVERIFIKASI]` sebelum paket ini, tidak ada test yang mengunci perilaku "hanya OKR dengan default tiga jenis" dan "satu jenis punya periode lebih baru dari jenis lain". Paket ini menambah test unit untuk keduanya. Tidak ada perubahan kode di `career.js` kecuali test membuktikan sebaliknya. **Hasil:** dua test baru di `dna-career.test.js` lulus tanpa mengubah `career.js`, jadi T6 tidak mewajibkan ketiga jenis.
 
 ## 3. Data, migrasi, flag
 
@@ -54,7 +54,8 @@ Unit `apps/api/tests/unit/imports.test.js`:
 - Pemetaan: berkas `ID Karyawan, Nama OKR, Target, Realisasi, Periode` lolos `checkMapping` tanpa Jenis Metrik; berkas lama `Nama Metrik` terpetakan; ekspor bergaya HappyFive (`Employee ID, Goal, Target Value, Current Value, Quarter`) terpetakan otomatis.
 - Normalisasi periode kuartal (F5) dan periode bulan tidak berubah; kuartal tanpa tahun ditolak; isian layar ikut dinormalkan.
 - F4c: aturan KPI tersimpan tunggal dipakai untuk baris tanpa Jenis Metrik.
-- Berkas Objective + Key Result memetakan Key Result; kolom `Name` tidak terpetakan ke Nama OKR.
+- Berkas Objective + Key Result memetakan Key Result; kolom `Name` tidak terpetakan ke Nama OKR (field `matchKey: false` di `mapping.js`: kunci internal `name` tidak dipakai sebagai sinonim judul).
+- Test integrasi lama yang memakai judul `Goal` sebagai Target diganti judul `Target` (F4).
 - Urutan dan status wajib field template (F3).
 
 Unit `apps/api/tests/unit/dna-career.test.js` (T6, F7):
@@ -63,14 +64,15 @@ Unit `apps/api/tests/unit/dna-career.test.js` (T6, F7):
 
 Integrasi `apps/api/tests/integration/imports.test.js` (Postgres): unggah CSV format sederhana lima kolom → pratinjau tanpa galat, commit menyimpan `okr`, baris merah dihitung.
 
-Regresi: berkas kinerja sintetis `tests/regresi/berkas-uat/bangun.mjs` tetap memakai kolom lengkap (OKR+KPI+SLA, menjaga T6). Kasus UAT-1d ditambah berkas kedua format sederhana? Tidak: UAT-1d menguji layar impor, dan format diuji di integrasi. Seluruh suite regresi + validasi panduan semua peran dijalankan sebelum PR siap.
+Regresi: berkas kinerja sintetis `tests/regresi/berkas-uat/bangun.mjs` sengaja tetap memakai format lama lengkap (OKR+KPI+SLA): menjaga T6 sekaligus membuktikan kompatibilitas ke belakang. Format sederhana diuji di integrasi, bukan kasus layar baru, karena UAT-1d menguji layar impor yang sama. Seluruh suite regresi + validasi panduan semua peran dijalankan sebelum PR siap.
 
 ## 6. Daftar perubahan
 
-- [ ] `apps/api/src/modules/imports/kinds/performance.js` (F1–F6)
-- [ ] `apps/api/src/modules/imports/values.js`: `period()` fungsi murni normalisasi kuartal (F5), punya test sendiri
-- [ ] `apps/api/tests/unit/imports.test.js`, `apps/api/tests/unit/dna-career.test.js`, `apps/api/tests/integration/imports.test.js`
-- [ ] `CONTEXT.md`: tidak berubah (istilah Gap OKR tetap)
+- [x] `apps/api/src/modules/imports/kinds/performance.js` (F1–F6)
+- [x] `apps/api/src/modules/imports/mapping.js`: opsi field `matchKey: false` (F4)
+- [x] `apps/api/src/modules/imports/values.js`: `period()` fungsi murni normalisasi kuartal (F5), punya test sendiri
+- [x] `apps/api/tests/unit/imports.test.js`, `apps/api/tests/unit/dna-career.test.js`, `apps/api/tests/integration/imports.test.js`
+- [x] `CONTEXT.md`: tidak berubah (istilah Gap OKR tetap)
 
 ## 7. Triase review spek egm (ikan mas `egm-design`, 11 Des)
 
