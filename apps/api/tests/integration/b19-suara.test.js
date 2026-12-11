@@ -239,6 +239,12 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     const [row] = await q('SELECT voice_consent_version AS v FROM lna_interview_sessions WHERE id = :sid', { sid });
     expect(row.v).toBe('tna-voice-consent-id-v0.3');
     expect((await ticket('ira', sid)).status).toBe(200);
+    // Masih di mode suara dengan versi lama: setuju ulang langsung (tanpa pindah ke teks) juga menimpa versi
+    await db.query(`UPDATE lna_interview_sessions SET voice_consent_version = 'tna-voice-consent-id-v0.2' WHERE id = :sid`, { replacements: { sid } });
+    const again = await request(app).post(`${base(sid)}/voice/switch`).set(as('ira')).send({ to: 'voice', voiceConsentVersion: 'tna-voice-consent-id-v0.3' });
+    expect(again.status).toBe(200);
+    const [row2] = await q('SELECT voice_consent_version AS v FROM lna_interview_sessions WHERE id = :sid', { sid });
+    expect(row2.v).toBe('tna-voice-consent-id-v0.3');
   });
 
   it('koreksi jawaban terbaru: bukan terbaru 409, Super Admin 403, teks asli tetap ada', async () => {

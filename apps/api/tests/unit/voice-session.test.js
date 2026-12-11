@@ -451,5 +451,21 @@ describe('VoiceSession (B19)', () => {
       await flush();
       expect(vs.summary()).toMatchObject({ locationsContacted: ['asia-south1', 'us-central1'], locationsServed: ['us-central1'] });
     });
+ 
+    test('sambung ulang dengan handle ditolak (mis. 429 di lokasi handle): handle dibuang, satu sambungan baru dengan transkrip', async () => {
+      const { vs, out, provider } = setup();
+      await vs.start();
+      provider.ups[0].emit('ready', { location: 'asia-south1' });
+      provider.ups[0].emit('resumption', { handle: 'H1', location: 'asia-south1' });
+      provider.ups[0].emit('goAway', { timeLeft: '1s' });
+      await flush();
+      expect(provider.ups[1].opts).toMatchObject({ resumptionHandle: 'H1', location: 'asia-south1' });
+      provider.ups[1].emit('error', { code: 'VOICE_UPSTREAM_REJECTED', status: 429 });
+      await settle();
+      expect(provider.ups).toHaveLength(3);
+      expect(provider.ups[2].opts.resumptionHandle).toBeFalsy();
+      expect(provider.ups[2].opts.location).toBeUndefined();
+      expect(out.find((m) => m.type === 'error')).toBeUndefined();
+    });
   });
 });

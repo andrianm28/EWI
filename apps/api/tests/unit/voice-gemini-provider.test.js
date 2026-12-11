@@ -270,4 +270,40 @@ describe('B19b: lokasi cadangan sebelum sambungan siap', () => {
   test('locations penyedia = daftar terkonfigurasi', () => {
     expect(provider(two).locations).toEqual(['asia-south1', 'us-central1']);
   });
+
+  test('upgrade 400 (permintaan salah, sama di semua lokasi): tidak pindah; hanya 404/429/5xx yang pindah', async () => {
+    const { evs } = await openTwo();
+    FakeWs.all[0].emit('unexpected-response', { destroy() {} }, { statusCode: 400 });
+    await flush();
+    expect(FakeWs.all).toHaveLength(1);
+    expect(evs.filter(([e]) => e === 'error').map(([, p]) => p.code)).toEqual(['VOICE_UPSTREAM']);
+  });
+
+  test('401/403 di lokasi pertama: timer percobaan dibatalkan dan soket dihentikan, tidak pernah pindah walau gateway belum menutup', async () => {
+    jest.useFakeTimers();
+    try {
+      await openTwo();
+      FakeWs.all[0].emit('unexpected-response', { destroy() {} }, { statusCode: 403 });
+      jest.advanceTimersByTime(60000);
+      expect(FakeWs.all).toHaveLength(1);
+      expect(FakeWs.all[0].terminated).toBe(true);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('handle tanpa lokasi: hanya lokasi pertama, tidak pernah daftar penuh', async () => {
+    await openTwo({ resumptionHandle: 'H0' });
+    FakeWs.all[0].emit('unexpected-response', { destroy() {} }, { statusCode: 404 });
+    await flush();
+    expect(FakeWs.all.map((w) => w.url)).toEqual([liveUrl('asia-south1')]);
+  });
+
+  test('close() sebelum siap: soket dihentikan tanpa event galat atau tutup susulan', async () => {
+    const { s, evs } = await openTwo();
+    s.close();
+    FakeWs.all[0].emit('error', new Error('WebSocket was closed before the connection was established'));
+    FakeWs.all[0].emit('close', 1006, Buffer.from(''));
+    await flush();
+    expect(FakeWs.all[0].terminated).toBe(true);
+    expect(evs).toEqual([]);
+  });
 });
