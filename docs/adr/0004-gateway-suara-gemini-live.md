@@ -1,6 +1,6 @@
 # ADR 0004 · Wawancara suara lewat gateway WebSocket di proses API ke Gemini Live (Vertex AI)
 
-- Status: **Diusulkan** (25 Nov 2026, paket B19; menunggu review Andrian di PR #56)
+- Status: **Diusulkan** (25 Nov 2026, paket B19; menunggu review Andrian di PR #56). Konsekuensi lokasi diganti ADR 0005 (11 Des).
 - Tanggal: 25 Nov 2026
 
 Wawancara akar masalah TNA perlu mode suara dua arah untuk demo 25 Nov dan pilot. Kami memutuskan browser **tidak pernah** berbicara langsung ke penyedia suara. Browser membuka WebSocket ke API ELGOS (`/api/voice/sessions/:id/stream`), dan gateway di proses API yang sama meneruskan audio ke Gemini Live di Vertex AI memakai kunci service account yang hanya ada di server. Gateway menyimpan transkrip ke tabel giliran yang sama dengan jalur teks (terenkripsi per tenant), mencatat biaya per sambungan, dan menegakkan aturan tenant, persetujuan, dan flag. Penulis lama (tab kedua, tiket diputar ulang, gateway setelah pindah ke teks) ditolak oleh `voice_epoch` di database, bukan oleh memori proses.
