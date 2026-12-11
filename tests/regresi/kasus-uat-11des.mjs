@@ -42,6 +42,7 @@ async function imporAdmin(U, kind, file, { baris, jabatan } = {}) {
 
 /** Jalankan langkah di tampilan Admin, lalu selalu kembali ke HR: runner menyimpan token terakhir untuk kasus uat-hr berikutnya. */
 async function diAdmin(U, fn) {
+  await U.ke('/dashboard') // pengalih Tampilan ada di top bar halaman yang sudah dimuat
   await tampilan(U, 'Admin')
   try { await fn() } finally { await tampilan(U, 'HR / L&D') }
 }
