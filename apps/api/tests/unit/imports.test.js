@@ -412,3 +412,14 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
     expect(kind.fields.find((f) => f.key === 'source').aliases).not.toContain('sumber');
   });
 });
+
+describe('PK-U4: kelas data tiap jenis impor (fail closed untuk Super Admin)', () => {
+  const { KINDS } = require('../../src/modules/imports/kinds');
+  it('setiap jenis menyatakan configData boolean secara eksplisit', () => {
+    for (const k of KINDS) expect([k.key, typeof k.configData]).toEqual([k.key, 'boolean']);
+  });
+  it('hanya jenis konfigurasi yang configData', () => {
+    expect(KINDS.filter((k) => k.configData).map((k) => k.key).sort())
+      .toEqual(['catalog_courses', 'dna_competencies', 'dna_job_functions', 'dna_job_levels', 'li_modules']);
+  });
+});

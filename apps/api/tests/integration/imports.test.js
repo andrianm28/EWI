@@ -321,4 +321,78 @@ run('Impor file R3-3 (Postgres)', () => {
     const items = await db.query(`SELECT source, title FROM lna_catalog_items WHERE tenant_id = :t AND external_ref = 'UI-B1' ORDER BY source`, { replacements: { t: tenant.id }, type: 'SELECT' });
     expect(items).toEqual([{ source: 'elitementor', title: 'Incident Intake (EM)' }, { source: 'moodle', title: 'Incident Intake (Moodle)' }]);
   });
+
+  describe('PK-U4 (U-10): dua penyimpanan bersamaan dan peran lewat impor karyawan', () => {
+    const commit = (sm, bid, body = {}) => request(app).post(`/api/${sm}/imports/batches/${bid}/commit`).set(as('hr')).send(body);
+    const kinerja = (n) => csv(['ID Karyawan,Jenis Metrik,Nama Metrik,Target,Realisasi,Periode', `E-0900,okr,Metrik serentak ${n},90,72,2026-Q3`]);
+
+    it('dua klik Simpan bersamaan pada batch yang sama: satu tersimpan, satu 409, data tidak ganda', async () => {
+      const up = await upload('tna', 'tna_performance', 'serentak.csv', kinerja('A'));
+      expect(up.status).toBe(201);
+      const [a, b] = await Promise.all([commit('tna', up.body.data.id), commit('tna', up.body.data.id)]);
+      expect([a.status, b.status].sort()).toEqual([200, 409]);
+      const [[n]] = await db.query(`SELECT count(*)::int AS n FROM lna_performance_records WHERE tenant_id = :t AND import_batch_id = :b`,
+        { replacements: { t: tenant.id, b: up.body.data.id } });
+      expect(n.n).toBe(1);
+    });
+
+    it('klaim: batch lain jenis allOrNothing yang sedang disimpan membuat simpan kedua 409 IMPORT_BUSY; klaim kedaluwarsa bisa diambil alih dengan pagar', async () => {
+      const up = await upload('tna', 'tna_performance', 'klaim.csv', kinerja('B'));
+      const bid = up.body.data.id;
+      const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
+      // klaim pertama hidup -> klaim kedua pada batch sama gagal (busy)
+      const first = await stores.imports.claim(tenant.id, bid, hr.id);
+      expect(first.ok).toBe(true);
+      expect(await stores.imports.claim(tenant.id, bid, hr.id)).toEqual({ ok: false, reason: 'busy' });
+      expect((await commit('tna', bid)).body.error.code).toBe('IMPORT_BUSY');
+      // klaim dibuat kedaluwarsa (proses mati): pemanggil baru mengambil alih; penulisan akhir pemilik lama ditolak pagar
+      await db.query(`UPDATE import_batches SET claimed_at = claimed_at - interval '20 minutes' WHERE id = :b`, { replacements: { b: bid } });
+      const stale = (await db.query('SELECT claimed_at::text AS c FROM import_batches WHERE id = :b', { replacements: { b: bid }, type: 'SELECT' }))[0].c;
+      const second = await stores.imports.claim(tenant.id, bid, hr.id);
+      expect(second.ok).toBe(true);
+      expect(await stores.imports.markCommitted(tenant.id, bid, hr.id, stale, {})).toBeNull();
+      await stores.imports.release(tenant.id, bid, hr.id, stale); // token lama tidak melepas klaim baru
+      expect((await commit('tna', bid)).body.error.code).toBe('IMPORT_BUSY');
+      await stores.imports.release(tenant.id, bid, hr.id, second.claimedAt);
+      expect((await commit('tna', bid)).status).toBe(200);
+      expect((await commit('tna', bid)).body.error.code).toBe('INVALID_STATE');
+    });
+
+    it('jenis allOrNothing eksklusif: batch kedua jenis yang sama tidak disimpan selama batch pertama diklaim', async () => {
+      const mk = async (name) => (await upload('tna', 'tna_performance', name, kinerja(name))).body.data.id;
+      const [x, y] = [await mk('x.csv'), await mk('y.csv')];
+      const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
+      const cx = await stores.imports.claim(tenant.id, x, hr.id, { exclusive: true });
+      expect(cx.ok).toBe(true);
+      expect(await stores.imports.claim(tenant.id, y, hr.id, { exclusive: true })).toEqual({ ok: false, reason: 'busy' });
+      // jenis tidak eksklusif (kinerja biasa) tetap boleh paralel
+      const cy = await stores.imports.claim(tenant.id, y, hr.id);
+      expect(cy.ok).toBe(true);
+      await stores.imports.release(tenant.id, x, hr.id, cx.claimedAt);
+      await stores.imports.release(tenant.id, y, hr.id, cy.claimedAt);
+    });
+
+    it('galat validasi setelah klaim melepas klaim (batch bisa disimpan lagi setelah pemetaan diperbaiki)', async () => {
+      const up = await upload('tna', 'tna_performance', 'salah.csv', kinerja('C'));
+      const bid = up.body.data.id;
+      expect((await commit('tna', bid, { mapping: { employeeId: 'Tidak Ada' } })).status).toBe(400);
+      const [[row]] = await db.query('SELECT claimed_by FROM import_batches WHERE id = :b', { replacements: { b: bid } });
+      expect(row.claimed_by).toBeNull();
+      expect((await commit('tna', bid)).status).toBe(200);
+    });
+
+    it('impor karyawan yang mengganti peran: audit user.role dari/ke, dan izin temuan non-training atasan dicabut', async () => {
+      const [[spv]] = await db.query(
+        `INSERT INTO users (tenant_id, email, name, employee_id, role, status) VALUES (:t, 'spvx@imp.test', 'Spv X', 'E-SPVX', 'supervisor', 'active') RETURNING id`,
+        { replacements: { t: tenant.id } });
+      const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
+      await db.query('INSERT INTO lna_non_training_grants (tenant_id, supervisor_id, granted_by) VALUES (:t, :s, :g)', { replacements: { t: tenant.id, s: spv.id, g: hr.id } });
+      const up = await upload('tna', 'employees', 'karyawan-peran.csv', csv(['ID Karyawan,Nama,Email,Peran', 'E-SPVX,Spv X,spvx@imp.test,karyawan']));
+      expect((await commit('tna', up.body.data.id)).status).toBe(200);
+      const log = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'user.role' ORDER BY id`, { replacements: { t: tenant.id }, type: 'SELECT' });
+      expect(log.at(-1).meta).toMatchObject({ userId: spv.id, employeeId: 'E-SPVX', from: 'supervisor', to: 'learner', via: 'import', batchId: up.body.data.id });
+      const [[g]] = await db.query('SELECT revoked_at FROM lna_non_training_grants WHERE supervisor_id = :s', { replacements: { s: spv.id } });
+      expect(g.revoked_at).not.toBeNull();
+    });
+  });
 });
