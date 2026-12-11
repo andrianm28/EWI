@@ -159,13 +159,13 @@ describe('Audit 24 Nov: XLSX jarang dan lebar tidak menghabiskan memori (8-9)', 
 describe('R3-3 pemetaan kolom', () => {
   const kind = getKind('tna_performance');
   it('menyarankan pemetaan dari judul dan sinonim (ekspor HappyFive)', () => {
-    const m = suggestMapping(['NIK', 'Key Result', 'Goal', 'Pencapaian', 'Tipe'], kind.fields);
-    expect(m).toMatchObject({ employeeId: 'NIK', name: 'Key Result', target: 'Goal', actual: 'Pencapaian', email: null });
+    const m = suggestMapping(['NIK', 'Key Result', 'Target', 'Pencapaian', 'Tipe'], kind.fields);
+    expect(m).toMatchObject({ employeeId: 'NIK', name: 'Key Result', target: 'Target', actual: 'Pencapaian', email: null });
   });
   it('wajib memetakan kolom wajib dan salah satu identitas karyawan', () => {
     const headers = ['NIK', 'Jenis', 'Nama', 'T', 'R'];
     expect(checkMapping({ metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/ID Karyawan atau Email/);
-    expect(checkMapping({ employeeId: 'NIK', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/Jenis Metrik/);
+    expect(checkMapping({ employeeId: 'NIK', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/Nama OKR/);
     expect(checkMapping({ employeeId: 'NIK', metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'X' }, headers, kind.fields)).toMatch(/tidak ada di file/);
     expect(checkMapping({ employeeId: 'NIK', metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toBeNull();
     expect(applyMapping({ NIK: 'E-1', T: 3 }, { employeeId: 'NIK', target: 'T', email: null })).toEqual({ employeeId: 'E-1', target: 3 });
@@ -463,5 +463,36 @@ describe('PK-U7 kinerja format sederhana (keputusan D2)', () => {
     // dua jenis lain dengan nama sama = ambigu -> okr
     const two = [...saved, { metricType: 'sla', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
     expect(kind.validate(row, c(two), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher' });
+  });
+});
+
+describe('PK-U7 template dan pemetaan kinerja (F2-F4)', () => {
+  const kind = getKind('tna_performance');
+  it('kolom wajib di depan: identitas, Nama OKR, Target, Realisasi, Periode; sisanya opsional', () => {
+    expect(kind.fields.map((f) => f.header)).toEqual(['ID Karyawan', 'Email', 'Nama OKR', 'Target', 'Realisasi', 'Periode', 'Jenis Metrik', 'Tipe Nilai', 'Arah', 'Toleransi', 'Satuan']);
+    expect(kind.fields.filter((f) => f.required).map((f) => f.header)).toEqual(['Nama OKR', 'Target', 'Realisasi']);
+  });
+  it('berkas lima kolom lolos pemetaan tanpa Jenis Metrik', () => {
+    const headers = ['ID Karyawan', 'Nama OKR', 'Target', 'Realisasi', 'Periode'];
+    const m = suggestMapping(headers, kind.fields);
+    expect(m).toMatchObject({ employeeId: 'ID Karyawan', name: 'Nama OKR', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: null });
+    expect(checkMapping(m, headers, kind.fields)).toBeNull();
+  });
+  it('berkas lama (Nama Metrik, Jenis Metrik) tetap terpetakan', () => {
+    const headers = ['Email', 'Jenis Metrik', 'Nama Metrik', 'Tipe Nilai', 'Target', 'Realisasi', 'Arah', 'Toleransi', 'Satuan', 'Periode'];
+    expect(suggestMapping(headers, kind.fields)).toEqual({ employeeId: null, email: 'Email', name: 'Nama Metrik', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: 'Jenis Metrik', valueType: 'Tipe Nilai', direction: 'Arah', tolerance: 'Toleransi', unit: 'Satuan' });
+  });
+  it('ekspor bergaya HappyFive terpetakan; Key Result didahulukan dari Objective; kolom Name bukan Nama OKR', () => {
+    const hf = ['Employee ID', 'Name', 'Objective', 'Key Result', 'Target Value', 'Current Value', 'Quarter'];
+    expect(suggestMapping(hf, kind.fields)).toMatchObject({ employeeId: 'Employee ID', name: 'Key Result', target: 'Target Value', actual: 'Current Value', period: 'Quarter' });
+    expect(suggestMapping(['Employee ID', 'Name', 'Goal', 'Target', 'Progress', 'Quarter'], kind.fields)).toMatchObject({ name: 'Goal', actual: 'Progress' });
+  });
+  it('lembar Petunjuk template menandai Jenis Metrik opsional dengan default okr', async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await templateXlsx(kind));
+    const rows = []; wb.getWorksheet('Petunjuk').eachRow((r) => rows.push(r.values.slice(1)));
+    const jm = rows.find((r) => r[0] === 'Jenis Metrik');
+    expect(jm[1]).toBe('Tidak');
+    expect(jm[2]).toMatch(/kosong = okr/i);
   });
 });
