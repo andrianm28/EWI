@@ -90,7 +90,8 @@ const RULE_ACTION = Object.freeze({
   budaya: 'Bahas masalah ini dalam pertemuan tim dan sepakati cara kerja bersama.',
   lainnya: 'Bahas akar masalah dengan tim dan tentukan langkah perbaikan bersama HR.',
 });
-const RULE_SUB_LABEL = 'Perlu ditinjau HR';
+// bukan "Perlu ditinjau HR": istilah itu milik keadaan gap TNA (CONTEXT.md)
+const RULE_SUB_LABEL = 'Belum dikelompokkan';
 /** Saran tanpa AI: kategori dari kata kunci judul, tindakan bawaan per kategori. Tidak pernah kosong (U-15). */
 function ruleSuggestion(title) {
   const category = inferCategory(title);
@@ -101,7 +102,7 @@ function ruleSuggestion(title) {
 }
 
 module.exports = {
-  canOwnerTransition, isEvidenceUrl, todayWib, ruleSuggestion, MAX_EVIDENCE_URL, RULE_SUB_LABEL,
+  canOwnerTransition, isEvidenceUrl, todayWib, ruleSuggestion, RULE_ACTION, MAX_EVIDENCE_URL, RULE_SUB_LABEL,
   CATEGORIES, CATEGORY_LABEL, PROCESS_CATEGORIES, STATUSES, STATUS_LABEL, OPEN_STATUSES, TRANSITIONS,
   canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId, inferCategory,
 };

@@ -37,7 +37,7 @@ Flag baru `ina.workflow` di `src/core/flags`, default mati (CLAUDE.md aturan 3).
 
 ## 5. Alur (flag menyala)
 
-1. **HR 5-3/6-1 (serah temuan)**. `POST /api/tna/review/improvement-handoff` membuat tindakan dengan `approval_status = 'pending'`, pemilik = atasan langsung (T7), dan **saran aturan di dalam transaksi yang sama**: kategori `inferCategory()`, sub-label "Perlu ditinjau HR" untuk `lainnya`, teks tindakan bawaan per kategori (`suggestion_source = 'aturan'`). Kolom `category`, `sub_label`, dan `action_text` ikut diisi dari saran, jadi tabel tidak pernah menampilkan kategori kosong. Serah **tidak memanggil AI** (triase egm: `MAX_HANDOFF` = 200, panggilan berurutan bisa melewati batas waktu proxy).
+1. **HR 5-3/6-1 (serah temuan)**. `POST /api/tna/review/improvement-handoff` membuat tindakan dengan `approval_status = 'pending'`, pemilik = atasan langsung (T7), dan **saran aturan di dalam transaksi yang sama**: kategori `inferCategory()`, sub-label "Belum dikelompokkan" untuk `lainnya`, teks tindakan bawaan per kategori (`suggestion_source = 'aturan'`). Kolom `category`, `sub_label`, dan `action_text` ikut diisi dari saran, jadi tabel tidak pernah menampilkan kategori kosong. Serah **tidak memanggil AI** (triase egm: `MAX_HANDOFF` = 200, panggilan berurutan bisa melewati batas waktu proxy).
    Saran AI diminta **saat HR membuka baris `pending`** yang sarannya masih `aturan`: layar memanggil `POST /api/ina/actions/:id/suggestion` (satu panggilan, beberapa detik), dan hasilnya menimpa kategori, sub-label, dan teks tindakan selama tindakan masih `pending` dan HR belum mengubah isian. AI gagal → saran aturan tetap.
 2. **HR 6-2 (setujui)**. Di Improvement Needs, baris `pending` bertanda chip "Perlu persetujuan". Klik baris membuka formulir dengan kategori dan tindakan terisi dari saran AI (label "Saran AI" + alasan singkat). HR boleh mengubah kategori, tindakan, pemilik; HR wajib mengisi tenggat. Tombol **Setujui dan kirim ke pemilik** memanggil `POST /api/ina/actions/:id/approve`.
 3. **Server saat setujui**: validasi, simpan `approved`, `approved_by`, `approved_at`, lalu kirim email ke pemilik (tanpa judul temuan dan teks tindakan; lihat 8). Gagal kirim tidak membatalkan persetujuan; `notified_at` hanya diisi bila terkirim, dan jawaban memuat `notified: false` agar HR melihat pesan "Email belum terkirim; pemilik tetap melihatnya di aplikasi".
@@ -98,15 +98,15 @@ Semua di router `ina` (sudah di balik `requireSubmodule('ina')` + `ina.dashboard
 
 | Metode | Rute | Siapa | Isi |
 | --- | --- | --- | --- |
-| GET | `/access/me` | semua | tambah `assignedActions`: jumlah tindakan `approved`, status `new`, milik pemanggil (0 bila flag mati) |
+| GET | `/access/me` | semua | tambah `assignedActions`: jumlah tindakan `approved`, status `new`, milik pemanggil, bukan individu. Field ini **tidak dikirim** bila flag mati (bentuk jawaban B9 tetap; layar memperlakukannya 0) |
 | GET | `/actions` | manage/read/owner/summary | baris dan KPI sesuai level; field baru (bawah) |
 | GET | `/actions/:id` | manage/read/owner | sama |
 | POST | `/actions/:id/approve` | manage | body `{ category, subLabel?, actionText (3–1000), dueDate, ownerUserId? }` → 200 `{ data, notified }`. UPDATE bersyarat `approval_status = 'pending' AND status = 'new'`; 0 baris → 409 `ALREADY_APPROVED` (email hanya dikirim oleh pemenang). 409 `CONSENT_WITHDRAWN` bila temuan asal dibekukan; 400 `NO_OWNER`/`OWNER_ROLE`; tenggat wajib, `YYYY-MM-DD`, tidak sebelum hari ini WIB (`todayWib()` di `domain.js`; `isOverdue` tetap UTC seperti B9) |
-| POST | `/actions/:id/suggestion` | manage | saran AI untuk tindakan `pending` (dipanggil layar saat membuka baris yang sarannya `aturan`); menimpa kategori/sub-label/teks tindakan hanya bila masih `pending`; 409 `ALREADY_APPROVED` |
-| POST | `/actions/:id/notify` | manage | kirim ulang email ke pemilik tindakan `approved` (bila `notified: false`); mengisi `notified_at` |
-| POST | `/actions/:id/owner-status` | pemilik | body `{ status: 'in_progress' }` atau `{ status: 'done', note, evidenceUrl }`; transisi pemilik: `new→in_progress`, `new→done`, `in_progress→done`; 409 `INVALID_TRANSITION` selain itu; 409 `NOT_APPROVED` bila masih `pending` |
-| POST | `/actions` | manage | saat flag menyala tindakan manual dibuat `pending` (dengan saran aturan bila kategori tidak dikirim); HR lalu menyetujuinya lewat formulir yang sama (triase egm: satu jalur persetujuan) |
-| PATCH | `/actions/:id` | manage | tetap; selain itu, `status` ke selain `rejected` ditolak 409 `NOT_APPROVED` selama `pending` |
+| POST | `/actions/:id/suggestion` | manage | saran AI untuk tindakan `pending` (dipanggil layar saat membuka baris yang sarannya `aturan`); menimpa kategori/sub-label dan teks tindakan hanya bila masih `pending`, belum ditolak, **dan isian itu masih sama dengan saran sebelumnya** (HR belum mengubahnya; dicek di server); 409 `ALREADY_APPROVED`, 409 `REJECTED` bila sudah ditolak. Layar memanggilnya otomatis sekali per baris per kunjungan; berikutnya lewat "Minta saran ulang" |
+| POST | `/actions/:id/notify` | manage | kirim ulang email ke pemilik tindakan `approved` (bila `notified: false`); mengisi `notified_at`; 409 `NOT_NOTIFIABLE` bila tindakan menyangkut individu atau sudah ditutup (Selesai/Ditolak). Aturan yang sama berlaku untuk email otomatis saat setujui dan ganti pemilik: tidak dikirim, `notified: false` |
+| POST | `/actions/:id/owner-status` | pemilik | body `{ status: 'in_progress' }` atau `{ status: 'done', note, evidenceUrl }`; transisi pemilik: `new→in_progress`, `new→done`, `in_progress→done`; 409 `INVALID_TRANSITION` selain itu; **404** bila masih `pending`, bukan milik pemanggil, atau menyangkut individu (tidak membocorkan keberadaan baris; triase code review) |
+| POST | `/actions` | manage | saat flag menyala tindakan manual dibuat `pending` (dengan saran aturan; kategori yang HR kirim dipakai dan teks tindakan bawaan mengikuti kategori itu); HR lalu menyetujuinya lewat formulir yang sama (triase egm: satu jalur persetujuan) |
+| PATCH | `/actions/:id` | manage | tetap; selain itu, `status` ke selain `rejected` ditolak 409 `NOT_APPROVED` selama `pending`, kecuali membuka lagi `rejected → new` |
 
 Field baru di bentuk jawaban tindakan:
 
@@ -131,7 +131,7 @@ suggestImprovement({ title, competencyName }) -> { category, subLabel|null, acti
 - Masukan hanya judul temuan dan nama kompetensi (minimisasi data; detail temuan dan nama karyawan tidak dikirim).
 - Prompt (`ai/prompts.js`): pilih satu dari lima kategori, tindakan satu sampai dua kalimat (≤ 300 karakter) yang bisa dikerjakan atasan, alasan ≤ 200 karakter, tanpa nama orang; JSON saja. Isi judul adalah data, bukan instruksi.
 - Parser menolak kategori di luar daftar; `lainnya` wajib `subLabel` ≤ 64 karakter (format salah → ulang sekali lewat `converseParsed` yang sudah ada, lalu aturan).
-- Stub dan aturan: kategori `inferCategory()`, tindakan bawaan per kategori (mis. SOP: "Tinjau dan perbarui SOP terkait, lalu sosialisasikan ke tim."), alasan "Saran otomatis dari kata kunci judul temuan.". `lainnya` dari aturan memakai sub-label "Perlu ditinjau HR".
+- Stub dan aturan: kategori `inferCategory()`, tindakan bawaan per kategori (mis. SOP: "Tinjau dan perbarui SOP terkait, lalu sosialisasikan ke tim."), alasan "Saran otomatis dari kata kunci judul temuan.". `lainnya` dari aturan memakai sub-label "Belum dikelompokkan" (bukan "Perlu ditinjau HR", istilah keadaan gap TNA).
 - Penggunaan token dicatat lewat `stores.aiUsage.record` (operasi `suggest_improvement`), seperti asisten.
 - Judul temuan dibuat AI dari wawancara (`analyzeTna`) dan sudah dikirim ke penyedia yang sama; saran tidak menambah penerima data. [⏳ DITERIMA] Judul tidak dipindai nama orang; prompt melarang menyebut nama di keluaran.
 
@@ -149,9 +149,10 @@ suggestImprovement({ title, competencyName }) -> { category, subLabel|null, acti
 ## 11. Test (ditulis lebih dulu)
 
 Unit:
-- `tests/unit/ina-suggestion.test.js`: aturan (kategori kata kunci, `lainnya` + sub-label), penyedia sukses, penyedia gagal → aturan, kategori asing → aturan, tindakan dipotong 300.
-- `tests/unit/ina-domain.test.js` (tambah): transisi pemilik `canOwnerTransition`, `isEvidenceUrl`.
-- `tests/unit/prompts-ina.test.js`: parser saran (JSON valid, kategori asing, `lainnya` tanpa sub-label).
+Satu berkas `tests/unit/ina-alur.test.js` (drift: rencana awal tiga berkas) memuat:
+- saran aturan (kategori kata kunci, `lainnya` + sub-label), penyedia sukses, penyedia gagal → aturan, kategori asing → aturan, tindakan dipotong 300;
+- transisi pemilik `canOwnerTransition`, `isEvidenceUrl`, `todayWib`;
+- parser saran (JSON valid, kategori asing, `lainnya` tanpa sub-label).
 
 Integrasi Postgres (`tests/integration/ina-alur.test.js`):
 1. Flag mati: serah membuat `approved` (B9 tetap), `owner-status` 403 `FEATURE_DISABLED`; baris `pending` yang sudah ada tetap tak terlihat atasan berizin.
@@ -164,7 +165,7 @@ Integrasi Postgres (`tests/integration/ina-alur.test.js`):
 8. Tenant lain: semua rute 404.
 9. Email gagal → persetujuan tetap, `notified: false`.
 
-Web e2e (`apps/web/e2e/ina-alur.spec.ts`, API mock): HR menyetujui saran; atasan membuka pengingat, Mulai kerjakan, Tandai selesai dengan galat lalu sukses; HR melihat penyelesaian; axe tanpa pelanggaran.
+Web e2e (`apps/web/e2e/ina-alur.spec.ts`, API mock): HR menyetujui saran; atasan membuka pengingat, Mulai kerjakan, Tandai selesai dengan galat lalu sukses; HR melihat penyelesaian; pending yang ditolak dibuka lagi. Repo belum memakai axe: aksesibilitas diuji lewat peran/nama, fokus, `aria-invalid`, dan wilayah `role=status` (drift).
 
 Regresi: `tests/regresi/kasus-uat-11des.mjs` kasus 6a/6b diganti alur baru (HR setujui tanpa Beri akses; atasan Tandai selesai; HR melihat Selesai). Panduan UAT langkah 6-2..6-4 diperbarui oleh thread panduan (PK-U10); bagian 12 memuat teks usulan.
 
@@ -175,21 +176,21 @@ Regresi: `tests/regresi/kasus-uat-11des.mjs` kasus 6a/6b diganti alur baru (HR s
 
 ## 13. Checklist file
 
-- [ ] `apps/api/migrations/20261212000100-ina-alur-persetujuan.js`
-- [ ] `apps/api/src/core/flags/index.js` (`INA_WORKFLOW`)
-- [ ] `apps/api/src/modules/ina/domain.js` (transisi pemilik, URL bukti, saran aturan)
-- [ ] `apps/api/src/modules/ina/suggestion-ai.js`
-- [ ] `apps/api/src/modules/ina/access.js` (level owner)
-- [ ] `apps/api/src/modules/ina/index.js` (approve, suggestion, owner-status, bentuk jawaban, `/access/me`, POST/PATCH)
-- [ ] `apps/api/src/db/ina-stores.js` (kolom, saran, setujui, owner-status, hitung tugas)
-- [ ] `apps/api/src/db/lna-stores.js` + `modules/tna/review-workspace.js` (serah `pending` + saran aturan)
-- [ ] `apps/api/src/app.js` (deps router ina: mailer, appBaseUrl) bila belum diteruskan
-- [ ] `apps/api/src/ai/prompts.js`, `bedrock-provider.js`, `stub-provider.js`, `index.js` (kontrak)
-- [ ] `apps/api/scripts/seed-uat-kosong.js`, `scripts/demo-flags.js`
+- [x] `apps/api/migrations/20261212000100-ina-alur-persetujuan.js`
+- [x] `apps/api/src/core/flags/index.js` (`INA_WORKFLOW`)
+- [x] `apps/api/src/modules/ina/domain.js` (transisi pemilik, URL bukti, saran aturan)
+- [x] `apps/api/src/modules/ina/suggestion-ai.js`
+- [x] `apps/api/src/modules/ina/access.js` (level owner)
+- [x] `apps/api/src/modules/ina/index.js` (approve, suggestion, owner-status, bentuk jawaban, `/access/me`, POST/PATCH)
+- [x] `apps/api/src/db/ina-stores.js` (kolom, saran, setujui, owner-status, hitung tugas)
+- [x] `apps/api/src/db/lna-stores.js` + `modules/tna/review-workspace.js` (serah `pending` + saran aturan)
+- [x] `apps/api/src/app.js` (deps router ina: mailer, appBaseUrl) bila belum diteruskan
+- [x] `apps/api/src/ai/prompts.js`, `bedrock-provider.js`, `index.js` (kontrak). `stub-provider.js` **tidak diubah** (drift): tanpa `suggestImprovement` stub otomatis jatuh ke saran aturan, dan itulah yang dipakai demo/regresi.
+- [x] `apps/api/scripts/seed-uat-kosong.js`, `scripts/demo-flags.js`
 - [ ] test unit + integrasi di atas
-- [ ] `apps/web/src/api/ina.ts`, `screens/b9-ina/ImprovementNeedsView.vue`, `ShellExtra.vue`, e2e
-- [ ] `tests/regresi/kasus-uat-11des.mjs` (6a/6b)
-- [ ] `CONTEXT.md` (Saran AI, Persetujuan tindakan)
+- [x] `apps/web/src/api/ina.ts`, `screens/b9-ina/ImprovementNeedsView.vue`, `ShellExtra.vue`, e2e
+- [x] `tests/regresi/kasus-uat-11des.mjs` (6a/6b)
+- [x] `CONTEXT.md` (Saran AI, Persetujuan tindakan)
 
 ## 14. Asumsi dan risiko
 
@@ -223,3 +224,30 @@ Reviewer ikan mas: `egm-design` dan `egm-implementation-readiness` (lensa zoom-o
 | ShellExtra hanya jalan bila `ina.ai_verification` | ✅ Syarat baru `ina.workflow`, terpisah |
 | Over-build: auto-approve POST, field-diff audit, `approvedByName` | ✅ Dipangkas |
 | Pengguna multi-peran di Tampilan Karyawan | ⏳ Diterima (bagian 14); panduan meminta Tampilan Atasan |
+
+## 16. Triase code review (11 Des 2026)
+
+Sumber: `egm-codebase-details` (diff) dan `mattpocock-skills:code-review` (sumbu Standards dan Spec). Perbaikan ditulis test-first (integrasi `ina-alur.test.js` 6 kasus baru, e2e 1 kasus baru; masing-masing merah dulu).
+
+| Temuan | Keputusan |
+| --- | --- |
+| Pending yang ditolak buntu (tidak bisa dibuka lagi; saran masih menimpa) | ✅ PATCH `rejected → new` diizinkan selama `pending`; saran 409 `REJECTED`; layar memakai menu status untuk baris itu |
+| Email ke pemilik untuk tindakan menyangkut individu atau yang sudah ditutup (setujui, ganti pemilik) | ✅ Tidak dikirim (`notified: false`); kirim ulang 409 `NOT_NOTIFIABLE` |
+| Rollback migrasi membuat pending terlihat atasan | ✅ `down` menandai pending sebagai `involves_individual` sebelum kolom dibuang |
+| Saran AI dipanggil tiap membuka baris dan menimpa isian HR (server) | ✅ Server hanya menimpa isian yang masih sama dengan saran sebelumnya; layar otomatis sekali per baris |
+| POST manual: kategori HR diganti tebakan; teks bawaan tak cocok kategori | ✅ Kategori HR dipakai; teks bawaan mengikuti kategori itu |
+| Test kurang: tenant lain di semua rute, `CONSENT_WITHDRAWN`, HR menandai Selesai | ✅ Ditambah. ⏳ Persetujuan bersamaan diuji lewat UPDATE bersyarat (setujui kedua 409), bukan dua permintaan paralel |
+| Wilayah status disisipkan dengan `v-if` | ✅ `role=status` selalu ada di DOM; isi berganti |
+| Dua tautan "Buka" di pengingat | ✅ Pengingat tugas: "Buka tindakan" |
+| Pilihan pemilik menghapus pemilik lama yang perannya berubah; tenggat wajib untuk tindakan lama | ✅ Pemilik tercatat tetap tampil; tenggat hanya wajib bila tindakan sudah punya tenggat |
+| "(tab baru)" hanya untuk pembaca layar | ✅ Teks terlihat |
+| Fokus kembali dicari lewat teks judul | ✅ Lewat `href` yang memuat id |
+| Sub-label "Perlu ditinjau HR" bentrok dengan istilah keadaan gap TNA | ✅ Diganti "Belum dikelompokkan" |
+| Duplikasi `OWNER_ROLES` di SQL, label kategori di email | ✅ Satu sumber (`OWNER_ROLE_LIST`, `CATEGORY_LABEL`); ekspor `OWNER_ROLES` dihapus |
+| Owner-status pending 404 vs spek 409; `assignedActions` tak dikirim saat flag mati | ✅ Spek diperbarui (404 lebih aman; bentuk B9 tetap) |
+| CONTEXT.md belum memuat istilah | ✅ Ditambah: Saran AI, Persetujuan tindakan, Tindak lanjut pemilik |
+| Persetujuan dua permintaan (PATCH lalu approve) bisa setengah tersimpan | ⏳ Diterima: PATCH hanya judul/sumber/detail/individu; bila approve gagal, HR melihat galat dan isian tetap di formulir |
+| Bentuk jawaban berubah walau flag mati (`approvalStatus`, `actionText`, `isMine`, `completion`) | ⏳ Diterima: kolom bernilai bawaan `approved`/null; tidak ada perilaku baru tanpa flag |
+| Lingkup OWNER dibuat manual, bukan `visibleEmployeeScope()` | ⏳ Diterima: ini kepemilikan tindakan, bukan visibilitas data karyawan (RG-3); baris individu tetap tersembunyi |
+| `index.js` memuat komposisi email dan pencatatan AI; literal `'pending'`/`'approved'` | ⏳ Dicatat untuk refaktor setelah pilot |
+| Pengingat tidak diumumkan pembaca layar | ❌ Ditolak: pengingat dirender saat halaman dimuat (bukan hasil aksi), landmark `aside` berlabel sudah cukup |

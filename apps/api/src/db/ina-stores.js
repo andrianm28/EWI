@@ -9,8 +9,9 @@ const isUnique = (e) => e && (e.name === 'SequelizeUniqueConstraintError' || (e.
 
 // PK-U5: pemilik yang bisa menindaklanjuti di /ina = akun berperan Atasan atau HR di tenant yang sama
 const OWNER_ROLES = Object.freeze(['supervisor', 'hr_admin']);
+const OWNER_ROLE_LIST = OWNER_ROLES.map((r) => `'${r}'`).join(', ');
 const OWNER_ROLE_SQL = (u) => `EXISTS (SELECT 1 FROM user_roles ur WHERE ur.tenant_id = ${u}.tenant_id AND ur.user_id = ${u}.id
-  AND ur.role IN ('supervisor','hr_admin'))`;
+  AND ur.role IN (${OWNER_ROLE_LIST}))`;
 const ACTION_COLS = `a.id, a.title, a.detail, a.category, a.sub_label AS "subLabel", a.owner_user_id AS "ownerUserId",
   o.name AS "ownerName", jr.name AS "ownerJobRoleName", a.finding_id AS "findingId", a.source_ref AS "sourceRef",
   a.competency_id AS "competencyId", a.performance_record_id AS "performanceRecordId",
@@ -172,12 +173,18 @@ function createInaStores(sequelize, { cipher } = {}) {
     },
 
     // ----- PK-U5: saran, persetujuan, notifikasi, tindak lanjut pemilik -----
-    /** Simpan saran (AI/aturan) dan timpa isian keputusan selama tindakan masih menunggu persetujuan. Return true bila tersimpan. */
-    async applySuggestion(tenantId, id, sug) {
-      const rows = await write(`UPDATE ina_actions SET suggested_category = :category, suggested_sub_label = :subLabel, suggested_action = :action,
-                                       suggestion_reason = :reason, suggestion_source = :source, category = :category, sub_label = :subLabel,
-                                       action_text = :action, updated_at = now()
-                                 WHERE tenant_id = :tenantId AND id = :id AND approval_status = 'pending' RETURNING id`, {
+    /**
+     * Simpan saran (AI/aturan) selama tindakan masih menunggu persetujuan dan belum ditolak. Kategori dan teks tindakan
+     * hanya ditimpa bila `overwrite` mengizinkan (isian masih sama dengan saran sebelumnya: HR belum mengubahnya).
+     * Return true bila tersimpan.
+     */
+    async applySuggestion(tenantId, id, sug, overwrite = { category: true, action: true }) {
+      const sets = ['suggested_category = :category', 'suggested_sub_label = :subLabel', 'suggested_action = :action',
+        'suggestion_reason = :reason', 'suggestion_source = :source', 'updated_at = now()'];
+      if (overwrite.category) sets.push('category = :category', 'sub_label = :subLabel');
+      if (overwrite.action) sets.push('action_text = :action');
+      const rows = await write(`UPDATE ina_actions SET ${sets.join(', ')}
+                                 WHERE tenant_id = :tenantId AND id = :id AND approval_status = 'pending' AND status <> 'rejected' RETURNING id`, {
         tenantId, id, category: sug.category, subLabel: sug.subLabel ?? null, source: sug.source,
         action: await enc(tenantId, sug.action), reason: await enc(tenantId, sug.reason),
       });
@@ -347,4 +354,4 @@ function createInaStores(sequelize, { cipher } = {}) {
   return { ina };
 }
 
-module.exports = { createInaStores, OWNER_ROLES };
+module.exports = { createInaStores };

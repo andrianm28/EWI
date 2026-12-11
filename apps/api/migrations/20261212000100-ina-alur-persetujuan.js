@@ -38,6 +38,9 @@ module.exports = {
       ALTER TABLE ai_usage_logs DROP CONSTRAINT ai_usage_logs_operation_check;
       ALTER TABLE ai_usage_logs ADD CONSTRAINT ai_usage_logs_operation_check CHECK (operation IN (${OPS}));
       DROP INDEX IF EXISTS ina_actions_owner_open_idx;
+      -- tanpa kolom approval_status, tindakan yang belum disetujui HR akan terlihat atasan (aturan baca B9).
+      -- Sembunyikan dulu sebagai "menyangkut individu" supaya hanya HR yang melihatnya setelah rollback.
+      UPDATE ina_actions SET involves_individual = true WHERE approval_status = 'pending';
       ALTER TABLE ina_actions
         DROP COLUMN IF EXISTS completed_by, DROP COLUMN IF EXISTS evidence_url, DROP COLUMN IF EXISTS completion_note,
         DROP COLUMN IF EXISTS notified_at, DROP COLUMN IF EXISTS approved_at, DROP COLUMN IF EXISTS approved_by,

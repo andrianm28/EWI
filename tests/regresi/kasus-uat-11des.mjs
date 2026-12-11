@@ -257,10 +257,12 @@ const UAT_5B = { ...dasar, id: 'UAT-5b', peran: KY, akun: 'uat-k1', modul: 'Renc
     U.harap(!(await U.page.getByText('Tautan belum tersedia').count()), 'tidak ada "Tautan belum tersedia"')
   } }
 
+// PK-U5 (keputusan D3, 11 Des): alur Improvement Needs baru. Tanpa "Beri akses" dan tanpa isi Pemilik manual:
+// HR menyetujui saran + tenggat, atasan langsung menindaklanjuti sampai Selesai dengan catatan + tautan bukti.
 const UAT_6A = { ...dasar, id: 'UAT-6a', peran: HR, akun: 'uat-hr', modul: 'Improvement Needs', layar: 'hr--ina',
-  judul: 'Fungsi 6 (HR): buat tindakan perbaikan, pemilik otomatis atasan, beri akses',
-  prasyarat: 'UAT-5a dengan temuan Improvement Needs', langkah: ['Tinjauan HR: Buat tindakan di Improvement Needs', 'Improvement Needs: tindakan tampil dengan Pemilik = atasan karyawan', 'Akses atasan: Beri akses'],
-  harapan: '"1 tindakan perbaikan dibuat"; Pemilik terisi Atasan UAT tanpa diisi manual (keputusan user 10 Des, T7); atasan Punya akses.',
+  judul: 'Fungsi 6 (HR): buat tindakan, periksa saran, isi tenggat, setujui dan kirim ke atasan',
+  prasyarat: 'UAT-5a dengan temuan Improvement Needs', langkah: ['Tinjauan HR: Buat tindakan di Improvement Needs', 'Improvement Needs: baris Perlu persetujuan dengan Pemilik = atasan karyawan', 'Klik baris: kategori + tindakan terisi saran, isi Tenggat, Setujui dan kirim ke pemilik'],
+  harapan: '"1 tindakan perbaikan dibuat"; kategori dan tindakan terisi saran (U-15); Pemilik Atasan UAT otomatis (T7); "Tindakan disetujui dan dikirim ke Atasan UAT".',
   async jalan(U) {
     const p = U.page
     await U.ke('/tna'); await U.tab('Gap kompetensi')
@@ -270,21 +272,54 @@ const UAT_6A = { ...dasar, id: 'UAT-6a', peran: HR, akun: 'uat-hr', modul: 'Impr
     await U.ada(/tindakan perbaikan dibuat dan muncul di Improvement Needs/, 'tindakan perbaikan dibuat')
     await U.ke('/ina')
     const tabel = p.getByRole('table', { name: 'Tindakan perbaikan' })
-    await U.ada(tabel.getByRole('row').filter({ hasText: 'Atasan UAT' }), 'Pemilik tindakan = Atasan UAT (otomatis, T7)')
-    const akses = p.getByTestId('ina-akses').getByRole('listitem').filter({ hasText: 'atasan@uat.test' })
-    await akses.waitFor({ timeout: 8000 }).catch(() => {})
-    const beri = akses.getByRole('button', { name: 'Beri akses' })
-    if (await beri.count()) await U.klik(beri)
-    await U.ada(akses.getByText('Punya akses'), 'atasan Punya akses')
+    const baris = tabel.getByRole('row').filter({ hasText: 'Atasan UAT' }).filter({ hasText: 'Perlu persetujuan' }).first()
+    await U.ada(baris, 'baris Perlu persetujuan, Pemilik = Atasan UAT (otomatis, T7)')
+    await U.klik(baris.getByRole('link').first())
+    const form = p.getByTestId('ina-form')
+    await U.ada(form.getByTestId('ina-saran'), 'saran kategori dan tindakan tampil (U-15)')
+    U.harap(((await form.getByLabel('Tindakan', { exact: true }).inputValue()) || '').length > 10, 'isian Tindakan terisi saran')
+    const besok = new Date(Date.now() + 7 * 3_600_000 + 7 * 86_400_000).toISOString().slice(0, 10)
+    await form.getByLabel('Tenggat').fill(besok)
+    await U.klik(form.getByRole('button', { name: 'Setujui dan kirim ke pemilik' }))
+    await U.ada(/Tindakan disetujui( dan dikirim ke Atasan UAT|\. Email ke Atasan UAT)/, 'tindakan disetujui dan diteruskan ke Atasan UAT')
   } }
 
 const UAT_6B = { ...dasar, id: 'UAT-6b', peran: AT, akun: 'uat-atasan', modul: 'Improvement Needs', layar: 'atasan--ina',
-  judul: 'Fungsi 6 (atasan): melihat tindakan perbaikan tim tanpa langkah Pemilik manual',
-  prasyarat: 'UAT-6a', langkah: ['Improvement Needs'], harapan: 'Tindakan perbaikan dari wawancara Karyawan Satu tampil.',
+  judul: 'Fungsi 6 (atasan): menerima tindakan, Mulai kerjakan, Tandai selesai dengan catatan + tautan bukti',
+  prasyarat: 'UAT-6a', langkah: ['Pengingat "tindakan perbaikan baru untuk Anda": Buka tindakan', 'Klik tindakan: Mulai kerjakan', 'Klik lagi: Tandai selesai, isi catatan + tautan bukti, Simpan penyelesaian'],
+  harapan: 'Tindakan tampil tanpa "Beri akses" (U-14) dan bisa diklik (U-16); status menjadi Berjalan lalu Selesai.',
   async jalan(U) {
+    const p = U.page
+    await U.ke('/dashboard')
+    await U.ada(p.getByTestId('ina-tugas'), 'pengingat tindakan perbaikan baru (in-app)')
+    await U.klik(p.getByTestId('ina-tugas').getByRole('link', { name: 'Buka tindakan' }))
+    const tabel = p.getByRole('table', { name: 'Tindakan perbaikan' })
+    const tautan = () => tabel.getByRole('row').filter({ hasText: 'Atasan UAT' }).first().getByRole('link').first()
+    await U.klik(tautan())
+    const panel = p.getByTestId('ina-tindak')
+    await U.klik(panel.getByRole('button', { name: 'Mulai kerjakan' }))
+    await U.ada(/menjadi Berjalan/, 'status Berjalan')
+    await U.klik(tautan())
+    await U.klik(panel.getByRole('button', { name: 'Tandai selesai' }))
+    await panel.getByLabel('Catatan penyelesaian').fill('Sesi kesepakatan tim sudah dilakukan; notulen di tautan.')
+    await panel.getByLabel('Tautan bukti').fill('https://drive.google.com/uat-notulen')
+    await U.klik(panel.getByRole('button', { name: 'Simpan penyelesaian' }))
+    await U.ada(/menjadi Selesai/, 'status Selesai')
+  } }
+
+const UAT_6C = { ...dasar, id: 'UAT-6c', peran: HR, akun: 'uat-hr', modul: 'Improvement Needs', layar: 'hr--ina--selesai',
+  judul: 'Fungsi 6 (HR): melihat penyelesaian dari atasan',
+  prasyarat: 'UAT-6b', langkah: ['Improvement Needs: klik tindakan berstatus Selesai'],
+  harapan: 'Blok Penyelesaian berisi catatan, nama Atasan UAT, dan tautan bukti (tab baru).',
+  async jalan(U) {
+    const p = U.page
     await U.ke('/ina')
-    const baris = U.page.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row')
-    U.harap((await baris.count()) > 1, `tabel tindakan perbaikan atasan berisi ${(await baris.count()) - 1} baris`)
+    const baris = p.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row').filter({ hasText: 'Selesai' }).first()
+    await U.klik(baris.getByRole('link').first())
+    const blok = p.getByTestId('ina-penyelesaian')
+    await U.ada(blok.getByText(/Sesi kesepakatan tim sudah dilakukan/), 'catatan penyelesaian')
+    await U.ada(blok.getByText(/Atasan UAT/), 'penyelesai Atasan UAT')
+    U.harap((await blok.getByRole('link', { name: /Buka tautan bukti/ }).getAttribute('href')) === 'https://drive.google.com/uat-notulen', 'tautan bukti')
   } }
 
 const UAT_7 = { ...dasar, id: 'UAT-7', peran: KY, akun: 'uat-k1', modul: 'EliteMentor (LTI)', layar: 'karyawan--em',
@@ -332,4 +367,4 @@ const UAT_8B = { ...dasar, id: 'UAT-8b', peran: HR, akun: 'uat-hr', modul: 'Care
     await U.ada(baris.getByText(/Disetujui/), 'kolom HR Disetujui tanpa muat ulang (T9)')
   } }
 
-export const KASUS_UAT = [UAT_1A, UAT_1B, UAT_1C, UAT_1D, UAT_2A, UAT_2B, UAT_3, UAT_4, UAT_5A, UAT_5B, UAT_6A, UAT_6B, UAT_7, UAT_8A, UAT_8B]
+export const KASUS_UAT = [UAT_1A, UAT_1B, UAT_1C, UAT_1D, UAT_2A, UAT_2B, UAT_3, UAT_4, UAT_5A, UAT_5B, UAT_6A, UAT_6B, UAT_6C, UAT_7, UAT_8A, UAT_8B]

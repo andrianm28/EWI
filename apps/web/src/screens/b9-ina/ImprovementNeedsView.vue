@@ -110,8 +110,10 @@ const asAction = (row: Record<string, unknown>) => row as unknown as InaAction
 // POC30 IN-8: status berupa chip terisi (mockup: Berjalan c-rv, Selesai c-ok); pengelola membuka menu status berikut
 const STATUS_TONE: Record<ActionStatus, ChipTone> = { new: 'training', in_progress: 'review', done: 'success', rejected: 'neutral' }
 const statusItems = (a: InaAction) => NEXT_STATUS[a.status].map((s) => ({ value: s, label: STATUS_LABEL[s] }))
-// PK-U5: tanpa approvalStatus (API lama) = sudah disetujui
-const isPending = (a: InaAction | null | undefined) => a?.approvalStatus === 'pending'
+// PK-U5: tanpa approvalStatus (API lama) = sudah disetujui. Pending yang ditolak HR tidak lagi menunggu persetujuan:
+// barisnya memakai menu status biasa (Ditolak -> Baru membukanya lagi).
+const isPending = (a: InaAction | null | undefined) => a?.approvalStatus === 'pending' && a.status !== 'rejected'
+const isApproved = (a: InaAction | null | undefined) => !!a && a.approvalStatus !== 'pending'
 const statusSaving = ref<string | null>(null)
 // Galat ubah status tampil di halaman, terpisah dari ringkasan galat formulir yang mungkin sedang terbuka (review egm)
 const statusErrors = ref<{ message: string }[]>([])
@@ -150,7 +152,10 @@ const formDirty = ref(false)
 const suggesting = ref(false)
 const loadedDetail = ref<string | null>(null)
 // hanya akun Atasan/HR yang bisa menindaklanjuti di /ina (API: OWNER_ROLE)
-const ownerChoices = computed(() => (workflowOn.value ? owners.value.filter((o) => o.canOwn !== false) : owners.value))
+// pemilik yang sudah tercatat pada tindakan yang disetujui tetap tampil walau perannya berubah (tidak terhapus diam-diam)
+const ownerChoices = computed(() => (workflowOn.value
+  ? owners.value.filter((o) => o.canOwn !== false || (isApproved(editing.value) && o.id === editing.value?.ownerUserId))
+  : owners.value))
 const ownerName = (id: string | null) => owners.value.find((o) => o.id === id)?.name ?? 'pemilik'
 const formTitleText = computed(() => (isPending(editing.value) ? 'Setujui tindakan' : editing.value ? 'Ubah tindakan' : 'Tambah tindakan'))
 const resend = ref<{ id: string; name: string } | null>(null)
@@ -224,11 +229,16 @@ function openForm(a?: InaAction) {
     ina.action(a.id).then((res) => {
       if (editing.value?.id === a.id) { form.detail = res.data.detail ?? ''; loadedDetail.value = res.data.detail ?? null; detailLoaded.value = true }
     }).catch(() => { /* detail tetap tidak dikirim */ })
-    // PK-U5: saran aturan dari serah temuan diganti saran AI saat HR membuka barisnya
-    if (isPending(a) && workflowOn.value && a.suggestion?.source !== 'ai') void requestSuggestion(a)
+    // PK-U5: saran aturan dari serah temuan diganti saran AI saat HR membuka barisnya, sekali per baris per kunjungan;
+    // berikutnya hanya lewat "Minta saran ulang"
+    if (isPending(a) && workflowOn.value && a.suggestion?.source !== 'ai' && !suggestedOnce.has(a.id)) {
+      suggestedOnce.add(a.id)
+      void requestSuggestion(a)
+    }
   }
 }
 
+const suggestedOnce = new Set<string>()
 async function requestSuggestion(a: InaAction) {
   if (suggesting.value) return
   suggesting.value = true
@@ -247,10 +257,11 @@ async function submit() {
   if (form.title.trim().length < 3) errs.push({ message: 'Tulis temuan atau tindakan, minimal 3 karakter.', fieldId: 'ina-judul' })
   if (form.category === 'lainnya' && !form.subLabel.trim()) errs.push({ message: 'Isi sub-label untuk kategori Lainnya.', fieldId: 'ina-sublabel' })
   const approving = isPending(editing.value) && workflowOn.value
-  const approvedFlow = workflowOn.value && editing.value && !isPending(editing.value)
+  const approvedFlow = workflowOn.value && isApproved(editing.value)
   if ((approving || (approvedFlow && form.actionText.trim())) && form.actionText.trim().length < 3) errs.push({ message: 'Tulis tindakan yang harus dikerjakan, minimal 3 karakter.', fieldId: 'ina-tindakan' })
   if (approving && !form.ownerUserId) errs.push({ message: 'Pilih pemilik tindakan (akun Atasan atau HR).', fieldId: 'ina-pemilik' })
-  if ((approving || approvedFlow) && !form.dueDate) errs.push({ message: 'Isi tenggat penyelesaian.', fieldId: 'ina-tenggat' })
+  // tindakan lama (B9) tanpa tenggat tetap bisa diubah; yang sudah punya tenggat tidak boleh dikosongkan
+  if ((approving || (approvedFlow && editing.value?.dueDate)) && !form.dueDate) errs.push({ message: 'Isi tenggat penyelesaian.', fieldId: 'ina-tenggat' })
   else if (approving && form.dueDate < todayWib()) errs.push({ message: 'Tenggat tidak boleh sebelum hari ini.', fieldId: 'ina-tenggat' })
   formErrors.value = errs
   if (errs.length) return
@@ -348,16 +359,15 @@ function dropQuery(key: string) {
 function isEvidenceUrl(v: string) {
   try {
     const u = new URL(v)
-    return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password
+    return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && !!u.hostname
   } catch { return false }
 }
-async function closeFollow(title?: string) {
+async function closeFollow(id?: string) {
   dropQuery('tindak')
-  if (!title) return
-  // fokus kembali ke tautan baris asal setelah tabel dimuat ulang
+  if (!id) return
+  // fokus kembali ke tautan baris asal (href memuat ?tindak=<id>) setelah tabel dimuat ulang
   await nextTick()
-  const link = [...document.querySelectorAll<HTMLAnchorElement>('.ina__table a')].find((el) => el.textContent?.trim() === title)
-  link?.focus()
+  document.querySelector<HTMLAnchorElement>(`.ina__table a[href*="tindak=${CSS.escape(id)}"]`)?.focus()
 }
 async function ownerUpdate(a: InaAction, status: 'in_progress' | 'done') {
   if (ownerSaving.value) return
@@ -374,7 +384,7 @@ async function ownerUpdate(a: InaAction, status: 'in_progress' | 'done') {
     await ina.ownerStatus(a.id, status === 'done' ? { status, note: done.note.trim(), evidenceUrl: done.evidenceUrl.trim() } : { status })
     notice.value = `Status "${a.title}" menjadi ${STATUS_LABEL[status]}.`
     await load()
-    await closeFollow(a.title)
+    await closeFollow(a.id)
   } catch (e) {
     ownerErrors.value = [{ message: fail(e) }]
   } finally {
@@ -437,7 +447,8 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
     <p v-else-if="loading && !kpis" class="el-muted">Memuat tindakan perbaikan…</p>
 
     <template v-if="kpis && !loadError">
-      <p v-if="notice" class="ina__notice" role="status" data-testid="ina-info">{{ notice }}</p>
+      <!-- wilayah status selalu ada di DOM supaya pembaca layar mengumumkan perubahan isinya -->
+      <p class="ina__notice" role="status" data-testid="ina-info">{{ notice }}</p>
       <p v-if="resend" class="ina__row"><UiButton variant="tonal" size="sm" @click="resendEmail">Kirim ulang email</UiButton></p>
       <UiErrorSummary :errors="statusErrors" />
       <UiErrorSummary v-if="!formOpen" :errors="formErrors" />
@@ -478,8 +489,8 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
                 <span>{{ CATEGORY_LABEL[editing.suggestion.category] }}{{ editing.suggestion.subLabel ? ` · ${editing.suggestion.subLabel}` : '' }}</span>
               </p>
               <p class="el-muted">{{ editing.suggestion.reason }}</p>
-              <p v-if="suggesting" class="el-muted" role="status">Meminta saran AI…</p>
-              <UiButton v-else variant="text" size="sm" @click="requestSuggestion(editing)">Minta saran ulang</UiButton>
+              <p class="el-muted ina__notice-ai" role="status">{{ suggesting ? 'Meminta saran AI…' : '' }}</p>
+              <UiButton v-if="!suggesting" variant="text" size="sm" @click="requestSuggestion(editing)">Minta saran ulang</UiButton>
             </div>
             <UiNote v-if="workflowOn && isPending(editing) && editing?.ownerUserId && !editing.ownerEligible" tone="warning" class="ina__sub">
               Pemilik bawaan ({{ editing.ownerName ?? 'atasan langsung' }}) bukan akun Atasan atau HR, jadi tidak bisa menindaklanjuti. Pilih pemilik lain.
@@ -525,7 +536,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
               <p>{{ editing.completion.note ?? 'Diselesaikan HR tanpa catatan.' }}</p>
               <p class="el-muted">Oleh {{ editing.completion.completedByName ?? 'akun yang sudah dihapus' }}, {{ formatDateTime(editing.completion.completedAt) }} WIB</p>
               <p v-if="editing.completion.evidenceUrl">
-                <a :href="editing.completion.evidenceUrl" target="_blank" rel="noopener noreferrer">Buka tautan bukti <span class="el-sr-only">(tab baru)</span><span aria-hidden="true">↗</span></a>
+                <a :href="editing.completion.evidenceUrl" target="_blank" rel="noopener noreferrer">Buka tautan bukti (tab baru)</a>
               </p>
             </div>
             <div class="ina__row ina__sub">
@@ -593,7 +604,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
           <div v-else class="ina__row ina__sub">
             <UiButton v-if="followStatus === 'new'" :disabled="ownerSaving" @click="following && ownerUpdate(following, 'in_progress')">Mulai kerjakan</UiButton>
             <UiButton v-if="followStatus === 'new' || followStatus === 'in_progress'" variant="tonal" @click="finishing = true">Tandai selesai</UiButton>
-            <UiButton variant="text" @click="closeFollow(following?.title)">Tutup</UiButton>
+            <UiButton variant="text" @click="closeFollow(following?.id)">Tutup</UiButton>
           </div>
         </UiCard>
 
@@ -655,6 +666,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 .ina__sub { margin-top: 12px; }
 .ina__row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .ina__notice { margin: 0 0 12px; color: var(--el-success); font-weight: 500; }
+.ina__notice:empty, .ina__notice-ai:empty { margin: 0; }
 .ina__saran { margin: 12px 0; padding: 12px 16px; border-radius: 12px; background: var(--el-surface-container, var(--el-surface)); border: 1px solid var(--el-outline-variant); }
 .ina__saran-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 4px; }
 .ina__saran p { margin: 0 0 4px; }

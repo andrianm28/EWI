@@ -9,7 +9,7 @@ const { badRequest, notFound, forbidden, HttpError } = require('../../core/error
 const { LEVELS, inaAccess, requireLevel } = require('./access');
 const {
   CATEGORIES, STATUSES, canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId,
-  canOwnerTransition, isEvidenceUrl, todayWib, ruleSuggestion,
+  canOwnerTransition, isEvidenceUrl, todayWib, ruleSuggestion, RULE_ACTION, CATEGORY_LABEL,
 } = require('./domain');
 const { createVerificationAi } = require('./verification-ai');
 const { createSuggestionAi } = require('./suggestion-ai');
@@ -217,7 +217,8 @@ module.exports = {
       const wf = await workflowOn(req);
       const sug = wf && typeof body.title === 'string' ? ruleSuggestion(body.title) : null;
       if (sug && body.category === undefined) { body.category = sug.category; if (sug.subLabel && body.subLabel === undefined) body.subLabel = sug.subLabel; }
-      if (sug && body.actionText === undefined) body.actionText = sug.action;
+      // teks tindakan bawaan mengikuti kategori yang dipakai (pilihan HR bila dikirim), bukan kategori tebakan
+      if (sug && body.actionText === undefined) body.actionText = RULE_ACTION[body.category] || sug.action;
       const fields = await readFields(req, body, { creating: true });
       if (wf) Object.assign(fields, { approvalStatus: 'pending', suggestion: sug });
       if (fields.subLabel && fields.category !== 'lainnya') throw badRequest('Sub-label hanya untuk kategori lainnya');
@@ -265,7 +266,8 @@ module.exports = {
 
       // PK-U5: tindakan yang menunggu persetujuan hanya bisa ditolak; yang sudah disetujui wajib punya pemilik dan tenggat
       const wf = await workflowOn(req);
-      if (current.approvalStatus === 'pending' && changed.includes('status') && patch.status !== 'rejected') {
+      const reopening = current.status === 'rejected' && patch.status === 'new';
+      if (current.approvalStatus === 'pending' && changed.includes('status') && patch.status !== 'rejected' && !reopening) {
         throw conflict('NOT_APPROVED', 'Setujui tindakan ini dulu sebelum mengubah statusnya');
       }
       const ownerChanged = wf && current.approvalStatus === 'approved' && changed.includes('ownerUserId');
@@ -338,8 +340,10 @@ module.exports = {
     }
     const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     /** Email ke pemilik. Tanpa judul temuan dan teks tindakan (bisa memuat detail operasional). Gagal -> false. */
+    // tindakan yang menyangkut individu tidak pernah terlihat pemiliknya; tindakan yang sudah ditutup tidak perlu ditindaklanjuti
+    const notifiable = (a) => Boolean(a.ownerUserId) && !a.involvesIndividual && isOpen(a.status) && a.approvalStatus === 'approved';
     async function notifyOwner(req, action) {
-      if (!mailer || !action.ownerUserId) return false;
+      if (!mailer || !notifiable(action)) return false;
       const u = await db.contact(req.tenantId, action.ownerUserId);
       if (!u || !u.email) return false;
       try {
@@ -349,7 +353,7 @@ module.exports = {
           text: [
             `Halo ${u.name || ''},`.replace(' ,', ','), '',
             'HR menugaskan satu tindakan perbaikan kepada Anda di ELGOS.',
-            `Kategori: ${{ sop: 'SOP', alat: 'Alat', sistem: 'Sistem', budaya: 'Budaya', lainnya: 'Lainnya' }[action.category] || action.category}.`,
+            `Kategori: ${CATEGORY_LABEL[action.category] || action.category}.`,
             action.dueDate ? `Tenggat: ${fmtDate(action.dueDate)}.` : '', '',
             'Buka Improvement Needs untuk melihat rinciannya, lalu perbarui statusnya: Mulai kerjakan, dan Tandai selesai dengan catatan serta tautan bukti.',
             appBaseUrl ? `${String(appBaseUrl).replace(/\/$/, '')}/ina` : '', '',
@@ -367,10 +371,16 @@ module.exports = {
     r.post('/actions/:id/suggestion', dashboard, workflow, wrap(async (req, res) => {
       const { action } = await loadAction(req, MANAGE);
       if (action.approvalStatus !== 'pending') throw conflict('ALREADY_APPROVED', 'Tindakan ini sudah disetujui');
+      if (action.status === 'rejected') throw conflict('REJECTED', 'Tindakan ini sudah ditolak. Buka lagi dulu bila ingin meminta saran.');
       const competencyName = action.competencyId ? await db.competencyName(req.tenantId, action.competencyId) : null;
       const sug = await suggester.suggest({ title: action.title, competencyName });
       await recordUsage(req, sug.usage);
-      if (!(await db.applySuggestion(req.tenantId, action.id, sug))) throw conflict('ALREADY_APPROVED', 'Tindakan ini baru saja disetujui');
+      // isian yang sudah HR ubah dari saran sebelumnya tidak ditimpa (spek 8, triase code review)
+      const overwrite = {
+        category: !action.suggestionSource || (action.category === action.suggestedCategory && (action.subLabel ?? null) === (action.suggestedSubLabel ?? null)),
+        action: !action.suggestionSource || action.actionText === action.suggestedAction,
+      };
+      if (!(await db.applySuggestion(req.tenantId, action.id, sug, overwrite))) throw conflict('ALREADY_APPROVED', 'Tindakan ini baru saja disetujui');
       await auditAction(req, 'update', action, { event: 'suggested', source: sug.source });
       res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }) });
     }));
@@ -406,6 +416,7 @@ module.exports = {
       const { action } = await loadAction(req, MANAGE);
       if (action.approvalStatus !== 'approved') throw conflict('NOT_APPROVED', 'Setujui tindakan ini dulu sebelum mengirim email');
       if (!action.ownerUserId) throw new HttpError(400, 'NO_OWNER', 'Tindakan ini belum punya pemilik');
+      if (!notifiable(action)) throw conflict('NOT_NOTIFIABLE', 'Tindakan ini menyangkut individu atau sudah ditutup, jadi tidak dikirim ke pemilik');
       const notified = await notifyOwner(req, action);
       await auditAction(req, 'update', action, { event: 'notified', notified });
       res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }), notified });

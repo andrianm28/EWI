@@ -247,7 +247,60 @@ run('PK-U5 alur Improvement Needs (Postgres)', () => {
   it('POST manual saat flag menyala dibuat pending dengan saran aturan', async () => {
     const r = await post('/actions', { title: 'Jadwal rapat mingguan sering bentrok' });
     expect(r.status).toBe(201);
-    expect(r.body.data).toMatchObject({ approvalStatus: 'pending', category: 'lainnya', subLabel: 'Perlu ditinjau HR' });
+    expect(r.body.data).toMatchObject({ approvalStatus: 'pending', category: 'lainnya', subLabel: 'Belum dikelompokkan' });
+  });
+
+  // ----- temuan code review (egm-codebase-details + mattpocock code-review), spek bagian 16 -----
+  it('pending yang ditolak bisa dibuka lagi; saran tidak menyentuh pending yang ditolak', async () => {
+    expect((await post(`/actions/${id.aGanda}/suggestion`, {})).body.error.code).toBe('REJECTED');
+    expect((await patch(`/actions/${id.aGanda}`, { status: 'new' })).status).toBe(200);
+    expect((await post(`/actions/${id.aGanda}/suggestion`, {})).status).toBe(200);
+  });
+
+  it('saran tidak menimpa kategori dan tindakan yang sudah HR ubah', async () => {
+    const r = await post('/actions', { title: 'Headset tim sering rusak', category: 'sistem' });
+    expect(r.body.data).toMatchObject({ category: 'sistem', actionText: 'Laporkan kendala sistem ke tim TI dan pantau sampai akses atau kinerjanya normal.' });
+    const s = await post(`/actions/${r.body.data.id}/suggestion`, {});
+    expect(s.status).toBe(200);
+    expect(s.body.data).toMatchObject({ category: 'sistem', actionText: r.body.data.actionText });
+    expect(s.body.data.suggestion).toMatchObject({ category: 'budaya', source: 'ai' });
+  });
+
+  it('tindakan menyangkut individu atau sudah ditutup: tanpa email saat disetujui atau ganti pemilik', async () => {
+    expect((await patch(`/actions/${id.aGanda}`, { involvesIndividual: true })).status).toBe(200);
+    mailer.sent.length = 0;
+    const r = await post(`/actions/${id.aGanda}/approve`, { category: 'alat', actionText: 'Ganti headset yang rusak.', dueDate: plusDays(5) });
+    expect([r.status, r.body.notified]).toEqual([200, false]);
+    const ch = await patch(`/actions/${id.aGanda}`, { ownerUserId: id.spv2 });
+    expect([ch.status, ch.body.notified]).toEqual([200, false]);
+    expect((await post(`/actions/${id.aGanda}/notify`, {})).body.error.code).toBe('NOT_NOTIFIABLE');
+    expect((await patch(`/actions/${id.aBudaya}`, { status: 'done' })).status).toBe(200);
+    const ch2 = await patch(`/actions/${id.aBudaya}`, { ownerUserId: id.spv2 });
+    expect([ch2.status, ch2.body.notified]).toEqual([200, false]);
+    expect(mailer.sent).toEqual([]);
+  });
+
+  it('HR menandai Selesai: penyelesaian tanpa catatan, HR tercatat sebagai penyelesai', async () => {
+    const a = await find(id.aBudaya);
+    expect(a.completion).toMatchObject({ note: null, evidenceUrl: null, completedByName: 'Nama hr' });
+  });
+
+  it('tenant lain: semua rute alur 404', async () => {
+    const asB = (m, path, body) => request(app)[m](`${BASE}${path}`).set(as('hrB')).send(body);
+    expect((await asB('get', `/actions/${id.aLain}`)).status).toBe(404);
+    expect((await asB('patch', `/actions/${id.aLain}`, { title: 'Ubah judul' })).status).toBe(404);
+    expect((await asB('post', `/actions/${id.aLain}/notify`, {})).status).toBe(404);
+    expect((await asB('post', `/actions/${id.aLain}/owner-status`, { status: 'in_progress' })).status).toBe(404);
+  });
+
+  it('setujui temuan yang persetujuan wawancaranya ditarik: 409 CONSENT_WITHDRAWN', async () => {
+    const ws = await stores.interviews.create(A.id, { projectId: projectA, submodule: 'tna', intervieweeId: id.staf });
+    f.beku = (await stores.tna.insertFinding(A.id, { projectId: projectA, userId: id.staf, sessionId: ws.id, category: 'non_training', title: 'Tim sering lembur', reviewStatus: 'approved' })).id;
+    expect((await handoff([f.beku])).status).toBe(200);
+    const aid = await actionOf(f.beku);
+    await db.query('UPDATE lna_interview_sessions SET consent_withdrawn_at = now() WHERE id = :id', { replacements: { id: ws.id } });
+    const r = await post(`/actions/${aid}/approve`, { category: 'budaya', actionText: 'Atur ulang beban kerja tim.', dueDate: plusDays(5) });
+    expect(r.body.error.code).toBe('CONSENT_WITHDRAWN');
   });
 
   it('flag dimatikan: pending tetap tidak bocor ke atasan berizin', async () => {

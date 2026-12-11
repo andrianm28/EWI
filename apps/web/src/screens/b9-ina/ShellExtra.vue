@@ -34,7 +34,7 @@ watch(() => route.name, refresh)
 <template>
   <aside v-if="assigned > 0 && route.name !== 'ina'" class="ina-extra" aria-label="Tindakan perbaikan untuk Anda" data-testid="ina-tugas">
     <span>{{ assigned }} tindakan perbaikan baru untuk Anda.</span>
-    <UiButton size="sm" :to="{ name: 'ina' }">Buka</UiButton>
+    <UiButton size="sm" :to="{ name: 'ina' }">Buka tindakan</UiButton>
   </aside>
   <aside v-if="pending > 0 && route.name !== 'ina-verifikasi'" class="ina-extra" aria-label="Verifikasi tindakan perbaikan" data-testid="ina-pengingat">
     <span>{{ pending }} verifikasi tindakan perbaikan menunggu jawaban Anda.</span>

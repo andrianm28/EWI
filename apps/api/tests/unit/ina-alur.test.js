@@ -48,7 +48,7 @@ describe('PK-U5 saran aturan', () => {
   it('tanpa kata kunci -> lainnya dengan sub-label, tidak pernah kosong (U-15)', () => {
     const s = ruleSuggestion('Beban kerja shift malam terlalu tinggi');
     expect(s.category).toBe('lainnya');
-    expect(s.subLabel).toBe('Perlu ditinjau HR');
+    expect(s.subLabel).toBe('Belum dikelompokkan');
     expect(s.action.length).toBeGreaterThan(10);
   });
 });

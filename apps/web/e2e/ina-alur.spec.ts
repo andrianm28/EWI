@@ -122,7 +122,7 @@ test('atasan: pengingat tindakan baru, Mulai kerjakan, Tandai selesai dengan cat
   await login(page, 'supervisor')
   const pengingat = page.getByTestId('ina-tugas')
   await expect(pengingat).toContainText('1 tindakan perbaikan baru untuk Anda')
-  await pengingat.getByRole('link', { name: 'Buka' }).click()
+  await pengingat.getByRole('link', { name: 'Buka tindakan' }).click()
   await expect(page).toHaveURL(/\/ina$/)
   await expect(page.getByTestId('ina-tugas')).toHaveCount(0)
   await expect(page.getByText('Atasan melihat tindakan yang ditugaskan kepadanya')).toBeVisible()
@@ -173,4 +173,34 @@ test('HR melihat penyelesaian: catatan, penyelesai, dan tautan bukti di tab baru
   await expect(link).toHaveAttribute('href', 'https://drive.google.com/notulen')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   await expect(link).toHaveAttribute('target', '_blank')
+})
+
+test('HR: tindakan pending yang ditolak bisa dibuka lagi; pemilik lama tetap tampil di tindakan yang disetujui', async ({ page }) => {
+  let ditolak: Record<string, unknown> = { ...structuredClone(PENDING), status: 'rejected' }
+  const lama = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: null, ownerUserId: 'u-x', ownerName: 'Mantan Atasan', ownerEligible: false }
+  let patchBody: Record<string, unknown> | null = null
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [ditolak, lama], kpis: KPIS, meta: { level: 'manage', hiddenIndividual: 0, pending: 1 } })
+    if (path === '/actions/a-1' && method === 'PATCH') {
+      patchBody = r.request().postDataJSON(); ditolak = { ...ditolak, status: 'new' }
+      return json(r, { data: ditolak })
+    }
+    if (/^\/actions\/a-\d$/.test(path)) return json(r, { data: { ...(path.endsWith('2') ? lama : ditolak), detail: null } })
+    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Aji', jobRoleName: null, canOwn: true }, { id: 'u-x', name: 'Mantan Atasan', jobRoleName: null, canOwn: false }] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina')
+  const table = page.getByRole('table', { name: 'Tindakan perbaikan' })
+  await expect(table.getByText('Perlu persetujuan')).toHaveCount(0)
+  await table.getByRole('button', { name: /Status Kerja sama antar shift kurang: Ditolak/ }).click()
+  await page.getByRole('menuitem', { name: 'Baru' }).click()
+  await expect.poll(() => patchBody).toEqual({ status: 'new' })
+  await expect(table.getByText('Perlu persetujuan')).toBeVisible()
+  // tindakan lama: pemilik yang perannya sudah berubah tidak terhapus diam-diam, dan tenggat kosong tidak menghalangi simpan
+  await table.getByRole('link', { name: 'Headset sering rusak' }).click()
+  const form = page.getByTestId('ina-form')
+  await expect(form.getByLabel('Pemilik')).toHaveValue('u-x')
 })
