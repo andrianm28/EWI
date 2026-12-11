@@ -68,9 +68,12 @@ function createLiStores(sequelize) {
      * Impor: upsert modul berdasarkan kode; butir, jabatan, dan kompetensi diganti dengan isi file.
      * Permintaan dan draf yang sudah ada tidak disentuh.
      * values: [{ code, name, level, stream, objective, jobRoleIds, competencyIds, items: [{ kind, text }] }]
+     * PK-U3 (Paket DACUM): `transaction` = jalankan di transaksi pemanggil; `additiveLinks` = tautan jabatan/kompetensi
+     * hanya ditambah, tautan modul ke jabatan lain dipertahankan (modul unik per tenant, bisa dipakai beberapa jabatan).
      */
-    async upsertModules(tenantId, values, { batchId = null } = {}) {
-      return tx(async (t) => {
+    async upsertModules(tenantId, values, { batchId = null, transaction = null, additiveLinks = false } = {}) {
+      const run = transaction ? (fn) => fn(transaction) : tx;
+      return run(async (t) => {
         let created = 0; let updated = 0; let items = 0;
         for (const v of values) {
           const [row] = await write(
@@ -85,8 +88,10 @@ function createLiStores(sequelize) {
           if (row.inserted) created += 1; else updated += 1;
           const rep = { tenantId, id: row.id };
           await write('DELETE FROM li_module_items WHERE tenant_id = :tenantId AND module_id = :id', rep, t);
-          await write('DELETE FROM li_module_job_roles WHERE tenant_id = :tenantId AND module_id = :id', rep, t);
-          await write('DELETE FROM li_module_competencies WHERE tenant_id = :tenantId AND module_id = :id', rep, t);
+          if (!additiveLinks) {
+            await write('DELETE FROM li_module_job_roles WHERE tenant_id = :tenantId AND module_id = :id', rep, t);
+            await write('DELETE FROM li_module_competencies WHERE tenant_id = :tenantId AND module_id = :id', rep, t);
+          }
           for (const [position, it] of (v.items || []).entries()) {
             await write('INSERT INTO li_module_items (tenant_id, module_id, kind, text, position) VALUES (:tenantId, :id, :kind, :text, :position)',
               { ...rep, kind: it.kind, text: it.text, position }, t);

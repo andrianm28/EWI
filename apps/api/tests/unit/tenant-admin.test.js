@@ -26,11 +26,12 @@ describe('Gerbang impor Admin Tenant (B11)', () => {
     return app;
   }
 
-  it('hanya jenis kamus (dna) dan kinerja (tna) yang dibuka', async () => {
+  it('PK-U4 (D4): semua jenis submodul dibuka di layar admin; jenis dari submodul lain tetap 404', async () => {
     const app = makeApp();
-    expect((await request(app).get('/imports/dna/templates')).body.data.map((k) => k.key)).toEqual(['dna_competencies']);
-    expect((await request(app).get('/imports/tna/templates')).body.data.map((k) => k.key)).toEqual(['tna_performance']);
-    expect((await request(app).get('/imports/dna/templates/employees.csv')).status).toBe(404);
+    expect((await request(app).get('/imports/dna/templates')).body.data.map((k) => k.key)).toEqual(['dna_job_levels', 'employees', 'dna_competencies', 'dna_completions', 'dna_results', 'catalog_courses', 'catalog_completions']);
+    expect((await request(app).get('/imports/tna/templates')).body.data.map((k) => k.key)).toEqual(['employees', 'tna_performance', 'catalog_courses', 'catalog_completions']);
+    expect((await request(app).get('/imports/dna/templates/employees.csv')).status).toBe(200);
+    expect((await request(app).get('/imports/dna/templates/tna_performance.csv')).status).toBe(404);
   });
 
   it('tanpa entitlement atau saat kill switch modul aktif: ditolak', async () => {

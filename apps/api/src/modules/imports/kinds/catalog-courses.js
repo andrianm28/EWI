@@ -22,6 +22,8 @@ module.exports = {
   label: 'Katalog course',
   description: 'Daftar course LMS (Moodle atau EliteMentor) dan kompetensi yang dilatihnya. Dipakai rencana training untuk menunjuk course.',
   submodules: ['tna', 'dna'],
+  // PK-U4: konfigurasi, boleh diimpor Super Admin
+  configData: true,
   fields: [
     { key: 'courseRef', header: 'Kode Course', required: true, aliases: ['id course', 'course id', 'shortname', 'short name', 'kode', 'kode kursus', 'idnumber', 'id number'], example: 'SDL1-101', help: 'Kode unik course di LMS (shortname Moodle atau kode modul EliteMentor).' },
     { key: 'title', header: 'Judul Course', required: true, aliases: ['nama course', 'fullname', 'full name', 'judul', 'nama kursus', 'course name', 'course'], example: 'Membaca SLA dan Kontrak Layanan' },

@@ -24,20 +24,33 @@ async function tampilan(U, label) {
   await U.page.waitForTimeout(800)
 }
 
-/** Panel impor HR (ImportPanel: /m/dna, Kelola TNA). Harapan: "N baris valid" lalu "N baris disimpan". */
-async function impor(U, jenis, file, { baris } = {}) {
+/**
+ * PK-U4 (D4): semua impor di Admin › Impor data & integrasi, satu langkah per jenis (`langkah-<kind>`).
+ * Buka langkah lewat alamat #impor-<kind> (lipatan terbuka otomatis), isi isian tambahan, pilih berkas, Periksa, Simpan.
+ */
+async function imporAdmin(U, kind, file, { baris, jabatan } = {}) {
   const p = U.page
-  const pilih = p.getByLabel('Jenis data').filter({ visible: true }).first()
-  if (!(await pilih.count())) { U.gagal(`isian Jenis data tidak ada (impor ${jenis})`); return false }
-  await pilih.selectOption({ label: jenis })
-  await p.getByLabel('File (.xlsx atau .csv)').filter({ visible: true }).first().setInputFiles(file)
-  return periksaSimpan(U, jenis, baris)
+  await U.ke(`/admin/impor#impor-${kind}`)
+  const langkah = p.getByTestId(`langkah-${kind}`)
+  if (!(await langkah.waitFor({ timeout: 8000 }).then(() => true, () => false))) { U.gagal(`langkah impor ${kind} tidak ada di Admin`); return false }
+  const lipat = langkah.locator('details')
+  if ((await lipat.getAttribute('open')) === null) await U.klik(lipat.locator('summary'))
+  if (jabatan) await langkah.getByLabel('Impor kamus untuk jabatan').selectOption({ label: jabatan })
+  await langkah.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles(file)
+  return periksaSimpan(U, kind, baris, langkah)
 }
 
-async function periksaSimpan(U, jenis, baris) {
+/** Jalankan langkah di tampilan Admin, lalu selalu kembali ke HR: runner menyimpan token terakhir untuk kasus uat-hr berikutnya. */
+async function diAdmin(U, fn) {
+  await U.ke('/dashboard') // pengalih Tampilan ada di top bar halaman yang sudah dimuat
+  await tampilan(U, 'Admin')
+  try { await fn() } finally { await tampilan(U, 'HR / L&D') }
+}
+
+async function periksaSimpan(U, jenis, baris, wadah = U.page) {
   const p = U.page
-  await U.klik(p.getByRole('button', { name: 'Periksa', exact: true }).filter({ visible: true }))
-  const simpan = p.getByRole('button', { name: /^Simpan \d+ baris/ }).filter({ visible: true })
+  await U.klik(wadah.getByRole('button', { name: 'Periksa', exact: true }).filter({ visible: true }))
+  const simpan = wadah.getByRole('button', { name: /^Simpan \d+ baris/ }).filter({ visible: true })
   const ada = await simpan.first().waitFor({ timeout: 8000 }).then(() => true, () => false)
   if (!ada) {
     const galat = await p.locator('[role=alert], .el-error-summary, table').filter({ visible: true }).allInnerTexts().catch(() => [])
@@ -47,30 +60,36 @@ async function periksaSimpan(U, jenis, baris) {
   const label = await simpan.first().innerText()
   if (baris !== undefined) U.harap(label.includes(`Simpan ${baris} baris`), `impor ${jenis}: "${label.trim()}" = Simpan ${baris} baris`)
   await U.klik(simpan)
-  const ok = await p.getByText(/baris disimpan/).filter({ visible: true }).first().waitFor({ timeout: 10000 }).then(() => true, () => false)
+  const ok = await wadah.getByText(/baris disimpan/).filter({ visible: true }).first().waitFor({ timeout: 10000 }).then(() => true, () => false)
   U.harap(ok, `impor ${jenis}: muncul "N baris disimpan"`)
   return ok
 }
 
-const UAT_1A = { ...dasar, id: 'UAT-1a', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'hr--dna-impor',
-  judul: 'Fungsi 1a: jenjang & program, kamus DACUM per jabatan (Admin), sahkan kamus',
+// PK-U3 (11 Des, keputusan D1): jenjang + kamus + job function + modul masuk lewat satu Paket DACUM di Admin.
+const UAT_1A = { ...dasar, id: 'UAT-1a', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'adm--paket-dacum',
+  judul: 'Fungsi 1a: unggah Paket DACUM di Admin (jabatan, jenjang, job function, kamus, modul), sahkan kamus',
   prasyarat: 'DB kosong (seed-uat-kosong); login hr@uat.test (HR + Admin)',
-  langkah: ['HR: /m/dna, Jenis data Jenjang & program, Periksa, Simpan', 'Ganti Tampilan ke Admin, Impor data & integrasi, kartu 1. Model kompetensi, Impor berkas, pilih jabatan, berkas kamus, Periksa, Simpan',
+  langkah: ['Ganti Tampilan ke Admin, Impor data & integrasi, kartu 1. Model kompetensi, Unggah Paket DACUM, periksa pratinjau, Simpan paket',
     'Ganti Tampilan ke HR / L&D, Developmental Needs, Buka kamus kompetensi, Sahkan kamus', 'Dashboard tidak lagi menulis "menunggu persetujuan HR"'],
-  harapan: 'Jabatan + 2 jenjang terbentuk; 9 baris kamus (termasuk 1 kompetensi per jenjang dan 2 inti berjabatan) tersimpan; semua kompetensi disahkan (T2).',
+  harapan: 'Jabatan + 2 jenjang + 2 job function + 9 kompetensi (termasuk 1 kompetensi per jenjang dan 2 inti berjabatan) + 2 modul tersimpan dari satu berkas; semua kompetensi disahkan (T2).',
   async jalan(U) {
     const b = await berkas()
-    await U.ke('/m/dna')
-    await impor(U, 'Jenjang & program', b.jenjang, { baris: 2 })
+    await U.ke('/dna') // pemilih Tampilan ada di top bar halaman yang sudah termuat
     await tampilan(U, 'Admin')
     // Selalu kembali ke HR walau langkah Admin gagal: runner menyimpan token terakhir untuk kasus uat-hr berikutnya
     try {
       await U.ke('/admin/impor')
-      const kartu = U.page.locator('details').filter({ has: U.page.getByText('model kompetensi') }).first()
-      await U.klik(kartu.locator('summary'))
-      await kartu.getByLabel('Impor kamus untuk jabatan').selectOption({ label: JABATAN })
-      await kartu.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles(b.kamus)
-      await periksaSimpan(U, 'Kamus kompetensi (Admin)', 9)
+      const panel = U.page.getByTestId('dacum-paket')
+      await panel.getByTestId('dacum-paket-berkas').setInputFiles(b.paket)
+      const pratinjau = U.page.getByTestId('dacum-pratinjau')
+      const ada = await pratinjau.waitFor({ timeout: 10000 }).then(() => true, () => false)
+      U.harap(ada, 'Pratinjau Paket DACUM muncul')
+      if (ada) {
+        const teks = (await pratinjau.innerText()).replace(/\s+/g, ' ')
+        U.harap(/9 kompetensi akan menunggu Sahkan HR/.test(teks), `pratinjau: 9 kompetensi menunggu Sahkan HR (${teks.slice(0, 200)})`)
+        await U.klik(pratinjau.getByRole('button', { name: 'Simpan paket' }))
+        await U.ada(/Paket DACUM tersimpan: 9 kompetensi, 2 modul/, 'Paket DACUM tersimpan: 9 kompetensi, 2 modul')
+      }
     } finally {
       await tampilan(U, 'HR / L&D')
     }
@@ -83,39 +102,65 @@ const UAT_1A = { ...dasar, id: 'UAT-1a', peran: HR, akun: 'uat-hr', modul: 'Impo
     U.harap(!(await U.page.getByText(/menunggu persetujuan HR/).filter({ visible: true }).count()), 'Dashboard tidak lagi menulis "Kamus kompetensi menunggu persetujuan HR" (T2)')
   } }
 
-const UAT_1B = { ...dasar, id: 'UAT-1b', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'hr--tna-kelola',
+// PK-U3: Ubah DACUM mentah (form ETA sintetis, tanpa AI) ke jabatan lain; dijalankan terakhir supaya tidak mengubah data kasus lain.
+const UAT_1A_UBAH = { ...dasar, id: 'UAT-1a-ubah', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'adm--ubah-dacum', prioritas: 'P1',
+  judul: 'Fungsi 1a: Ubah DACUM mentah (form ETA) di Admin, pratinjau, simpan',
+  prasyarat: 'UAT-1a', langkah: ['Ganti Tampilan ke Admin, Impor data & integrasi, Ubah DACUM mentah, ketik jabatan tujuan, pilih berkas DACUM', 'Pratinjau "Dikenali sebagai form DACUM ETA", Simpan paket'],
+  harapan: 'Form DACUM ETA dikenali tanpa AI; jabatan baru dengan 2 kompetensi dan 2 modul tersimpan.',
+  async jalan(U) {
+    const b = await berkas()
+    await U.ke('/dna') // pemilih Tampilan ada di top bar halaman yang sudah termuat
+    await tampilan(U, 'Admin')
+    try {
+      await U.ke('/admin/impor')
+      const panel = U.page.getByTestId('dacum-paket')
+      await U.klik(panel.getByText('Ubah DACUM mentah'))
+      await panel.getByLabel('Jabatan tujuan').fill('Service Delivery Uji Ubah DACUM')
+      await panel.getByTestId('dacum-mentah-berkas').setInputFiles(b.dacumEta)
+      const pratinjau = U.page.getByTestId('dacum-pratinjau')
+      const ada = await pratinjau.waitFor({ timeout: 20000 }).then(() => true, () => false)
+      U.harap(ada, 'Pratinjau hasil Ubah DACUM muncul')
+      if (ada) {
+        await U.ada(/Dikenali sebagai form DACUM ETA/, 'Dikenali sebagai form DACUM ETA (tanpa AI)')
+        await U.klik(pratinjau.getByRole('button', { name: 'Simpan paket' }))
+        await U.ada(/Paket DACUM tersimpan: 2 kompetensi, 2 modul/, 'Paket DACUM tersimpan: 2 kompetensi, 2 modul')
+      }
+    } finally {
+      await tampilan(U, 'HR / L&D')
+    }
+  } }
+
+const UAT_1B = { ...dasar, id: 'UAT-1b', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'admin--impor-katalog',
   judul: 'Fungsi 1b: katalog modul Pareto dengan kolom LMS (EliteMentor + Moodle)',
-  prasyarat: 'UAT-1a', langkah: ['Training Needs > Kelola TNA', 'Jenis data Katalog course, berkas katalog, Periksa, Simpan'],
+  prasyarat: 'UAT-1a', langkah: ['Tampilan Admin, Impor data & integrasi, langkah 2.1 Katalog course, berkas katalog, Periksa, Simpan'],
   harapan: '3 course tersimpan, 2 di LMS elitementor (T5).',
   async jalan(U) {
     const b = await berkas()
-    await U.ke('/tna/kelola')
-    await impor(U, 'Katalog course', b.katalog, { baris: 3 })
+    await diAdmin(U, () => imporAdmin(U, 'catalog_courses', b.katalog, { baris: 3 }))
   } }
 
-const UAT_1C = { ...dasar, id: 'UAT-1c', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'hr--tna-kelola',
+const UAT_1C = { ...dasar, id: 'UAT-1c', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'admin--impor-karyawan',
   judul: 'Fungsi 1c: data karyawan tim lalu hasil DNA manual (kamus per jenjang)',
-  prasyarat: 'UAT-1b', langkah: ['Kelola TNA: Data karyawan & posisi', '/m/dna: Hasil DNA manual (gap)'],
+  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Hasil DNA manual'],
   harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor DNA tersimpan walau satu kompetensi punya baris per jenjang (T4).',
   async jalan(U) {
     const b = await berkas()
-    await U.ke('/tna/kelola')
-    await impor(U, 'Data karyawan & posisi', b.karyawan, { baris: 3 })
-    await U.ke('/m/dna')
-    await impor(U, 'Hasil DNA manual (gap)', b.dna, { baris: 16 })
+    await diAdmin(U, async () => {
+      await imporAdmin(U, 'employees', b.karyawan, { baris: 3 })
+      await imporAdmin(U, 'dna_results', b.dna, { baris: 16 })
+    })
   } }
 
-const UAT_1D = { ...dasar, id: 'UAT-1d', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'hr--tna-kelola',
+const UAT_1D = { ...dasar, id: 'UAT-1d', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'admin--impor-kinerja',
   judul: 'Fungsi 1d: kinerja OKR, KPI, SLA',
-  prasyarat: 'UAT-1c', langkah: ['Kelola TNA: Kinerja KPI/OKR/SLA, Periksa, Simpan', '/m/dna: Status lulus program (prasyarat fungsi 8)'],
+  prasyarat: 'UAT-1c', langkah: ['Tampilan Admin: langkah 4.1 Kinerja KPI/OKR/SLA, Periksa, Simpan', 'Langkah 5.2 Status lulus program (prasyarat fungsi 8)'],
   harapan: '6 baris kinerja dan 2 status lulus program tersimpan.',
   async jalan(U) {
     const b = await berkas()
-    await U.ke('/tna/kelola')
-    await impor(U, 'Kinerja KPI/OKR/SLA', b.kinerja, { baris: 6 })
-    // Prasyarat fungsi 8 (panduan): HR mengimpor Status lulus program di /m/dna
-    await U.ke('/m/dna')
-    await impor(U, 'Status lulus program', b.lulus, { baris: 2 })
+    await diAdmin(U, async () => {
+      await imporAdmin(U, 'tna_performance', b.kinerja, { baris: 6 })
+      await imporAdmin(U, 'dna_completions', b.lulus, { baris: 2 })
+    })
   } }
 
 
@@ -332,4 +377,4 @@ const UAT_8B = { ...dasar, id: 'UAT-8b', peran: HR, akun: 'uat-hr', modul: 'Care
     await U.ada(baris.getByText(/Disetujui/), 'kolom HR Disetujui tanpa muat ulang (T9)')
   } }
 
-export const KASUS_UAT = [UAT_1A, UAT_1B, UAT_1C, UAT_1D, UAT_2A, UAT_2B, UAT_3, UAT_4, UAT_5A, UAT_5B, UAT_6A, UAT_6B, UAT_7, UAT_8A, UAT_8B]
+export const KASUS_UAT = [UAT_1A, UAT_1B, UAT_1C, UAT_1D, UAT_2A, UAT_2B, UAT_3, UAT_4, UAT_5A, UAT_5B, UAT_6A, UAT_6B, UAT_7, UAT_8A, UAT_8B, UAT_1A_UBAH]

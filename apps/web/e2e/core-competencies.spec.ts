@@ -164,6 +164,11 @@ test('HR: tab Corporate Values menampilkan laporan program agregat dan gap per n
   const values = page.getByTestId('cc-req-values')
   await expect(values.getByText('Nilai dengan gap terbesar')).toBeVisible()
   await expect(values.getByRole('progressbar', { name: 'Kesiapan Committed' })).toHaveAttribute('aria-valuenow', '75')
+  // PK-U4 (D4): impor hasil per karyawan tidak lagi di halaman ini; tombolnya mengarahkan ke Admin
+  await program.getByRole('button', { name: 'Impor hasil per karyawan' }).click()
+  await expect(page.getByTestId('cc-program')).toContainText('dilakukan di Admin › Impor data & integrasi')
+  await expect(page.getByTestId('kelola-data-admin')).toContainText('Data diimpor oleh Admin tenant')
+  await expect(page.getByLabel('Berkas (.xlsx atau .csv)')).toHaveCount(0)
 })
 
 test('HR: tab Wawancara AI menugaskan pimpinan yang belum ditugaskan', async ({ page }) => {

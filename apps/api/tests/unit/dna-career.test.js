@@ -33,6 +33,18 @@ describe('B16 pencapaian OKR (C2)', () => {
     // nama sama di jenis berbeda dihitung dua baris, bukan saling menimpa
     expect(okr([rec({ metricType: 'okr', name: 'X', actual: 100 }), rec({ metricType: 'kpi', name: 'X', actual: 50 })]).count).toBe(2);
   });
+  it('PK-U7 (D2): berkas OKR saja dihitung dengan default tiga jenis, tanpa mensyaratkan KPI/SLA', () => {
+    const onlyOkr = [rec({ name: 'a', actual: 90, period: '2026-Q1' }), rec({ name: 'b', actual: 60, period: '2026-Q1' })];
+    expect(okr(onlyOkr)).toEqual({ achievement: 75, period: '2026-Q1', count: 2 });
+    expect(okr(onlyOkr, ['okr', 'kpi', 'sla'])).toEqual({ achievement: 75, period: '2026-Q1', count: 2 });
+  });
+  it('PK-U7: tiap jenis memakai periodenya sendiri (OKR kuartal, KPI bulan); kuartal terbaru menang', () => {
+    const rows = [
+      rec({ name: 'a', actual: 50, period: '2025-Q4' }), rec({ name: 'a', actual: 100, period: '2026-Q1' }),
+      rec({ metricType: 'kpi', name: 'k', actual: 80, period: '2026-11' }),
+    ];
+    expect(okr(rows)).toMatchObject({ achievement: 90, count: 2 });
+  });
   it('periode terbesar yang dipakai; baris tanpa periode hanya bila tidak ada yang berperiode', () => {
     expect(okr([rec({ period: '2026-10', actual: 50 }), rec({ period: '2026-11', actual: 85 })])).toMatchObject({ achievement: 85, period: '2026-11' });
     expect(okr([rec({ period: null, actual: 50 }), rec({ period: '2026-09', actual: 85 })]).achievement).toBe(85);

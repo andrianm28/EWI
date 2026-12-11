@@ -8,7 +8,7 @@ import { useSessionStore } from '@/stores/session'
 import { EMPTY, UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiField, UiNote, UiTabs, type UiColumn } from '@/ui'
 import { lim, type CompetencyRow, type Indicator, type Overview, type PlanSummary, type QueueRow } from './api'
 import { COVERAGE, PITFALLS, PRINCIPLE, QUESTIONS, QUEUE_STATUS, STRENGTH, VERDICT, WINDOW, score, tanggal, targetText, todayJakarta, withUnit } from './labels'
-import ImportPanel from '@/components/ImportPanel.vue'
+import KelolaDataAdmin from '@/components/KelolaDataAdmin.vue'
 import PlanForm from './PlanForm.vue'
 import ReinterviewResult from './ReinterviewResult.vue'
 import './lim.css'
@@ -66,7 +66,6 @@ async function preFromDna() {
     await loadOverview()
   } catch (e) { error.value = msg(e, 'Skor pre tidak bisa diisi') } finally { busy.value = false }
 }
-const currentPlan = computed(() => (plans.value ?? []).filter((p) => p.id === planId.value).map((p) => ({ id: p.id, name: p.title })))
 
 const pending = computed(() => (queue.value ?? []).filter((r) => r.status === 'none' && (r.window === 'due' || r.window === 'late')))
 async function schedule(userIds: string[], when: string | null) {
@@ -207,7 +206,8 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
             <p class="el-muted lim-small">Mengisi skor pre yang masih kosong dari asesmen DNA terakhir sebelum karyawan mulai belajar (level × 25). Skor yang sudah diisi tidak ditimpa.</p>
             <UiButton variant="tonal" size="sm" :disabled="busy" @click="preFromDna">Isi pre dari asesmen DNA</UiButton>
           </UiCard>
-          <ImportPanel submodule="lim" :plans="currentPlan" class="lim-gap" @imported="loadOverview" />
+          <!-- PK-U4 (D4): skor pre/post/kinerja per karyawan diimpor di Admin › Impor data & integrasi (langkah 6.2) -->
+          <KelolaDataAdmin target="impor-lim_measurements" />
         </details>
       </div>
 

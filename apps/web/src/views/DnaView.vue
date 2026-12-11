@@ -2,10 +2,10 @@
 // DNA: dashboard karier & gap kompetensi. Learner melihat dirinya, atasan timnya, HR semua (RG-3).
 // Saran kandidat promosi hanya dikirim API untuk HR (RG-1e masih terbuka untuk atasan).
 // Cadence 11 Nov (C2): di POC, hasil DNA berasal dari wawancara manual yang diimpor HR; wawancara AI di balik flag dna.ai_interview.
-// R3-3: impor lewat file XLSX/CSV dengan pemetaan kolom (ImportPanel).
+// PK-U4 (D4): impor tidak lagi di sini; semua impor di Admin › Impor data & integrasi (KelolaDataAdmin).
 import { computed, onMounted, ref } from 'vue'
 import AppShell from '@/components/AppShell.vue'
-import ImportPanel from '@/components/ImportPanel.vue'
+import KelolaDataAdmin from '@/components/KelolaDataAdmin.vue'
 import { ASSESSMENT_SOURCE_LABEL, lna, TIER_LABEL, type EmployeeDetail, type EmployeeProfile, type Session } from '@/api/lna'
 import { useSessionStore } from '@/stores/session'
 
@@ -40,13 +40,6 @@ onMounted(async () => {
   try { await load() } catch (e) { error.value = (e as Error).message } finally { loading.value = false }
 })
 
-// R3-3: setelah impor (karyawan, kamus, status lulus, hasil DNA) dashboard dimuat ulang
-async function onImported() {
-  error.value = ''
-  detail.value = null
-  try { await load() } catch (e) { error.value = (e as Error).message }
-}
-
 const tier = (t: string | null | undefined) => (t ? TIER_LABEL[t] ?? t : '-')
 const pct = (n: number | null) => (n == null ? 'Belum dinilai' : `${n}%`)
 </script>
@@ -75,7 +68,7 @@ const pct = (n: number | null) => (n == null ? 'Belum dinilai' : `${n}%`)
       </div>
     </section>
 
-    <ImportPanel v-if="isHr" submodule="dna" class="mt-4" @imported="onImported" />
+    <KelolaDataAdmin v-if="isHr" target="cfg-kamus" />
 
     <section v-if="!isLearner && people.length" class="mt-4 overflow-x-auto rounded-lg border bg-white">
       <table class="w-full text-sm" data-testid="dna-table">
