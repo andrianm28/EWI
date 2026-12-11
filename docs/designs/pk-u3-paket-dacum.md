@@ -76,8 +76,8 @@ manual). Lembar `Petunjuk` dan lembar lain diabaikan. Kolom * wajib. Batas: berk
 | `Jabatan` (`job role`) | Job Role*, Divisi, Deskripsi | Tepat satu baris. Nama ≤ 255. |
 | `Jenjang` (`level`) | Jenjang*, Urutan, Program Wajib | 1..n baris (template dan Ubah DACUM: 3, Junior/Senior/Lead). Nama ≤ 64, unik. Urutan mulai 1; kosong = urutan baris. |
 | `Job Function` (`jf`, `fungsi kerja`) | No*, Job Function* | Opsional. No 1–999 unik, nama ≤ 255 unik. |
-| `Kamus` (`kamus kompetensi`) | Kode*, Kompetensi*, Jenis, Rumpun, Level Program, Jenjang, Definisi, Indikator, Skor Minimal, Kepentingan, Tahap, Job Function | Satu baris = satu kompetensi. Kode ≤ 32 karakter, unik di paket (tanpa huruf besar/kecil). Jenis `jabatan` (default) atau `inti` (inti yang terikat jabatan ini). Jenjang harus ada di lembar Jenjang atau jabatan. Tahap hanya dibaca bila flag `tna.stage_lag` menyala. Job Function = nomor di lembar JF atau JF jabatan. Skor 0–4 (3), Kepentingan 1–5 (3). Aturan nilai sama dengan impor Kamus (fungsi validasi dibagi pakai). |
-| `Modul` (`library modul`, `ksa`) | Kode Modul*, Tipe Butir*, Butir*, Nama Modul, Level, Rumpun, Tujuan | Satu baris = satu butir K/S/A. Bila Kode Modul = Kode di Kamus: kolom kosong diisi dari kamus (Nama = Kompetensi, Level = Level Program, Rumpun, Tujuan = Definisi) dan modul ditautkan ke kompetensi itu (U-20). Kode lain wajib Nama + Level di baris pertamanya. Level kosong di keduanya = galat. Validasi per modul memakai `checkGroup` impor Library modul. |
+| `Kamus` (`kamus kompetensi`) | Kode*, Kompetensi*, Jenis, Rumpun, Level Program, Jenjang, Definisi, Indikator, Skor Minimal, Kepentingan, Tahap, Job Function | Satu baris = satu kompetensi. Kode ≤ 32 karakter, unik di paket (tanpa huruf besar/kecil). Jenis `jabatan` (default) atau `inti` (inti yang terikat jabatan ini). Jenjang harus ada di lembar Jenjang atau jabatan. Tahap hanya dibaca bila flag `tna.stage_lag` menyala. Job Function = nomor di lembar JF atau JF jabatan. Skor 0–4 (3), Kepentingan 1–5 (3). Aturan nilai sama dengan impor Kamus (drift: yang dibagi pakai = daftar pilihan `CHOICES`; pemeriksaan ditulis ulang dengan pesan sama, ekstraksi validator bersama = tindak lanjut). |
+| `Modul` (`library modul`, `ksa`) | Kode Modul*, Tipe Butir*, Butir*, Nama Modul, Level, Rumpun, Tujuan | Satu baris = satu butir K/S/A. Bila Kode Modul = Kode di Kamus: kolom kosong diisi dari kamus (Nama = Kompetensi, Level = Level Program, Rumpun, Tujuan = Definisi) dan modul ditautkan ke kompetensi itu (U-20). Kode lain wajib Nama + Level di baris pertamanya. Level kosong di keduanya = galat. Validasi per modul mengikuti aturan `checkGroup` impor Library modul (drift: disalin, bukan dipanggil). |
 
 Template `GET /template.xlsx`: lima lembar + `Petunjuk`, contoh sintetis (bukan data Elitery).
 
@@ -106,19 +106,21 @@ Modul `apps/api/src/modules/dacum/`:
 
 - `workbook.js`: `readSheets(buffer)` → `[{ name, grid: [{ n, vals }] }]` semua lembar (pengaman ukuran parser lama,
   diekstrak dari `imports/parse.js`; `parseUpload` tidak berubah perilakunya), sel gabungan diisi ke kanan/bawah untuk
-  pengenal ETA; `tableOf(grid)` → `{ headers, rows }` (judul kembar = galat lembar); `writePackage(pkg)` → buffer xlsx
-  (string apa adanya, tidak pernah rumus; sel berawalan `= + - @` diberi format Teks `@` supaya nilainya tetap sama saat dibaca ulang dan Excel tidak menganggapnya rumus saat disunting) [drift implementasi: semula apostrof, yang mengubah nilai].
+  pengenal ETA; `writePackage(pkg)` → buffer xlsx
+  (string apa adanya, tidak pernah rumus; sel berawalan `= + - @` diberi format Teks `@` supaya nilainya tetap sama saat dibaca ulang dan Excel tidak menganggapnya rumus saat disunting) [drift implementasi: semula apostrof, yang mengubah nilai];
+  `writeSheets(sheets)` → buffer xlsx lembar mentah apa adanya (unduh workbook hasil Ubah DACUM, termasuk baris bergalat).
+  [drift: `tableOf(grid)` → `{ headers, rows }` (judul kembar = galat lembar) ada di `package.js`.]
 - `package.js` (murni): `readPackage(sheets, { stageLag })` → `{ pkg, errors }`; `planPackage(pkg, snapshot)` →
   `{ plan, summary, errors, warnings, sample }`. Tipe di bagian 6.1.
 - `eta-format.js` (murni): `recognizeEta(sheets, { jobRole })` → `Package | null` (bagian 6.2).
-- `convert.js`: `convertDacum({ buffer, filename, jobRole, ai, agentOn })` → `{ method: 'eta'|'ai', pkg, usage }`.
+- `convert.js`: `convertDacum({ buffer, jobRole, ai, agentOn, onUsage })` → `{ method: 'eta'|'ai', pkg, sheets, usage }`; pencatatan biaya best-effort (gagal catat tidak membuang hasil AI).
   Keluaran AI dan ETA lewat `writePackage` → `readSheets` → `readPackage` (satu jalur validasi). Jabatan di paket selalu
   ditimpa `jobRole` pilihan pengguna (keluaran AI tidak dipercaya menentukan jabatan).
 - `jobs.js`: tugas konversi di memori proses: `start(key, fn)`, `get(key, id)`; id UUID acak; kunci = tenant + pengguna;
   kedaluwarsa 30 menit (dibersihkan saat diakses); maksimal 1 tugas berjalan per tenant dan 2 di seluruh proses (409
   `CONVERT_BUSY`); buffer dibuang setelah selesai; jam disuntikkan untuk test.
   [⏳ DITERIMA: restart API menghapus tugas berjalan; satu instance API. Test unit.]
-- `routes.js`: `dacumRouter({ stores, audit, flags, entitlements, ai, mount: 'hr'|'admin' })`.
+- `routes.js`: `dacumRouter({ stores, audit, flags, entitlements, guard, ai, aiConfig, jobs })` (drift: `guard` menggantikan `mount`; dipasang di `/dna/dacum-package` dan `/tenant-admin/dacum-package`).
 
 ### 6.1 Tipe
 
@@ -133,7 +135,7 @@ Modul `apps/api/src/modules/dacum/`:
 // Snapshot (stores.dacum.snapshot)
 { jobRole: { id, name, division, description, levels: [{ id, name, levelOrder, requiredProgramTier }] } | null,
   jobFunctions: [{ id, order, name }], competencies: [{ id, code, name, kind, careerLevelId, definition, indicators,
-  requiredScore, importance, stream, programTier, stage, assessed }], otherCodes: Set,  // kode kompetensi lain di jabatan
+  requiredScore, importance, stream, programTier, stage, assessed }], 
   modules: Map(code -> { id, jobRoles: [{ id, name }] }) }
 // Plan (dijalankan applyPlan berurutan; ref = kunci entitas yang dibuat di transaksi yang sama)
 { jobRole: { create: {...} } | { id },
@@ -236,7 +238,7 @@ menjadi langkah 1 di layarnya. Rute HR `/api/dna/dacum-package` tetap dipasang (
 ## 9. Flag dan staging
 
 Flag baru default mati: `dna.dacum_package` (paket + jalur ETA), `dna.dacum_agent` (jalur AI). `seed-uat-kosong.js`
-menyalakan keduanya. Staging uji ulang: nyalakan lewat konsol Super Admin; agen butuh `AI_PROVIDER=bedrock`, bila
+menyalakan `dna.dacum_package` saja (drift: agen butuh Bedrock; regresi memakai stub sehingga jalur AI diuji di unit/integrasi). Urutan deploy: migrasi `20261211000100` sebelum menyalakan `dna.dacum_agent`. Staging uji ulang: nyalakan lewat konsol Super Admin; agen butuh `AI_PROVIDER=bedrock`, bila
 belum siap jalur ETA tetap jalan untuk DACUM v2.1.
 
 ## 10. Aturan yang dirujuk
@@ -253,7 +255,7 @@ jenjang di tengah = galat, urutan lama berbeda = galat, Program Wajib berubah, J
 cocok kode + kolom berubah = update + peringatan, cocok nama mengisi kode, jenjang berbeda = galat, paket sama dua kali
 = semua sama, modul dipakai jabatan lain = peringatan, LI tidak aktif = galat), `dacum-eta-format.test.js` (DACUM
 sintetis layout ETA dibuat di test; berkas lain → null), `dacum-convert.test.js` (ETA tanpa AI, agen mati, AI palsu
-rusak → galat, jabatan ditimpa, batas teks), `dacum-jobs.test.js` (kedaluwarsa, batas, pemilik), Bedrock `convertDacum`
+rusak → galat, jabatan ditimpa, batas teks), tugas `jobs.js` di `dacum-convert.test.js` (kedaluwarsa, batas, pemilik), Bedrock `convertDacum`
 dengan klien palsu (prompt, parse, max_tokens tanpa coba ulang, usage).
 
 Integrasi Postgres (`apps/api/tests/integration/dacum-package.test.js`): unggah → pratinjau → simpan jabatan baru
@@ -274,7 +276,7 @@ konversi tangan UAT (48 kompetensi, 8 JF, 48 modul, 194 butir). Berkas asli tida
 ## 12. Daftar perubahan
 
 - [x] `docs/adr/0005-paket-dacum.md` (baru), `CONTEXT.md` (istilah bagian 3)
-- [x] `apps/api/src/modules/imports/parse.js` (ekstrak pembaca lembar), `kinds/competencies.js` + `kinds/li-modules.js` (ekspor validasi bersama)
+- [x] `apps/api/src/modules/imports/parse.js` (ekstrak pembaca lembar), `kinds/competencies.js` + `kinds/li-modules.js` (ekspor `CHOICES`)
 - [x] `apps/api/src/modules/dacum/{workbook,package,eta-format,convert,jobs,apply,routes}.js`
 - [x] `apps/api/src/db/lna-stores.js`, `db/li-stores.js` (opsi transaksi + metode baru), `db/dacum-stores.js`, `db/stores.js`
 - [x] `apps/api/src/core/flags/index.js` (`DNA_DACUM_PACKAGE`, `DNA_DACUM_AGENT`)

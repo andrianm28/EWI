@@ -38,14 +38,20 @@ async function convertDacum({ buffer, jobRole, ai, agentOn, onUsage }) {
     const text = sheetsText(raw);
     if (text.length > MAX_TEXT) throw Object.assign(new HttpError(413, 'DACUM_TOO_LARGE', `Isi DACUM terlalu panjang untuk diubah AI (lebih dari ${MAX_TEXT.toLocaleString('id-ID')} karakter). Pecah per jabatan atau pakai template Paket DACUM.`), { method: 'ai' });
     method = 'ai';
-    try {
-      const out = await ai.convertDacum({ sheetsText: text, jobRole });
-      usage = out.usage || [];
-      if (onUsage) await onUsage(usage);
-      pkg = parseDacumPackage(out.package);
-    } catch (e) {
-      if (e.usage && onUsage) await onUsage(e.usage);
+    // pencatatan biaya tidak boleh menggagalkan atau menyamarkan hasil AI (review egm diff)
+    const record = async (u) => {
+      if (!onUsage || !u || !u.length) return;
+      try { await onUsage(u); } catch (err) { console.error('dacum convert: gagal mencatat pemakaian AI', err); }
+    };
+    let out;
+    try { out = await ai.convertDacum({ sheetsText: text, jobRole }); } catch (e) {
+      await record(e.usage);
       if (e instanceof HttpError) throw Object.assign(e, { method });
+      throw Object.assign(AI_ERRORS.unavailable(), { method, cause: e });
+    }
+    usage = out.usage || [];
+    await record(usage);
+    try { pkg = parseDacumPackage(out.package); } catch {
       throw Object.assign(AI_ERRORS.badOutput('Paket DACUM'), { method });
     }
   }

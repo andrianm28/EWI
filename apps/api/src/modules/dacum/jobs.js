@@ -10,7 +10,8 @@ const busy = () => new HttpError(409, 'CONVERT_BUSY', 'Masih ada DACUM yang seda
 /** now: jam yang bisa disuntik test. Batas: 1 tugas berjalan per tenant, 2 di seluruh proses. */
 function createJobs({ now = Date.now, perTenant = 1, global = 2 } = {}) {
   const jobs = new Map();
-  const sweep = () => { for (const [id, j] of jobs) if (now() - j.createdAt > TTL_MS) jobs.delete(id); };
+  // tugas yang masih berjalan tidak dibuang (slotnya tetap terhitung batas)
+  const sweep = () => { for (const [id, j] of jobs) if (j.status !== 'running' && now() - j.createdAt > TTL_MS) jobs.delete(id); };
   const running = () => [...jobs.values()].filter((j) => j.status === 'running');
 
   return {
@@ -23,7 +24,12 @@ function createJobs({ now = Date.now, perTenant = 1, global = 2 } = {}) {
       const job = { tenantId: owner.tenantId, userId: owner.userId, createdAt: now(), status: 'running', method: null, batchId: null, error: null };
       job.done = Promise.resolve().then(fn).then(
         (out) => Object.assign(job, { status: 'done', method: out.method, batchId: out.batchId }),
-        (e) => Object.assign(job, { status: 'failed', method: e.method || null, error: e.message || 'Gagal mengubah DACUM' }),
+        (e) => {
+          // galat yang disengaja (HttpError < 500) ditampilkan apa adanya; selain itu dicatat dan diganti pesan umum
+          const expected = e instanceof HttpError && e.status < 500;
+          if (!expected) console.error(`dacum convert ${id} tenant ${owner.tenantId} gagal:`, e);
+          return Object.assign(job, { status: 'failed', method: e.method || null, error: expected || e instanceof HttpError ? e.message : 'Gagal mengubah DACUM. Coba lagi atau hubungi ETA.' });
+        },
       );
       jobs.set(id, job);
       return id;

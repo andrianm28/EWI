@@ -20,7 +20,8 @@ const packageInput = ref<HTMLInputElement | null>(null)
 const rawInput = ref<HTMLInputElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
 let timer: ReturnType<typeof setTimeout> | null = null
-onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
+let gone = false
+onBeforeUnmount(() => { gone = true; if (timer) clearTimeout(timer) })
 
 const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.')
 const where = (m: SheetMessage) => `Lembar ${m.sheet}${m.row ? ` baris ${m.row}` : ''}: ${m.message}`
@@ -44,7 +45,13 @@ function reset() {
   preview.value = null
   for (const el of [packageInput.value, rawInput.value]) if (el) el.value = ''
 }
-const pick = (ev: Event) => (ev.target as HTMLInputElement).files?.[0] ?? null
+/** Ambil berkas lalu kosongkan input, supaya memilih berkas yang sama lagi (setelah galat) tetap memicu change. */
+const pick = (ev: Event) => {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  input.value = ''
+  return file
+}
 
 const onPackage = (ev: Event) => run('Membaca Paket DACUM', async () => {
   const file = pick(ev)
@@ -67,7 +74,7 @@ const onRaw = (ev: Event) => run('Mengubah DACUM', async () => {
   converting.value = true
   try {
     // tugas berjalan di latar; status diperiksa tiap 3 detik sampai selesai
-    for (;;) {
+    while (!gone) {
       const job = (await dacum.job(data.id)).data
       if (job.status === 'failed') throw new ApiError(422, 'CONVERT_FAILED', job.error ?? 'Gagal mengubah DACUM')
       if (job.status === 'done' && job.batchId) {
@@ -106,7 +113,8 @@ const downloadTemplate = () => run('Mengunduh template', () => dacum.template())
     <h3 id="dpk-judul" class="el-h3">Paket DACUM</h3>
     <p class="el-muted dpk__lead">Satu berkas mengisi jabatan, jenjang, job function, kamus kompetensi, dan library modul.</p>
     <UiErrorSummary :errors="errors" />
-    <p v-if="notice" class="dpk__notice" role="status">{{ notice }}</p>
+    <!-- wilayah status selalu ada (kosong lebih dulu) supaya pembaca layar mengumumkan pesan yang masuk -->
+    <p class="dpk__notice" role="status">{{ notice }}</p>
 
     <div class="dpk__row">
       <UiButton size="sm" :disabled="!!busy" @click="packageInput?.click()">Unggah Paket DACUM</UiButton>
@@ -119,7 +127,7 @@ const downloadTemplate = () => run('Mengunduh template', () => dacum.template())
       <label class="el-label" for="dpk-jabatan">Jabatan tujuan</label>
       <input id="dpk-jabatan" v-model="jobRole" class="el-input" list="dpk-jabatan-daftar" maxlength="255" autocomplete="off" aria-describedby="dpk-jabatan-bantu" />
       <datalist id="dpk-jabatan-daftar"><option v-for="n in props.jobRoles" :key="n" :value="n" /></datalist>
-      <p id="dpk-jabatan-bantu" class="el-muted dpk__hint">Pilih jabatan yang ada atau ketik jabatan baru. Form DACUM ETA dikenali langsung; format lain dikirim ke layanan AI (Amazon Bedrock) untuk diubah, termasuk nama yang tertulis di berkas.</p>
+      <p id="dpk-jabatan-bantu" class="el-muted dpk__hint">Pilih jabatan yang ada atau ketik jabatan baru. Form DACUM ETA dikenali langsung tanpa AI. Format lain hanya bisa diubah bila ETA mengaktifkan pengubah AI; isi berkas, termasuk nama yang tertulis di dalamnya, lalu dikirim ke layanan AI (Amazon Bedrock).</p>
       <UiButton variant="tonal" size="sm" :disabled="!!busy" @click="startConvert">Pilih berkas DACUM</UiButton>
       <input ref="rawInput" type="file" accept=".xlsx" hidden data-testid="dacum-mentah-berkas" @change="onRaw" />
     </details>
@@ -172,6 +180,7 @@ const downloadTemplate = () => run('Mengunduh template', () => dacum.template())
 .dpk__busy { display: grid; gap: 4px; margin-top: 12px; }
 .dpk__busy progress { width: 100%; max-width: 360px; }
 .dpk__notice { color: var(--el-success); font-weight: 500; margin: 8px 0; }
+.dpk__notice:empty { margin: 0; }
 .dpk__preview { margin-top: 16px; }
 .dpk__table { border-collapse: collapse; margin: 8px 0; }
 .dpk__table th, .dpk__table td { padding: 4px 12px 4px 0; text-align: left; }

@@ -16,12 +16,14 @@ function createDacumStores(sequelize) {
                                     WHERE tenant_id = :tenantId AND lower(btrim(name)) = lower(btrim(:name))
                                     ORDER BY created_at LIMIT 1${lock ? ' FOR UPDATE' : ''}`, { tenantId, name: name || '' }, transaction);
       const modules = new Map();
-      const mods = await select(`SELECT m.id, upper(m.code) AS code,
+      const mods = await select(`SELECT m.id, upper(m.code) AS code, m.name, m.level, m.stream, m.objective,
+                                        COALESCE((SELECT json_agg(json_build_object('kind', i.kind, 'text', i.text) ORDER BY i.position, i.id)
+                                                    FROM li_module_items i WHERE i.module_id = m.id AND i.tenant_id = m.tenant_id), '[]'::json) AS items,
                                         COALESCE((SELECT json_agg(json_build_object('id', jr.id, 'name', jr.name) ORDER BY jr.name)
                                                     FROM li_module_job_roles mj JOIN lna_job_roles jr ON jr.id = mj.job_role_id AND jr.tenant_id = mj.tenant_id
                                                    WHERE mj.module_id = m.id AND mj.tenant_id = m.tenant_id), '[]'::json) AS "jobRoles"
                                    FROM li_modules m WHERE m.tenant_id = :tenantId`, { tenantId }, transaction);
-      for (const m of mods) modules.set(m.code, { id: m.id, jobRoles: m.jobRoles });
+      for (const m of mods) modules.set(m.code, { id: m.id, name: m.name, level: m.level, stream: m.stream, objective: m.objective, items: m.items, jobRoles: m.jobRoles });
       if (!role) return { jobRole: null, jobFunctions: [], competencies: [], modules };
       const rep = { tenantId, roleId: role.id };
       const [levels, jobFunctions, competencies] = await Promise.all([

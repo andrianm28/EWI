@@ -133,7 +133,7 @@ run('Paket DACUM PK-U3 (Postgres)', () => {
 
     // simpan ulang yang sama: tidak ada perubahan, tetap tercatat
     const again = await upload(paket());
-    expect(again.body.data.preview.summary).toMatchObject({ jobRole: 'ada', levels: { created: 0, unchanged: 3 }, competencies: { created: 0, updated: 0, unchanged: 3 }, pendingApproval: 0 });
+    expect(again.body.data.preview.summary).toMatchObject({ jobRole: 'ada', levels: { created: 0, unchanged: 3 }, jobFunctions: { created: 0, updated: 0, unchanged: 2 }, competencies: { created: 0, updated: 0, unchanged: 3 }, modules: { created: 0, updated: 0, unchanged: 2 }, pendingApproval: 0 });
     expect((await commit(again.body.data.batch.id)).status).toBe(200);
     expect(await commit(again.body.data.batch.id)).toMatchObject({ status: 409 });
   });
@@ -185,7 +185,8 @@ run('Paket DACUM PK-U3 (Postgres)', () => {
 
   it('modul bersama dua jabatan mempertahankan tautan lama dan memberi peringatan', async () => {
     const first = await roleByName(A.id, 'Engineer Layanan Uji');
-    const p = paket({ jobRole: { name: 'Jabatan Kedua' }, modules: [paket().modules[0]] });
+    const mod0 = paket().modules[0];
+    const p = paket({ jobRole: { name: 'Jabatan Kedua' }, modules: [{ ...mod0, items: [...mod0.items, { kind: 'A', text: 'Teliti' }] }] });
     p.competencies = p.competencies.map((c) => ({ ...c, code: c.code.replace('UJ-', 'UK-') }));
     p.competencies[0].code = 'UJ-B1';
     const up = await upload(p);
@@ -216,6 +217,13 @@ run('Paket DACUM PK-U3 (Postgres)', () => {
     expect((await request(app).get(`${ADMIN}/${up.body.data.batch.id}`).set(as('adminB'))).status).toBe(404);
     expect((await commit(up.body.data.batch.id, 'adminB')).status).toBe(404);
     expect((await request(app).get(`${ADMIN}/${up.body.data.batch.id}`).set(as('admin'))).status).toBe(200);
+  });
+
+  it('flag dna.development mati -> 403 FEATURE_DISABLED', async () => {
+    await setFlag(A.id, 'dna.development', false);
+    try {
+      expect(await upload(paket())).toMatchObject({ status: 403 });
+    } finally { await setFlag(A.id, 'dna.development', true); }
   });
 
   it('flag dna.dacum_package mati -> 403 FEATURE_DISABLED', async () => {

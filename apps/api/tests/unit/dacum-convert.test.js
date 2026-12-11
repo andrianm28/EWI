@@ -4,6 +4,7 @@ const { convertDacum, sheetsText, MAX_TEXT } = require('../../src/modules/dacum/
 const { createJobs } = require('../../src/modules/dacum/jobs');
 const { createBedrockProvider, MAX_TOKENS } = require('../../src/ai/bedrock-provider');
 const { createStubProvider } = require('../../src/ai/stub-provider');
+const { HttpError } = require('../../src/core/errors');
 
 async function xlsx(sheets) {
   const wb = new ExcelJS.Workbook();
@@ -115,9 +116,26 @@ describe('tugas Ubah DACUM di memori', () => {
 
   it('gagal -> status failed dengan pesan galat', async () => {
     const jobs = createJobs({ now: clock().now });
-    const id = jobs.start({ tenantId: 't1', userId: 'u1' }, async () => { throw Object.assign(new Error('Format DACUM tidak dikenali'), { code: 'DACUM_UNRECOGNIZED' }); });
+    const id = jobs.start({ tenantId: 't1', userId: 'u1' }, async () => { throw new HttpError(422, 'DACUM_UNRECOGNIZED', 'Format DACUM tidak dikenali'); });
     await jobs.settled(id);
     expect(jobs.get({ tenantId: 't1', userId: 'u1' }, id)).toEqual({ status: 'failed', method: null, error: 'Format DACUM tidak dikenali' });
+  });
+
+  it('galat tak terduga tidak dibocorkan: pesan umum, galat asli dicatat ke log', async () => {
+    const jobs = createJobs({ now: clock().now });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const id = jobs.start({ tenantId: 't1', userId: 'u1' }, async () => { throw new Error('relation "x" does not exist'); });
+    await jobs.settled(id);
+    expect(jobs.get({ tenantId: 't1', userId: 'u1' }, id).error).toBe('Gagal mengubah DACUM. Coba lagi atau hubungi ETA.');
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('pencatatan biaya AI gagal tidak membuang hasil AI', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await convertDacum({ buffer: await rawBuffer(), jobRole: 'X', ai: fakeAi(aiPackage), agentOn: true, onUsage: async () => { throw new Error('CHECK'); } });
+    expect(out.method).toBe('ai');
+    log.mockRestore();
   });
 
   it('satu tugas berjalan per tenant dan dua di seluruh proses -> 409 CONVERT_BUSY', () => {

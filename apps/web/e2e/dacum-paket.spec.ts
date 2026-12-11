@@ -101,6 +101,7 @@ test('Ubah DACUM mentah: jabatan wajib, status diperiksa, pratinjau hasil form E
       if (path === '/dacum-package/convert') return json(r, { data: { id: 'job-1' } }, 202)
       if (path === '/dacum-package/convert/job-1') { polls += 1; return json(r, { data: polls < 2 ? { status: 'running', method: null } : { status: 'done', method: 'eta', batchId: 'p-2' } }) }
       if (path === '/dacum-package/p-2') return json(r, { data: { batch: { ...BATCH, id: 'p-2', filename: 'DACUM.xlsx', source: 'eta' }, preview: PREVIEW } })
+      if (path === '/dacum-package/p-2/workbook.xlsx') return r.fulfill({ status: 200, body: Buffer.from('PK'), contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
       return undefined
     },
   })
@@ -114,14 +115,17 @@ test('Ubah DACUM mentah: jabatan wajib, status diperiksa, pratinjau hasil form E
   await panel.getByLabel('Jabatan tujuan').fill('Service Delivery L1')
   await expect(panel.getByText('dikirim ke layanan AI (Amazon Bedrock)')).toBeVisible()
   const chooser = page.waitForEvent('filechooser')
-  await panel.getByRole('button', { name: 'Pilih berkas DACUM' }).click()
+  await panel.getByRole('button', { name: 'Pilih berkas DACUM' }).focus()
+  await page.keyboard.press('Enter')
   await (await chooser).setFiles({ ...XLSX, name: 'DACUM.xlsx' })
   await expect(panel.getByRole('progressbar')).toBeVisible()
   await expect(panel.getByText('Mengubah DACUM (bisa beberapa menit)')).toBeVisible()
   await page.clock.runFor(3500)
   await expect(page.getByRole('heading', { name: 'Pratinjau: Service Delivery L1' })).toBeFocused()
   await expect(page.getByTestId('dacum-pratinjau')).toContainText('Dikenali sebagai form DACUM ETA · DACUM.xlsx')
-  await expect(page.getByTestId('dacum-pratinjau').getByRole('button', { name: 'Unduh workbook' })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByTestId('dacum-pratinjau').getByRole('button', { name: 'Unduh workbook' }).click()
+  expect((await download).suggestedFilename()).toBe('paket-dacum.xlsx')
   expect(sent).toContain('POST /dacum-package/convert?jobRole=Service%20Delivery%20L1&filename=DACUM.xlsx')
 })
 
@@ -131,4 +135,22 @@ test('flag paket mati: panel tidak tampil', async ({ page }) => {
   await openConfig(page)
   await expect(page.getByTestId('cfg-kamus')).toBeVisible()
   await expect(page.getByTestId('dacum-paket')).toHaveCount(0)
+})
+
+test('Ubah DACUM gagal: pesan galat tugas tampil di ringkasan galat', async ({ page }) => {
+  await mockAdmin(page, {
+    over: (r, path) => {
+      if (path === '/dacum-package/convert') return json(r, { data: { id: 'job-2' } }, 202)
+      if (path === '/dacum-package/convert/job-2') return json(r, { data: { status: 'failed', method: null, error: 'Format DACUM tidak dikenali. Pakai template Paket DACUM atau minta ETA mengaktifkan pengubah AI.' } })
+      return undefined
+    },
+  })
+  await login(page)
+  await openConfig(page)
+  const panel = page.getByTestId('dacum-paket')
+  await panel.getByText('Ubah DACUM mentah').click()
+  await panel.getByLabel('Jabatan tujuan').fill('Sales')
+  await panel.getByTestId('dacum-mentah-berkas').setInputFiles({ ...XLSX, name: 'lain.xlsx' })
+  await expect(panel.getByRole('alert')).toContainText('Format DACUM tidak dikenali')
+  await expect(page.getByTestId('dacum-pratinjau')).toHaveCount(0)
 })

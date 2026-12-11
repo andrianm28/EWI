@@ -298,17 +298,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
         if (!role) throw notFound('Jabatan tidak ditemukan');
         const [[{ n }]] = await q('SELECT count(*)::int AS n FROM lna_career_levels WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId', { tenantId, jobRoleId });
         if (n) throw conflict('Jabatan ini sudah punya jenjang; ubah lewat layar DNA');
-        const created = [];
-        for (const [i, l] of levels.entries()) {
-          const [[lvl]] = await q(
-            `INSERT INTO lna_career_levels (tenant_id, job_role_id, name, level_order, required_program_tier)
-             VALUES (:tenantId, :jobRoleId, :name, :order, :tier)
-             RETURNING id, job_role_id AS "jobRoleId", name, level_order AS "levelOrder", required_program_tier AS "requiredProgramTier"`,
-            { tenantId, jobRoleId, name: l.name, order: i, tier: l.programTier ?? null },
-          );
-          created.push(lvl);
-        }
-        return created;
+        return dna.appendLevels(tenantId, jobRoleId, levels.map((l, i) => ({ ...l, order: i })), { transaction });
       });
     },
     async listCompetencies(tenantId, { jobRoleId, careerLevelId } = {}) {

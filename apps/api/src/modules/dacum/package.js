@@ -259,7 +259,8 @@ const COMPARED = ['name', 'definition', 'indicators', 'requiredScore', 'importan
  * pkg: hasil readPackage tanpa galat. snap: keadaan jabatan (stores.dacum.snapshot).
  * Return { plan, summary, errors, warnings, sample }.
  */
-function planPackage(pkg, snap) {
+function planPackage(input, snap) {
+  let pkg = input;
   const errors = []; const warnings = [];
   const err = (sheet, row, message) => errors.push({ sheet, row, message });
   const warn = (sheet, row, message) => warnings.push({ sheet, row, message });
@@ -273,12 +274,20 @@ function planPackage(pkg, snap) {
   if (role && pkg.jobRole && (pkg.jobRole.division || null) !== (role.division || null) && pkg.jobRole.division) {
     warn('Jabatan', null, `Divisi di paket (${pkg.jobRole.division}) berbeda dengan jabatan yang ada (${role.division || 'kosong'}); divisi tidak diubah`);
   }
+  if (role && pkg.jobRole && pkg.jobRole.description && pkg.jobRole.description !== (role.description || null)) {
+    warn('Jabatan', null, 'Deskripsi di paket berbeda dengan jabatan yang ada; deskripsi tidak diubah');
+  }
 
   // --- Jenjang: hanya tambah di atas jenjang tertinggi ---
   const existing = role ? [...role.levels].sort((a, b) => a.levelOrder - b.levelOrder) : [];
   const levelByName = new Map(existing.map((l) => [lower(l.name), l]));
   const top = existing[existing.length - 1];
   let nextOrder = top ? top.levelOrder + 1 : 0;
+  // Review egm diff: jabatan berjenjang L1/L2 + paket Junior/Senior/Lead tidak boleh diam-diam menjadi 5 jenjang
+  if (existing.length && pkg.levels.length && !pkg.levels.some((l) => levelByName.has(lower(l.name)))) {
+    err('Jenjang', null, `Nama jenjang di paket (${pkg.levels.map((l) => l.name).join(', ')}) tidak cocok dengan jenjang jabatan (${existing.map((l) => l.name).join(', ')}); samakan namanya di lembar Jenjang`);
+    pkg = { ...pkg, levels: [] };
+  }
   let lastExistingOrder = -1;
   for (const l of pkg.levels) {
     const found = levelByName.get(lower(l.name));
@@ -395,6 +404,12 @@ function planPackage(pkg, snap) {
       summary.items += m.items.length;
       const known = snap.modules.get(m.code);
       if (!known) { summary.modules.created += 1; continue; }
+      const sameItems = Array.isArray(known.items) && known.items.length === m.items.length
+        && known.items.every((it, i) => it.kind === m.items[i].kind && it.text === m.items[i].text);
+      if (sameItems && known.name === name && known.level === level && (known.stream || null) === stream && (known.objective || null) === (m.objective || (comp && comp.definition) || null)) {
+        summary.modules.unchanged += 1;
+        continue;
+      }
       summary.modules.updated += 1;
       const others = known.jobRoles.filter((jr) => !role || jr.id !== role.id).map((jr) => jr.name);
       if (others.length) warn('Modul', m.row, `Modul ${m.code} juga dipakai jabatan ${others.join(', ')}; butirnya ikut berubah untuk jabatan itu`);

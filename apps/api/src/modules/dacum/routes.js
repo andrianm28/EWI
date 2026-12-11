@@ -5,7 +5,9 @@ const crypto = require('crypto');
 const express = require('express');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
 const { FLAGS, requireFlag } = require('../../core/flags');
-const { readSheets, writePackage, templatePackage } = require('./workbook');
+const { readSheets, writeSheets, templatePackage } = require('./workbook');
+const { isUuid, orConflict } = require('../dna/development-routes');
+const { submoduleActive } = require('../../core/entitlement/guard');
 const { readPackage, planPackage, emptySnapshot } = require('./package');
 const { applyPlan } = require('./apply');
 const { convertDacum } = require('./convert');
@@ -36,23 +38,29 @@ function dacumRouter({ stores, audit, flags, entitlements, guard, ai, aiConfig =
   r.use(requireFlag(flags, FLAGS.DNA_DACUM_PACKAGE, 'Unggah Paket DACUM belum diaktifkan untuk organisasi Anda'));
   r.use(requireFlag(flags, FLAGS.DNA_DEVELOPMENT, 'Unggah Paket DACUM butuh fitur kamus per job function (dna.development)'));
 
-  const liEnabled = async (tenantId) => (await entitlements.has(tenantId, 'li')) && flags.isEnabled(tenantId, FLAGS.MODULE_LI);
+  // Lembar Modul butuh LI aktif (entitlement + flag modul): modul tersimpan harus bisa dipakai layar LI
+  const context = async (tenantId) => ({
+    stageLag: await flags.isEnabled(tenantId, FLAGS.TNA_STAGE_LAG),
+    liEnabled: await submoduleActive({ entitlements, flags }, tenantId, 'li'),
+  });
 
   async function loadBatch(req) {
-    const b = /^[0-9a-f-]{36}$/i.test(String(req.params.id)) ? await stores.imports.get(req.tenantId, req.params.id) : null;
+    const b = isUuid(req.params.id) ? await stores.imports.get(req.tenantId, req.params.id) : null;
     if (!b || b.kind !== KIND || (b.status === 'uploaded' && b.createdBy !== req.user.id)) throw notFound('Paket DACUM tidak ditemukan');
     return b;
   }
 
-  /** Lembar tersimpan -> pratinjau terhadap data terkini. transaction: hitung ulang di dalam transaksi simpan. */
-  async function evaluate(req, sheets, transaction) {
-    const stageLag = await flags.isEnabled(req.tenantId, FLAGS.TNA_STAGE_LAG);
-    const { pkg, errors: readErrors } = readPackage(sheets, { stageLag });
+  /**
+   * Lembar tersimpan -> pratinjau terhadap data terkini. ctx (flag) dibaca sebelum kunci paket: di dalam transaksi
+   * hanya kueri lewat koneksi transaksi itu sendiri (review egm: koneksi kedua saat memegang kunci bisa menghabiskan pool).
+   */
+  async function evaluate(req, sheets, ctx, transaction) {
+    const { pkg, errors: readErrors } = readPackage(sheets, { stageLag: ctx.stageLag });
     if (readErrors.length || !pkg.jobRole) {
       return { pkg, plan: null, snap: null, preview: { jobRole: pkg.jobRole && pkg.jobRole.name, isNewJobRole: null, summary: null, errors: readErrors, warnings: [], sample: [], canCommit: false } };
     }
     const snap = { ...emptySnapshot(), ...(await stores.dacum.snapshot(req.tenantId, pkg.jobRole.name, { transaction, lock: Boolean(transaction) })) };
-    snap.liEnabled = await liEnabled(req.tenantId);
+    snap.liEnabled = ctx.liEnabled;
     const { plan, summary, errors, warnings, sample } = planPackage(pkg, snap);
     return {
       pkg, plan, snap,
@@ -81,7 +89,7 @@ function dacumRouter({ stores, audit, flags, entitlements, guard, ai, aiConfig =
     if (!/\.xlsx$/i.test(filename)) throw badRequest('Paket DACUM harus berkas .xlsx');
     const sheets = await readSheets(req.body);
     const b = await createBatch(req, { filename, sheets });
-    const { preview } = await evaluate(req, sheets);
+    const { preview } = await evaluate(req, sheets, await context(req.tenantId));
     res.status(201).json({ data: { batch: batchView(b), preview } });
   }));
 
@@ -119,24 +127,27 @@ function dacumRouter({ stores, audit, flags, entitlements, guard, ai, aiConfig =
   r.get('/:id', wrap(async (req, res) => {
     const b = await loadBatch(req);
     if (b.status !== 'uploaded') return res.json({ data: { batch: batchView(b), preview: null } });
-    const { preview } = await evaluate(req, b.rows);
+    const { preview } = await evaluate(req, b.rows, await context(req.tenantId));
     return res.json({ data: { batch: batchView(b), preview } });
   }));
 
   r.get('/:id/workbook.xlsx', wrap(async (req, res) => {
     const b = await loadBatch(req);
     if (b.status !== 'uploaded') throw alreadySaved();
-    const { pkg } = readPackage(b.rows, { stageLag: await flags.isEnabled(req.tenantId, FLAGS.TNA_STAGE_LAG) });
+    // lembar ditulis apa adanya (termasuk baris bergalat) supaya HR bisa memperbaikinya lalu mengunggah ulang
     res.setHeader('Content-Disposition', 'attachment; filename="paket-dacum.xlsx"');
-    res.type(XLSX).send(await writePackage(pkg));
+    res.type(XLSX).send(await writeSheets(b.rows));
   }));
 
   r.post('/:id/commit', wrap(async (req, res) => {
     const b = await loadBatch(req);
     if (b.status !== 'uploaded') throw alreadySaved();
-    const { saved, summary } = await stores.dacum.withPackageLock(req.tenantId, async (transaction) => {
+    const ctx = await context(req.tenantId);
+    // pelanggaran unik (mis. kode atau nama job function diubah bersamaan lewat layar DNA) -> 409, bukan 500
+    const { saved, summary } = await orConflict(stores.dacum.withPackageLock(req.tenantId, async (transaction) => {
       if ((await stores.dacum.lockBatch(req.tenantId, b.id, transaction)) !== 'uploaded') throw alreadySaved();
-      const { plan, snap, preview } = await evaluate(req, b.rows, transaction);
+      // b.rows tidak pernah berubah selama status uploaded; status dicek ulang di bawah kunci di atas
+      const { plan, snap, preview } = await evaluate(req, b.rows, ctx, transaction);
       if (!preview.canCommit) throw invalid(preview.errors);
       const { jobRoleId } = await applyPlan({ stores, tenantId: req.tenantId, plan, snap, transaction, batchId: b.id });
       const result = { imported: preview.summary.competencies.created + preview.summary.competencies.updated + preview.summary.competencies.unchanged, ...preview.summary };
@@ -144,7 +155,7 @@ function dacumRouter({ stores, audit, flags, entitlements, guard, ai, aiConfig =
         options: { ...(b.options || {}), jobRoleId }, result, status: 'committed', committedAt: new Date(), committedBy: req.user.id, rows: [],
       }, { transaction });
       return { saved: row, summary: preview.summary };
-    });
+    }), 'Data jabatan berubah saat paket disimpan. Muat ulang pratinjau lalu simpan lagi.');
     await audit.record(req, 'create', `import.${KIND}`, { batchId: b.id, filename: b.filename, jobRoleId: saved.options.jobRoleId, summary });
     res.json({ data: { batch: batchView(saved), summary } });
   }));

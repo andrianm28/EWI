@@ -62,6 +62,20 @@ async function writePackage(pkg) {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+/** Lembar terurai (hasil readSheets) -> buffer XLSX apa adanya, tanpa validasi; tidak pernah menulis rumus. */
+async function writeSheets(sheets) {
+  const wb = new ExcelJS.Workbook();
+  for (const s of sheets) {
+    const ws = wb.addWorksheet(s.name);
+    for (const { n, vals } of s.grid) {
+      const row = ws.getRow(n);
+      vals.forEach((x, i) => { if (x !== null && x !== undefined) row.getCell(i + 1).value = (typeof x === 'object' && !(x instanceof Date)) ? String(x) : x; });
+      row.eachCell((cell) => { if (typeof cell.value === 'string' && RISKY.test(cell.value)) cell.numFmt = '@'; });
+    }
+  }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
 /** Template unduhan: contoh sintetis kecil (bukan DACUM asli). */
 function templatePackage() {
   return writePackage({
@@ -85,4 +99,4 @@ function templatePackage() {
   });
 }
 
-module.exports = { readSheets, writePackage, templatePackage };
+module.exports = { readSheets, writePackage, writeSheets, templatePackage };

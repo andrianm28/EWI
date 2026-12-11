@@ -69,7 +69,7 @@ const emDetail = computed(() => {
               <UiChip :tone="m.status === 'terimpor' ? 'success' : 'neutral'">{{ m.status === 'terimpor' ? `Terimpor · ${m.competencyCount} kompetensi` : 'Belum diimpor' }}</UiChip>
             </li>
           </ul>
-          <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan. Unggah Paket DACUM di bawah, atau <RouterLink :to="{ name: 'jobs' }">tambah jabatan</RouterLink> lebih dulu.</p>
+          <p v-if="!summary.competencyModel.length" class="el-muted">Belum ada jabatan. <template v-if="summary.dacumPackage">Unggah Paket DACUM di bawah, atau </template><RouterLink :to="{ name: 'jobs' }">{{ summary.dacumPackage ? 'tambah jabatan' : 'Tambah jabatan' }}</RouterLink> lebih dulu.</p>
           <!-- P-D CFG-3: formulir impor dilipat (kartu mockup ringkas); isi tidak di-unmount saat ditutup -->
           <details v-else class="adm__fold">
             <summary>Impor berkas <span class="el-sr-only">model kompetensi</span></summary>
