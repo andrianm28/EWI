@@ -153,7 +153,7 @@ function createVoiceSession(deps) {
     }
     if (ended) { try { u.close(); } catch { /* */ } return undefined; }
     up = u;
-    const c = { openedAt: Date.now(), firstAudioAt: null, bytesIn: 0, bytesOut: 0, tokens: { input: 0, output: 0, inputAudio: 0, outputAudio: 0 }, ready: false };
+    const c = { openedAt: Date.now(), firstAudioAt: null, bytesIn: 0, bytesOut: 0, tokens: { input: 0, output: 0, inputAudio: 0, outputAudio: 0 }, ready: false, resumedWithHandle: Boolean(resumeHandle) };
     conn = c;
     const mine = (fn) => (p) => enqueue(() => (up === u && !ended ? fn(p) : undefined));
     const readyTimer = later(() => enqueue(() => (up === u && !c.ready ? onUpstreamFailure({ code: 'VOICE_UNAVAILABLE', setup: true }) : undefined)), limits.readyTimeoutMs);
@@ -198,7 +198,18 @@ function createVoiceSession(deps) {
   async function onUpstreamFailure({ code }) {
     if (ended) return;
     const wasReady = Boolean(conn && conn.ready);
+    const handleResumeRejected = Boolean(conn && conn.resumedWithHandle && !conn.ready) && code === 'VOICE_UPSTREAM_REJECTED';
     await retireUpstream();
+    // B19b: lokasi penerbit handle menolak (mis. 404/429 wilayah itu): buang handle, sambung dengan transkrip ke daftar
+    // lokasi penuh (bisa jatuh ke cadangan) daripada mengakhiri wawancara yang sudah berjalan
+    if (handleResumeRejected && everReady && !resumedWithoutHandle) {
+      handle = null; handleLocation = null;
+      resumedWithoutHandle = true;
+      await flushHuman();
+      if (!ended) await flushAi();
+      if (!ended) await openUpstream({ resume: 'transcript' });
+      return;
+    }
     if (!everReady || (!wasReady && code === 'VOICE_UNAVAILABLE') || code === 'VOICE_UPSTREAM_REJECTED' || code === 'VOICE_AUTH_FAILED') {
       send({ type: 'error', code: 'VOICE_UNAVAILABLE', message: 'Wawancara suara sedang tidak tersedia. Lanjutkan dengan mengetik.' });
       await finish('provider');

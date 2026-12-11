@@ -20,5 +20,5 @@ tidak pernah di tengah percakapan. Setiap lokasi harus tercakup teks persetujuan
 
 - Audio karyawan bisa diproses di AS. Teks persetujuan naik ke v0.3 (menyebut Mumbai atau AS), v0.2 dicabut, dan DPIA/DPA
   perlu ditambah transfer ke AS oleh legal sebelum flag `voice.realtime` dinyalakan untuk tenant sungguhan.
-- Lokasi yang benar-benar melayani dicatat di audit sesi suara (`locationsUsed`) sebagai bukti residensi.
+- Lokasi yang menerima data (`locationsContacted`, termasuk percobaan yang gagal setelah setup terkirim) dan yang melayani (`locationsServed`) dicatat di audit akhir sesi suara sebagai bukti residensi.
 - Saat Mumbai mati, setiap sambungan menunggu sampai 4 detik sebelum pindah; tidak ada circuit breaker antarsesi.

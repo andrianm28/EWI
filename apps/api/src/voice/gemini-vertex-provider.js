@@ -66,10 +66,11 @@ function audioTokens(details) {
   return details.filter((d) => d && d.modality === 'AUDIO').reduce((n, d) => n + (d.tokenCount || 0), 0);
 }
 
-// 6.4: upgrade ditolak 401/403/404/429 tidak dicoba ulang oleh gateway. B19b: 401 (token) dan 403 (IAM) berlaku di semua
-// lokasi, jadi tidak pindah lokasi; 404/429/5xx bisa khusus satu wilayah, jadi lokasi berikutnya dicoba.
+// 6.4: upgrade ditolak 401/403/404/429 tidak dicoba ulang oleh gateway. B19b: hanya 404 (model tidak ada di wilayah),
+// 429 (kuota wilayah), dan 5xx yang bisa khusus satu wilayah, jadi hanya itu yang pindah lokasi; 401/403/4xx lain sama
+// di semua lokasi.
 const REJECTED = [401, 403, 404, 429];
-const SAME_EVERYWHERE = [401, 403];
+const regional = (status) => status === 404 || status === 429 || status >= 500;
 const noop = () => {};
 
 function createGeminiVertexProvider({ config, tokenSource, WebSocket = require('ws'), log = console }) {
@@ -84,7 +85,8 @@ function createGeminiVertexProvider({ config, tokenSource, WebSocket = require('
      */
     async openSession(opts) {
       const token = await tokenSource.getToken();
-      const candidates = opts.resumptionHandle && opts.location ? [opts.location] : locations;
+      // Handle tanpa lokasi (tidak terjadi dari penyedia ini) tetap tidak boleh menyebar ke lokasi lain
+      const candidates = opts.resumptionHandle ? [opts.location || locations[0]] : locations;
       const s = new EventEmitter();
       const queue = [];
       let ws = null;
@@ -136,10 +138,17 @@ function createGeminiVertexProvider({ config, tokenSource, WebSocket = require('
           }
           dispatch(s, msg, location);
         });
-        sock.on('error', (e) => { if (!fallback()) s.emit('error', { code: 'VOICE_UPSTREAM', message: e.message }); });
+        // Kegagalan yang tidak pindah lokasi tetap mengakhiri percobaan: timer dibatalkan supaya tidak pindah belakangan
+        const giveUp = () => { if (!ready) clearTimeout(timer); };
+        sock.on('error', (e) => {
+          if (fallback()) return;
+          giveUp();
+          s.emit('error', { code: 'VOICE_UPSTREAM', message: e.message });
+        });
         sock.on('unexpected-response', (req, res) => {
           try { req.destroy(); } catch { /* */ }
-          if (!SAME_EVERYWHERE.includes(res.statusCode) && fallback()) return;
+          if (regional(res.statusCode) && fallback()) return;
+          if (!ready && !closed) { clearTimeout(timer); abandon(sock); }
           const rejected = REJECTED.includes(res.statusCode);
           s.emit('error', { code: rejected ? 'VOICE_UPSTREAM_REJECTED' : 'VOICE_UPSTREAM', status: res.statusCode, message: `Upgrade Gemini ditolak (${res.statusCode})` });
         });
@@ -155,8 +164,11 @@ function createGeminiVertexProvider({ config, tokenSource, WebSocket = require('
         sendText: (text) => send({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: true } }),
         sendToolResponse: (functionResponses) => send({ toolResponse: { functionResponses } }),
         close: () => {
+          if (closed) return;
           closed = true;
           clearTimeout(timer);
+          // Sebelum siap: hentikan tanpa event susulan (ws memancarkan error lalu close untuk soket CONNECTING)
+          if (!ready) { abandon(ws); return; }
           try { ws.close(1000); } catch { /* sudah tertutup */ }
         },
       });

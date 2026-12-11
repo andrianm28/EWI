@@ -339,7 +339,8 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
           if (!version) throw badRequest(`voiceConsentVersion wajib diisi (versi berlaku: ${currentVoiceConsentVersion(submodule)})`);
           if (!isAcceptedVoiceConsentVersion(submodule, version)) throw new HttpError(409, 'CONSENT_VERSION_OUTDATED', 'Teks persetujuan suara sudah berubah');
         }
-        if (s.mode !== 'voice') {
+        // B19b: setuju ulang versi baru juga dicatat bila sesi sudah di mode suara (versi lama dicabut)
+        if (s.mode !== 'voice' || version) {
           const row = await stores.interviews.setMode(req.tenantId, s.id, 'voice', { voiceConsentVersion: version });
           if (!row) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
           const meta = { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] };

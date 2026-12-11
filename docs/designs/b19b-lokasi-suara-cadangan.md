@@ -26,10 +26,10 @@ Karena itu permintaan "global" tidak bisa dipenuhi apa adanya. Bawaan paket ini:
 | --- | --- |
 | Konfigurasi | `VOICE_LOCATION` kini daftar berurutan dipisah koma, bawaan `asia-south1,us-central1`. Satu nilai tetap sah (tanpa cadangan), jadi `.env` lama tetap boot. Paling banyak 2 lokasi, tanpa duplikat, tiap lokasi `^[a-z0-9-]+$`. `global` tetap perlu `VOICE_ALLOW_GLOBAL=true`. `VOICE_ATTEMPT_TIMEOUT_MS` (bawaan 4000, 1000–8000) membatasi tiap percobaan selain yang terakhir; boot menolak bila `VOICE_ATTEMPT_TIMEOUT_MS x (jumlah lokasi - 1)` tidak lebih kecil dari batas siap gateway 10 000 ms. |
 | Kecocokan persetujuan | Untuk `VOICE_PROVIDER=gemini-vertex`, setiap lokasi wajib tercakup teks persetujuan suara versi terbaru (`VOICE_CONSENT_LOCATIONS` di `src/core/consent`). Bila tidak, boot gagal dengan pesan yang menyebut lokasinya. `fake`/`none` tidak dicek (tidak ada audio keluar). |
-| Kapan pindah lokasi | Hanya **sebelum `setupComplete`**, di dalam satu `openSession` tanpa handle: upgrade ditolak 404, 429, atau 5xx; galat jaringan; sambungan ditutup sebelum siap (mis. 1008 model tidak ditemukan atau billing); atau tidak siap dalam `VOICE_ATTEMPT_TIMEOUT_MS`. **Tidak pindah** untuk 401 (token) dan 403 (IAM): keduanya berlaku untuk semua lokasi. Kode yang sampai ke gateway setelah percobaan terakhir sama dengan B19 6.4: 401/403/404/429 → `VOICE_UPSTREAM_REJECTED`, lainnya `VOICE_UPSTREAM`. |
-| Kontrak event antarpercobaan | Emitter luar tidak meneruskan event apa pun dari percobaan yang gagal dan bukan terakhir. Percobaan yang ditinggalkan: semua pendengar dilepas, pendengar `error` kosong dipasang, soket di-`terminate()`, timernya dibatalkan. `close()` dari gateway saat percobaan masih berjalan membatalkan timer dan menghentikan percobaan berikutnya. Pesan klien yang dikirim sebelum siap diantre di emitter luar dan baru dikirim setelah `setupComplete` di sambungan pemenang. |
+| Kapan pindah lokasi | Hanya **sebelum `setupComplete`**, di dalam satu `openSession` tanpa handle: upgrade ditolak 404, 429, atau 5xx; galat jaringan; sambungan ditutup sebelum siap (mis. 1008 model tidak ditemukan atau billing); atau tidak siap dalam `VOICE_ATTEMPT_TIMEOUT_MS`. **Tidak pindah** untuk 401 (token), 403 (IAM), dan status 4xx lain: semuanya berlaku untuk semua lokasi. Kode yang sampai ke gateway setelah percobaan terakhir sama dengan B19 6.4: 401/403/404/429 → `VOICE_UPSTREAM_REJECTED`, lainnya `VOICE_UPSTREAM`. |
+| Kontrak event antarpercobaan | Emitter luar tidak meneruskan event apa pun dari percobaan yang gagal dan bukan terakhir, **kecuali `attempt`** (jejak residensi: lokasi itu sudah menerima setup). Kegagalan yang tidak pindah lokasi (401/403/4xx lain, atau percobaan terakhir) membatalkan timer percobaan dan menghentikan soketnya. Percobaan yang ditinggalkan: semua pendengar dilepas, pendengar `error` kosong dipasang, soket di-`terminate()`, timernya dibatalkan. `close()` dari gateway saat percobaan masih berjalan membatalkan timer, menghentikan soket tanpa event susulan, dan tidak ada percobaan berikutnya. Pesan klien yang dikirim sebelum siap diantre di emitter luar dan baru dikirim setelah `setupComplete` di sambungan pemenang. |
 | Setelah siap | Lokasi tidak pernah berganti di tengah sambungan. Galat setelah siap mengikuti B19 6.4 (sambung ulang). Sambungan baru tanpa handle mulai lagi dari lokasi pertama. |
-| Handle resumption | Handle hanya berlaku di lokasi penerbitnya. Event `resumption` membawa `{ handle, location }`; sesi gateway menyimpan lokasinya bersama handle dan memanggil `openSession({ resumptionHandle, location })`. Penyedia lalu mencoba **hanya** lokasi itu (tanpa cadangan); bila gagal, aturan B19 6.4 yang sudah ada berlaku (beberapa kali dengan handle, lalu sambungan baru dengan transkrip, yang kembali memakai daftar penuh). Penyedia tetap tanpa status. |
+| Handle resumption | Handle hanya berlaku di lokasi penerbitnya. Event `resumption` membawa `{ handle, location }`; sesi gateway menyimpan lokasinya bersama handle dan memanggil `openSession({ resumptionHandle, location })`. Penyedia lalu mencoba **hanya** lokasi itu (tanpa cadangan); handle tanpa lokasi hanya dicoba di lokasi pertama. Bila lokasi handle menolak upgrade (`VOICE_UPSTREAM_REJECTED`, mis. 429) setelah wawancara pernah siap, gateway membuang handle dan membuka satu sambungan baru dengan transkrip ke daftar penuh (bisa jatuh ke cadangan), bukan mengakhiri wawancara. Kegagalan lain mengikuti B19 6.4. Penyedia tetap tanpa status. |
 | Jejak lokasi | Event `attempt { location }` saat pesan setup (berisi instruksi sistem dan transkrip) dikirim; `ready { location }` saat siap. Audit `create tna.voice_session` mencatat `locations` (daftar terkonfigurasi). Audit akhir (`update`) mencatat `locationsContacted` (lokasi yang menerima setup, termasuk yang kemudian gagal) dan `locationsServed` (yang melayani), berurutan tanpa duplikat. Log server mencatat setiap perpindahan lokasi tanpa isi percakapan. |
 | Penyedia `none`/`fake` | `locations` berupa array (`[]` untuk `none`, daftar terkonfigurasi untuk `fake`); `ready`/`attempt` fake membawa lokasi pertama. |
 | Persetujuan lama di sesi berjalan | Persetujuan suara sah hanya bila `voice_consent_at` ada **dan** versinya masih diterima. Kelayakan suara (tiket, auth gateway, pemeriksaan ulang 30 detik) menolak versi lama dengan pesan "Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.", sehingga sesi v0.2 yang sedang berjalan berhenti di pemeriksaan berikutnya dan tidak pernah jatuh ke AS. `hasVoiceConsent` di tampilan sesi ikut aturan ini. Pindah ke suara dengan versi baru menimpa versi dan waktu persetujuan lama. |
@@ -62,30 +62,30 @@ seperti v0.2):
 
 ## 6. Test (ditulis dulu)
 
-- [ ] unit config: bawaan `['asia-south1','us-central1']`; satu nilai sah; koma + spasi dirapikan; duplikat, >2 lokasi,
+- [x] unit config: bawaan `['asia-south1','us-central1']`; satu nilai sah; koma + spasi dirapikan; duplikat, >2 lokasi,
       karakter ilegal ditolak; `global` tanpa izin ditolak; gemini-vertex dengan lokasi di luar cakupan persetujuan ditolak;
       batas `VOICE_ATTEMPT_TIMEOUT_MS`.
-- [ ] unit provider: lokasi pertama siap → tidak ada percobaan kedua; 404/429/500/galat jaringan/close sebelum siap →
+- [x] unit provider: lokasi pertama siap → tidak ada percobaan kedua; 404/429/500/galat jaringan/close sebelum siap →
       lokasi kedua dengan `locations/us-central1`; 401/403 → tidak pindah; timeout percobaan → pindah, soket lama
       di-terminate; semua gagal → hanya event percobaan terakhir yang diteruskan; antrean dikirim setelah siap ke pemenang;
       galat setelah siap tidak pindah; `attempt`/`ready` membawa lokasi; handle + lokasi → hanya lokasi itu;
       `close()` saat percobaan berjalan menghentikan percobaan berikutnya.
-- [ ] unit consent: versi terbaru v0.3, v0.2 ditolak, cakupan lokasi v0.3.
-- [ ] unit session: handle disimpan bersama lokasinya dan dipakai saat sambung ulang; ringkasan memuat
+- [x] unit consent: versi terbaru v0.3, v0.2 ditolak, cakupan lokasi v0.3.
+- [x] unit session: handle disimpan bersama lokasinya dan dipakai saat sambung ulang; ringkasan memuat
       `locationsContacted` dan `locationsServed`.
-- [ ] integrasi: sesi dengan persetujuan v0.2 ditolak kelayakan suara; pindah ke suara dengan v0.3 menimpa versi.
-- [ ] integrasi/e2e yang menyebut `v0.2` diperbarui ke v0.3.
+- [x] integrasi: sesi dengan persetujuan v0.2 ditolak kelayakan suara; pindah ke suara dengan v0.3 menimpa versi.
+- [x] integrasi/e2e yang menyebut `v0.2` diperbarui ke v0.3.
 
 ## 7. Daftar perubahan file
 
-- [ ] `apps/api/src/config/env.js` (daftar lokasi, batas percobaan, cek cakupan persetujuan)
-- [ ] `apps/api/src/voice/gemini-vertex-provider.js` (percobaan berurutan), `fake-provider.js`, `index.js` (`locations`)
-- [ ] `apps/api/src/core/consent/index.js` (v0.3 + `VOICE_CONSENT_LOCATIONS`)
-- [ ] `apps/api/src/modules/voice/session.js` (lokasi handle, jejak lokasi), `index.js` (audit), `eligibility.js` (versi)
-- [ ] `apps/api/src/modules/interviews/index.js` (`hasVoiceConsent`, pindah ke suara), `src/db/lna-stores.js` (`setMode` menimpa versi), `src/server.js` (log)
-- [ ] `apps/web/src/screens/b6-iv/PersetujuanTna.vue` (kalimat persetujuan)
-- [ ] test unit/integrasi/e2e terkait
-- [ ] `docs/designs/b19-wawancara-suara.md` 2 + 4.5 + 6.4 + 7.1 + 9, `docs/adr/0005-*.md`
+- [x] `apps/api/src/config/env.js` (daftar lokasi, batas percobaan, cek cakupan persetujuan)
+- [x] `apps/api/src/voice/gemini-vertex-provider.js` (percobaan berurutan), `fake-provider.js`, `index.js` (`locations`)
+- [x] `apps/api/src/core/consent/index.js` (v0.3 + `VOICE_CONSENT_LOCATIONS`)
+- [x] `apps/api/src/modules/voice/session.js` (lokasi handle, jejak lokasi), `index.js` (audit), `eligibility.js` (versi)
+- [x] `apps/api/src/modules/interviews/index.js` (`hasVoiceConsent`, pindah ke suara), `src/db/lna-stores.js` (`setMode` menimpa versi), `src/server.js` (log)
+- [x] `apps/web/src/screens/b6-iv/PersetujuanTna.vue` (kalimat persetujuan)
+- [x] test unit/integrasi/e2e terkait
+- [x] `docs/designs/b19-wawancara-suara.md` 2 + 4.5 + 6.4 + 7.1 + 9, `docs/adr/0005-*.md`
 
 ## 8. Triase review spek (ikan mas, 11 Des)
 
@@ -103,3 +103,19 @@ seperti v0.2):
 | 10 | Arti `provider.location` | Perbaiki: `locations` array |
 | 11 | Jalur cadangan belum diuji nyata | Tunda: smoke setelah UAT, bagian 5 |
 | 12 | Tidak ada jalur cepat saat Mumbai mati | Tolak untuk sekarang, dicatat di ADR 0005 dan bagian 5 |
+
+## 9. Triase review diff (code-review dua sumbu, 11 Des)
+
+| Sumbu | Temuan | Keputusan |
+| --- | --- | --- |
+| Spec | ADR 0005 masih `locationsUsed` | Perbaiki |
+| Spec | Test store masih v0.2 | Perbaiki |
+| Spec | Status selain 404/429/5xx (mis. 400) ikut pindah | Perbaiki: hanya 404/429/5xx |
+| Spec | `attempt` dari percobaan gagal diteruskan | Tolak: disengaja untuk jejak residensi; spek ditegaskan |
+| Spec | Setuju ulang saat sesi masih mode suara tidak menimpa versi | Perbaiki: `setMode` dipanggil bila ada versi baru |
+| Spec | 401/403 tidak membatalkan timer percobaan | Perbaiki |
+| Spec | Handle tanpa lokasi menyebar ke daftar penuh | Perbaiki: hanya lokasi pertama |
+| Standards | Sambung ulang dengan handle ditolak 429 mengakhiri wawancara | Perbaiki: buang handle, sambung dengan transkrip |
+| Standards | `close()` sebelum siap memancarkan galat/tutup susulan (ws asli) | Perbaiki: `abandon()` |
+| Standards | `VOICE_READY_TIMEOUT_MS` menyalin `readyTimeoutMs` sesi | Tolak untuk sekarang: komentar menautkan keduanya; mengimpor sesi ke config menarik modul gateway ke boot config |
+| Standards | Nama `up`/`c`/`u`/`mine`, data clump jejak lokasi, kebijakan status sebagai angka | Tolak: kode lama B19 atau penilaian gaya; tidak diubah di paket kecil ini |
