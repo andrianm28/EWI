@@ -430,6 +430,10 @@ describe('PK-U7 periode kuartal dinormalkan (F5)', () => {
     expect(v.period('Q1').error).toMatch(/harus menyertakan tahun/);
     expect(v.period('TW 2').error).toMatch(/harus menyertakan tahun/);
   });
+  it('tulisan kuartal yang tidak dikenali ditolak, bukan disimpan apa adanya (review code-review)', () => {
+    for (const s of ['Q5 2026', 'Q0 2026', 'Quarter 1 FY2026', 'Q1 26', '2026 Q5', 'TW V 2026']) expect(v.period(s).error).toMatch(/kuartal tidak dikenali/);
+    expect(v.period('Quarterly review')).toEqual({ value: 'Quarterly review' });
+  });
   it('urutan teks hasil normalisasi = urutan waktu (T6 memilih periode terbaru dengan perbandingan teks)', () => {
     const sorted = ['Q1 2026', 'Q4 2025', 'Q2 2026'].map((s) => v.period(s).value).sort();
     expect(sorted).toEqual(['2025-Q4', '2026-Q1', '2026-Q2']);
@@ -449,6 +453,15 @@ describe('PK-U7 kinerja format sederhana (keputusan D2)', () => {
     expect(kind.validate({ ...simple, period: '' }, c(), { period: 'TW 4 2025' }).value.period).toBe('2025-Q4');
     expect(kind.validate({ ...simple, period: 'Q1' }, c(), {}).error).toMatch(/harus menyertakan tahun/);
     expect(kind.validate({ ...simple, period: '' }, c(), { period: 'Q2' }).error).toMatch(/harus menyertakan tahun/);
+    // isian layar yang salah dihentikan sekali di checkOptions, bukan per baris
+    expect(kind.checkOptions({ period: 'Q2' }, [simple])).toMatch(/harus menyertakan tahun/);
+    expect(kind.checkOptions({ period: 'Q2 2026' }, [simple])).toBeNull();
+  });
+  it('F4c: Jenis Metrik di baris sebelumnya dalam berkas yang sama juga dipakai', () => {
+    const ctx = c();
+    const kpi = { employeeId: 'E-1', name: 'Waktu insiden P2', metricType: 'kpi', direction: 'lebih rendah lebih baik', target: 4, actual: 3, period: '2026-11' };
+    expect(kind.validate(kpi, ctx, {}).value.metricType).toBe('kpi');
+    expect(kind.validate({ ...kpi, metricType: '', direction: '', employeeId: 'E-2' }, ctx, {}).value).toMatchObject({ metricType: 'kpi', direction: 'lower' });
   });
   it('pesan memakai istilah Nama OKR', () => {
     expect(kind.validate({ ...simple, name: '' }, c(), {}).error).toBe('Nama OKR wajib diisi');

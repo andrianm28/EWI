@@ -222,6 +222,8 @@ run('Impor file R3-3 (Postgres)', () => {
     expect(up.body.data.mapping).toMatchObject({ employeeId: 'ID Karyawan', name: 'Nama OKR', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: null });
     const pvSimple = await request(app).post(`/api/tna/imports/batches/${id}/preview`).set(as('hr')).send({ mapping: up.body.data.mapping, options: {} });
     expect(pvSimple.status).toBe(200);
+    expect(pvSimple.body.data).toMatchObject({ valid: 2, rejectedCount: 1 });
+    expect(pvSimple.body.data.rejected[0].reason).toMatch(/harus menyertakan tahun/);
     done = await request(app).post(`/api/tna/imports/batches/${id}/commit`).set(as('hr')).send({ mapping: up.body.data.mapping, options: {} });
     expect(done.status).toBe(200);
     expect(done.body.data.result).toMatchObject({ imported: 2, rejectedCount: 1, red: 2 });
