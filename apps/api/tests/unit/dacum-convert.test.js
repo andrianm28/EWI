@@ -1,0 +1,140 @@
+// PK-U3: Ubah DACUM mentah -> Paket (docs/designs/pk-u3-paket-dacum.md bagian 6 dan 6.5). DACUM sintetis.
+const ExcelJS = require('exceljs');
+const { convertDacum, sheetsText, MAX_TEXT } = require('../../src/modules/dacum/convert');
+const { createJobs } = require('../../src/modules/dacum/jobs');
+const { createBedrockProvider, MAX_TOKENS } = require('../../src/ai/bedrock-provider');
+const { createStubProvider } = require('../../src/ai/stub-provider');
+
+async function xlsx(sheets) {
+  const wb = new ExcelJS.Workbook();
+  for (const [name, rows] of Object.entries(sheets)) { const ws = wb.addWorksheet(name); rows.forEach((r) => ws.addRow(r)); }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+const etaBuffer = () => xlsx({
+  'Tool 1 - JCM': [['JOB ROLE', 'JOB FUNCTIONS'], ['Engineer', 1, 'Menyiapkan layanan pelanggan']],
+  'Tool 2 - LC KSA Consolidation': [
+    ['LEVEL', 'COURSE', 'SUB STREAMING', 'KSA', 'CONTEXT', 'CODING', 'LEARNING TOPIC', 'LEARNING OBJECTIVE'],
+    ['Basic', 'ST-B1', 'Specific Technical', 'K', 'Isi kontrak SOW', '1.1.a', 'Fondasi Layanan', 'Memahami kontrak'],
+  ],
+});
+const rawBuffer = () => xlsx({ 'Form DACUM lain': [['Tugas', 'Pengetahuan'], ['Menyiapkan server', 'Linux dasar']] });
+const aiPackage = {
+  jobRole: { name: 'Nama dari AI diabaikan' },
+  levels: [{ name: 'Junior', programTier: 'basic' }],
+  jobFunctions: [{ order: 1, name: 'Menyiapkan server' }],
+  competencies: [{ code: 'AI-B1', name: 'Administrasi Linux', kind: 'job', programTier: 'basic', definition: 'Mengelola server', indicators: ['Linux dasar'], jobFunctions: [1] }],
+  modules: [{ code: 'AI-B1', name: 'Administrasi Linux', level: 'basic', items: [{ kind: 'K', text: 'Linux dasar' }] }],
+};
+const fakeAi = (out) => ({ calls: [], async convertDacum(args) { this.calls.push(args); if (out instanceof Error) throw out; return { package: out, usage: [{ operation: 'convert_dacum', provider: 'bedrock', model: 'm', inputTokens: 10, outputTokens: 20, latencyMs: 5 }] }; } });
+
+describe('convertDacum', () => {
+  it('form DACUM ETA dikenali tanpa AI; jabatan = pilihan pengguna', async () => {
+    const ai = fakeAi(aiPackage);
+    const out = await convertDacum({ buffer: await etaBuffer(), jobRole: 'Engineer Layanan', ai, agentOn: true });
+    expect(out.method).toBe('eta');
+    expect(ai.calls).toHaveLength(0);
+    expect(out.sheets.map((s) => s.name)).toEqual(['Petunjuk', 'Jabatan', 'Jenjang', 'Job Function', 'Kamus', 'Modul']);
+    expect(out.pkg.jobRole.name).toBe('Engineer Layanan');
+    expect(out.pkg.competencies.map((c) => c.code)).toEqual(['ST-B1']);
+  });
+
+  it('format lain + agen mati -> galat format tidak dikenali, AI tidak dipanggil', async () => {
+    const ai = fakeAi(aiPackage);
+    await expect(convertDacum({ buffer: await rawBuffer(), jobRole: 'X', ai, agentOn: false })).rejects.toMatchObject({ code: 'DACUM_UNRECOGNIZED' });
+    expect(ai.calls).toHaveLength(0);
+  });
+
+  it('format lain + agen nyala -> AI menerima teks lembar; jabatan dari AI ditimpa', async () => {
+    const ai = fakeAi(aiPackage);
+    const out = await convertDacum({ buffer: await rawBuffer(), jobRole: 'Engineer Layanan', ai, agentOn: true });
+    expect(out.method).toBe('ai');
+    expect(ai.calls[0]).toEqual({ jobRole: 'Engineer Layanan', sheetsText: '## Form DACUM lain\nTugas\tPengetahuan\nMenyiapkan server\tLinux dasar' });
+    expect(out.pkg.jobRole.name).toBe('Engineer Layanan');
+    expect(out.pkg.competencies[0]).toMatchObject({ code: 'AI-B1', requiredScore: 3, importance: 3 });
+    expect(out.usage).toHaveLength(1);
+  });
+
+  it('keluaran AI rusak -> galat, bukan paket setengah jadi', async () => {
+    const ai = fakeAi({ jobRole: {}, competencies: 'bukan daftar' });
+    await expect(convertDacum({ buffer: await rawBuffer(), jobRole: 'X', ai, agentOn: true })).rejects.toMatchObject({ code: 'AI_BAD_OUTPUT' });
+  });
+
+  it('teks lembar melewati batas -> 413 DACUM_TOO_LARGE tanpa memanggil AI', async () => {
+    const ai = fakeAi(aiPackage);
+    const big = await xlsx({ Besar: Array.from({ length: 80 }, (_, i) => [`baris ${i}`, 'x'.repeat(2000)]) });
+    await expect(convertDacum({ buffer: big, jobRole: 'X', ai, agentOn: true })).rejects.toMatchObject({ status: 413, code: 'DACUM_TOO_LARGE' });
+    expect(ai.calls).toHaveLength(0);
+    expect(MAX_TEXT).toBe(150000);
+  });
+
+  it('sheetsText membuang lembar kosong', () => {
+    expect(sheetsText([{ name: 'A', grid: [] }, { name: 'B', grid: [{ n: 1, vals: ['x', null, 'y'] }] }])).toBe('## B\nx\t\ty');
+  });
+
+  it('stub tidak punya AI: galat AI_UNAVAILABLE', async () => {
+    await expect(createStubProvider().convertDacum({ sheetsText: 'x', jobRole: 'X' })).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+  });
+});
+
+describe('Bedrock convertDacum', () => {
+  const cfg = { provider: 'bedrock', region: 'ap-southeast-1', modelId: 'anthropic.model-uji', timeoutMs: 5000 };
+  const reply = (text, stopReason = 'end_turn') => ({ output: { message: { content: [{ text }] } }, stopReason, usage: { inputTokens: 1000, outputTokens: 500 }, metrics: { latencyMs: 100 } });
+
+  it('mengirim operasi convert_dacum dengan batas 32000 token dan mengurai JSON paket', async () => {
+    const sent = [];
+    const client = { async send(cmd) { sent.push(cmd); return reply(`\`\`\`json\n${JSON.stringify(aiPackage)}\n\`\`\``); } };
+    const out = await createBedrockProvider(cfg, { client }).convertDacum({ sheetsText: '## Lembar\nisi', jobRole: 'Engineer' });
+    expect(MAX_TOKENS.convert_dacum).toBe(32000);
+    expect(sent[0].input.inferenceConfig.maxTokens).toBe(32000);
+    expect(sent[0].input.messages[0].content[0].text).toContain('## Lembar');
+    expect(out.package.competencies[0].code).toBe('AI-B1');
+    expect(out.usage).toEqual([expect.objectContaining({ operation: 'convert_dacum', inputTokens: 1000, outputTokens: 500 })]);
+  });
+
+  it('terpotong max_tokens: tidak dicoba ulang, galat membawa pemakaian token', async () => {
+    let calls = 0;
+    const client = { async send() { calls += 1; return reply('{"jobRole":', 'max_tokens'); } };
+    const err = await createBedrockProvider(cfg, { client }).convertDacum({ sheetsText: 'x', jobRole: 'E' }).catch((e) => e);
+    expect(calls).toBe(1);
+    expect(err).toMatchObject({ code: 'DACUM_TOO_LARGE' });
+    expect(err.usage).toHaveLength(1);
+  });
+});
+
+describe('tugas Ubah DACUM di memori', () => {
+  const clock = () => { let t = 0; return { now: () => t, add: (ms) => { t += ms; } }; };
+
+  it('selesai -> status done dengan hasil; hanya pemiliknya yang bisa membaca', async () => {
+    const jobs = createJobs({ now: clock().now });
+    const id = jobs.start({ tenantId: 't1', userId: 'u1' }, async () => ({ batchId: 'b1', method: 'eta' }));
+    await jobs.settled(id);
+    expect(jobs.get({ tenantId: 't1', userId: 'u1' }, id)).toEqual({ status: 'done', method: 'eta', batchId: 'b1' });
+    expect(jobs.get({ tenantId: 't1', userId: 'u2' }, id)).toBeNull();
+    expect(jobs.get({ tenantId: 't2', userId: 'u1' }, id)).toBeNull();
+  });
+
+  it('gagal -> status failed dengan pesan galat', async () => {
+    const jobs = createJobs({ now: clock().now });
+    const id = jobs.start({ tenantId: 't1', userId: 'u1' }, async () => { throw Object.assign(new Error('Format DACUM tidak dikenali'), { code: 'DACUM_UNRECOGNIZED' }); });
+    await jobs.settled(id);
+    expect(jobs.get({ tenantId: 't1', userId: 'u1' }, id)).toEqual({ status: 'failed', method: null, error: 'Format DACUM tidak dikenali' });
+  });
+
+  it('satu tugas berjalan per tenant dan dua di seluruh proses -> 409 CONVERT_BUSY', () => {
+    const jobs = createJobs({ now: clock().now });
+    const forever = () => new Promise(() => {});
+    jobs.start({ tenantId: 't1', userId: 'u1' }, forever);
+    expect(() => jobs.start({ tenantId: 't1', userId: 'u2' }, forever)).toThrow(expect.objectContaining({ status: 409, code: 'CONVERT_BUSY' }));
+    jobs.start({ tenantId: 't2', userId: 'u1' }, forever);
+    expect(() => jobs.start({ tenantId: 't3', userId: 'u1' }, forever)).toThrow(expect.objectContaining({ code: 'CONVERT_BUSY' }));
+  });
+
+  it('kedaluwarsa 30 menit setelah dibuat', async () => {
+    const c = clock();
+    const jobs = createJobs({ now: c.now });
+    const id = jobs.start({ tenantId: 't1', userId: 'u1' }, async () => ({ batchId: 'b1', method: 'ai' }));
+    await jobs.settled(id);
+    c.add(30 * 60 * 1000 + 1);
+    expect(jobs.get({ tenantId: 't1', userId: 'u1' }, id)).toBeNull();
+  });
+});
