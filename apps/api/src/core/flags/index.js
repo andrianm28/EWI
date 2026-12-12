@@ -19,6 +19,8 @@ const FLAGS = Object.freeze({
   // PK-U3 (11 Des, keputusan D1): Paket DACUM satu unggahan + pengenal form DACUM ETA; agen AI pengubah DACUM mentah
   DNA_DACUM_PACKAGE: 'dna.dacum_package',
   DNA_DACUM_AGENT: 'dna.dacum_agent',
+  // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
+  DNA_INTERVIEW: 'dna.interview',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',
