@@ -23,6 +23,14 @@
 //     -> { scores: [{ competencyId, score 0-100, reason<=200 }], usage }   (operasi summarize_lim)
 //   convertDacum({ sheetsText, jobRole })                                                                              (PK-U3)
 //     -> { package: Paket DACUM tanpa row, usage }   (operasi convert_dacum; max_tokens -> 413 DACUM_TOO_LARGE + err.usage)
+//   suggestImprovement({ title, competencyName })                                                        (PK-U5, opsional)
+//     -> { category sop|alat|sistem|budaya|lainnya, subLabel|null, action, reason, usage }  (operasi suggest_improvement)
+//     Penyedia tanpa metode ini (stub) -> saran aturan di modules/ina/suggestion-ai.js
+//   dnaQuestion({ tier, theme, position, jobRole: { name }, competencies: [{ code, name, programTier, requiredScore }], turns })   (DN-1)
+//     -> { question: { text, options[<=3] }, usage }                    (operasi dna_question)
+//   summarizeDna({ tier, turns, competencies: [{ id, code, name, programTier, requiredScore }] })
+//     -> { themes: [{ theme, question, answer }], proposals?: [{ kind, competencyId, name, programTier, requiredScore, reason }], usage }
+//        (operasi summarize_dna; proposals hanya tier leader)
 //   UsageRecord = { operation, provider, model, inputTokens, outputTokens, latencyMs }   (satu per panggilan model, R3-6)
 //
 // context = { competencies, triggers } sudah diminimalkan oleh pemanggil (lihat aiContext di modul interviews):
