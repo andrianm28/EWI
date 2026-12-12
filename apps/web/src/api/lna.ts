@@ -80,6 +80,8 @@ export interface LearningCard {
   needsModule: boolean; where: LearningDelivery; launchUrl: string | null
   /** EM-LTI: modul EliteMentor yang bisa diluncurkan lewat LTI (null bila tidak ada atau flag em.lti mati) */
   lti?: { linkId: string; label: string } | null
+  /** ADR 0005: course Moodle yang bisa dibuka lewat LTI 1.3 (null bila flag lms.lti mati atau course belum diterbitkan di Moodle) */
+  lms?: { planItemId: string; label: string } | null
 }
 export type DataRequestType = 'withdraw_consent' | 'delete_data'
 export interface DataRequest { id: string; type: DataRequestType; createdAt: string; dueAt: string | null; status?: string; sessions?: number }
@@ -125,6 +127,8 @@ export const lna = {
   myLearningPlan: () => call<{ data: LearningCard[]; delivery: LearningDelivery }>('/my/learning-plan'),
   /** EM-LTI: URL login EliteMentor (OIDC); API juga memasang cookie pengikat untuk langkah authorize. */
   launchElitementor: (linkId: string) => post<{ data: { url: string } }>('/my/elitementor/launch', { linkId }),
+  /** ADR 0005: URL login Moodle (OIDC) untuk course rencana belajar; API juga memasang cookie pengikat untuk authorize. */
+  launchLms: (planItemId: string) => post<{ data: { url: string } }>('/my/lms/launch', { planItemId }),
   /** Permintaan data milik sendiri, semua status; tanpa flag (hak subjek data). */
   myDataRequests: () => call<{ data: DataRequest[] }>('/employees/me/data-requests'),
   createDataRequest: (type: DataRequestType, reason?: string) => post<{ data: DataRequest }>('/employees/me/data-requests', { type, reason }),
