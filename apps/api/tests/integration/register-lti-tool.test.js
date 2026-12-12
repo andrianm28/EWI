@@ -97,4 +97,29 @@ run('register-lti-tool (Postgres)', () => {
     expect(() => bacaArgumen(['--tenant'])).toThrow(/--tenant/);
     expect(bacaArgumen(['--tenant', 'demo', '--aktifkan-flag'])).toEqual({ slug: 'demo', enableFlag: true });
   });
+
+  test('ADR 0005: --target moodle berdampingan dengan tool EliteMentor, flag lms.lti, --resource mengisi UUID resource katalog', async () => {
+    const env = { NODE_ENV: 'production' };
+    await registerLtiTool(c, { slug, ...BASE }, { env });
+    await c.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title) VALUES ($1, 'elitementor', '23', 'SD'), ($1, 'moodle', '23', 'SD impor')`, [tenantId]);
+    const M = { clientId: 'moodle-cid', deploymentId: '1', loginUrl: 'https://moodle.test/enrol/lti/login.php', launchUrl: 'https://moodle.test/enrol/lti/launch.php',
+      jwksUrl: 'https://moodle.test/enrol/lti/jwks.php' };
+    const uuid = '5f0c2a1e-1111-4a2b-9c3d-000000000023';
+    const out = await registerLtiTool(c, { slug, ...M, target: 'moodle', name: 'Moodle', enableFlag: true, resources: [['23', uuid]] }, { env });
+    expect(out.disabled).toBe(0);
+    expect(out.resources).toBe(2);
+    expect(await q('SELECT name, target, status FROM lti_tools WHERE tenant_id = $1 ORDER BY target')).toEqual([
+      { name: 'EliteMentor', target: 'elitementor', status: 'active' }, { name: 'Moodle', target: 'moodle', status: 'active' }]);
+    expect(await q("SELECT key, enabled FROM feature_flags WHERE tenant_id = $1 AND key = 'lms.lti'")).toEqual([{ key: 'lms.lti', enabled: true }]);
+    expect(await q("SELECT DISTINCT lti_resource_id AS r FROM lna_catalog_items WHERE tenant_id = $1 AND external_ref = '23'")).toEqual([{ r: uuid }]);
+    await expect(registerLtiTool(c, { slug, ...M, target: 'moodle', name: 'Moodle', resources: [['TIDAK-ADA', uuid]] }, { env })).rejects.toThrow(/TIDAK-ADA/);
+    await expect(registerLtiTool(c, { slug, ...M, target: 'moodle', name: 'Moodle', resources: [['23', 'bukan-uuid']] }, { env })).rejects.toThrow(/UUID/);
+    await expect(registerLtiTool(c, { slug, ...M, target: 'lain' }, { env })).rejects.toThrow(/target/);
+  });
+
+  test('bacaArgumen: --target dan --resource berulang', () => {
+    expect(bacaArgumen(['--tenant', 'x', '--target', 'moodle', '--resource', '23=aaaa', '--resource', '24=bbbb'])).toMatchObject({
+      slug: 'x', target: 'moodle', resources: [['23', 'aaaa'], ['24', 'bbbb']] });
+    expect(() => bacaArgumen(['--tenant', 'x', '--resource', 'tanpa-sama-dengan'])).toThrow(/ref=uuid/);
+  });
 });

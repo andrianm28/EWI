@@ -7,6 +7,9 @@
 //   docker compose -p <elgos-staging|elgos-prod> exec api docker-entrypoint.sh node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> \
 //     --login-url https://.../lti/login --launch-url https://.../lti/launch --jwks-url https://.../lti/jwks [--nama EliteMentor] [--aktifkan-flag]
 // Nilai client-id, deployment-id, dan URL berasal dari pendaftaran platform ELGOS di EliteMentor (tabel lti_platforms).
+// ADR 0005 (course Moodle): tambah --target moodle --nama Moodle, URL dari tab "Tool details" Moodle ("Publish as LTI tool"),
+// dan --resource <ref course>=<UUID resource> berulang (Custom properties id=... tiap course di "Published as LTI tools").
+// Runbook: docs/runbook-em-api-moodle.md.
 require('dotenv').config();
 const { Client } = require('pg');
 
@@ -16,6 +19,8 @@ const WAJIB = [['clientId', 'client-id'], ['deploymentId', 'deployment-id'], ['l
 const VIA = 'scripts/register-lti-tool.js';
 // review egm 8 Des: https wajib di semua lingkungan kecuali development/test (staging etavm2 tidak selalu NODE_ENV=production)
 const BOLEH_HTTP = new Set(['development', 'test']);
+const TARGETS = { elitementor: { name: 'EliteMentor', flag: FLAGS.ELITEMENTOR_LTI }, moodle: { name: 'Moodle', flag: FLAGS.LMS_LTI } };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function rapikan(o) {
   const r = { ...o };
@@ -24,6 +29,8 @@ function rapikan(o) {
 }
 
 function periksa(o, env) {
+  if (!TARGETS[o.target || 'elitementor']) throw new Error('--target harus elitementor atau moodle');
+  for (const [ref, id] of o.resources || []) if (!UUID_RE.test(String(id))) throw new Error(`--resource ${ref}: UUID resource Moodle tidak sah`);
   for (const [k, flag] of WAJIB) if (!o[k]) throw new Error(`--${flag} wajib diisi`);
   for (const [k, flag] of WAJIB.slice(2)) {
     let u;
@@ -44,13 +51,16 @@ function periksa(o, env) {
 async function registerLtiTool(c, input, { env = process.env } = {}) {
   const o = rapikan(input);
   periksa(o, env);
-  const name = o.name || 'EliteMentor';
+  const target = o.target || 'elitementor';
+  const { flag } = TARGETS[target];
+  const name = o.name || TARGETS[target].name;
   await c.query('BEGIN');
   try {
     const { rows: [t] } = await c.query('SELECT id FROM tenants WHERE slug = $1', [o.slug]);
     if (!t) throw new Error(`tenant ${o.slug} belum ada (jalankan onboard-tenant dulu)`);
-    const { rows: [byClient] } = await c.query('SELECT id, tenant_id, status FROM lti_tools WHERE client_id = $1 FOR UPDATE', [o.clientId]);
+    const { rows: [byClient] } = await c.query('SELECT id, tenant_id, status, target FROM lti_tools WHERE client_id = $1 FOR UPDATE', [o.clientId]);
     if (byClient && byClient.tenant_id !== t.id) throw new Error('client_id ini sudah terdaftar untuk tenant lain');
+    if (byClient && byClient.target !== target) throw new Error(`client_id ini sudah terdaftar untuk target ${byClient.target}`);
     const { rows: [byName] } = byClient ? { rows: [] }
       : await c.query('SELECT id, status FROM lti_tools WHERE tenant_id = $1 AND name = $2 FOR UPDATE', [t.id, name]);
     const lama = byClient || byName;
@@ -63,27 +73,35 @@ async function registerLtiTool(c, input, { env = process.env } = {}) {
         toolId = lama.id;
       } else {
         ({ rows: [{ id: toolId }] } = await c.query(
-          `INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url, status)
-           VALUES ($1, $2, $3, $4, $5, $6::varchar, ARRAY[$6::text], $7, 'active') RETURNING id`, [t.id, ...nilai]));
+          `INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url, status, target)
+           VALUES ($1, $2, $3, $4, $5, $6::varchar, ARRAY[$6::text], $7, 'active', $8) RETURNING id`, [t.id, ...nilai, target]));
       }
     } catch (e) {
       if (e.code === '23505') throw new Error(`tenant ${o.slug} sudah punya tool bernama "${name}" dengan client_id lain; pakai --nama lain atau client_id yang sama`);
       throw e;
     }
     const { rowCount: disabled } = await c.query(
-      `UPDATE lti_tools SET status = 'disabled', updated_at = now() WHERE tenant_id = $1 AND id <> $2 AND status = 'active'`, [t.id, toolId]);
+      `UPDATE lti_tools SET status = 'disabled', updated_at = now() WHERE tenant_id = $1 AND id <> $2 AND status = 'active' AND target = $3`, [t.id, toolId, target]);
+    // ADR 0005: UUID resource Moodle per course katalog (sumber elitementor dan moodle dengan ref sama)
+    let resources = 0;
+    for (const [ref, id] of o.resources || []) {
+      const r = await c.query(`UPDATE lna_catalog_items SET lti_resource_id = $3, updated_at = now()
+                                WHERE tenant_id = $1 AND source IN ('elitementor', 'moodle') AND external_ref = $2`, [t.id, ref, id.toLowerCase()]);
+      if (!r.rowCount) throw new Error(`--resource ${ref}: course tidak ada di katalog tenant (sinkron katalog atau impor dulu)`);
+      resources += r.rowCount;
+    }
     if (o.enableFlag) {
-      const { rows: [prev] } = await c.query('SELECT enabled FROM feature_flags WHERE tenant_id = $1 AND key = $2', [t.id, FLAGS.ELITEMENTOR_LTI]);
+      const { rows: [prev] } = await c.query('SELECT enabled FROM feature_flags WHERE tenant_id = $1 AND key = $2', [t.id, flag]);
       await c.query(`INSERT INTO audit_logs (tenant_id, action, resource, meta) VALUES ($1, 'update', 'feature_flag', $2::jsonb)`,
-        [t.id, JSON.stringify({ via: VIA, key: FLAGS.ELITEMENTOR_LTI, from: prev ? prev.enabled : null, to: true })]);
+        [t.id, JSON.stringify({ via: VIA, key: flag, from: prev ? prev.enabled : null, to: true })]);
       await c.query(`INSERT INTO feature_flags (tenant_id, key, enabled, updated_by, updated_at) VALUES ($1, $2, true, NULL, now())
-                     ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true, updated_by = NULL, updated_at = now()`, [t.id, FLAGS.ELITEMENTOR_LTI]);
+                     ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true, updated_by = NULL, updated_at = now()`, [t.id, flag]);
     }
     await c.query(`INSERT INTO audit_logs (tenant_id, action, resource, meta) VALUES ($1, $2, 'lti_tool', $3::jsonb)`,
-      [t.id, lama ? 'update' : 'create', JSON.stringify({ via: VIA, toolId, clientId: o.clientId, disabledOthers: disabled,
-        ...(o.enableFlag ? { flag: FLAGS.ELITEMENTOR_LTI } : {}) })]);
+      [t.id, lama ? 'update' : 'create', JSON.stringify({ via: VIA, toolId, target, clientId: o.clientId, disabledOthers: disabled, resources,
+        ...(o.enableFlag ? { flag: flag } : {}) })]);
     await c.query('COMMIT');
-    return { toolId, flag: !!o.enableFlag, disabled, reactivated: !!lama && lama.status !== 'active' };
+    return { toolId, target, flag: !!o.enableFlag, disabled, resources, reactivated: !!lama && lama.status !== 'active' };
   } catch (e) {
     await c.query('ROLLBACK');
     throw e;
@@ -92,10 +110,16 @@ async function registerLtiTool(c, input, { env = process.env } = {}) {
 
 function bacaArgumen(argv) {
   const peta = { '--tenant': 'slug', '--client-id': 'clientId', '--deployment-id': 'deploymentId', '--login-url': 'loginUrl',
-    '--launch-url': 'launchUrl', '--jwks-url': 'jwksUrl', '--nama': 'name' };
+    '--launch-url': 'launchUrl', '--jwks-url': 'jwksUrl', '--nama': 'name', '--target': 'target' };
   const o = {};
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--aktifkan-flag') o.enableFlag = true;
+    else if (argv[i] === '--resource') {
+      const v = argv[i + 1] || '';
+      const eq = v.indexOf('=');
+      if (eq < 1 || eq === v.length - 1) throw new Error('--resource butuh nilai ref=uuid');
+      (o.resources = o.resources || []).push([v.slice(0, eq).trim(), v.slice(eq + 1).trim()]); i += 1;
+    }
     else if (peta[argv[i]]) {
       const v = argv[i + 1];
       if (v === undefined || v.startsWith('--')) throw new Error(`${argv[i]} butuh nilai`);
@@ -116,7 +140,7 @@ async function main() {
   try {
     await c.query(`SET search_path TO "${schema}"`);
     const out = await registerLtiTool(c, o, { env });
-    console.log(`tool EliteMentor terdaftar untuk ${o.slug} (id ${out.toolId}); em.lti ${out.flag ? 'dinyalakan' : 'tidak diubah'}`
+    console.log(`tool ${out.target} terdaftar untuk ${o.slug} (id ${out.toolId}); flag ${out.flag ? 'dinyalakan' : 'tidak diubah'}; ${out.resources} item katalog diberi resource Moodle`
       + `${out.disabled ? `; ${out.disabled} tool lain dinonaktifkan` : ''}${out.reactivated ? '; PERHATIAN: tool ini sebelumnya nonaktif dan kini aktif lagi' : ''}`);
   } finally {
     await c.end();
