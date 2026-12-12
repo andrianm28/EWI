@@ -58,4 +58,4 @@ const assignableRoles = (actor) => (actor && actor.role === ROLES.ETA_ADMIN
   : ALL_ROLES.filter((r) => r !== ROLES.ETA_ADMIN));
 const roleLabel = (role) => ROLE_LABELS[role] || role;
 
-module.exports = { isTenantAdmin, requireTenantAdmin, assignableRoles, roleLabel, ROLE_LABELS };
+module.exports = { isTenantAdmin, requireTenantAdmin, assignableRoles, roleLabel };

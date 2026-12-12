@@ -20,7 +20,7 @@ padahal perannya milik Elitery/ETA. Kata "tenant" di teks layar yang berarti per
   (`/tenants`, `/api/platform/tenants`, `/api/tenant-admin/...`), flag (`admin.tenant`, `platform.console`), kode galat API
   (`TENANT_HAS_ADMIN`, `LAST_TENANT_ADMIN`, ...), skema DB. Tidak ada migrasi.
 - `data-testid`, nama file, komentar kode, dan spek lama di `docs/designs/` (catatan sejarah).
-- Teks untuk operator infra/skrip (log konsol, `scripts/onboard-tenant.js`, `undo-guard`), yang tidak tampil di layar pengguna.
+- Teks untuk operator infra/skrip (log konsol), yang tidak tampil di layar pengguna. Pengecualian: `undo-guard` memakai "akun Admin Organisasi (tenant_admin)" dan `core/tenant/onboarding.js` (dipakai juga oleh `scripts/onboard-tenant.js`) memakai "organisasi", karena pesannya juga tampil di form Buat organisasi.
 - Tampilan visual: hanya teks. Mockup Pak Eji tetap acuan rupa 1:1; teks peran di mockup ("Super Admin", "Admin Tenant",
   "Tenant") sengaja berbeda karena keputusan ini.
 
@@ -85,7 +85,23 @@ padahal perannya milik Elitery/ETA. Kata "tenant" di teks layar yang berarti per
 | MINOR audit campur | Diterima: baris audit lama tetap "Super Admin ELGOS"; `meta.actor` tidak ditampilkan di layar web saat ini. |
 | MINOR path test | Diperbaiki di §4. |
 
-## 7. Checklist
+## 7. Triase review diff (mattpocock-skills:code-review + egm codebase-details, 13 Des)
+
+| Temuan | Keputusan |
+| --- | --- |
+| Spec MAJOR: label "Admin ETA" masih tampil (`api/lna.ts`, DataSaya, DataRequestsHr, 409 `employees`, `flags/admin-routes`) | Diperbaiki → "Admin Platform"; e2e ikut. Penjaga menolak "Admin ETA" juga. |
+| Spec MINOR: "Admin" polos (`AdminLinks` aria-label, ConfigView, UsersView, KelolaDataAdmin galat) | Diperbaiki → "Admin Organisasi"; nama navigasi "Layar Admin Organisasi". |
+| Spec MAJOR: penjaga punya celah (label satu kata, teks berisi `{{ }}`, "tenants", huruf kecil) | Diperbaiki: buang interpolasi dan atribut direktif, label satu kata berhuruf besar ikut, `tenants?`/`-nya`/`?!/`, peran tanpa peka huruf; daftar berkas API sesuai §3.3. Diuji dengan mutasi sementara. |
+| Spec MINOR: label field ID infra | Diperbaiki: "ID organisasi (tenant UUID dari infra)". |
+| Spec MINOR: kolom `tenant` di CSV biaya mingguan | Ditunda: CSV dipakai hitung HPP; ganti header bisa memecah olahan yang sudah ada. |
+| Standards: komentar JSDoc onboarding ikut berubah | Dikembalikan (komentar di luar cakupan §2). |
+| Standards: `undo-guard` berubah padahal §2 mengecualikan | Diterima: teks operator kini "akun Admin Organisasi (tenant_admin)", tetap memuat kode peran; §2 diperbarui. |
+| Standards: huruf "Admin organisasi" campur | Diperbaiki: nama peran selalu "Admin Organisasi" (istilah CONTEXT.md). |
+| Standards: ekspor `ROLE_LABELS` hanya untuk test, nama `rel`/`files`/`offenders` | Diperbaiki: test memakai `roleLabel()`, nama diganti. |
+| Standards: Shotgun Surgery, tiga tabel label di API; pesan galat ganda | Ditunda: sudah ada sebelum PR ini; menyatukan tabel menyentuh B2/B11/B17. Test label menjaga ketiganya tetap sama. |
+| Standards: angka 101 px di test 1280 | Diterima, dengan komentar asal angka. |
+
+## 8. Checklist
 
 - [x] Test merah label API + penjaga istilah
 - [x] Label API (roles, assistant, access, platform actor) + pesan galat + onboarding

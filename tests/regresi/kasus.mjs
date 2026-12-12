@@ -424,7 +424,7 @@ const KASUS_LAYAR = [
     prasyarat: 'Login eta@', langkah: ['"Buat organisasi baru"', 'Nama PT UAT Sejahtera, email admin@uat-sejahtera.test → "Buat organisasi"'], harapan: 'Organisasi baru masuk daftar; undangan admin terkirim.',
     async jalan(U) {
       await U.ke('/tenants'); await U.klik('Buat organisasi baru')
-      await U.isi('Nama perusahaan', 'PT UAT Sejahtera'); await U.isi('Email admin organisasi', 'admin@uat-sejahtera.test')
+      await U.isi('Nama perusahaan', 'PT UAT Sejahtera'); await U.isi('Email Admin Organisasi', 'admin@uat-sejahtera.test')
       await U.klik('Periksa'); await U.jeda(1200); await U.ada(/Slug tersedia/, 'slug tersedia'); await U.klik(U.page.getByRole('button', { name: 'Buat organisasi', exact: true })); await U.jeda(2000)
       await U.ada(/PT UAT Sejahtera/, 'organisasi baru di daftar')
     } },

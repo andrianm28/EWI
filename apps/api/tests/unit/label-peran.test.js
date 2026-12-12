@@ -5,16 +5,16 @@
 const fs = require('fs');
 const path = require('path');
 const { VIEWS } = require('../../src/core/rbac/roles');
-const { ROLE_LABELS } = require('../../src/modules/tenant-admin/access');
+const { roleLabel } = require('../../src/modules/tenant-admin/access');
 const { resolveView } = require('../../src/modules/assistant/views');
 
 const ROOT = path.resolve(__dirname, '../../../..');
 
-function files(dir, exts) {
+function sourceFiles(dir, exts) {
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...files(p, exts));
+    if (e.isDirectory()) out.push(...sourceFiles(p, exts));
     else if (exts.some((x) => e.name.endsWith(x))) out.push(p);
   }
   return out;
@@ -27,27 +27,36 @@ const stripComments = (src) => src
   .replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 /** Literal string dan teks templat Vue: hanya yang berisi spasi (kalimat), bukan pengenal kode. */
-function visibleTexts(src) {
-  const s = stripComments(src);
+function visibleTexts(src, file = '') {
+  // Interpolasi dan atribut direktif Vue (v-for, :prop, @event) berisi kode, bukan teks layar.
+  const s = stripComments(src)
+    .replace(/\{\{[^}]*\}\}/g, ' ')
+    .replace(/\s(?:v-[\w:.-]+|[:@#][\w.:-]+)="[^"]*"/g, ' ');
   const out = [];
-  for (const m of s.matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`|>([^<>{}]+)</g)) {
-    const t = m[1] ?? m[2] ?? m[3] ?? m[4];
-    if (t && /\S \S/.test(t)) out.push(t);
+  const push = (t) => {
+    // Kalimat (ada spasi) atau label satu kata berhuruf besar seperti 'Tenant'; pengenal kode huruf kecil dilewati.
+    if (t && (/\S \S/.test(t) || /^\s*[A-Z][a-z]+\s*$/.test(t))) out.push(t);
+  };
+  for (const m of s.matchAll(/'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`/g)) push(m[1] ?? m[2] ?? m[3]);
+  if (file.endsWith('.vue')) {
+    // Teks simpul hanya dari blok <template>, supaya generik TypeScript (ref<...>) tidak terbaca sebagai teks.
+    const tpl = s.slice(s.indexOf('<template'), s.lastIndexOf('</template>'));
+    for (const m of tpl.matchAll(/>([^<>]+)</g)) push(m[1]);
   }
   return out;
 }
 
-const ROLE_WORDS = /Super ?Admin|Admin [Tt]enant/;
+const ROLE_WORDS = /Super ?Admin|Admin Tenant|Admin ETA/i;
 // Kalimat yang memakai kata tenant; abaikan SQL dan pengenal (tenant_id, tenant-admin, tenant.id).
-const TENANT_WORD = /(^|[\s(])[Tt]enant(?=$|[\s.,;:)])/;
+const TENANT_WORD = /(^|[\s(\-])[Tt]enants?(?=$|[\s.,;:)?!/\-]|nya\b)/;
 const SQL = /\b(SELECT|FROM|WHERE|INSERT|UPDATE|JOIN|DELETE)\b/;
 // Petunjuk untuk operator infra: ID di Terraform memang bernama tenant (spek §3.2).
-const ALLOW = [/tenant UUID di Terraform/];
+const ALLOW = [/tenant UUID/];
 
-function offenders(list, pattern) {
+function visibleOffenders(list, pattern) {
   const hits = [];
   for (const f of list) {
-    for (const t of visibleTexts(fs.readFileSync(f, 'utf8'))) {
+    for (const t of visibleTexts(fs.readFileSync(f, 'utf8'), f)) {
       if (pattern.test(t) && !SQL.test(t) && !ALLOW.some((a) => a.test(t))) hits.push(`${path.relative(ROOT, f)}: ${t.trim().slice(0, 90)}`);
     }
   }
@@ -61,8 +70,8 @@ describe('label peran Admin Platform dan Admin Organisasi', () => {
   });
 
   it('dropdown peran di Pengguna & peran', () => {
-    expect(ROLE_LABELS.eta_admin).toBe('Admin Platform');
-    expect(ROLE_LABELS.tenant_admin).toBe('Admin Organisasi');
+    expect(roleLabel('eta_admin')).toBe('Admin Platform');
+    expect(roleLabel('tenant_admin')).toBe('Admin Organisasi');
   });
 
   it('asisten memakai label yang sama', () => {
@@ -70,21 +79,24 @@ describe('label peran Admin Platform dan Admin Organisasi', () => {
   });
 
   it('teks layar web tidak lagi memakai Super Admin, Admin Tenant, atau kata tenant', () => {
-    const web = files(path.join(ROOT, 'apps/web/src'), ['.vue', '.ts']);
-    expect(offenders(web, ROLE_WORDS)).toEqual([]);
-    expect(offenders(web, TENANT_WORD)).toEqual([]);
+    const web = sourceFiles(path.join(ROOT, 'apps/web/src'), ['.vue', '.ts']);
+    expect(visibleOffenders(web, ROLE_WORDS)).toEqual([]);
+    expect(visibleOffenders(web, TENANT_WORD)).toEqual([]);
   });
 
   it('pesan API yang tampil di layar tidak lagi memakai Super Admin atau Admin Tenant', () => {
-    const api = files(path.join(ROOT, 'apps/api/src'), ['.js']);
-    expect(offenders(api, ROLE_WORDS)).toEqual([]);
+    const api = sourceFiles(path.join(ROOT, 'apps/api/src'), ['.js']);
+    expect(visibleOffenders(api, ROLE_WORDS)).toEqual([]);
   });
 
   it('pesan API konsol platform, admin organisasi, dan onboarding memakai kata organisasi', () => {
-    const rel = [
+    // Berkas dengan pesan galat yang tampil di layar (spek §3.3). Berkas lain berisi teks operator/infra.
+    const screenMessageFiles = [
       'app.js', 'modules/platform/service.js', 'modules/platform/routes.js', 'modules/tenant-admin/index.js',
-      'modules/tenant-admin/access.js', 'core/rbac/role-routes.js', 'core/tenant/onboarding.js',
+      'modules/tenant-admin/access.js', 'core/rbac/role-routes.js', 'core/rbac/index.js', 'core/tenant/onboarding.js',
+      'modules/imports/index.js', 'modules/interviews/index.js', 'modules/voice/eligibility.js', 'modules/employees/index.js',
+      'core/flags/admin-routes.js',
     ].map((p) => path.join(ROOT, 'apps/api/src', p));
-    expect(offenders(rel, TENANT_WORD)).toEqual([]);
+    expect(visibleOffenders(screenMessageFiles, TENANT_WORD)).toEqual([]);
   });
 });

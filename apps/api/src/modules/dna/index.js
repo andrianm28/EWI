@@ -230,7 +230,7 @@ module.exports = {
       if (!userId || !competencyId || !Number.isInteger(score) || score < 0 || score > 4) throw badRequest('userId, competencyId, score 0-4 wajib');
       if (!(await stores.dna.getCompetency(req.tenantId, competencyId))) throw notFound('Kompetensi tidak ditemukan');
       if (!(await stores.people.get(req.tenantId, userId))) throw notFound('Karyawan tidak ditemukan');
-      res.status(201).json({ data: await stores.dna.addAssessment(req.tenantId, { userId, competencyId, score, confidence: 1, source: 'eta_review', evidence: evidence || 'Penilaian ulang Admin ETA' }) });
+      res.status(201).json({ data: await stores.dna.addAssessment(req.tenantId, { userId, competencyId, score, confidence: 1, source: 'eta_review', evidence: evidence || 'Penilaian ulang Admin Platform' }) });
     }));
 
     // Cadence 11 Nov (C2): hasil wawancara DNA manual (mis. ELGOS) diimpor HR, satu baris = karyawan × kompetensi.

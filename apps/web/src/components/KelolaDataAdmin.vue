@@ -22,7 +22,7 @@ async function go() {
     await session.setView('admin')
     await router.push({ name: 'cfg', hash: `#${props.target}` })
   } catch {
-    error.value = 'Tampilan Admin tidak bisa dibuka. Coba lagi.'
+    error.value = 'Tampilan Admin Organisasi tidak bisa dibuka. Coba lagi.'
   } finally {
     busy.value = false
   }

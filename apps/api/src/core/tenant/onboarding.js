@@ -23,7 +23,7 @@ class OnboardingError extends Error {
   }
 }
 
-/** B12 mode create: slug atau id sudah dipakai organisasi lain. */
+/** B12 mode create: slug atau id sudah dipakai tenant lain. */
 class TenantExistsError extends Error {
   constructor(message) {
     super(message);

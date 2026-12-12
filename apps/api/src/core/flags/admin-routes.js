@@ -11,7 +11,7 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 function onlyEtaAdmin(req, _res, next) {
   if (req.user && req.user.role === ROLES.ETA_ADMIN) return next();
-  return next(forbidden('ROLE_FORBIDDEN', 'Pengaturan fitur hanya bisa diubah Admin ETA'));
+  return next(forbidden('ROLE_FORBIDDEN', 'Pengaturan fitur hanya bisa diubah Admin Platform'));
 }
 
 function flagAdminRouter({ flags, audit }) {

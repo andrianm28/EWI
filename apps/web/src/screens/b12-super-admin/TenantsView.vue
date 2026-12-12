@@ -42,7 +42,7 @@ onMounted(load)
 const COLUMNS: UiColumn[] = [
   { key: 'name', label: 'Organisasi', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
-  { key: 'adminEmail', label: 'Admin organisasi', mono: true },
+  { key: 'adminEmail', label: 'Admin Organisasi', mono: true },
   { key: 'users', label: 'Pengguna', sortable: true, align: 'right' },
   { key: 'activeModules', label: 'Modul aktif', sortable: true, align: 'right' },
   { key: 'aksi', label: 'Aksi' },
@@ -73,7 +73,7 @@ function resetForm() {
 function validate() {
   const errs: { message: string; fieldId?: string }[] = []
   if (!form.name.trim()) errs.push({ message: 'Isi nama perusahaan.', fieldId: 'tn-nama' })
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) errs.push({ message: 'Isi email admin organisasi yang benar, misalnya admin@perusahaan.co.id.', fieldId: 'tn-email' })
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) errs.push({ message: 'Isi email Admin Organisasi yang benar, misalnya admin@perusahaan.co.id.', fieldId: 'tn-email' })
   if (encryption.value === 'kms' && !form.id.trim()) errs.push({ message: 'Isi ID organisasi dari infra (tenant UUID di Terraform).', fieldId: 'tn-id' })
   formErrors.value = errs
   return errs.length === 0
@@ -230,13 +230,13 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
             <UiField id="tn-nama" v-slot="{ attrs }" label="Nama perusahaan" hint="Slug dibuat dari nama ini dan tidak bisa diganti setelah organisasi dibuat.">
               <input v-bind="attrs" v-model="form.name" class="el-input" type="text" maxlength="255" autocomplete="off" placeholder="PT Contoh Sejahtera" />
             </UiField>
-            <UiField id="tn-email" v-slot="{ attrs }" label="Email admin organisasi" hint="Link undangan dikirim ke alamat ini dan berlaku 7 hari.">
+            <UiField id="tn-email" v-slot="{ attrs }" label="Email Admin Organisasi" hint="Link undangan dikirim ke alamat ini dan berlaku 7 hari.">
               <input v-bind="attrs" v-model="form.adminEmail" class="el-input" type="email" maxlength="320" autocomplete="off" placeholder="admin@contoh.co.id" />
             </UiField>
-            <UiField id="tn-admin" v-slot="{ attrs }" label="Nama admin organisasi" hint="Opsional.">
+            <UiField id="tn-admin" v-slot="{ attrs }" label="Nama Admin Organisasi" hint="Opsional.">
               <input v-bind="attrs" v-model="form.adminName" class="el-input" type="text" maxlength="255" autocomplete="off" />
             </UiField>
-            <UiField v-if="encryption === 'kms'" id="tn-id" v-slot="{ attrs }" label="ID organisasi (dari infra)" hint="UUID yang sudah dibuat di Terraform (tenant_ids).">
+            <UiField v-if="encryption === 'kms'" id="tn-id" v-slot="{ attrs }" label="ID organisasi (tenant UUID dari infra)" hint="UUID yang sudah dibuat di Terraform (tenant_ids).">
               <input v-bind="attrs" v-model="form.id" class="el-input sa__mono" type="text" maxlength="36" autocomplete="off" />
             </UiField>
             <p v-if="checked && checked.for === formKey()" class="sa__slug" data-testid="slug-hasil">
@@ -248,7 +248,7 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
               <UiButton variant="outlined" :disabled="busy" @click="check">Periksa</UiButton>
               <UiButton type="submit" :disabled="busy || !canCreate">Buat organisasi</UiButton>
             </div>
-            <p class="el-muted sa__small">Admin organisasi menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.</p>
+            <p class="el-muted sa__small">Admin Organisasi menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.</p>
           </form>
         </UiCard>
       </div>

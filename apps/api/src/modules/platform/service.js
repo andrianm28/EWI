@@ -98,8 +98,8 @@ function createPlatformService({ db, store, flags, entitlements, audit, platform
     async reinvite(actor, tenantId) {
       const target = await store.pendingAdmin(tenantId);
       if (!target) {
-        if (await store.hasActiveAdmin(tenantId)) throw new HttpError(409, 'ADMIN_ALREADY_ACTIVE', 'Admin organisasi sudah aktif; undangan tidak perlu dikirim ulang');
-        throw new HttpError(404, 'NO_PENDING_ADMIN', 'Tidak ada admin organisasi yang menunggu undangan');
+        if (await store.hasActiveAdmin(tenantId)) throw new HttpError(409, 'ADMIN_ALREADY_ACTIVE', 'Admin Organisasi sudah aktif; undangan tidak perlu dikirim ulang');
+        throw new HttpError(404, 'NO_PENDING_ADMIN', 'Tidak ada Admin Organisasi yang menunggu undangan');
       }
       const who = targetAudit(actor, tenantId);
       const pending = await db.transaction(async (transaction) => {

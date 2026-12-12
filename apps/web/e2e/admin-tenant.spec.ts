@@ -63,7 +63,7 @@ test('Admin Tenant mendarat di Pengguna & peran; undang, kirim ulang, dan nonakt
   await expect(page.getByRole('heading', { level: 1, name: 'Pengguna & peran' })).toBeVisible()
   await expect(page.getByTestId('usr-jumlah')).toHaveText('3 pengguna')
   // P7 ADM-1/3/4/5: tanpa baris pil AdminNav; tombol undang berikon; email mono 12px; nama satu baris
-  await expect(page.getByRole('navigation', { name: 'Layar Admin' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Layar Admin Organisasi' })).toHaveCount(0)
   await expect(page.getByTestId('usr-undang').locator('.el-icon')).toHaveCount(1)
   await expect(page.getByRole('cell', { name: 'a@demo.test', exact: true }).locator('.el-mono')).toHaveCSS('font-size', '12px')
   await expect(page.getByRole('row').filter({ hasText: 'Admin Satu' }).locator('b.adm__nowrap')).toHaveCSS('white-space', 'nowrap')
@@ -117,7 +117,7 @@ test('Jabatan & kamus: daftar, nama kembar ditolak, lihat kamus', async ({ page 
   // P7 JOB-2/JOB-3: jumlah "—" tanpa kamus, sumber kosong copy mockup
   await expect(row('Sales')).toContainText('Belum ada lokakarya DACUM')
   await expect(row('Sales').getByRole('cell', { name: '–' }).first()).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Layar Admin' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Layar Admin Organisasi' })).toHaveCount(0)
 
   await page.getByTestId('job-tambah').click()
   await page.getByLabel('Nama jabatan').fill('sales')
@@ -413,7 +413,7 @@ test('triase P7 ADM-1: Super Admin yang membuka layar admin lewat alamat mendapa
   await login(page, 'eta_admin')
   await expect(nav(page).getByRole('link', { name: 'Pengguna & peran' })).toHaveCount(0)
   await page.goto('/admin/pengguna')
-  const links = page.getByRole('navigation', { name: 'Layar Admin' })
+  const links = page.getByRole('navigation', { name: 'Layar Admin Organisasi' })
   await expect(links.getByRole('link')).toHaveText(['Pengguna & peran', 'Jabatan & kamus kompetensi', 'Impor data & integrasi'])
   await expect(links.getByRole('link', { name: 'Pengguna & peran' })).toHaveAttribute('aria-current', 'page')
   await links.getByRole('link', { name: 'Jabatan & kamus kompetensi' }).click()
@@ -426,7 +426,7 @@ test('ADM-1 sesudah interim dicabut: HR yang membuka /admin/pengguna lewat alama
   await login(page, 'hr_admin')
   await page.goto('/admin/pengguna')
   await expect(page).not.toHaveURL(/\/admin\/pengguna$/)
-  await expect(page.getByRole('navigation', { name: 'Layar Admin' })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Layar Admin Organisasi' })).toHaveCount(0)
 })
 
 // Paritas P8 (docs/designs/paritas-mockup/p8-keputusan-r1-r22.md)

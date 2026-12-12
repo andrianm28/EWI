@@ -89,7 +89,7 @@ function employeeRouter({ stores, flags, audit, voice = null }) {
       if (reason.length > 1000) throw badRequest('reason maksimal 1000 karakter');
       const me = req.user.id;
       if (type === 'delete_data') {
-        if (isAdminAccount(req.user)) throw new HttpError(409, 'ADMIN_ACCOUNT', 'Akun HR atau Admin ETA tidak dihapus lewat sini. Hubungi Admin ETA.');
+        if (isAdminAccount(req.user)) throw new HttpError(409, 'ADMIN_ACCOUNT', 'Akun HR atau Admin Platform tidak dihapus lewat sini. Hubungi Admin Platform.');
         const row = await stores.dataRequests.createDelete(req.tenantId, me, reason || null);
         if (!row) throw new HttpError(409, 'REQUEST_EXISTS', 'Permintaan hapus data Anda sudah tercatat dan sedang diproses HR');
         await audit.record(req, 'create', 'my.data_request', { employeeIds: [me], type, requestId: row.id });
@@ -180,7 +180,7 @@ function employeeRouter({ stores, flags, audit, voice = null }) {
     const person = await stores.people.get(req.tenantId, req.params.userId);
     if (!person) throw notFound('Karyawan tidak ditemukan');
     if ([ROLES.HR_ADMIN, ROLES.ETA_ADMIN].includes(person.role)) {
-      throw new HttpError(409, 'ADMIN_ACCOUNT', 'Akun HR atau Admin ETA dinonaktifkan lewat Admin ETA, bukan dihapus di sini');
+      throw new HttpError(409, 'ADMIN_ACCOUNT', 'Akun HR atau Admin Platform dinonaktifkan lewat Admin Platform, bukan dihapus di sini');
     }
     const reason = String((req.body || {}).reason || '').slice(0, 500) || null;
     // B8: permintaan data yang masih terbuka ikut tercatat, karena barisnya terhapus bersama akun (bukti pemenuhan)
