@@ -38,6 +38,18 @@ _Avoid_: kebutuhan training (di teks bebas boleh), TNA (TNA adalah submodulnya)
 Temuan yang penyebabnya di luar pelatihan, misalnya SOP, tools, sistem, akses, beban kerja, atau koordinasi.
 _Avoid_: non-training needs, temuan non-pelatihan (istilah teknis lama)
 
+**Saran AI**:
+Kategori dan teks tindakan perbaikan yang ELGOS usulkan untuk satu Improvement Needs, dari AI atau, bila AI tidak tersedia, dari kata kunci judul (saran aturan). HR boleh mengubahnya sebelum **Persetujuan tindakan**.
+_Avoid_: rekomendasi AI, kategori otomatis
+
+**Persetujuan tindakan**:
+Keputusan HR yang menetapkan kategori, tindakan, pemilik, dan tenggat sebuah tindakan perbaikan. Sebelum disetujui, tindakan hanya terlihat HR; sesudahnya tindakan dikirim ke pemilik lewat email dan pengingat di aplikasi.
+_Avoid_: approval, validasi, Beri akses (itu izin melihat tindakan tim)
+
+**Tindak lanjut pemilik**:
+Pemilik tindakan (bawaan: atasan langsung karyawan asal temuan) memulai lalu menandai tindakan selesai dengan catatan dan tautan bukti.
+_Avoid_: solve, closing
+
 **Perlu ditinjau HR**:
 Keadaan gap yang sudah diwawancarai tetapi temuannya belum disetujui HR atau berisi Training Needs dan Improvement Needs sekaligus.
 _Avoid_: pending review

@@ -14,7 +14,7 @@ const { toCsv } = require('./csv');
 const { gapKeyOf, findingsInGap, GAP_MATCH_COLUMNS } = require('./gaps');
 const { metricKey } = require('./performance');
 const { parseGapQuery } = require('./assignment');
-const { inferCategory } = require('../ina/domain');
+const { inferCategory, ruleSuggestion } = require('../ina/domain');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_PLAN = ['new', 'in_progress'];
@@ -232,7 +232,9 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     if (!raw.every((id) => typeof id === 'string' && UUID.test(id))) throw badRequest('findingIds harus berisi id temuan yang valid');
     if (!(await flags.isEnabled(req.tenantId, FLAGS.MODULE_INA))) throw conflict('INA_DISABLED', 'Modul Improvement Needs belum aktif untuk organisasi Anda');
     const ids = [...new Set(raw.map((id) => id.toLowerCase()))];
-    const out = await stores.tna.handoffImprovement(req.tenantId, ids, req.user.id, { categorize: inferCategory });
+    // PK-U5: alur persetujuan menyala -> tindakan menunggu persetujuan HR dengan saran aturan; saran AI diminta saat HR membuka barisnya
+    const workflow = await flags.isEnabled(req.tenantId, FLAGS.INA_WORKFLOW);
+    const out = await stores.tna.handoffImprovement(req.tenantId, ids, req.user.id, { categorize: inferCategory, suggest: workflow ? ruleSuggestion : null });
     if (out.handedOff.length) {
       await audit.record(req, 'update', 'tna.improvement_handoff', { employeeIds: out.employeeIds, objectType: 'tna_finding', objectIds: out.handedOff, count: out.handedOff.length });
     }
