@@ -5,9 +5,7 @@
 const S = process.env.DB_SCHEMA || 'ewi';
 // Catatan reviewer (CLAUDE.md aturan 7): migrasi ini juga melebarkan CHECK operation ai_usage_logs (kode bersama)
 // dengan 'suggest_improvement' (saran AI tindakan perbaikan).
-// Integrasi 13 Des: daftar OPS kumulatif menurut urutan migrasi (DN-1 1208 -> PK-U3 1211 -> PK-U5 1212), supaya CHECK
-// migrasi terakhir tidak membuang operasi yang ditambahkan migrasi sebelumnya.
-const OPS = "'next_question','assess_competencies','analyze_tna','assistant_reply','summarize_cca','lim_question','summarize_lim','voice_live','dna_question','summarize_dna','convert_dacum'";
+const OPS = "'next_question','assess_competencies','analyze_tna','assistant_reply','summarize_cca','lim_question','summarize_lim','voice_live'";
 
 module.exports = {
   async up(qi) {
