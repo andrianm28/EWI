@@ -6,7 +6,7 @@ regresi 8 Des (ID sesi dinamis, selektor terbaru).
 
 | Berkas | Isi |
 | --- | --- |
-| `kasus.mjs` | 110 kasus (smoke per peran, HR, Atasan, Karyawan, Admin, Super Admin, Pimpinan, keamanan/privasi, validasi, EliteMentor lewat LTI) + kasus dari `kasus-tna.mjs` |
+| `kasus.mjs` | 110 kasus (smoke per peran, HR, Atasan, Karyawan, Admin Organisasi, Admin Platform, Pimpinan, keamanan/privasi, validasi, EliteMentor lewat LTI) + kasus dari `kasus-tna.mjs` |
 | `kasus-uat-11des.mjs` | UAT-1a..8b: 8 fungsi UAT 11 Des berurutan dari DB kosong (tenant `uat`, `apps/api/scripts/seed-uat-kosong.js`); semua data masuk lewat layar impor dengan berkas dari `berkas-uat/bangun.mjs`, termasuk jebakan yang ditemukan di staging 10 Des (`docs/designs/uat-11des-temuan.md`) |
 | `berkas-uat/bangun.mjs` | berkas impor sintetis UAT (jenjang, kamus per jabatan, katalog berkolom LMS, karyawan, hasil DNA, kinerja OKR/KPI/SLA, status lulus); dibuat ulang tiap run di folder sementara |
 | `kasus-tna.mjs` | TNA-01..06: angka papan gap Training Needs di layar terhadap data acuan plus lag per tahap dan Curriculum Mismatch B5b (tenant `acuan`, flag `tna.stage_lag` hanya di tenant itu, `docs/designs/uji-tna-brd.md`) |

@@ -161,7 +161,7 @@ const divisionRows = computed(() => (report.value?.divisions ?? []).map((d) => (
     <ProgramForm v-else-if="panel === 'config' && program" :key="program.key" :program="program" @saved="saved" @cancel="panel = ''" />
     <ManualReportForm v-else-if="panel === 'manual' && program" :key="program.key" :program="program" @saved="saved(program.key)" @cancel="panel = ''" />
     <div v-else-if="panel === 'import' && program">
-      <UiNote>Impor hasil per karyawan untuk program <b>{{ program.name }}</b> dilakukan di Admin › Impor data &amp; integrasi, langkah Hasil program nilai korporasi. Menyimpan impor mengganti seluruh hasil program ini, jadi semua baris harus valid.</UiNote>
+      <UiNote>Impor hasil per karyawan untuk program <b>{{ program.name }}</b> dilakukan di Admin Organisasi › Impor data &amp; integrasi, langkah Hasil program nilai korporasi. Menyimpan impor mengganti seluruh hasil program ini, jadi semua baris harus valid.</UiNote>
       <KelolaDataAdmin target="impor-cca_program_results" />
     </div>
   </section>

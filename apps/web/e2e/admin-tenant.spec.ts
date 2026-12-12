@@ -6,9 +6,9 @@ const FLAGS = { 'module.dna': true, 'module.tna': true, 'admin.tenant': true }
 const json = (r: Route, body: unknown, status = 200) => r.fulfill({ status, json: body })
 
 const USERS = [
-  { id: 'u-1', name: 'Admin Satu', email: 'tenant_admin@demo.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false },
+  { id: 'u-1', name: 'Admin Satu', email: 'tenant_admin@demo.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin Organisasi', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false },
   { id: 'u-2', name: 'Karyawan A', email: 'a@demo.test', employeeId: 'E-1', role: 'learner', roleLabel: 'Karyawan', jobRoleId: 'j-1', jobRoleName: 'Engineer Service Delivery', careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: null, pendingLogin: true },
-  { id: 'u-3', name: 'ETA', email: 'eta@demo.test', employeeId: null, role: 'eta_admin', roleLabel: 'Super Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-18T01:00:00Z', pendingLogin: false },
+  { id: 'u-3', name: 'ETA', email: 'eta@demo.test', employeeId: null, role: 'eta_admin', roleLabel: 'Admin Platform', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-18T01:00:00Z', pendingLogin: false },
 ]
 const JOBS = [
   { id: 'j-1', name: 'Engineer Service Delivery', division: 'Operasi', description: null, levels: [], competencyCount: 12, employeeCount: 6, dictionary: 'tersedia', sources: ['dacum'], lastImport: { filename: 'DACUM_SD_v2.1.xlsx', at: '2026-11-18T03:00:00Z' } },

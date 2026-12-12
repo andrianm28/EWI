@@ -187,7 +187,7 @@ const setStatus = (u: AdminUser, status: 'active' | 'disabled') => act(async () 
           </div>
         </template>
       </UiDataTable>
-      <UiNote class="adm__section">Setiap perubahan peran dan status dicatat di log audit. Akun Super Admin dikelola oleh ETA.</UiNote>
+      <UiNote class="adm__section">Setiap perubahan peran dan status dicatat di log audit. Akun Admin Platform dikelola oleh ETA.</UiNote>
     </template>
   </AppShell>
 </template>

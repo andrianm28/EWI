@@ -6,6 +6,6 @@ const views: ViewKey[] = ['super']
 const flag = 'platform.console'
 
 export default [
-  { path: '/tenants', name: 'tenants', component: () => import('./TenantsView.vue'), meta: { views, flag, title: 'Tenant' } },
+  { path: '/tenants', name: 'tenants', component: () => import('./TenantsView.vue'), meta: { views, flag, title: 'Organisasi' } },
   { path: '/platform', name: 'platform', component: () => import('./PlatformView.vue'), meta: { views, flag, title: 'Konfigurasi platform' } },
 ] satisfies RouteRecordRaw[]

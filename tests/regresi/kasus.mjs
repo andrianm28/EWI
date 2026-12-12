@@ -15,7 +15,7 @@
 import { KASUS_TNA } from './kasus-tna.mjs'
 import { KASUS_UAT } from './kasus-uat-11des.mjs'
 
-const HR = 'HR / L&D', AT = 'Atasan', KY = 'Karyawan', AD = 'Admin Tenant', SA = 'Super Admin', PM = 'Pimpinan'
+const HR = 'HR / L&D', AT = 'Atasan', KY = 'Karyawan', AD = 'Admin Organisasi', SA = 'Admin Platform', PM = 'Pimpinan'
 
 const KASUS_LAYAR = [
   // ------------------------------------------------------------------ Login
@@ -403,30 +403,30 @@ const KASUS_LAYAR = [
   { id: 'AD-03', peran: AD, akun: 'admin', modul: 'Impor & integrasi', layar: 'admin--cfg', judul: 'Impor data & integrasi',
     prasyarat: 'Login admin@', langkah: ['Menu Impor data & integrasi'], harapan: 'DACUM, KPI/OKR, integrasi EliteMentor/LMS tampil.',
     async jalan(U) { await U.ke('/admin/impor'); await U.ada(/DACUM/); await U.ada(/OKR|KPI/); await U.ada(/EliteMentor|LMS/) } },
-  { id: 'AD-04', peran: AD, akun: 'admin', modul: 'Peran ganda', layar: 'admin--jobs (pengalih)', judul: 'Admin Tenant juga HR dan Karyawan',
+  { id: 'AD-04', peran: AD, akun: 'admin', modul: 'Peran ganda', layar: 'admin--jobs (pengalih)', judul: 'Admin Organisasi juga HR dan Karyawan',
     prasyarat: 'Login admin@ (terakhir untuk akun ini)', langkah: ['Pengalih: "HR / L&D", lalu "Karyawan (saya)"', 'Lihat tombol Keluar'], harapan: 'Tiga tampilan; tombol Keluar tersedia.',
     async jalan(U) {
       await U.ke('/admin/pengguna'); const g = () => U.page.getByRole('group', { name: 'Tampilan' })
       await U.ada(/Keluar/)
       await U.klik(g().getByRole('button', { name: /HR/ })); await U.jeda(1800); await U.ada(/HR \/ L&D · admin@/, 'pindah ke tampilan HR')
       await U.klik(g().getByRole('button', { name: 'Karyawan (saya)' })); await U.jeda(1800); await U.ada(/Karyawan · admin@/, 'pindah ke tampilan Karyawan')
-      await U.klik(g().getByRole('button', { name: 'Admin', exact: true })); await U.jeda(1800); await U.ada(/Admin · admin@/, 'kembali ke tampilan Admin')
+      await U.klik(g().getByRole('button', { name: 'Admin Organisasi', exact: true })); await U.jeda(1800); await U.ada(/Admin Organisasi · admin@/, 'kembali ke tampilan Admin Organisasi')
     } },
 
   // ------------------------------------------------------------------ Super Admin
-  { id: 'SA-01', peran: SA, akun: 'eta', modul: 'Tenant', layar: 'super--tenants', judul: 'Modul per tenant',
-    prasyarat: 'Login eta@', langkah: ['Tenant → "Modul" pada Demo Organisasi', 'Lihat 8 modul'], harapan: 'Delapan modul dengan sakelar per tenant.',
+  { id: 'SA-01', peran: SA, akun: 'eta', modul: 'Organisasi', layar: 'super--tenants', judul: 'Modul per organisasi',
+    prasyarat: 'Login eta@', langkah: ['Organisasi → "Modul" pada Demo Organisasi', 'Lihat 8 modul'], harapan: 'Delapan modul dengan sakelar per organisasi.',
     async jalan(U) {
       await U.ke('/tenants'); await U.klik('Modul')
       for (const m of ['Core Competencies', 'Developmental Needs', 'Training Needs', 'Improvement Needs', 'Learning Intervention', 'Learning Delivery', 'Learning Impact Measurement', 'Career & Promotion']) await U.ada(m, 'modul ' + m)
     } },
-  { id: 'SA-02', peran: SA, akun: 'eta', modul: 'Tenant', layar: 'super--tenants', judul: 'Buat tenant baru',
-    prasyarat: 'Login eta@', langkah: ['"Buat tenant baru"', 'Nama PT UAT Sejahtera, email admin@uat-sejahtera.test → "Buat tenant"'], harapan: 'Tenant baru masuk daftar; undangan admin terkirim.',
+  { id: 'SA-02', peran: SA, akun: 'eta', modul: 'Organisasi', layar: 'super--tenants', judul: 'Buat organisasi baru',
+    prasyarat: 'Login eta@', langkah: ['"Buat organisasi baru"', 'Nama PT UAT Sejahtera, email admin@uat-sejahtera.test → "Buat organisasi"'], harapan: 'Organisasi baru masuk daftar; undangan admin terkirim.',
     async jalan(U) {
-      await U.ke('/tenants'); await U.klik('Buat tenant baru')
-      await U.isi('Nama perusahaan', 'PT UAT Sejahtera'); await U.isi('Email admin tenant', 'admin@uat-sejahtera.test')
-      await U.klik('Periksa'); await U.jeda(1200); await U.ada(/Slug tersedia/, 'slug tersedia'); await U.klik(U.page.getByRole('button', { name: 'Buat tenant', exact: true })); await U.jeda(2000)
-      await U.ada(/PT UAT Sejahtera/, 'tenant baru di daftar')
+      await U.ke('/tenants'); await U.klik('Buat organisasi baru')
+      await U.isi('Nama perusahaan', 'PT UAT Sejahtera'); await U.isi('Email admin organisasi', 'admin@uat-sejahtera.test')
+      await U.klik('Periksa'); await U.jeda(1200); await U.ada(/Slug tersedia/, 'slug tersedia'); await U.klik(U.page.getByRole('button', { name: 'Buat organisasi', exact: true })); await U.jeda(2000)
+      await U.ada(/PT UAT Sejahtera/, 'organisasi baru di daftar')
     } },
   { id: 'SA-03', peran: SA, akun: 'eta', modul: 'Platform', layar: '(konfigurasi platform)', judul: 'Konfigurasi platform',
     prasyarat: 'Login eta@', langkah: ['Menu Konfigurasi platform'], harapan: 'Isolasi data, model AI, kebijakan privasi tampil.',
@@ -447,7 +447,7 @@ const MENU = {
   spv: [['/dashboard', 'Dashboard tim'], ['/aiv', 'Wawancara AI'], ['/dna', 'Developmental Needs'], ['/tna', 'Training Needs'], ['/ina', 'Improvement Needs'], ['/lim', 'Learning Impact Measurement'], ['/cp', 'Career & Promotion'], ['/wawancara-ulang', 'Wawancara ulang']],
   learner: [['/my', 'Hasil saya'], ['/iv', 'Wawancara akar masalah'], ['/aiv', 'Wawancara visi & nilai'], ['/li', 'Rencana belajar'], ['/wawancara-ulang', 'Wawancara ulang']],
   admin: [['/admin/pengguna', 'Pengguna & peran'], ['/admin/jabatan', 'Jabatan & kamus kompetensi'], ['/admin/impor', 'Impor data & integrasi']],
-  eta: [['/tenants', 'Tenant'], ['/platform', 'Konfigurasi platform']],
+  eta: [['/tenants', 'Organisasi'], ['/platform', 'Konfigurasi platform']],
   pimpinan: [['/dashboard', 'Dashboard tim'], ['/ina', 'Improvement Needs'], ['/cp', 'Career & Promotion']],
 }
 const PERAN_AKUN = { hr: HR, spv: AT, learner: KY, admin: AD, eta: SA, pimpinan: PM }
@@ -468,12 +468,12 @@ const API = [
   ['SEC-03', 'learner', 'Karyawan tidak bisa membaca dashboard HR', 'GET', '/api/dashboard', [403], 'FR-DSH-01'],
   ['SEC-04', 'learner', 'Karyawan tidak bisa membaca gap TNA tim', 'GET', '/api/tna/gaps/summary', [403], 'FR-TNA-09'],
   ['SEC-05', 'learner', 'Karyawan tidak bisa membaca daftar karyawan', 'GET', '/api/employees/data-requests', [403], 'FR-SEC-02'],
-  ['SEC-06', 'learner', 'Karyawan tidak bisa membuka konsol Admin Tenant', 'GET', '/api/tenant-admin/users', [403], 'FR-ROL-01'],
-  ['SEC-07', 'learner', 'Karyawan tidak bisa membuka konsol Super Admin', 'GET', '/api/platform/tenants', [403], 'FR-ROL-02'],
-  ['SEC-08', 'hr', 'HR tidak bisa membuka konsol Super Admin', 'GET', '/api/platform/tenants', [403], 'FR-ROL-02'],
-  ['SEC-09', 'admin', 'Admin Tenant tidak bisa membuka konsol Super Admin', 'GET', '/api/platform/tenants', [403], 'FR-ROL-02'],
+  ['SEC-06', 'learner', 'Karyawan tidak bisa membuka konsol Admin Organisasi', 'GET', '/api/tenant-admin/users', [403], 'FR-ROL-01'],
+  ['SEC-07', 'learner', 'Karyawan tidak bisa membuka konsol Admin Platform', 'GET', '/api/platform/tenants', [403], 'FR-ROL-02'],
+  ['SEC-08', 'hr', 'HR tidak bisa membuka konsol Admin Platform', 'GET', '/api/platform/tenants', [403], 'FR-ROL-02'],
+  ['SEC-09', 'admin', 'Admin Organisasi tidak bisa membuka konsol Admin Platform', 'GET', '/api/platform/tenants', [403], 'FR-ROL-02'],
   ['SEC-10', 'hr', 'HR tidak bisa membaca transkrip mentah wawancara karyawan', 'GET', `/api/tna/sessions/${SESI_SPV}/transcript`, [403], 'FR-PRV-01'],
-  ['SEC-11', 'eta', 'Super Admin tidak bisa membaca transkrip mentah', 'GET', `/api/tna/sessions/${SESI_SPV}/transcript`, [403], 'FR-PRV-01'],
+  ['SEC-11', 'eta', 'Admin Platform tidak bisa membaca transkrip mentah', 'GET', `/api/tna/sessions/${SESI_SPV}/transcript`, [403], 'FR-PRV-01'],
   ['SEC-12', 'learner', 'Karyawan lain tidak bisa membuka sesi wawancara orang lain', 'GET', `/api/tna/sessions/${SESI_SPV}`, [403, 404], 'FR-PRV-01'],
   ['SEC-13', 'eta', 'Tenant yang tidak ada: 404, bukan data tenant lain', 'GET', '/api/platform/tenants/00000000-0000-4000-8000-000000000000/modules', [404], 'FR-TEN-01'],
   ['SEC-14', 'learner', 'Karyawan tidak bisa memakai Asisten dengan tampilan HR', 'POST', '/api/assistant/ask', [403], 'FR-AST-01', { body: { question: 'Siapa karyawan dengan gap terbesar?', view: 'hr' } }],

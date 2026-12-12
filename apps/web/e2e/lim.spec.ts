@@ -194,7 +194,7 @@ test('HR: isi pre dari asesmen DNA; impor skor ada di Admin (PK-U4)', async ({ p
   await expect(page.getByTestId('info')).toContainText('2 skor pre diisi dari asesmen DNA (level × 25)')
   expect(calls.some((c) => c.method === 'POST' && c.url === '/plans/p-1/pre-from-dna')).toBe(true)
   // D4 (UAT 11 Des): impor skor pindah ke Admin › Impor data & integrasi langkah 6.2
-  await expect(page.getByTestId('kelola-data-admin')).toContainText('Data diimpor oleh Admin tenant di menu Admin › Impor data & integrasi.')
+  await expect(page.getByTestId('kelola-data-admin')).toContainText('Data diimpor oleh Admin Organisasi di menu Admin Organisasi › Impor data & integrasi.')
   await expect(page.getByTestId('import-panel')).toHaveCount(0)
   expect(calls.some((c) => c.url.startsWith('/imports'))).toBe(false)
 })

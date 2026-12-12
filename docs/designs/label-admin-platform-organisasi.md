@@ -56,7 +56,7 @@ padahal perannya milik Elitery/ETA. Kata "tenant" di teks layar yang berarti per
 
 ## 4. Test
 
-- Unit API (red dulu): `tests/unit/label-peran.test.js` memeriksa label tiga sumber API sama dengan tabel §1, dan
+- Unit API (red dulu): `apps/api/tests/unit/label-peran.test.js` memeriksa label tiga sumber API sama dengan tabel §1, dan
   `assistant.test.js` diperbarui.
 - Penjaga istilah (red dulu): test unit yang memindai teks tampil di `apps/web/src/**/*.{vue,ts}` dan pesan galat API
   (string, bukan komentar) untuk "Super Admin" dan "Admin Tenant"/"Admin tenant". Harus nol.
@@ -71,11 +71,25 @@ padahal perannya milik Elitery/ETA. Kata "tenant" di teks layar yang berarti per
 - BRD/FSD: catatan istilah (tabel §1) untuk thread BRD/FSD.
 - `CONTEXT.md`: istilah kanonik tetap **Tenant** di kode; label UI dicatat di glosarium.
 
-## 6. Checklist
+## 6. Triase review egm spek (ikan mas, 13 Des)
 
-- [ ] Test merah label API + penjaga istilah
-- [ ] Label API (roles, assistant, access, platform actor) + pesan galat
-- [ ] Web views/menu/rute/layar konsol/top bar/teks klien
-- [ ] e2e selector diperbarui
-- [ ] CONTEXT.md
+| Temuan | Keputusan |
+| --- | --- |
+| MAJOR bilah atas 1280 px membungkus | Diperiksa: dengan label lama "Admin" bar akun tiga tampilan sudah dua baris (101 px) di 1280. Label baru tidak menambah baris. Yang benar-benar regresi ada di **390 px**: tombol "Karyawan (saya)" terpotong 1%. Perbaikan: padding tombol pengalih 10 px di ≤480 px (`AppTopBar.vue`). Test baru di `nfr-ponsel.spec.ts` untuk 1280 px. |
+| MAJOR kata "Admin" polos | Diperbaiki: tampilan `admin` = "Admin Organisasi" di pengalih, identitas, dropdown peran, pesan "layar Admin", tombol "Kelola data di Admin Organisasi", jalur "Admin Organisasi › Impor data & integrasi". |
+| MAJOR penjaga kata tenant | Diperbaiki: test `apps/api/tests/unit/label-peran.test.js` juga memindai kata `tenant` di teks web dan di tujuh file API konsol/admin/onboarding (pengecualian: petunjuk "tenant UUID di Terraform"). |
+| MAJOR onboarding | Diperbaiki: `core/tenant/onboarding.js` ikut ("organisasi lain"); keluaran skrip onboarding ikut berubah karena memakai kode yang sama. |
+| MINOR seed/contoh | Diperbaiki: nama akun seed "Admin Organisasi Demo", "Admin Platform Demo", contoh JSON. Akun yang sudah ada di staging tidak diubah (seed tidak menimpa). |
+| MINOR CONTEXT.md | Diperbaiki: entri diganti nama dengan catatan label lama dan bentrok makna dengan Organisasi (Divisi/Departemen). |
+| MINOR asisten | Hanya `super` yang berubah; `tenant_admin` memang tidak punya asisten (B17). |
+| MINOR audit campur | Diterima: baris audit lama tetap "Super Admin ELGOS"; `meta.actor` tidak ditampilkan di layar web saat ini. |
+| MINOR path test | Diperbaiki di §4. |
+
+## 7. Checklist
+
+- [x] Test merah label API + penjaga istilah
+- [x] Label API (roles, assistant, access, platform actor) + pesan galat + onboarding
+- [x] Web views/menu/rute/layar konsol/top bar/teks klien, pengalih muat 390 px
+- [x] e2e selector + suite regresi `tests/regresi` diperbarui
+- [x] CONTEXT.md, seed demo
 - [ ] Regresi penuh hijau

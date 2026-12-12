@@ -33,19 +33,19 @@ function roleRoutes({ userRoles, audit, flags }) {
     if (!Array.isArray(roles) || roles.length < 1 || roles.length > 4 || new Set(roles).size !== roles.length) {
       throw badRequest('roles harus berisi 1 sampai 4 peran yang berbeda');
     }
-    if (roles.includes(ROLES.ETA_ADMIN)) throw badRequest('Peran Super Admin tidak bisa diberikan dari sini');
+    if (roles.includes(ROLES.ETA_ADMIN)) throw badRequest('Peran Admin Platform tidak bisa diberikan dari sini');
     // R8-1 (review 24 Nov malam): Super Admin hanya memulihkan pengelola tenant, tidak memberi peran yang membaca isi karyawan
     // (peran yang sudah dimiliki akun boleh tetap; yang ditambahkan Super Admin hanya tenant_admin)
     if (req.user.role === ROLES.ETA_ADMIN) {
       const before = await userRoles.get(req.tenantId, req.params.id);
       const held = new Set(before ? before.roles : []);
       if (roles.some((x) => !held.has(x) && x !== ROLES.TENANT_ADMIN)) {
-        throw forbidden('ROLE_FORBIDDEN', 'Super Admin hanya bisa memberi peran Admin Tenant. Peran lain diberikan oleh Admin Tenant.');
+        throw forbidden('ROLE_FORBIDDEN', 'Admin Platform hanya bisa memberi peran Admin Organisasi. Peran lain diberikan oleh Admin Organisasi.');
       }
       // ...dan hanya untuk memulihkan tenant tanpa Admin Tenant aktif
       if (roles.includes(ROLES.TENANT_ADMIN) && !held.has(ROLES.TENANT_ADMIN) && userRoles.hasActiveTenantAdmin
         && await userRoles.hasActiveTenantAdmin(req.tenantId)) {
-        throw new HttpError(409, 'TENANT_HAS_ADMIN', 'Tenant ini sudah punya Admin Tenant aktif. Super Admin hanya memberi peran Admin Tenant untuk memulihkan tenant tanpa pengelola; peran lain diberikan Admin Tenant tersebut.');
+        throw new HttpError(409, 'TENANT_HAS_ADMIN', 'Organisasi ini sudah punya Admin Organisasi aktif. Admin Platform hanya memberi peran Admin Organisasi untuk memulihkan organisasi tanpa pengelola; peran lain diberikan Admin Organisasi tersebut.');
       }
     }
     if (roles.some((x) => !ASSIGNABLE_ROLES.includes(x))) throw badRequest('Ada peran yang tidak dikenal');
@@ -55,8 +55,8 @@ function roleRoutes({ userRoles, audit, flags }) {
 
     const out = await userRoles.replace(req.tenantId, req.params.id, { roles, primary, grantedBy: req.user.id });
     if (out.status === 'not_found') throw notFound('Pengguna tidak ditemukan');
-    if (out.status === 'protected') throw forbidden('ROLE_PROTECTED', 'Akun Super Admin tidak bisa diubah dari sini');
-    if (out.status === 'last_admin') throw new HttpError(409, 'LAST_TENANT_ADMIN', 'Organisasi harus punya minimal satu Admin Tenant');
+    if (out.status === 'protected') throw forbidden('ROLE_PROTECTED', 'Akun Admin Platform tidak bisa diubah dari sini');
+    if (out.status === 'last_admin') throw new HttpError(409, 'LAST_TENANT_ADMIN', 'Organisasi harus punya minimal satu Admin Organisasi');
     await audit.record(req, 'update', 'user.roles', {
       employeeIds: [req.params.id],
       from: { primary: out.from.primary, roles: out.from.roles }, to: { primary: out.to.primary, roles: out.to.roles },

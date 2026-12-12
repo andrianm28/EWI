@@ -22,7 +22,7 @@ const title = computed(() => {
   return menuLabel(key, session.activeView) ?? 'ELGOS'
 })
 
-const tenantLine = computed(() => (session.activeView === 'super' ? 'Konsol platform ELGOS · semua tenant' : session.user?.tenantName ?? ''))
+const tenantLine = computed(() => (session.activeView === 'super' ? 'Konsol platform ELGOS · semua organisasi' : session.user?.tenantName ?? ''))
 
 // Akun multi-peran melihat tampilan karyawannya sebagai "Karyawan (saya)", seperti di mockup
 const viewOptions = computed(() => session.views.map((v) => ({
@@ -88,5 +88,7 @@ function logout() {
    Label disembunyikan secara visual; grup tetap bernama "Tampilan" untuk pembaca layar. */
 @media (max-width: 480px) {
   .el-top__views-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Label "Admin Organisasi" (13 Des) lebih panjang dari "Admin": padding tombol dikecilkan agar tiga tampilan tetap muat 390 px. */
+  .el-top__views .el-seg button { padding: 0 10px; }
 }
 </style>

@@ -28,7 +28,7 @@ function denyRoles(roles, code = 'ROLE_FORBIDDEN', message = 'Peran Anda tidak p
  * tidak membaca isi data karyawan di modul mana pun (ringkasan, temuan, ekspor, dashboard, asisten). Dipasang
  * di app.js pada setiap router data karyawan, sebelum flag dan entitlement, supaya jawabannya sama di semua modul.
  */
-const denyEmployeeContent = denyRoles([ROLES.ETA_ADMIN], 'EMPLOYEE_CONTENT_PRIVATE', 'Isi data karyawan tidak dibuka untuk Super Admin');
+const denyEmployeeContent = denyRoles([ROLES.ETA_ADMIN], 'EMPLOYEE_CONTENT_PRIVATE', 'Isi data karyawan tidak dibuka untuk Admin Platform');
 
 /**
  * Cakupan data karyawan yang boleh dilihat user (RG-3).

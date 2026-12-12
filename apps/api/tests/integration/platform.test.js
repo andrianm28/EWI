@@ -135,7 +135,7 @@ run('B12 Super Admin (Postgres)', () => {
       expect(await q("SELECT product, source FROM entitlements WHERE tenant_id = :t", { t: T.draf })).toEqual([{ product: 'tna', source: 'platform' }]);
       const audits = await q('SELECT user_id AS "userId", action, resource, meta FROM audit_logs WHERE tenant_id = :t ORDER BY id', { t: T.draf });
       expect(audits.at(-1)).toMatchObject({ userId: null, action: 'update', resource: 'feature_flag',
-        meta: { actor: 'Super Admin ELGOS', actorUserId: id.super, via: 'api/platform', key: 'module.tna', to: true, module: 'tna' } });
+        meta: { actor: 'Admin Platform ELGOS', actorUserId: id.super, via: 'api/platform', key: 'module.tna', to: true, module: 'tna' } });
       expect(await platformLogs(T.draf, 'tenant.module')).toEqual([
         expect.objectContaining({ action: 'update', actorUserId: id.super, meta: expect.objectContaining({ module: 'tna', enabled: true }) })]);
       // mematikan: flag mati, entitlement tetap
@@ -194,7 +194,7 @@ run('B12 Super Admin (Postgres)', () => {
       expect(await q("SELECT purpose FROM login_links WHERE tenant_id = :t", { t: tid })).toEqual([{ purpose: 'invite' }]);
       const audits = await q('SELECT user_id AS "userId", action, resource, meta FROM audit_logs WHERE tenant_id = :t ORDER BY id', { t: tid });
       expect(audits[0]).toMatchObject({ userId: null, action: 'create', resource: 'tenant.onboarding',
-        meta: { actor: 'Super Admin ELGOS', actorUserId: id.super, via: 'api/platform' } });
+        meta: { actor: 'Admin Platform ELGOS', actorUserId: id.super, via: 'api/platform' } });
       expect(audits.map((a) => `${a.action} ${a.resource}`)).toContain('create invitation');
       expect(await q('SELECT action, resource, actor_user_id AS "actorUserId" FROM platform_audit_logs WHERE target_tenant_id = :t', { t: tid }))
         .toEqual([{ action: 'create', resource: 'tenant', actorUserId: id.super }]);
@@ -251,7 +251,7 @@ run('B12 Super Admin (Postgres)', () => {
       expect(await q('SELECT purpose, created_by AS "createdBy" FROM login_links WHERE tenant_id = :t', { t: T.ulang }))
         .toEqual([{ purpose: 'invite', createdBy: id.super }]);
       const [a] = await q("SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'invitation'", { t: T.ulang });
-      expect(a.meta).toMatchObject({ actor: 'Super Admin ELGOS', actorUserId: id.super, via: 'api/platform', userIds: [id.ulangAdm] });
+      expect(a.meta).toMatchObject({ actor: 'Admin Platform ELGOS', actorUserId: id.super, via: 'api/platform', userIds: [id.ulangAdm] });
       expect(await q("SELECT action FROM platform_audit_logs WHERE target_tenant_id = :t AND resource = 'tenant.invitation'", { t: T.ulang }))
         .toEqual([{ action: 'create' }]);
     });

@@ -51,7 +51,7 @@ test('HR: halaman DNA tanpa panel impor; catatan menunjuk Admin (D4)', async ({ 
   await loginAs(page, 'hr_admin')
   await page.goto('/m/dna')
   const note = page.getByTestId('kelola-data-admin')
-  await expect(note).toContainText('Data diimpor oleh Admin tenant di menu Admin › Impor data & integrasi.')
+  await expect(note).toContainText('Data diimpor oleh Admin Organisasi di menu Admin Organisasi › Impor data & integrasi.')
   await expect(note).toContainText('Minta ETA menyalakan menu Admin')
   await expect(note.getByRole('button')).toHaveCount(0)
   await expect(page.getByTestId('import-panel')).toHaveCount(0)
@@ -61,7 +61,7 @@ test('HR: halaman DNA tanpa panel impor; catatan menunjuk Admin (D4)', async ({ 
 })
 
 test('HR yang juga Admin tenant: "Kelola data di Admin" mengganti tampilan lalu membuka kartu kamus', async ({ page }) => {
-  const ROLES = [{ role: 'hr_admin', view: 'hr', label: 'HR / L&D' }, { role: 'tenant_admin', view: 'admin', label: 'Admin' }]
+  const ROLES = [{ role: 'hr_admin', view: 'hr', label: 'HR / L&D' }, { role: 'tenant_admin', view: 'admin', label: 'Admin Organisasi' }]
   const base = { id: 'u-1', tenantId: 't-1', email: 'hr@demo.test', roles: ['hr_admin', 'tenant_admin'] }
   const bearer = (r: Route) => r.request().headers()['authorization'] ?? ''
   const switched: unknown[] = []
@@ -91,7 +91,7 @@ test('HR yang juga Admin tenant: "Kelola data di Admin" mengganti tampilan lalu 
   await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
   await page.goto('/m/dna')
-  await page.getByTestId('kelola-data-admin').getByRole('button', { name: 'Kelola data di Admin' }).click()
+  await page.getByTestId('kelola-data-admin').getByRole('button', { name: 'Kelola data di Admin Organisasi' }).click()
   await expect(page).toHaveURL(/\/admin\/impor#cfg-kamus$/)
   expect(switched).toEqual([{ role: 'tenant_admin' }])
   await expect(page.getByTestId('cfg-kamus')).toBeVisible()
