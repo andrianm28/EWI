@@ -108,4 +108,4 @@ padahal perannya milik Elitery/ETA. Kata "tenant" di teks layar yang berarti per
 - [x] Web views/menu/rute/layar konsol/top bar/teks klien, pengalih muat 390 px
 - [x] e2e selector + suite regresi `tests/regresi` diperbarui
 - [x] CONTEXT.md, seed demo
-- [ ] Regresi penuh hijau
+- [x] Regresi penuh: API 1533/1533, e2e 516/516, suite regresi 130/133 (3 gagal dari #73, flag `dna.interview` mati)
