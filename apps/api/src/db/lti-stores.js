@@ -5,9 +5,9 @@ const { QueryTypes } = require('sequelize');
 const { planFrozen } = require('./frozen-sql');
 
 const TOOL_COLS = `id, tenant_id AS "tenantId", name, client_id AS "clientId", deployment_id AS "deploymentId", login_url AS "loginUrl",
-  launch_url AS "launchUrl", redirect_uris AS "redirectUris", jwks_url AS "jwksUrl", status`;
+  launch_url AS "launchUrl", redirect_uris AS "redirectUris", jwks_url AS "jwksUrl", status, target`;
 const LINK_COLS = `l.id, l.tenant_id AS "tenantId", l.tool_id AS "toolId", l.kind, l.plan_item_id AS "planItemId", l.training_id AS "trainingId",
-  l.user_id AS "userId", l.course_ref AS "courseRef", l.title`;
+  l.user_id AS "userId", l.course_ref AS "courseRef", l.title, l.resource_id AS "resourceId"`;
 const OPEN_TRAINING = `t.status NOT IN ('cancelled', 'done')`;
 
 function createLtiStores(sequelize) {
@@ -16,8 +16,9 @@ function createLtiStores(sequelize) {
   const write = async (sql, replacements, transaction) => (await sequelize.query(sql, { replacements, transaction }))[0];
 
   const lti = {
-    async activeToolForTenant(tenantId) {
-      return one(`SELECT ${TOOL_COLS} FROM lti_tools WHERE tenant_id = :tenantId AND status = 'active' ORDER BY created_at LIMIT 1`, { tenantId });
+    /** Tool aktif tertua untuk target (elitementor = jalur lama ADR 0003, moodle = ADR 0005). */
+    async activeToolForTenant(tenantId, target = 'elitementor') {
+      return one(`SELECT ${TOOL_COLS} FROM lti_tools WHERE tenant_id = :tenantId AND status = 'active' AND target = :target ORDER BY created_at LIMIT 1`, { tenantId, target });
     },
     async toolByClientId(clientId) {
       return one(`SELECT ${TOOL_COLS} FROM lti_tools WHERE client_id = :clientId`, { clientId });
@@ -28,21 +29,38 @@ function createLtiStores(sequelize) {
     async getLink(tenantId, id) {
       return one(`SELECT ${LINK_COLS} FROM lti_resource_links l WHERE l.tenant_id = :tenantId AND l.id = :id`, { tenantId, id });
     },
-    /** Resource link untuk rencana belajar (penugasan HR mode LTI). Idempoten per rencana. */
-    async ensurePlanItemLink(tenantId, { toolId, planItemId, userId, courseRef, title, createdBy }) {
-      await write(`INSERT INTO lti_resource_links (tenant_id, tool_id, kind, plan_item_id, user_id, course_ref, title, created_by)
-                   SELECT :tenantId, :toolId, 'plan_item', p.id, p.user_id, :courseRef, :title, :createdBy
+    /**
+     * Resource link untuk rencana belajar: penugasan HR mode LTI (EliteMentor) atau peluncuran course Moodle.
+     * Idempoten per (rencana, tool); resourceId (UUID resource Moodle) diperbarui tiap kali.
+     */
+    async ensurePlanItemLink(tenantId, { toolId, planItemId, userId, courseRef, title, createdBy, resourceId = null }) {
+      await write(`INSERT INTO lti_resource_links (tenant_id, tool_id, kind, plan_item_id, user_id, course_ref, title, created_by, resource_id)
+                   SELECT :tenantId, :toolId, 'plan_item', p.id, p.user_id, :courseRef, :title, :createdBy, :resourceId
                      FROM lna_training_plan_items p WHERE p.tenant_id = :tenantId AND p.id = :planItemId AND p.user_id = :userId
-                   ON CONFLICT (tenant_id, plan_item_id) WHERE plan_item_id IS NOT NULL DO NOTHING`,
-      { tenantId, toolId, planItemId, userId, courseRef: String(courseRef).slice(0, 128), title: String(title || courseRef).slice(0, 255), createdBy });
-      return one(`SELECT ${LINK_COLS} FROM lti_resource_links l WHERE l.tenant_id = :tenantId AND l.plan_item_id = :planItemId`, { tenantId, planItemId });
+                   ON CONFLICT (tenant_id, plan_item_id, tool_id) WHERE plan_item_id IS NOT NULL
+                   DO UPDATE SET resource_id = COALESCE(EXCLUDED.resource_id, lti_resource_links.resource_id)`,
+      { tenantId, toolId, planItemId, userId, courseRef: String(courseRef).slice(0, 128), title: String(title || courseRef).slice(0, 255), createdBy, resourceId });
+      return one(`SELECT ${LINK_COLS} FROM lti_resource_links l WHERE l.tenant_id = :tenantId AND l.plan_item_id = :planItemId AND l.tool_id = :toolId`,
+        { tenantId, planItemId, toolId });
+    },
+    /**
+     * Rencana milik karyawan yang bisa dibuka di Moodle (ADR 0005): bukan rejected/requested, tidak dibekukan, item katalognya
+     * (sumber + ref rencana) aktif, masih ada di LMS, dan punya UUID resource Moodle. planItemId kosong = semua (untuk kartu).
+     */
+    async lmsPlans(tenantId, userId, planItemId = null) {
+      return select(`SELECT p.id AS "planItemId", p.catalog_item_ref AS "courseRef", COALESCE(p.catalog_item_title, ci.title) AS title, ci.lti_resource_id AS "resourceId"
+                       FROM lna_training_plan_items p
+                       JOIN lna_catalog_items ci ON ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
+                      WHERE p.tenant_id = :tenantId AND p.user_id = :userId ${planItemId ? 'AND p.id = :planItemId' : ''}
+                        AND p.status NOT IN ('rejected', 'requested') AND NOT ${planFrozen('p')}
+                        AND ci.active AND ci.lms_missing_since IS NULL AND ci.lti_resource_id IS NOT NULL`, { tenantId, userId, planItemId });
     },
     /** Resource link untuk pelatihan offline dengan asesmen EliteMentor. course_ref = assessment_ref (dicocokkan B14). */
     async ensureTrainingLink(tenantId, { trainingId, createdBy = null }) {
       await write(`INSERT INTO lti_resource_links (tenant_id, tool_id, kind, training_id, course_ref, title, created_by)
                    SELECT t.tenant_id, tool.id, 'offline_training', t.id, t.assessment_ref, t.title, :createdBy
                      FROM ld_trainings t
-                     JOIN LATERAL (SELECT id FROM lti_tools WHERE tenant_id = t.tenant_id AND status = 'active' ORDER BY created_at LIMIT 1) tool ON true
+                     JOIN LATERAL (SELECT id FROM lti_tools WHERE tenant_id = t.tenant_id AND status = 'active' AND target = 'elitementor' ORDER BY created_at LIMIT 1) tool ON true
                     WHERE t.tenant_id = :tenantId AND t.id = :trainingId AND t.mode = 'offline' AND t.assessment_mode = 'elitementor'
                       AND t.assessment_ref IS NOT NULL
                    ON CONFLICT (tenant_id, training_id) WHERE training_id IS NOT NULL DO NOTHING`, { tenantId, trainingId, createdBy });
@@ -64,8 +82,10 @@ function createLtiStores(sequelize) {
     },
     /** Link rencana belajar milik karyawan (map planItemId -> link) dan kartu pelatihan offline yang ia ikuti. */
     async linksForUser(tenantId, userId) {
-      const plans = await select(`SELECT ${LINK_COLS} FROM lti_resource_links l WHERE l.tenant_id = :tenantId AND l.kind = 'plan_item' AND l.user_id = :userId`,
-        { tenantId, userId });
+      // hanya link EliteMentor (ADR 0005: link Moodle diluncurkan lewat lmsPlans)
+      const plans = await select(`SELECT ${LINK_COLS} FROM lti_resource_links l JOIN lti_tools tl ON tl.id = l.tool_id AND tl.target = 'elitementor'
+                                   WHERE l.tenant_id = :tenantId AND l.kind = 'plan_item' AND l.user_id = :userId`,
+      { tenantId, userId });
       const offline = await select(`SELECT ${LINK_COLS}, t.program_tier AS "programTier", t.vendor_name AS "vendorName", t.venue,
                                            to_char(t.starts_on, 'YYYY-MM-DD') AS "startsOn"
                                       FROM lti_resource_links l

@@ -199,6 +199,17 @@ function intId(v) {
   return n >= 1 && n <= PG_INT_MAX ? n : null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Id organisasi EliteMentor sebagai teks: UUID (kontrak API EliteMentor, huruf kecil) atau bilangan bulat lama
+ * (pemetaan sebelum 13 Des). Selain itu null. Spek em-api-moodle-lti §5.1.
+ */
+function orgId(v) {
+  if (typeof v === 'string' && UUID_RE.test(v)) return v.toLowerCase();
+  const n = intId(v);
+  return n === null ? null : String(n);
+}
+
 /**
  * Rapikan event webhook EliteMentor ke bentuk internal. Satu-satunya tempat yang tahu bentuk payload
  * (kontrak belum disepakati, spek §3). Return { event } atau { error }.
@@ -206,7 +217,7 @@ function intId(v) {
 function normalizeEvent(raw, now = new Date()) {
   if (!raw || typeof raw !== 'object') return { error: 'payload bukan objek' };
   const id = str(raw.id, 128); const type = str(raw.type, 64);
-  const organizationId = intId(raw.organizationId);
+  const organizationId = orgId(raw.organizationId);
   if (!id) return { error: 'id kosong' };
   if (!EVENT_TYPES.includes(type)) return { error: `type tidak dikenal: ${type || '-'}` };
   if (organizationId === null) return { error: 'organizationId tidak valid' };
@@ -229,10 +240,10 @@ function normalizeEvent(raw, now = new Date()) {
   if (type === 'assessment.result' && score === null) return { error: 'score kosong' };
   const dueAt = course.dueAt ? day(new Date(course.dueAt).toString() === 'Invalid Date' ? null : new Date(course.dueAt)) : null;
   const tier = ['basic', 'intermediate', 'advanced'].includes(course.programTier) ? course.programTier : null;
-  return { event: { id, type, organizationId, course: { ref, title: str(course.title, 255) || ref, programTier: tier, dueAt }, user: { email, elitementorUserId: emUserId }, progressPct, status, score, occurredAt } };
+  return { event: { id, type, organizationId, course: { ref, title: str(course.title, 255), programTier: tier, dueAt }, user: { email, elitementorUserId: emUserId }, progressPct, status, score, occurredAt } };
 }
 
 module.exports = {
   WATCH_LAG, READY_WINDOW_DAYS, INACTIVE_DAYS, NEARLY_DONE_PCT, HR_MESSAGE_GAP_MS, MESSAGE_KINDS, todayJakarta, day, progressOf, groupOf, assessmentStatus, readiness, upcomingChecks, health,
-  decorate, kpis, buildInsights, normalizeEvent,
+  decorate, kpis, buildInsights, normalizeEvent, orgId,
 };

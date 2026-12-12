@@ -176,7 +176,7 @@ describe('normalizeEvent', () => {
   const ok = { id: 'evt-1', type: 'learning.progress', organizationId: 42, course: { ref: 'ST-B4', title: 'Ticket Life Cycle', programTier: 'basic', dueAt: '2026-12-15' }, user: { email: 'A@Klien.co.id' }, progressPct: 78, status: 'in_progress', occurredAt: '2026-11-18T03:00:00Z' };
   it('merapikan event yang valid', () => {
     const { event } = normalizeEvent(ok);
-    expect(event).toMatchObject({ id: 'evt-1', type: 'learning.progress', organizationId: 42, course: { ref: 'ST-B4', dueAt: '2026-12-15', programTier: 'basic' }, user: { email: 'a@klien.co.id', elitementorUserId: null }, progressPct: 78, status: 'in_progress', score: null });
+    expect(event).toMatchObject({ id: 'evt-1', type: 'learning.progress', organizationId: '42', course: { ref: 'ST-B4', dueAt: '2026-12-15', programTier: 'basic' }, user: { email: 'a@klien.co.id', elitementorUserId: null }, progressPct: 78, status: 'in_progress', score: null });
     expect(event.occurredAt.toISOString()).toBe('2026-11-18T03:00:00.000Z');
   });
   it('menolak payload yang tidak lengkap atau di luar rentang', () => {
@@ -192,9 +192,23 @@ describe('normalizeEvent', () => {
     expect(normalizeEvent({ ...ok, type: 'assessment.result' }).error).toMatch(/score/);
     expect(normalizeEvent({ ...ok, type: 'assessment.result', score: 88, status: undefined }).event.score).toBe(88);
   });
-  it('id organisasi dan id pengguna EliteMentor harus bilangan bulat positif dalam rentang integer Postgres', () => {
-    for (const organizationId of ['', null, true, 0, -3, 2147483648, 1.5]) expect(normalizeEvent({ ...ok, organizationId }).error).toMatch(/organizationId/);
-    expect(normalizeEvent({ ...ok, organizationId: '42' }).event.organizationId).toBe(42);
+  it('id organisasi EliteMentor: UUID (huruf kecil) atau bilangan bulat lama sebagai teks (spek em-api-moodle-lti §5.1)', () => {
+    for (const organizationId of ['', null, true, 0, -3, 2147483648, 1.5, 'x', '8e63189a-88a2-4155-9d0f']) expect(normalizeEvent({ ...ok, organizationId }).error).toMatch(/organizationId/);
+    expect(normalizeEvent({ ...ok, organizationId: '42' }).event.organizationId).toBe('42');
+    expect(normalizeEvent({ ...ok, organizationId: '8E63189A-88A2-4155-9D0F-52D9DFED2305' }).event.organizationId).toBe('8e63189a-88a2-4155-9d0f-52d9dfed2305');
+  });
+  it('event EliteMentor nyata (elitementorUserId null, lmsUserId, passed) lolos dan dicocokkan lewat email', () => {
+    const em = { id: 'em-quiz-1', type: 'learning.progress', organizationId: '8e63189a-88a2-4155-9d0f-52d9dfed2305', course: { ref: '23', title: 'Service Delivery - Basic' },
+      user: { email: 'Abdan@Elitery.com', elitementorUserId: null, lmsUserId: '57' }, progressPct: 100, status: 'completed', score: 82, passed: true, occurredAt: '2026-12-12T03:00:00Z' };
+    const { event, error } = normalizeEvent(em);
+    expect(error).toBeUndefined();
+    expect(event).toMatchObject({ organizationId: '8e63189a-88a2-4155-9d0f-52d9dfed2305', user: { email: 'abdan@elitery.com', elitementorUserId: null }, status: 'completed', score: 82 });
+    expect(event.user.lmsUserId).toBeUndefined();
+  });
+  it('judul course kosong tetap kosong (judul diisi pemanggil, bukan ref)', () => {
+    expect(normalizeEvent({ ...ok, course: { ref: '23' } }).event.course.title).toBe('');
+  });
+  it('id pengguna EliteMentor harus bilangan bulat positif dalam rentang integer Postgres', () => {
     for (const elitementorUserId of ['', true, 0, 2147483648]) expect(normalizeEvent({ ...ok, user: { elitementorUserId } }).error).toMatch(/user/);
     expect(normalizeEvent({ ...ok, user: { email: 'a@b.c', elitementorUserId: 2147483648 } }).error).toMatch(/elitementorUserId/);
     expect(normalizeEvent({ ...ok, user: { elitementorUserId: '77' } }).event.user.elitementorUserId).toBe(77);

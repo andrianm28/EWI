@@ -260,7 +260,7 @@ function createLdStores(sequelize) {
     // --- Sinkron webhook EliteMentor ---
     /** Tenant aktif untuk satu organisasi EliteMentor (lebih dari satu = pemetaan ambigu, event ditolak). */
     async tenantsByElitementorOrg(organizationId) {
-      return select(`SELECT id FROM tenants WHERE elitementor_organization_id = :organizationId AND status = 'active'`, { organizationId });
+      return select(`SELECT id FROM tenants WHERE lower(elitementor_organization_id) = lower(:organizationId) AND status = 'active'`, { organizationId: String(organizationId) });
     },
     /**
      * Terapkan satu event dalam satu transaksi. Baris ld_sync_events disisipkan lebih dulu (ON CONFLICT DO NOTHING):
@@ -298,10 +298,11 @@ function createLdStores(sequelize) {
     // Judul/batas dari EliteMentor hanya mengisi yang kosong atau memperbarui judul bila event lebih baru; batas yang diisi HR menang.
     const [tr] = await write(
       `INSERT INTO ld_trainings (tenant_id, title, mode, source, external_ref, program_tier, ends_on, status, module_id, last_event_at)
-       VALUES (:tenantId, :title, 'online', 'elitementor', :ref, :tier, :dueAt, 'running',
+       VALUES (:tenantId, COALESCE(NULLIF(:title, ''), :ref), 'online', 'elitementor', :ref, :tier, :dueAt, 'running',
                (SELECT m.id FROM li_modules m WHERE m.tenant_id = :tenantId AND upper(m.code) = upper(:ref) ORDER BY m.code LIMIT 1), :at)
        ON CONFLICT (tenant_id, source, external_ref) WHERE external_ref IS NOT NULL DO UPDATE
-         SET title = CASE WHEN ld_trainings.last_event_at IS NULL OR ld_trainings.last_event_at <= EXCLUDED.last_event_at THEN EXCLUDED.title ELSE ld_trainings.title END,
+         SET title = CASE WHEN NULLIF(:title, '') IS NOT NULL AND (ld_trainings.last_event_at IS NULL OR ld_trainings.last_event_at <= EXCLUDED.last_event_at)
+                          THEN EXCLUDED.title ELSE ld_trainings.title END,
              ends_on = COALESCE(ld_trainings.ends_on, CASE WHEN ld_trainings.starts_on IS NULL OR EXCLUDED.ends_on >= ld_trainings.starts_on THEN EXCLUDED.ends_on END),
              program_tier = COALESCE(ld_trainings.program_tier, EXCLUDED.program_tier),
              last_event_at = GREATEST(ld_trainings.last_event_at, EXCLUDED.last_event_at), updated_at = now()
