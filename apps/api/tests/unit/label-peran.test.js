@@ -48,7 +48,7 @@ function visibleTexts(src, file = '') {
 
 const ROLE_WORDS = /Super ?Admin|Admin Tenant|Admin ETA/i;
 // Kalimat yang memakai kata tenant; abaikan SQL dan pengenal (tenant_id, tenant-admin, tenant.id).
-const TENANT_WORD = /(^|[\s(\-])[Tt]enants?(?=$|[\s.,;:)?!/\-]|nya\b)/;
+const TENANT_WORD = /(^|[\s(-])[Tt]enants?(?=$|[\s.,;:)?!/-]|nya\b)/;
 const SQL = /\b(SELECT|FROM|WHERE|INSERT|UPDATE|JOIN|DELETE)\b/;
 // Petunjuk untuk operator infra: ID di Terraform memang bernama tenant (spek §3.2).
 const ALLOW = [/tenant UUID/];
