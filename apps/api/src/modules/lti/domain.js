@@ -40,6 +40,11 @@ function contextKeyOf(secret, tenantId) {
   return crypto.createHmac('sha256', secret).update(`lti-context:${tenantId}`).digest('hex').slice(0, 16);
 }
 
+/** Nama tujuan peluncuran untuk teks halaman (ADR 0005). */
+function toolLabel(target) {
+  return target === 'moodle' ? 'Moodle' : 'EliteMentor';
+}
+
 /** URL tool yang diawali "/" milik simulator di origin ELGOS yang sama. */
 function resolveUrl(url, base) {
   if (!url) return url;
@@ -77,8 +82,10 @@ function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, 
   const offline = link.kind === 'offline_training';
   const root = (base || '').replace(/\/+$/, '');
   const ags = `${root}/api/lti/ags/links/${link.id}`;
-  const custom = { course_code: link.courseRef, mode: offline ? 'offline' : 'online' };
+  let custom = { course_code: link.courseRef, mode: offline ? 'offline' : 'online' };
   if (offline) { custom.session_code = link.courseRef; custom.training_title = link.title; }
+  // Moodle enrol_lti mencari resource yang diterbitkan lewat custom.id (enrol/lti/launch.php); ADR 0005
+  if (tool.target === 'moodle') custom = { id: link.resourceId };
   return {
     iss: issuer, aud: tool.clientId, sub, nonce, iat: now, exp: now + ID_TOKEN_TTL_SECONDS,
     name: user.name, email: user.email,
@@ -151,5 +158,5 @@ function toSyncEvent({ link, score, user, now = new Date() }) {
 }
 
 module.exports = {
-  CLAIM, AGS_SCOPES, LEARNER_ROLE, PASSING_SCORE, ID_TOKEN_TTL_SECONDS, newSub, contextKeyOf, resolveUrl, loginUrl, validateAuthRequest, buildIdToken, parseScope, toSyncEvent,
+  CLAIM, AGS_SCOPES, LEARNER_ROLE, PASSING_SCORE, ID_TOKEN_TTL_SECONDS, toolLabel, newSub, contextKeyOf, resolveUrl, loginUrl, validateAuthRequest, buildIdToken, parseScope, toSyncEvent,
 };

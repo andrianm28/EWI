@@ -4,6 +4,7 @@
 const { QueryTypes } = require('sequelize');
 const { scopeSql } = require('./scope-sql');
 const { NEARLY_DONE_PCT } = require('../modules/ld/domain');
+const { planFrozen } = require('./frozen-sql');
 
 const TRAINING_COLS = `t.id, t.title, t.mode, t.source, t.external_ref AS "externalRef", t.catalog_item_id AS "catalogItemId",
   t.module_id AS "moduleId", t.program_tier AS "programTier", t.vendor_name AS "vendorName", t.venue,
@@ -260,7 +261,7 @@ function createLdStores(sequelize) {
     // --- Sinkron webhook EliteMentor ---
     /** Tenant aktif untuk satu organisasi EliteMentor (lebih dari satu = pemetaan ambigu, event ditolak). */
     async tenantsByElitementorOrg(organizationId) {
-      return select(`SELECT id FROM tenants WHERE elitementor_organization_id = :organizationId AND status = 'active'`, { organizationId });
+      return select(`SELECT id FROM tenants WHERE lower(elitementor_organization_id) = lower(:organizationId) AND status = 'active'`, { organizationId: String(organizationId) });
     },
     /**
      * Terapkan satu event dalam satu transaksi. Baris ld_sync_events disisipkan lebih dulu (ON CONFLICT DO NOTHING):
@@ -276,6 +277,39 @@ function createLdStores(sequelize) {
         const result = await (ev.type === 'assessment.result' ? applyAssessment(tenantId, ev, t) : applyProgress(tenantId, ev, t));
         await write('UPDATE ld_sync_events SET result = CAST(:result AS jsonb) WHERE tenant_id = :tenantId AND id = :id', { tenantId, id: mark.id, result: JSON.stringify(result) }, t);
         return result;
+      });
+    },
+    /**
+     * Progres EliteMentor → rencana belajar karyawan (spek em-api-moodle-lti §5.3). Rencana dengan course yang sama
+     * (sumber elitementor atau moodle, ref tanpa beda huruf), bukan rejected/requested, tidak dibekukan. Semua operasi monoton:
+     * rencana hanya maju, hasil course hanya menerima yang lebih baru dan lulus tidak turun, jadi aman diulang.
+     * Return { userFound, plans }.
+     */
+    async applyPlanProgress(tenantId, ev) {
+      return tx(async (t) => {
+        const userId = await findUser(tenantId, ev.user, t);
+        if (!userId) return { userFound: false, plans: 0 };
+        const plans = await select(`SELECT p.id, p.catalog_source AS source, p.catalog_item_ref AS ref FROM lna_training_plan_items p
+                                     WHERE p.tenant_id = :tenantId AND p.user_id = :userId AND p.catalog_source IN ('elitementor', 'moodle')
+                                       AND upper(p.catalog_item_ref) = upper(:ref) AND p.status NOT IN ('rejected', 'requested') AND NOT ${planFrozen('p')}`,
+        { tenantId, userId, ref: ev.course.ref }, t);
+        const planStatus = ev.status === 'completed' ? 'completed' : 'in_progress';
+        const from = planStatus === 'completed' ? ['new', 'in_progress'] : ['new'];
+        const completion = ev.status === 'completed' ? 'passed' : ev.status;
+        for (const p of plans) {
+          await write(`UPDATE lna_training_plan_items SET status = :planStatus, updated_at = now()
+                        WHERE tenant_id = :tenantId AND id = :id AND status IN (:from)`, { tenantId, id: p.id, planStatus, from }, t);
+          await write(`INSERT INTO lna_catalog_completions (tenant_id, user_id, catalog_item_id, status, completed_at, score, source)
+                       SELECT ci.tenant_id, :userId, ci.id, :status, :at, :score, 'elitementor' FROM lna_catalog_items ci
+                        WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.external_ref = :ref
+                       ON CONFLICT (tenant_id, user_id, catalog_item_id) DO UPDATE
+                         SET status = EXCLUDED.status, score = COALESCE(EXCLUDED.score, lna_catalog_completions.score), completed_at = EXCLUDED.completed_at,
+                             source = EXCLUDED.source, updated_at = now()
+                       WHERE (lna_catalog_completions.completed_at IS NULL OR lna_catalog_completions.completed_at <= EXCLUDED.completed_at)
+                         AND NOT (lna_catalog_completions.status = 'passed' AND EXCLUDED.status <> 'passed')`,
+          { tenantId, userId, status: completion, at: ev.occurredAt, score: ev.score, source: p.source, ref: p.ref }, t);
+        }
+        return { userFound: true, plans: plans.length };
       });
     },
   };
@@ -298,10 +332,11 @@ function createLdStores(sequelize) {
     // Judul/batas dari EliteMentor hanya mengisi yang kosong atau memperbarui judul bila event lebih baru; batas yang diisi HR menang.
     const [tr] = await write(
       `INSERT INTO ld_trainings (tenant_id, title, mode, source, external_ref, program_tier, ends_on, status, module_id, last_event_at)
-       VALUES (:tenantId, :title, 'online', 'elitementor', :ref, :tier, :dueAt, 'running',
+       VALUES (:tenantId, COALESCE(NULLIF(:title, ''), :ref), 'online', 'elitementor', :ref, :tier, :dueAt, 'running',
                (SELECT m.id FROM li_modules m WHERE m.tenant_id = :tenantId AND upper(m.code) = upper(:ref) ORDER BY m.code LIMIT 1), :at)
        ON CONFLICT (tenant_id, source, external_ref) WHERE external_ref IS NOT NULL DO UPDATE
-         SET title = CASE WHEN ld_trainings.last_event_at IS NULL OR ld_trainings.last_event_at <= EXCLUDED.last_event_at THEN EXCLUDED.title ELSE ld_trainings.title END,
+         SET title = CASE WHEN NULLIF(:title, '') IS NOT NULL AND (ld_trainings.last_event_at IS NULL OR ld_trainings.last_event_at <= EXCLUDED.last_event_at)
+                          THEN EXCLUDED.title ELSE ld_trainings.title END,
              ends_on = COALESCE(ld_trainings.ends_on, CASE WHEN ld_trainings.starts_on IS NULL OR EXCLUDED.ends_on >= ld_trainings.starts_on THEN EXCLUDED.ends_on END),
              program_tier = COALESCE(ld_trainings.program_tier, EXCLUDED.program_tier),
              last_event_at = GREATEST(ld_trainings.last_event_at, EXCLUDED.last_event_at), updated_at = now()

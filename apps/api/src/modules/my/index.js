@@ -70,6 +70,9 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
     // EM-LTI §3.5: tombol EliteMentor (LTI) bila flag em.lti menyala dan tool aktif
     const ltiOn = Boolean(lti && (await lti.available(req.tenantId)));
     const links = ltiOn ? await stores.lti.linksForUser(req.tenantId, req.user.id) : { byPlanItem: new Map(), offline: [] };
+    // ADR 0005: course Moodle lewat LTI. Selama menyala, tombol EliteMentor untuk kartu rencana tidak dikirim.
+    const lmsOn = Boolean(lti && (await lti.lmsAvailable(req.tenantId)));
+    const lmsPlans = lmsOn ? new Set((await stores.lti.lmsPlans(req.tenantId, req.user.id)).map((x) => x.planItemId)) : new Set();
     const ltiOf = (link, offline) => (link ? { linkId: link.id, label: offline ? 'Ujian di EliteMentor' : 'Belajar dengan EliteMentor' } : null);
     const data = items.map((p) => ({
       id: p.id,
@@ -85,14 +88,15 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
       needsModule: Boolean(p.needsModule),
       where: deliveryFor(conf, p.catalogSource),
       launchUrl: safeLaunchUrl(p.catalogItemUrl),
-      lti: ltiOf(links.byPlanItem.get(p.id), false),
+      lti: lmsOn ? null : ltiOf(links.byPlanItem.get(p.id), false),
+      lms: lmsPlans.has(p.id) ? { planItemId: p.id, label: 'Buka course di Moodle' } : null,
     }));
     for (const t of links.offline) {
       data.push({
         id: t.trainingId, title: t.title, description: null, level: t.programTier ?? null, mode: 'Offline', code: t.courseRef, status: 'new',
         courseStatus: null, courseScore: null, reason: null, needsModule: false,
         where: { target: 'elitementor', label: ['Workshop offline', t.startsOn, t.venue, t.vendorName].filter(Boolean).join(' · ') },
-        launchUrl: null, lti: ltiOf(t, true),
+        launchUrl: null, lti: ltiOf(t, true), lms: null,
       });
     }
     await audit.readIndividual(req, 'my.learning_plan', { employeeIds: data.length ? [req.user.id] : [], objectType: 'tna_plan_item', objectIds: data.map((p) => p.id) });
@@ -104,6 +108,16 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
     if (!lti) throw forbidden('FEATURE_DISABLED', 'EliteMentor lewat LTI belum diaktifkan untuk organisasi Anda');
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
     const { url, binder } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });
+    res.set('Cache-Control', 'no-store');
+    res.append('Set-Cookie', binderCookie(binder, appBaseUrl || ''));
+    res.json({ data: { url } });
+  }));
+
+  // ADR 0005: buka course Moodle (LTI 1.3) untuk rencana belajar sendiri. Jawaban: URL login Moodle + cookie pengikat.
+  r.post('/lms/launch', wrap(async (req, res) => {
+    if (!lti) throw forbidden('FEATURE_DISABLED', 'Course Moodle lewat LTI belum diaktifkan untuk organisasi Anda');
+    if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
+    const { url, binder } = await lti.startLmsLaunch({ tenantId: req.tenantId, userId: req.user.id, planItemId: (req.body || {}).planItemId });
     res.set('Cache-Control', 'no-store');
     res.append('Set-Cookie', binderCookie(binder, appBaseUrl || ''));
     res.json({ data: { url } });

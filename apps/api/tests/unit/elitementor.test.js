@@ -67,3 +67,70 @@ describe('port penugasan EliteMentor (B7)', () => {
     expect(calls[0].opts.signal).toBeInstanceOf(AbortSignal);
   });
 });
+
+describe('klien OAuth2 EliteMentor: kontrak API eksternal (spek em-api-moodle-lti §5.1)', () => {
+  const ORG = '8e63189a-88a2-4155-9d0f-52d9dfed2305';
+  const tokenBody = (url, init) => (url.endsWith('/token') ? Object.fromEntries(new URLSearchParams(init.body)) : null);
+
+  it('scope bawaan elgos.read; bisa diganti', async () => {
+    const seen = [];
+    const fakeFetch = async (url, init) => {
+      const b = tokenBody(url, init);
+      if (b) { seen.push(b.scope); return { ok: true, json: async () => ({ access_token: 't', expires_in: 3600 }) }; }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+    await createElitementorClient({ baseUrl: 'https://em.test', tokenUrl: 'https://em.test/api/ext/oauth/token', clientId: 'c', clientSecret: 's' }, fakeFetch).accessToken();
+    await createElitementorClient({ baseUrl: 'https://em.test', tokenUrl: 'https://em.test/api/ext/oauth/token', clientId: 'c', clientSecret: 's', scope: 'ewi' }, fakeFetch).accessToken();
+    expect(seen).toEqual(['elgos.read', 'ewi']);
+  });
+
+  it('ELITEMENTOR_SCOPE dibaca dari env', () => {
+    const { loadConfig } = require('../../src/config/env');
+    expect(makeConfig().elitementor.scope).toBe('elgos.read');
+    expect(loadConfig({ NODE_ENV: 'test', EWI_JWT_SECRET: 'x'.repeat(32), ELITEMENTOR_SCOPE: 'lain' }).elitementor.scope).toBe('lain');
+  });
+
+  it('401 membuang token cache lalu mengulang sekali; galat membawa status HTTP', async () => {
+    let tokens = 0; let calls = 0;
+    const fakeFetch = async (url) => {
+      if (url.endsWith('/token')) { tokens += 1; return { ok: true, json: async () => ({ access_token: `t${tokens}`, expires_in: 3600 }) }; }
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 401, json: async () => ({}) };
+      if (calls === 2) return { ok: true, status: 200, json: async () => ({ ok: 1 }) };
+      if (calls === 3) return { ok: false, status: 429, json: async () => ({}) };
+      return { ok: false, status: 403, json: async () => ({ status: 'error', error_code: 'ORG_NOT_ALLOWED' }) };
+    };
+    const c = createElitementorClient({ baseUrl: 'https://em.test', tokenUrl: 'https://em.test/api/ext/oauth/token', clientId: 'c', clientSecret: 's' }, fakeFetch);
+    expect(await c.request('GET', '/x', { organizationId: ORG })).toEqual({ ok: 1 });
+    expect(tokens).toBe(2);
+    await expect(c.request('GET', '/x', { organizationId: ORG })).rejects.toMatchObject({ status: 429 });
+    await expect(c.request('GET', '/x', { organizationId: ORG })).rejects.toThrow(/403 ORG_NOT_ALLOWED/);
+  });
+
+  it('createExtApi: courses dari data.courses, progress/changes dari data, organisasi di header', async () => {
+    const { createExtApi } = require('../../src/integrations/elitementor/ext-api');
+    const calls = [];
+    const client = {
+      async request(method, path, opts) {
+        calls.push({ method, path, opts });
+        if (path === '/api/ext/v1/courses') return { status: 'success', data: { courses: [{ ref: '23', title: 'Service Delivery - Basic', lmsUrl: 'https://m/course/view.php?id=23', visibleModules: 10 }] } };
+        return { status: 'success', data: { items: [{ courseRef: '23', email: 'a@b.c', status: 'in_progress' }], nextCursor: null } };
+      },
+    };
+    const api = createExtApi(client, { timeoutMs: 1000 });
+    expect(await api.listCourses(ORG)).toEqual([{ ref: '23', title: 'Service Delivery - Basic', lmsUrl: 'https://m/course/view.php?id=23', visibleModules: 10 }]);
+    expect(await api.progressChanges(ORG, { since: 'abc', limit: 200 })).toEqual({ items: [{ courseRef: '23', email: 'a@b.c', status: 'in_progress' }], nextCursor: null });
+    expect(calls[1].path).toBe('/api/ext/v1/progress/changes?since=abc&limit=200');
+    expect(calls[0].opts.organizationId).toBe(ORG);
+    expect(calls[0].opts.signal).toBeDefined();
+    expect((await (async () => { await api.progressChanges(ORG, { limit: 5 }); return calls[2].path; })())).toBe('/api/ext/v1/progress/changes?limit=5');
+  });
+
+  it('createExtApi: amplop error atau bentuk salah dilempar', async () => {
+    const { createExtApi } = require('../../src/integrations/elitementor/ext-api');
+    const api = createExtApi({ request: async () => ({ status: 'error', error_code: 'NO_LMS_PLATFORM', error_message: 'x' }) });
+    await expect(api.listCourses(ORG)).rejects.toThrow(/NO_LMS_PLATFORM/);
+    const bad = createExtApi({ request: async () => ({ status: 'success', data: [] }) });
+    await expect(bad.listCourses(ORG)).rejects.toThrow(/courses/);
+  });
+});

@@ -337,3 +337,35 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI; galat diumumkan', async 
   await expect(page.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
   expect(sent).toEqual([{ linkId: '11111111-1111-4111-8111-111111111111' }, { linkId: '11111111-1111-4111-8111-111111111111' }])
 })
+
+test('ADR 0005: "Buka course di Moodle" membuka tab baru lewat LTI; galat diumumkan dan tab ditutup', async ({ page, context }) => {
+  const kartu = [{ ...KARTU[3], id: 'lms-on', code: '23', launchUrl: 'https://moodle.uji/course/view.php?id=23',
+    lti: null, lms: { planItemId: '33333333-3333-4333-8333-333333333333', label: 'Buka course di Moodle' } }]
+  const sent: unknown[] = []
+  let gagal = true
+  await mockApi(page, (req) => {
+    if (!cocok(req, 'POST /my/lms/launch')) return undefined
+    sent.push(req.body)
+    if (gagal) return { status: 409, json: { error: { code: 'TOOL_UNAVAILABLE', message: 'Moodle sedang tidak tersedia untuk organisasi Anda' } } }
+    return { json: { data: { url: 'https://moodle.uji/enrol/lti/login.php?iss=x' } } }
+  })
+  await context.route('https://moodle.uji/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Moodle</title><h1>Moodle uji</h1>' }))
+  await rencana(page, kartu)
+  const card = page.getByTestId('li-card-lms-on')
+  // hanya satu aksi: tombol Moodle, tanpa tautan lmsUrl biasa
+  await expect(card.getByRole('link')).toHaveCount(0)
+  const tombol = card.getByRole('button', { name: 'Buka course di Moodle (tab baru)' })
+  const tabGagal = context.waitForEvent('page')
+  await tombol.click()
+  await expect(page.getByRole('alert')).toContainText('Moodle sedang tidak tersedia')
+  await expect.poll(async () => (await tabGagal).isClosed()).toBe(true)
+  await expect(page).toHaveURL(/\/li$/)
+  gagal = false
+  const tabBaru = context.waitForEvent('page')
+  await tombol.click()
+  const tab = await tabBaru
+  await expect(tab.getByRole('heading', { name: 'Moodle uji' })).toBeVisible()
+  expect(await tab.evaluate('window.opener')).toBeNull()
+  await expect(page).toHaveURL(/\/li$/)
+  expect(sent).toEqual([{ planItemId: '33333333-3333-4333-8333-333333333333' }, { planItemId: '33333333-3333-4333-8333-333333333333' }])
+})

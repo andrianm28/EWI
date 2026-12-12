@@ -140,11 +140,23 @@ _Avoid_: cabut consent, hapus wawancara
 Permintaan karyawan atas datanya sendiri yang harus ditindaklanjuti HR: tarik persetujuan atau hapus data.
 _Avoid_: tiket privasi, request DSR
 
-### Integrasi EliteMentor (LTI)
+### Integrasi EliteMentor dan Moodle (LTI + API)
 
 **Tool LTI**:
-Aplikasi belajar yang diluncurkan dari ELGOS lewat LTI 1.3, saat ini EliteMentor; terdaftar per tenant dengan client_id dan deployment_id.
+Aplikasi belajar yang diluncurkan dari ELGOS lewat LTI 1.3; terdaftar per tenant dengan client_id, deployment_id, dan target (`moodle` atau `elitementor`). Arah yang disetujui 12 Des (ADR 0005): target Moodle; target EliteMentor adalah jalur lama.
 _Avoid_: plugin, app eksternal
+
+**Resource Moodle**:
+Course Moodle yang diterbitkan admin Moodle lewat "Publish as LTI tool"; dikenali dengan UUID (`custom id`) yang disimpan di item katalog sebagai `lti_resource_id`.
+_Avoid_: link Moodle, course LTI
+
+**Organisasi EliteMentor**:
+Organisasi di EliteMentor yang mewakili satu Moodle klien (UUID); dipetakan ke tepat satu tenant ELGOS. ELGOS membaca course dan progres kuisnya lewat API EliteMentor.
+_Avoid_: org EM ELGOS, tenant EliteMentor
+
+**Sinkron tarik**:
+Job ELGOS yang membaca course dan progres kuis dari API EliteMentor berkala (jaring pengaman webhook); flag `em.api_sync`.
+_Avoid_: polling, import otomatis
 
 **Resource link**:
 Satu modul EliteMentor yang ditugaskan ke karyawan (dari rencana belajar) atau ke peserta pelatihan offline; dibuat saat HR menekan "Tugaskan di EliteMentor".

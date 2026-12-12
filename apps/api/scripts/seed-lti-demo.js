@@ -43,7 +43,7 @@ async function seedLtiDemo(c, { slug = 'demo', env = process.env } = {}) {
     const { rows: [link] } = await c.query(
       `INSERT INTO lti_resource_links (tenant_id, tool_id, kind, plan_item_id, user_id, course_ref, title)
        VALUES ($1, $2, 'plan_item', $3, $4, $5, $6)
-       ON CONFLICT (tenant_id, plan_item_id) WHERE plan_item_id IS NOT NULL DO UPDATE SET tool_id = EXCLUDED.tool_id
+       ON CONFLICT (tenant_id, plan_item_id, tool_id) WHERE plan_item_id IS NOT NULL DO UPDATE SET title = EXCLUDED.title
        RETURNING id`, [t.id, tool.id, p.id, p.user_id, p.catalog_item_ref, 'Root Cause Analysis']);
     await c.query(`UPDATE lna_training_plan_items SET assignment_status = 'sent', assignment_target = 'elitementor', assignment_ref = $3,
                           assigned_at = COALESCE(assigned_at, now()) WHERE tenant_id = $1 AND id = $2`, [t.id, p.id, link.id]);

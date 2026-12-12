@@ -45,6 +45,23 @@ async function launch(c: LearningCard) {
     launching.value = null
   }
 }
+
+// ADR 0005: buka course Moodle lewat LTI 1.3 di tab baru. Tab dibuka sinkron saat klik (tidak diblokir pemblokir pop-up),
+// lalu diarahkan setelah URL login didapat. Tombol memakai aria-disabled saat menunggu agar fokus tidak hilang.
+async function launchLms(c: LearningCard) {
+  if (!c.lms || launching.value) return
+  launching.value = c.id; launchError.value = ''
+  const tab = window.open('', '_blank')
+  if (tab) tab.opener = null
+  try {
+    const r = await lna.launchLms(c.lms.planItemId)
+    if (tab) tab.location.href = r.data.url
+    else window.location.assign(r.data.url)
+  } catch (e) {
+    tab?.close()
+    launchError.value = e instanceof ApiError ? e.message : 'Course Moodle tidak bisa dibuka. Coba lagi.'
+  } finally { launching.value = null }
+}
 </script>
 
 <template>
@@ -78,7 +95,11 @@ async function launch(c: LearningCard) {
         <p class="el-muted b8-small">{{ c.where.label }}</p>
         <div class="b8-row b8-between">
           <span v-if="c.code" class="b8-mono">{{ c.code }}</span><span v-else />
-          <UiButton v-if="c.lti" size="sm" icon="smart_toy" :disabled="launching !== null" :aria-busy="launching === c.id ? 'true' : undefined"
+          <button v-if="c.lms" type="button" class="el-btn el-btn--filled el-btn--sm" :aria-disabled="launching !== null ? 'true' : undefined"
+            :aria-busy="launching === c.id ? 'true' : undefined" :data-testid="`li-lms-${c.id}`" @click="launchLms(c)">
+            <UiIcon name="school" :size="18" />{{ launching === c.id ? 'Membuka Moodle…' : c.lms.label }}<span class="el-sr-only"> (tab baru)</span>
+          </button>
+          <UiButton v-else-if="c.lti" size="sm" icon="smart_toy" :disabled="launching !== null" :aria-busy="launching === c.id ? 'true' : undefined"
             :data-testid="`li-lti-${c.id}`" @click="launch(c)">{{ launching === c.id ? 'Membuka EliteMentor…' : c.lti.label }}</UiButton>
           <template v-else-if="!c.needsModule">
             <a v-if="c.launchUrl" :href="c.launchUrl" target="_blank" rel="noopener noreferrer" class="el-btn el-btn--filled el-btn--sm">

@@ -1,7 +1,7 @@
 'use strict';
 // EM-LTI (docs/designs/em-lti-platform.md §3): aturan murni platform LTI 1.3.
 const {
-  CLAIM, AGS_SCOPES, PASSING_SCORE, newSub, contextKeyOf, resolveUrl, validateAuthRequest, buildIdToken, loginUrl, toSyncEvent, parseScope,
+  CLAIM, AGS_SCOPES, PASSING_SCORE, newSub, contextKeyOf, resolveUrl, validateAuthRequest, buildIdToken, loginUrl, toSyncEvent, parseScope, toolLabel,
 } = require('../../src/modules/lti/domain');
 
 const tool = {
@@ -79,6 +79,12 @@ describe('buildIdToken', () => {
       lineitem: 'https://elgos.test/api/lti/ags/links/link-1/lineitem',
     });
   });
+  test('tool moodle (ADR 0005): custom.id = UUID resource "Published as LTI tools"', () => {
+    const p = buildIdToken({ issuer: 'i', tool: { ...tool, target: 'moodle' }, link: { ...link, courseRef: '23', resourceId: 'res-uuid' }, user, sub: 'abc', nonce: 'n', base, now });
+    expect(p[CLAIM.custom]).toEqual({ id: 'res-uuid' });
+    expect(p[CLAIM.context]).toMatchObject({ label: '23' });
+    expect(p[CLAIM.agsEndpoint].lineitem).toBe('https://elgos.test/api/lti/ags/links/link-1/lineitem');
+  });
   test('offline membawa kode sesi', () => {
     const p = buildIdToken({ issuer: 'i', tool, link: { ...link, kind: 'offline_training', courseRef: 'IAC-1512' }, user, sub: 'abc', nonce: 'n', base, now });
     expect(p[CLAIM.custom]).toEqual({ course_code: 'IAC-1512', mode: 'offline', session_code: 'IAC-1512', training_title: 'Root Cause Analysis' });
@@ -89,6 +95,14 @@ describe('parseScope', () => {
   test('hanya scope AGS yang dikenal', () => {
     expect(parseScope(`${AGS_SCOPES.score} openid ${AGS_SCOPES.lineitemRead}`)).toEqual([AGS_SCOPES.score, AGS_SCOPES.lineitemRead]);
     expect(parseScope('')).toEqual([]);
+  });
+});
+
+describe('toolLabel', () => {
+  test('nama tujuan untuk halaman peluncuran', () => {
+    expect(toolLabel('moodle')).toBe('Moodle');
+    expect(toolLabel('elitementor')).toBe('EliteMentor');
+    expect(toolLabel(undefined)).toBe('EliteMentor');
   });
 });
 

@@ -22,7 +22,7 @@ async function main(argv = process.argv.slice(2)) {
     const stores = createStores(db, { encryption: config.encryption });
     const started = Date.now();
     const summary = await job({
-      stores, mailer: createMailer(config.mail), appBaseUrl: config.appBaseUrl, now: new Date(), log: (m) => console.error(`[job:${name}] ${m}`),
+      stores, config, mailer: createMailer(config.mail), appBaseUrl: config.appBaseUrl, now: new Date(), log: (m) => console.error(`[job:${name}] ${m}`),
     });
     console.log(JSON.stringify({ job: name, ms: Date.now() - started, ...summary }));
     return summary && summary.failed ? 1 : 0;
