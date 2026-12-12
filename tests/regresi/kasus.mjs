@@ -39,14 +39,14 @@ const KASUS_LAYAR = [
       await U.ada(/Pareto/i, 'Pareto 20/80'); await U.ada('Buka'); await U.ada('Tinjau')
       await U.klikPindah('Tinjau', 'Tinjau membuka antrean review')
     } },
-  { id: 'HR-02', peran: HR, akun: 'hr', modul: 'Developmental Needs', layar: 'hr--dna--dash', judul: 'DNA ringkasan + pilih jabatan + agen AI',
+  { id: 'HR-02', peran: HR, akun: 'hr', modul: 'Developmental Needs', layar: 'hr--dna--dash', judul: 'DNA ringkasan + pilih jabatan + tautan pintas',
     prasyarat: 'Login hr@', langkah: ['Menu Developmental Needs', 'Lihat kartu jabatan (Engineer Service Delivery, Solution Architect, Project Manager)', 'Klik "Lihat kebutuhan per pegawai" dan "Buka kamus kompetensi"'],
     harapan: 'Empat tab, tiga jabatan dengan status kamus, dua tautan pintas jalan.',
     async jalan(U) {
       await U.ke('/dna')
       for (const t of ['Ringkasan', 'Kamus kompetensi', /^Kurikulum/, 'Kebutuhan pengembangan pegawai']) await U.ada(t, 'tab')
       await U.ada(/Engineer Service Delivery|Service Delivery/, 'jabatan ESD'); await U.ada(/Solution Architect/, 'jabatan SA', { lunak: true }); await U.ada(/Project Manager/, 'jabatan PM', { lunak: true })
-      await U.ada('Buka wawancara AI'); await U.ada('Lihat kebutuhan per pegawai'); await U.ada('Buka kamus kompetensi')
+      await U.harap(!(await U.page.getByText('Buka wawancara AI', { exact: true }).count()), 'tidak ada "Buka wawancara AI" di DNA (DN-1: tidak lagi ke wawancara CCA; wawancara DNA di balik flag dna.interview, mati)'); await U.ada('Lihat kebutuhan per pegawai'); await U.ada('Buka kamus kompetensi')
       await U.klik('Lihat kebutuhan per pegawai'); await U.jeda(); await U.ke('/dna'); await U.klik('Buka kamus kompetensi')
     } },
   { id: 'HR-03', peran: HR, akun: 'hr', modul: 'Developmental Needs', layar: 'hr--dna--kamus', judul: 'Kamus kompetensi + filter level',
@@ -61,9 +61,10 @@ const KASUS_LAYAR = [
   { id: 'HR-05', peran: HR, akun: 'hr', modul: 'Developmental Needs', layar: 'hr--dna--peg', judul: 'Kebutuhan pengembangan per pegawai',
     prasyarat: 'Login hr@', langkah: ['Tab Kebutuhan pengembangan pegawai', 'Klik Dimas'], harapan: 'Rencana pengembangan Dimas terbuka.',
     async jalan(U) { await U.ke('/dna'); await U.tab('Kebutuhan pengembangan pegawai'); await U.klik(U.page.getByRole('tabpanel').getByRole('button', { name: /Dimas/ })) } },
-  { id: 'HR-06', peran: HR, akun: 'hr', modul: 'Developmental Needs', layar: 'hr--dna--dash', judul: 'Agen "Buka wawancara AI" (validasi kamus)',
-    prasyarat: 'Login hr@', langkah: ['Di DNA, klik "Buka wawancara AI"'], harapan: 'Membuka daftar wawancara AI (gap C7).',
-    async jalan(U) { await U.ke('/dna'); await U.klikPindah('Buka wawancara AI', 'berpindah ke daftar wawancara AI') } },
+  { id: 'HR-06', peran: HR, akun: 'hr', modul: 'Developmental Needs', layar: 'hr--dna--dash', judul: 'DNA tidak membuka wawancara Core Competencies (bug 8 Des, DN-1)',
+    prasyarat: 'Login hr@; flag dna.interview mati (bawaan)', langkah: ['Buka Developmental Needs', 'Pastikan tidak ada tombol "Buka wawancara AI" yang membawa ke Core Competencies'],
+    harapan: 'Tanpa tombol selama dna.interview mati; bila flag menyala tombol membuka /dna/wawancara (dicakup e2e DN-1).',
+    async jalan(U) { await U.ke('/dna'); await U.ada('Buka kamus kompetensi', 'layar DNA termuat'); await U.harap(!(await U.page.getByText('Buka wawancara AI', { exact: true }).count()), 'tidak ada "Buka wawancara AI" di DNA (DN-1: tidak lagi ke wawancara CCA; wawancara DNA di balik flag dna.interview, mati)') } },
   { id: 'HR-07', peran: HR, akun: 'hr', modul: 'Training Needs', layar: 'hr--tna--dash', judul: 'TNA ringkasan + contoh wawancara',
     prasyarat: 'Login hr@', langkah: ['Menu Training Needs', 'Lihat tab Ringkasan', 'Klik "Contoh wawancara"'], harapan: 'Tab Ringkasan/Gap kompetensi/Gap OKR; contoh wawancara fiktif terbuka (regresi 8 Des T-04).',
     async jalan(U) {
@@ -265,10 +266,10 @@ const KASUS_LAYAR = [
   { id: 'AT-01', peran: AT, akun: 'spv', modul: 'Dashboard', layar: 'atasan--dash', judul: 'Dashboard tim atasan + pengalih tampilan',
     prasyarat: 'Login spv@', langkah: ['Beranda Atasan', 'Lihat pengalih "Atasan | Karyawan (saya)"', 'Klik "Tinjau"/"Buka"'], harapan: 'Hanya bawahan langsung; pengalih tampil.',
     async jalan(U) { await U.ke('/dashboard'); await U.ada(U.page.getByRole('group', { name: 'Tampilan' }), 'pengalih Tampilan'); await U.ada('Buka'); await U.ada('Tinjau', 'Tinjau', { lunak: true }) } },
-  { id: 'AT-02', peran: AT, akun: 'spv', modul: 'Developmental Needs', layar: 'atasan--dna--*', judul: 'DNA atasan: 4 tab + agen AI',
+  { id: 'AT-02', peran: AT, akun: 'spv', modul: 'Developmental Needs', layar: 'atasan--dna--*', judul: 'DNA atasan: 4 tab',
     prasyarat: 'Login spv@', langkah: ['Menu Developmental Needs', 'Tab Ringkasan, Kamus (filter), Kurikulum, Kebutuhan pegawai'], harapan: 'Data tim atasan.',
     async jalan(U) {
-      await U.ke('/dna'); await U.ada('Buka wawancara AI')
+      await U.ke('/dna'); await U.ada(/^Kurikulum/, 'layar DNA termuat'); await U.harap(!(await U.page.getByText('Buka wawancara AI', { exact: true }).count()), 'tidak ada "Buka wawancara AI" di DNA (DN-1: tidak lagi ke wawancara CCA; wawancara DNA di balik flag dna.interview, mati)')
       await U.tab('Kamus kompetensi'); await U.klik(U.page.getByRole('tabpanel').getByRole('button', { name: 'Basic', exact: true }))
       await U.tab(/^Kurikulum/); await U.tab('Kebutuhan pengembangan pegawai')
     } },
