@@ -97,3 +97,10 @@ describe('createEmSync.syncTenant', () => {
     expect(d.api.calls.find((c) => c[0] === 'courses')).toBeUndefined();
   });
 });
+
+describe('job em-sync', () => {
+  const { getJob } = require('../../src/jobs');
+  it('terdaftar dan dilewati tanpa konfigurasi klien EliteMentor', async () => {
+    expect(await getJob('em-sync')({ stores: {}, config: { elitementor: { baseUrl: '' } } })).toEqual({ skipped: 'not_configured' });
+  });
+});

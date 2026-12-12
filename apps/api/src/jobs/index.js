@@ -4,6 +4,31 @@
 const { runInterviewReminders } = require('./interview-reminders');
 
 const { DEFAULTS } = require('../core/settings');
+const { createFlagService } = require('../core/flags');
+const { createEntitlementService } = require('../core/entitlement');
+const { createAuditService } = require('../core/audit');
+const { createElitementorClient, elitementorConfigured } = require('../integrations/elitementor/client');
+const { createExtApi } = require('../integrations/elitementor/ext-api');
+const { createEmSync } = require('../modules/ld/em-sync');
+const { createEmProgress } = require('../modules/ld/sync');
+
+/**
+ * ADR 0005: sinkron tarik API EliteMentor untuk semua tenant yang dipetakan (timer infra tiap 15 menit).
+ * api bisa diganti di test. Tanpa konfigurasi klien = dilewati, bukan gagal.
+ */
+async function runEmSync({ stores, config, api, log = () => {} }) {
+  const em = (config && config.elitementor) || {};
+  const extApi = api || (elitementorConfigured(em) ? createExtApi(createElitementorClient(em)) : null);
+  if (!extApi) return { skipped: 'not_configured' };
+  const flags = createFlagService(stores.flags);
+  const entitlements = createEntitlementService(stores.entitlements);
+  const sync = createEmSync({
+    stores, flags, entitlements, api: extApi, audit: createAuditService(stores.audit), log, progress: createEmProgress({ stores, flags, entitlements, log }),
+  });
+  const results = await sync.syncAll();
+  const failed = Object.values(results).filter((r) => r.errors && r.errors.length).length;
+  return { tenants: Object.keys(results).length, failed, results };
+}
 
 const DEFAULT_IMPORT_BATCH_TTL_DAYS = 7;
 
@@ -18,6 +43,8 @@ const JOBS = Object.freeze({
   },
   // B17: log Asisten ELGOS dihapus setelah assistant.retentionDays tenant (1-365, selain itu 90). Harian.
   'assistant-logs-cleanup': ({ stores }) => stores.assistant.cleanup({ defaultDays: DEFAULTS.assistant.retentionDays }),
+  // ADR 0005: katalog course Moodle + progres kuis dari API EliteMentor. Tiap 15 menit.
+  'em-sync': runEmSync,
 });
 
 function getJob(name) {
@@ -30,4 +57,4 @@ async function runJob(name, deps) {
   return job(deps);
 }
 
-module.exports = { JOBS, getJob, runJob, DEFAULT_IMPORT_BATCH_TTL_DAYS };
+module.exports = { JOBS, getJob, runJob, runEmSync, DEFAULT_IMPORT_BATCH_TTL_DAYS };

@@ -31,7 +31,8 @@ const { myRouter } = require('./modules/my');
 const { assistantRouter } = require('./modules/assistant');
 const { dashboardRouter } = require('./modules/dashboard');
 const { webhookRouter } = require('./integrations/elitementor/webhook');
-const { createElitementorClient } = require('./integrations/elitementor/client');
+const { createElitementorClient, elitementorConfigured } = require('./integrations/elitementor/client');
+const { createExtApi } = require('./integrations/elitementor/ext-api');
 const { createAssignmentService } = require('./integrations/elitementor/assignments');
 const { createSettingsService } = require('./core/settings');
 const { createAiProvider } = require('./ai');
@@ -39,7 +40,8 @@ const { createAnalysisRunner } = require('./modules/interviews/analysis');
 const { createCatalogService, elitementorAdapter, moodleAdapter } = require('./integrations/catalog');
 const tenantAdmin = require('./modules/tenant-admin');
 const { createStorage } = require('./integrations/storage');
-const { createLdSync } = require('./modules/ld/sync');
+const { createLdSync, createEmProgress } = require('./modules/ld/sync');
+const { createEmSync } = require('./modules/ld/em-sync');
 const { loadPlatformKey, createJwksClient } = require('./integrations/elitementor/lti/keys');
 const { createLtiService, ltiPublicRouter, ltiAssignmentAdapter } = require('./modules/lti');
 const { createPlatformService } = require('./modules/platform/service');
@@ -57,7 +59,7 @@ const SUBMODULE_MODULES = ['cca', 'dna', 'tna', 'ina', 'li', 'ld', 'lim'].map((k
  * stores: { users, flags, audit, entitlements, projects, people, settings, dna, interviews, tna, projectsExtra }
  * ai / catalog / assignments / storage bisa diganti di test; default mengikuti config (AI_PROVIDER, PK-06; K-1 masih terbuka).
  */
-function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness, assignments, storage, ltiFetch, voiceProvider }) {
+function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness, assignments, storage, ltiFetch, voiceProvider, emApi }) {
   const app = express();
   const tokens = createTokenService(config.jwt);
   const flags = createFlagService(stores.flags);
@@ -109,6 +111,11 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   const em = config.elitementor || {};
   deps.assignments = assignments
     || (em.assignmentsEnabled && em.baseUrl && em.tokenUrl ? createAssignmentService({ client: createElitementorClient(em) }) : null);
+  // ADR 0005: API EliteMentor (sinkron tarik + "Sinkron sekarang"). emApi bisa diganti di test; tanpa konfigurasi = null.
+  const extApi = emApi || (elitementorConfigured(em) ? createExtApi(createElitementorClient(em)) : null);
+  deps.emSync = extApi && stores.emSync ? createEmSync({
+    stores, flags, entitlements, api: extApi, audit, progress: createEmProgress({ stores, flags, entitlements }),
+  }) : null;
   // EM-LTI (ADR 0003): ELGOS sebagai LTI 1.3 Platform. Kunci dari env; tanpa kunci di produksi rute LTI menjawab 503.
   const ltiConf = config.lti || { issuer: config.appBaseUrl, privateKey: '' };
   const ltiKey = stores.lti ? loadPlatformKey({ pem: ltiConf.privateKey, production: config.nodeEnv === 'production', log: config.nodeEnv === 'test' ? () => {} : undefined }) : null;

@@ -68,7 +68,7 @@ async function assertRecoveryGrant(req, role, db) {
 module.exports = {
   key: 'tenant-admin',
   title: 'Admin Tenant',
-  router({ stores, flags, audit, settings, entitlements, links, elitementor = {} }) {
+  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, emSync = null }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
     r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
@@ -312,6 +312,21 @@ module.exports = {
           },
         },
       });
+    }));
+
+    // ADR 0005: "Sinkron sekarang" API EliteMentor (katalog course Moodle + progres) untuk tenant pemanggil saja.
+    r.post('/integrations/elitementor/sync', wrap(async (req, res) => {
+      if (!emSync) throw new HttpError(503, 'EM_NOT_CONFIGURED', 'API EliteMentor belum dikonfigurasi di server ini');
+      const out = await emSync.syncTenant(req.tenantId);
+      const why = {
+        disabled: [403, 'FEATURE_DISABLED', 'Sinkron API EliteMentor belum diaktifkan untuk perusahaan Anda'],
+        not_mapped: [409, 'EM_ORG_NOT_MAPPED', 'Organisasi EliteMentor perusahaan Anda belum dipetakan'],
+        org_not_uuid: [409, 'EM_ORG_NOT_MAPPED', 'Organisasi EliteMentor perusahaan Anda belum dipetakan ulang ke id baru'],
+        tenant_ambiguous: [409, 'EM_ORG_AMBIGUOUS', 'Organisasi EliteMentor ini dipetakan ke lebih dari satu perusahaan'],
+        running: [409, 'SYNC_RUNNING', 'Sinkron sedang berjalan. Coba lagi beberapa menit lagi.'],
+      }[out.skipped];
+      if (why) throw new HttpError(...why);
+      res.json({ data: out });
     }));
 
     // Alur impor yang sama dengan /api/{dna,tna}/imports, dengan gerbang Admin Tenant. Yang disyaratkan entitlement
