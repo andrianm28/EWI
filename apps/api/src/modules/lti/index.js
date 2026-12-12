@@ -11,7 +11,7 @@ const { FLAGS } = require('../../core/flags');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { HttpError, badRequest, forbidden, notFound } = require('../../core/errors');
 const {
-  AGS_SCOPES, newSub, contextKeyOf, resolveUrl, loginUrl, validateAuthRequest, buildIdToken, parseScope, toSyncEvent,
+  AGS_SCOPES, newSub, contextKeyOf, resolveUrl, loginUrl, validateAuthRequest, buildIdToken, parseScope, toSyncEvent, toolLabel,
 } = require('./domain');
 
 const TICKET_TTL_MS = 5 * 60 * 1000;
@@ -24,6 +24,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha256 = (v) => crypto.createHash('sha256').update(String(v), 'utf8').digest('hex');
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const notConfigured = () => new HttpError(503, 'LTI_NOT_CONFIGURED', 'Integrasi EliteMentor (LTI) belum dikonfigurasi di server ini');
+/** Flag yang membuka tool: Moodle (ADR 0005) atau EliteMentor (ADR 0003). */
+const flagFor = (tool) => (tool && tool.target === 'moodle' ? FLAGS.LMS_LTI : FLAGS.ELITEMENTOR_LTI);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function cookieValue(req, name) {
@@ -38,6 +40,17 @@ function createLtiService({ stores, flags, key, config, secret }) {
   const base = config.appBaseUrl;
   const issuer = config.lti.issuer;
   const enabled = (tenantId) => flags.isEnabled(tenantId, FLAGS.ELITEMENTOR_LTI);
+
+  /** Tiket sekali pakai + cookie pengikat untuk satu link, lalu URL login initiation tool. */
+  async function ticketFor({ tenantId, userId, link, tool }) {
+    const sub = await stores.lti.subFor(tenantId, userId, newSub);
+    const ticket = crypto.randomBytes(32).toString('base64url');
+    const binder = crypto.randomBytes(32).toString('base64url');
+    await stores.lti.createTicket({
+      tenantId, userId, linkId: link.id, toolId: tool.id, ticketHash: sha256(ticket), binderHash: sha256(binder), expiresAt: new Date(Date.now() + TICKET_TTL_MS),
+    });
+    return { url: loginUrl({ tool, issuer, sub, ticket, base }), binder, link };
+  }
 
   return {
     enabled,
@@ -54,14 +67,30 @@ function createLtiService({ stores, flags, key, config, secret }) {
       const link = await stores.lti.getLink(tenantId, linkId);
       if (!link || !(await stores.lti.userMayUse(tenantId, link, userId))) throw notFound('Modul EliteMentor tidak ditemukan');
       const tool = await stores.lti.toolById(link.toolId);
+      // link course Moodle hanya lewat startLmsLaunch (ADR 0005)
+      if (tool && tool.target !== 'elitementor') throw notFound('Modul EliteMentor tidak ditemukan');
       if (!tool || tool.status !== 'active' || tool.tenantId !== tenantId) throw new HttpError(409, 'TOOL_UNAVAILABLE', 'EliteMentor sedang tidak tersedia untuk organisasi Anda');
-      const sub = await stores.lti.subFor(tenantId, userId, newSub);
-      const ticket = crypto.randomBytes(32).toString('base64url');
-      const binder = crypto.randomBytes(32).toString('base64url');
-      await stores.lti.createTicket({
-        tenantId, userId, linkId: link.id, toolId: tool.id, ticketHash: sha256(ticket), binderHash: sha256(binder), expiresAt: new Date(Date.now() + TICKET_TTL_MS),
+      return ticketFor({ tenantId, userId, link, tool });
+    },
+    /** ADR 0005: tenant ini bisa membuka course Moodle lewat LTI (flag lms.lti, kunci, tool Moodle aktif). */
+    async lmsAvailable(tenantId) {
+      if (!key || !(await flags.isEnabled(tenantId, FLAGS.LMS_LTI))) return null;
+      return stores.lti.activeToolForTenant(tenantId, 'moodle');
+    },
+    /** ADR 0005: buka course Moodle untuk rencana belajar milik karyawan req.user. Return { url, binder }. */
+    async startLmsLaunch({ tenantId, userId, planItemId }) {
+      if (!key) throw notConfigured();
+      if (!(await flags.isEnabled(tenantId, FLAGS.LMS_LTI))) throw forbidden('FEATURE_DISABLED', 'Course Moodle lewat LTI belum diaktifkan untuk organisasi Anda');
+      if (typeof planItemId !== 'string' || !UUID.test(planItemId)) throw badRequest('planItemId tidak valid');
+      const tool = await stores.lti.activeToolForTenant(tenantId, 'moodle');
+      if (!tool) throw new HttpError(409, 'TOOL_UNAVAILABLE', 'Moodle sedang tidak tersedia untuk organisasi Anda');
+      const [plan] = await stores.lti.lmsPlans(tenantId, userId, planItemId);
+      if (!plan) throw notFound('Course Moodle untuk rencana ini tidak ditemukan');
+      const link = await stores.lti.ensurePlanItemLink(tenantId, {
+        toolId: tool.id, planItemId, userId, courseRef: plan.courseRef, title: plan.title, createdBy: userId, resourceId: plan.resourceId,
       });
-      return { url: loginUrl({ tool, issuer, sub, ticket, base }), binder, link };
+      if (!link) throw notFound('Course Moodle untuk rencana ini tidak ditemukan');
+      return ticketFor({ tenantId, userId, link, tool });
     },
     /** authorize: validasi + konsumsi tiket, bangun id_token. Return { redirectUri, idToken, state } atau melempar { userError }. */
     async authorize(params, binder) {
@@ -73,35 +102,37 @@ function createLtiService({ stores, flags, key, config, secret }) {
       const binderOk = binder && crypto.timingSafeEqual(Buffer.from(sha256(binder)), Buffer.from(t.binderHash));
       if (!binderOk) return { error: 'cookie pengikat tidak cocok' };
       const tool = await stores.lti.toolById(t.toolId);
-      if (!tool || tool.status !== 'active' || tool.clientId !== value.client_id) return { error: 'client_id tidak cocok' };
+      if (!tool || tool.status !== 'active' || tool.clientId !== value.client_id) return { error: 'client_id tidak cocok', toolTarget: tool && tool.target };
       const allowed = (tool.redirectUris || []).map((u) => resolveUrl(u, base));
-      if (!allowed.includes(value.redirect_uri)) return { error: 'redirect_uri tidak terdaftar' };
-      if (!(await enabled(t.tenantId))) return { error: 'flag mati' };
+      if (!allowed.includes(value.redirect_uri)) return { error: 'redirect_uri tidak terdaftar', toolTarget: tool.target };
+      if (!(await flags.isEnabled(t.tenantId, flagFor(tool)))) return { error: 'flag mati', toolTarget: tool.target };
       const sub = await stores.lti.subFor(t.tenantId, t.userId, newSub);
       if (sub !== value.login_hint) return { error: 'login_hint tidak cocok' };
       const [link, user] = await Promise.all([stores.lti.getLink(t.tenantId, t.linkId), stores.lti.launchUser(t.tenantId, t.userId)]);
-      if (!link || !user) return { error: 'link atau karyawan tidak ada' };
+      if (!link || !user) return { error: 'link atau karyawan tidak ada', toolTarget: tool.target };
       const payload = buildIdToken({ issuer, tool, link, user, sub, nonce: value.nonce, base, contextKey: contextKeyOf(secret, t.tenantId) });
-      return { redirectUri: value.redirect_uri, state: value.state, idToken: key.sign(payload), tenantId: t.tenantId, userId: t.userId, linkId: link.id };
+      return { redirectUri: value.redirect_uri, state: value.state, idToken: key.sign(payload), tenantId: t.tenantId, userId: t.userId, linkId: link.id, toolTarget: tool.target };
     },
   };
 }
 
-function launchPage({ redirectUri, idToken, state, nonce }) {
+function launchPage({ redirectUri, idToken, state, nonce, toolTarget }) {
+  const name = toolLabel(toolTarget);
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Membuka EliteMentor…</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">
-<main><h1 style="font-size:1.25rem">Membuka EliteMentor…</h1>
+<title>Membuka ${name}…</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">
+<main><h1 style="font-size:1.25rem">Membuka ${name}…</h1>
 <form id="lti" method="post" action="${escapeHtml(redirectUri)}">
 <input type="hidden" name="id_token" value="${escapeHtml(idToken)}"><input type="hidden" name="state" value="${escapeHtml(state)}">
-<p>Bila halaman tidak berpindah otomatis, tekan tombol ini.</p><button type="submit">Lanjutkan ke EliteMentor</button></form></main>
+<p>Bila halaman tidak berpindah otomatis, tekan tombol ini.</p><button type="submit">Lanjutkan ke ${name}</button></form></main>
 <script nonce="${nonce}">document.getElementById('lti').submit();</script></body></html>`;
 }
 
-function errorPage(base) {
+function errorPage(base, toolTarget) {
+  const name = toolLabel(toolTarget);
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tautan EliteMentor tidak berlaku</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">
-<main><h1 style="font-size:1.25rem">Tautan EliteMentor sudah tidak berlaku</h1>
-<p>Kembali ke ELGOS dan tekan tombol EliteMentor di Rencana belajar sekali lagi.</p>
+<title>Tautan ${name} tidak berlaku</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem">
+<main><h1 style="font-size:1.25rem">Tautan ${name} sudah tidak berlaku</h1>
+<p>Kembali ke ELGOS dan tekan tombol ${name} di Rencana belajar sekali lagi.</p>
 <p><a href="${escapeHtml(`${base}/li`)}">Kembali ke ELGOS</a></p></main></body></html>`;
 }
 
@@ -125,7 +156,7 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
     res.append('Set-Cookie', `${COOKIE}=; Path=${COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite=Lax${base.startsWith('https') ? '; Secure' : ''}`);
     if (out.error) {
       res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
-      return res.status(400).type('html').send(errorPage(base));
+      return res.status(400).type('html').send(errorPage(base, out.toolTarget));
     }
     const nonce = crypto.randomBytes(16).toString('base64');
     res.set('Content-Security-Policy',
@@ -156,7 +187,7 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
     }
     if (!claims.jti || !claims.exp || !claims.iat || claims.exp - Math.floor(Date.now() / 1000) > 300) return oauthError(res, 401, 'invalid_client', 'client_assertion tidak lengkap');
     if (!(await stores.lti.useJti(tool.id, claims.jti, new Date(claims.exp * 1000)))) return oauthError(res, 401, 'invalid_client', 'client_assertion sudah dipakai');
-    if (!(await flags.isEnabled(tool.tenantId, FLAGS.ELITEMENTOR_LTI))) return oauthError(res, 401, 'invalid_client', 'Integrasi belum diaktifkan');
+    if (!(await flags.isEnabled(tool.tenantId, flagFor(tool)))) return oauthError(res, 401, 'invalid_client', 'Integrasi belum diaktifkan');
     const scope = scopes.join(' ');
     const accessToken = key.sign({ sub: tool.id, tid: tool.tenantId, scope }, { audience: AGS_AUDIENCE, issuer, expiresIn: AGS_TOKEN_TTL });
     res.set('Cache-Control', 'no-store');
@@ -172,7 +203,7 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
     const tool = await stores.lti.toolById(claims.sub);
     if (!tool || tool.status !== 'active' || tool.tenantId !== claims.tid) throw new HttpError(401, 'UNAUTHORIZED', 'Tool tidak aktif');
     if (!String(claims.scope || '').split(' ').includes(needScope)) throw forbidden('INSUFFICIENT_SCOPE', 'Scope token tidak cukup');
-    if (!(await flags.isEnabled(tool.tenantId, FLAGS.ELITEMENTOR_LTI))) throw forbidden('FEATURE_DISABLED', 'Integrasi belum diaktifkan');
+    if (!(await flags.isEnabled(tool.tenantId, flagFor(tool)))) throw forbidden('FEATURE_DISABLED', 'Integrasi belum diaktifkan');
     return { tool, tenantId: tool.tenantId };
   }
 
@@ -186,6 +217,14 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
     if (!user || !(await stores.lti.userMayUse(tenantId, link, user.id))) throw forbidden('USER_NOT_IN_LINK', 'userId tidak terdaftar pada lineitem ini');
     const out = toSyncEvent({ link, score: s, user });
     if (out.error) throw badRequest(out.error);
+    if (tool.target === 'moodle') {
+      // ADR 0005: nilai course Moodle hanya data tambahan; progres dan selesai dari EliteMentor (API + webhook)
+      await audit.record({ tenantId, user: null }, 'update', 'lti.score', {
+        employeeIds: [user.id], objectType: 'lti_resource_link', objectIds: [link.id], kind: 'moodle_grade', activityProgress: s.activityProgress,
+        score: out.event ? out.event.score : null,
+      });
+      return res.status(204).end();
+    }
     const ldOpen = await submoduleActive({ entitlements, flags }, tenantId, 'ld');
     let result = { kind: out.kind };
     if (out.kind === 'progress') {
@@ -193,7 +232,9 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
       // rencana belajar milik submodul TNA (aturan 3): tanpa TNA aktif, skor hanya ke Learning Delivery.
       // Dengan LD aktif, efek rencana hanya bila B14 menerapkan event (bukan duplikat/usang).
       const tnaOpen = await submoduleActive({ entitlements, flags }, tenantId, 'tna');
-      if (tnaOpen && (!result.ld || result.ld.applied)) {
+      // ADR 0005: selama course Moodle aktif, rencana hanya digerakkan progres EliteMentor lewat API/webhook
+      const lmsOn = await flags.isEnabled(tenantId, FLAGS.LMS_LTI);
+      if (tnaOpen && !lmsOn && (!result.ld || result.ld.applied)) {
         await stores.lti.advancePlan(tenantId, link.planItemId, out.planStatus);
         if (out.completion) await stores.lti.recordCompletion(tenantId, { userId: user.id, courseRef: link.courseRef, status: out.completion, score: out.event.score, at: out.event.occurredAt });
       }

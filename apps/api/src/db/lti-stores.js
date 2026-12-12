@@ -33,7 +33,7 @@ function createLtiStores(sequelize) {
      * Resource link untuk rencana belajar: penugasan HR mode LTI (EliteMentor) atau peluncuran course Moodle.
      * Idempoten per (rencana, tool); resourceId (UUID resource Moodle) diperbarui tiap kali.
      */
-    async ensurePlanItemLink(tenantId, { toolId, planItemId, userId, courseRef, title, createdBy, resourceId = null }) {
+    async ensurePlanItemLink(tenantId, { toolId, planItemId, userId, courseRef, title, createdBy = null, resourceId = null }) {
       await write(`INSERT INTO lti_resource_links (tenant_id, tool_id, kind, plan_item_id, user_id, course_ref, title, created_by, resource_id)
                    SELECT :tenantId, :toolId, 'plan_item', p.id, p.user_id, :courseRef, :title, :createdBy, :resourceId
                      FROM lna_training_plan_items p WHERE p.tenant_id = :tenantId AND p.id = :planItemId AND p.user_id = :userId
