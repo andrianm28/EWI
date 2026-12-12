@@ -87,6 +87,8 @@ function loadConfig(env = process.env) {
       tokenUrl: env.ELITEMENTOR_TOKEN_URL || '',
       clientId: env.ELITEMENTOR_CLIENT_ID || '',
       clientSecret: env.ELITEMENTOR_CLIENT_SECRET || '',
+      // API eksternal EliteMentor untuk ELGOS (spek em-api-moodle-lti §5.1): scope elgos.read
+      scope: env.ELITEMENTOR_SCOPE || 'elgos.read',
       webhookSecret: env.ELITEMENTOR_WEBHOOK_SECRET || '',
       // B7: penugasan course ke EliteMentor. Kontrak FR-EM belum final, jadi mati sampai dinyalakan dengan sengaja.
       assignmentsEnabled: env.ELITEMENTOR_ASSIGNMENTS_ENABLED === 'true',
