@@ -100,7 +100,10 @@ function createLtiService({ stores, flags, key, config, secret }) {
       const t = await stores.lti.consumeTicket(sha256(value.lti_message_hint));
       if (!t) return { error: 'tiket tidak ada, sudah dipakai, atau kedaluwarsa' };
       const binderOk = binder && crypto.timingSafeEqual(Buffer.from(sha256(binder)), Buffer.from(t.binderHash));
-      if (!binderOk) return { error: 'cookie pengikat tidak cocok' };
+      if (!binderOk) {
+        const tl = await stores.lti.toolById(t.toolId);
+        return { error: 'cookie pengikat tidak cocok', toolTarget: tl && tl.target };
+      }
       const tool = await stores.lti.toolById(t.toolId);
       if (!tool || tool.status !== 'active' || tool.clientId !== value.client_id) return { error: 'client_id tidak cocok', toolTarget: tool && tool.target };
       const allowed = (tool.redirectUris || []).map((u) => resolveUrl(u, base));

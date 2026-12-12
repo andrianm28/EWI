@@ -27,7 +27,7 @@ describe('pullItemToEvent', () => {
 });
 
 function fakeDeps({ pages = [], courses = [], mapping = { organizationId: ORG, tenants: 1 }, flagsOn = ['em.api_sync', 'module.ld', 'module.tna'], lease = true, coursesError = null } = {}) {
-  const saved = []; const applied = []; const results = []; const audits = [];
+  const saved = []; const applied = []; const results = []; const audits = []; const okSeen = {};
   let page = 0;
   const api = {
     calls: [],
@@ -43,7 +43,7 @@ function fakeDeps({ pages = [], courses = [], mapping = { organizationId: ORG, t
     emSync: {
       async mapping() { return mapping; },
       async claim() { return lease ? { progressCursor: 'c0' } : null; },
-      async release(tenantId, out) { results.push(out); },
+      async release(tenantId, out) { results.push(out); okSeen.v = out.progressOk; },
       async saveCursor(tenantId, cursor) { saved.push(cursor); },
       async upsertCatalog(tenantId, list) { return { upserted: list.length, missing: list.length ? 1 : 0 }; },
       async catalogTitles() { return new Map([['23', 'Service Delivery - Basic']]); },
@@ -56,7 +56,7 @@ function fakeDeps({ pages = [], courses = [], mapping = { organizationId: ORG, t
   const entitlements = { has: async () => true };
   const progress = { apply: async (tenantId, ev) => { applied.push(ev); return { ld: { applied: true }, plan: { applied: true, userFound: ev.user.email !== 'x@y.z' } }; } };
   const audit = { record: async (...a) => audits.push(a) };
-  return { api, stores, flags, entitlements, progress, audit, saved, applied, results, audits };
+  return { api, stores, flags, entitlements, progress, audit, saved, applied, results, audits, get okSeen() { return okSeen.v; } };
 }
 
 describe('createEmSync.syncTenant', () => {
@@ -101,6 +101,15 @@ describe('createEmSync.syncTenant', () => {
     expect(d.saved).toEqual(['c1', 'c1']);
     expect(out.progress).toMatchObject({ applied: 1, failed: 1 });
     expect(out.errors.join(' ')).toMatch(/db rusak/);
+  });
+  it('progress_synced_at tidak diperbarui bila 429 atau ada item gagal', async () => {
+    const e429 = Object.assign(new Error('429'), { status: 429 });
+    const d = fakeDeps({ pages: [e429] });
+    await createEmSync(d).syncTenant('t-1');
+    const d2 = fakeDeps({ pages: [{ items: [item({ email: 'rusak@x.y' })], nextCursor: null }] });
+    d2.progress.apply = async () => { throw new Error('db'); };
+    await createEmSync(d2).syncTenant('t-1');
+    expect([d.okSeen, d2.okSeen]).toEqual([false, false]);
   });
   it('lewati karena ambigu/bukan UUID dicatat di em_sync_state (last_error)', async () => {
     const d = fakeDeps({ mapping: { organizationId: ORG, tenants: 2 } });

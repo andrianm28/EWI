@@ -99,7 +99,8 @@ function createEmSync({ stores, flags, entitlements, api, progress, audit, log =
       try {
         out.progressOk = false;
         await syncProgress(tenantId, org, lease.progressCursor, Object.assign(out.progress, { itemErrors }));
-        out.progressOk = true;
+        // 429 atau item gagal = belum tuntas: waktu sinkron tidak diperbarui (spek §5.2)
+        out.progressOk = !out.progress.rateLimited && out.progress.failed === 0;
       } catch (e) { out.errors.push(`progres: ${e.message}`); }
       delete out.progress.itemErrors;
       if (itemErrors.length) out.errors.push(`item progres: ${itemErrors.join(' | ')}`);
