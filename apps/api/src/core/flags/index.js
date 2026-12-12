@@ -64,6 +64,10 @@ const FLAGS = Object.freeze({
   DASHBOARD_MAIN: 'dashboard.main',
   // EM-LTI (25 Nov, ADR 0003): EliteMentor sebagai Tool LTI 1.3 (peluncuran dari Rencana belajar, penugasan = resource link, nilai lewat AGS)
   ELITEMENTOR_LTI: 'em.lti',
+  // ADR 0005 (13 Des): sinkron tarik API EliteMentor (katalog course Moodle + progres kuis), jaring pengaman webhook
+  EM_API_SYNC: 'em.api_sync',
+  // ADR 0005: Rencana belajar membuka course Moodle lewat LTI 1.3 ("Publish as LTI tool"), bukan EliteMentor langsung
+  LMS_LTI: 'lms.lti',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

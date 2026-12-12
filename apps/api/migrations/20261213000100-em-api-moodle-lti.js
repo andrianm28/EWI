@@ -29,6 +29,7 @@ module.exports = {
         catalog_synced_at timestamptz,
         last_summary jsonb,
         last_error varchar(500),
+        locked_until timestamptz,
         updated_at timestamptz NOT NULL DEFAULT now()
       );
     `);

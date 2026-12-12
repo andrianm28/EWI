@@ -4,6 +4,7 @@
 const { QueryTypes } = require('sequelize');
 const { scopeSql } = require('./scope-sql');
 const { NEARLY_DONE_PCT } = require('../modules/ld/domain');
+const { planFrozen } = require('./frozen-sql');
 
 const TRAINING_COLS = `t.id, t.title, t.mode, t.source, t.external_ref AS "externalRef", t.catalog_item_id AS "catalogItemId",
   t.module_id AS "moduleId", t.program_tier AS "programTier", t.vendor_name AS "vendorName", t.venue,
@@ -276,6 +277,39 @@ function createLdStores(sequelize) {
         const result = await (ev.type === 'assessment.result' ? applyAssessment(tenantId, ev, t) : applyProgress(tenantId, ev, t));
         await write('UPDATE ld_sync_events SET result = CAST(:result AS jsonb) WHERE tenant_id = :tenantId AND id = :id', { tenantId, id: mark.id, result: JSON.stringify(result) }, t);
         return result;
+      });
+    },
+    /**
+     * Progres EliteMentor → rencana belajar karyawan (spek em-api-moodle-lti §5.3). Rencana dengan course yang sama
+     * (sumber elitementor atau moodle, ref tanpa beda huruf), bukan rejected/requested, tidak dibekukan. Semua operasi monoton:
+     * rencana hanya maju, hasil course hanya menerima yang lebih baru dan lulus tidak turun, jadi aman diulang.
+     * Return { userFound, plans }.
+     */
+    async applyPlanProgress(tenantId, ev) {
+      return tx(async (t) => {
+        const userId = await findUser(tenantId, ev.user, t);
+        if (!userId) return { userFound: false, plans: 0 };
+        const plans = await select(`SELECT p.id, p.catalog_source AS source, p.catalog_item_ref AS ref FROM lna_training_plan_items p
+                                     WHERE p.tenant_id = :tenantId AND p.user_id = :userId AND p.catalog_source IN ('elitementor', 'moodle')
+                                       AND upper(p.catalog_item_ref) = upper(:ref) AND p.status NOT IN ('rejected', 'requested') AND NOT ${planFrozen('p')}`,
+        { tenantId, userId, ref: ev.course.ref }, t);
+        const planStatus = ev.status === 'completed' ? 'completed' : 'in_progress';
+        const from = planStatus === 'completed' ? ['new', 'in_progress'] : ['new'];
+        const completion = ev.status === 'completed' ? 'passed' : ev.status;
+        for (const p of plans) {
+          await write(`UPDATE lna_training_plan_items SET status = :planStatus, updated_at = now()
+                        WHERE tenant_id = :tenantId AND id = :id AND status IN (:from)`, { tenantId, id: p.id, planStatus, from }, t);
+          await write(`INSERT INTO lna_catalog_completions (tenant_id, user_id, catalog_item_id, status, completed_at, score, source)
+                       SELECT ci.tenant_id, :userId, ci.id, :status, :at, :score, 'elitementor' FROM lna_catalog_items ci
+                        WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.external_ref = :ref
+                       ON CONFLICT (tenant_id, user_id, catalog_item_id) DO UPDATE
+                         SET status = EXCLUDED.status, score = COALESCE(EXCLUDED.score, lna_catalog_completions.score), completed_at = EXCLUDED.completed_at,
+                             source = EXCLUDED.source, updated_at = now()
+                       WHERE (lna_catalog_completions.completed_at IS NULL OR lna_catalog_completions.completed_at <= EXCLUDED.completed_at)
+                         AND NOT (lna_catalog_completions.status = 'passed' AND EXCLUDED.status <> 'passed')`,
+          { tenantId, userId, status: completion, at: ev.occurredAt, score: ev.score, source: p.source, ref: p.ref }, t);
+        }
+        return { userFound: true, plans: plans.length };
       });
     },
   };
