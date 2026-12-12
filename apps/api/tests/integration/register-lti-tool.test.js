@@ -115,6 +115,10 @@ run('register-lti-tool (Postgres)', () => {
     await expect(registerLtiTool(c, { slug, ...M, target: 'moodle', name: 'Moodle', resources: [['TIDAK-ADA', uuid]] }, { env })).rejects.toThrow(/TIDAK-ADA/);
     await expect(registerLtiTool(c, { slug, ...M, target: 'moodle', name: 'Moodle', resources: [['23', 'bukan-uuid']] }, { env })).rejects.toThrow(/UUID/);
     await expect(registerLtiTool(c, { slug, ...M, target: 'lain' }, { env })).rejects.toThrow(/target/);
+    // nama sama dengan tool EliteMentor tidak menimpa tool EliteMentor (review diff D8)
+    const em = (await q("SELECT client_id FROM lti_tools WHERE tenant_id = $1 AND target = 'elitementor'"))[0].client_id;
+    await expect(registerLtiTool(c, { slug, ...M, clientId: 'moodle-cid-2', target: 'moodle', name: 'EliteMentor' }, { env })).rejects.toThrow(/--nama lain/);
+    expect((await q("SELECT client_id FROM lti_tools WHERE tenant_id = $1 AND target = 'elitementor'"))[0].client_id).toBe(em);
   });
 
   test('bacaArgumen: --target dan --resource berulang', () => {

@@ -62,7 +62,13 @@ function createEmSync({ stores, flags, entitlements, api, progress, audit, log =
       for (const it of page.items) {
         const { event, skip } = pullItemToEvent(it, { organizationId: org, title: titles.get(String(it.courseRef)) });
         if (skip) { out.skipped += 1; continue; }
-        const r = await progress.apply(tenantId, event);
+        let r;
+        // satu item rusak tidak boleh menahan kursor selamanya: dihitung gagal, item lain jalan terus
+        try { r = await progress.apply(tenantId, event); } catch (e) {
+          out.failed += 1;
+          if (out.itemErrors.length < 3) out.itemErrors.push(e.message);
+          continue;
+        }
         if (r.ignored) { out.skipped += 1; continue; }
         if ((r.ld && r.ld.duplicate)) out.duplicate += 1; else out.applied += 1;
         if ((r.plan && r.plan.userFound === false) || (r.ld && r.ld.reason === 'user_not_found')) out.userNotFound += 1;
@@ -78,19 +84,28 @@ function createEmSync({ stores, flags, entitlements, api, progress, audit, log =
     if (!(await flags.isEnabled(tenantId, FLAGS.EM_API_SYNC))) return { skipped: 'disabled' };
     const m = await db.mapping(tenantId);
     if (!m || !m.organizationId) return { skipped: 'not_mapped' };
-    if (!UUID_RE.test(m.organizationId)) return { skipped: 'org_not_uuid' };
-    if (m.tenants !== 1) return { skipped: 'tenant_ambiguous' };
+    const skip = async (reason) => { await db.noteSkip(tenantId, reason); log(`[em-sync] ${tenantId}: dilewati ${reason}`); return { skipped: reason }; };
+    if (!UUID_RE.test(m.organizationId)) return skip('org_not_uuid');
+    if (m.tenants !== 1) return skip('tenant_ambiguous');
     const lease = await db.claim(tenantId);
     if (!lease) return { skipped: 'running' };
     const org = m.organizationId.toLowerCase();
-    const out = { catalog: null, progress: { applied: 0, duplicate: 0, skipped: 0, userNotFound: 0, rateLimited: false }, errors: [] };
+    const out = { catalog: null, progress: { applied: 0, duplicate: 0, skipped: 0, userNotFound: 0, failed: 0, rateLimited: false }, errors: [] };
+    const itemErrors = [];
     try {
       if (await submoduleActive({ entitlements, flags }, tenantId, 'tna')) {
         try { out.catalog = await syncCatalog(tenantId, org); } catch (e) { out.errors.push(`katalog: ${e.message}`); }
       }
-      try { await syncProgress(tenantId, org, lease.progressCursor, out.progress); } catch (e) { out.errors.push(`progres: ${e.message}`); }
+      try {
+        out.progressOk = false;
+        await syncProgress(tenantId, org, lease.progressCursor, Object.assign(out.progress, { itemErrors }));
+        out.progressOk = true;
+      } catch (e) { out.errors.push(`progres: ${e.message}`); }
+      delete out.progress.itemErrors;
+      if (itemErrors.length) out.errors.push(`item progres: ${itemErrors.join(' | ')}`);
     } finally {
-      await db.release(tenantId, out);
+      await db.release(tenantId, out, lease);
+      delete out.progressOk;
     }
     if (audit) await audit.record({ tenantId, user: null }, 'update', 'em.sync', { catalog: out.catalog, progress: out.progress, errors: out.errors.length });
     if (out.errors.length) log(`[em-sync] ${tenantId}: ${out.errors.join('; ')}`);
@@ -100,7 +115,10 @@ function createEmSync({ stores, flags, entitlements, api, progress, audit, log =
   async function syncAll() {
     const tenants = await db.mappedTenants();
     const results = {};
-    for (const id of tenants) results[id] = await syncTenant(id);
+    for (const id of tenants) {
+      // satu tenant gagal (DB/audit) tidak menghentikan tenant lain
+      try { results[id] = await syncTenant(id); } catch (e) { results[id] = { errors: [e.message] }; log(`[em-sync] ${id}: ${e.message}`); }
+    }
     return results;
   }
 

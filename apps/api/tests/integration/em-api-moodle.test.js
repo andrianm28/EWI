@@ -229,6 +229,21 @@ run('API EliteMentor + course Moodle via LTI (Postgres)', () => {
       expect(card.lti).toBeNull();
     });
 
+    test('rotasi tool EliteMentor: kartu memakai link tool aktif, bukan link tool lama (review diff D1)', async () => {
+      await flag('lms.lti', false);
+      const [{ id: newEm }] = await q(`INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url)
+        VALUES (:t, 'EliteMentor 2', :cid, 'd', '/em-sim/lti/login', '/em-sim/lti/launch', ARRAY['/em-sim/lti/launch'], '/em-sim/keys') RETURNING id`, { cid: `em2-${Date.now()}` });
+      const fresh = await stores.lti.ensurePlanItemLink(tenant.id, { toolId: newEm, planItemId: planId, userId: u.ani, courseRef: '23', title: 'SD' });
+      await q("UPDATE lti_tools SET status = 'disabled' WHERE id = :id", { id: emToolId });
+      await q("UPDATE lti_resource_links SET created_at = now() + interval '1 hour' WHERE tool_id = :id AND plan_item_id = :p", { id: emToolId, p: planId });
+      const card = (await request(app).get('/api/my/learning-plan').set(as('ani'))).body.data.find((c) => c.id === planId);
+      expect(card.lti && card.lti.linkId).toBe(fresh.id);
+      await q("DELETE FROM lti_resource_links WHERE tool_id = :id", { id: newEm });
+      await q("DELETE FROM lti_tools WHERE id = :id", { id: newEm });
+      await q("UPDATE lti_tools SET status = 'active' WHERE id = :id", { id: emToolId });
+      await flag('lms.lti', true);
+    });
+
     test('launch → authorize → id_token dengan custom.id resource Moodle; link EliteMentor lama tetap terpisah', async () => {
       const { start, login, res, idToken } = await launch('ani', planId);
       expect(start.status).toBe(200);

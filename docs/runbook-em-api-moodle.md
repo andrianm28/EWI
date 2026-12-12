@@ -10,7 +10,7 @@ Spek: `docs/designs/em-api-moodle-lti.md`. Server ELGOS hanya etavm2 (bukan etav
    `UPDATE ewi.tenants SET elitementor_organization_id = lower('<UUID organisasi EM>') WHERE slug = '<slug>';`
    Organisasi prod masih keputusan terbuka (spek §8).
 4. Flag per tenant: `em.webhook_sync` (webhook), `em.api_sync` (tarik). Default mati.
-5. Timer systemd tiap 15 menit (thread infra): `node scripts/run-job.js em-sync` di container API. Kode keluar 1 bila ada tenant dengan galat; ringkasan per tenant di `ewi.em_sync_state.last_summary`.
+5. Timer systemd tiap 15 menit (thread infra): `docker compose -p <proyek> exec -T api docker-entrypoint.sh node scripts/run-job.js em-sync` (entrypoint merakit `DATABASE_URL`). Kode keluar 1 bila ada tenant dengan galat; ringkasan per tenant di `ewi.em_sync_state.last_summary`; tenant yang dilewati (organisasi ambigu/bukan UUID) dan kode galat EliteMentor (`ORG_NOT_ALLOWED`, `NO_LMS_PLATFORM`, `INSUFFICIENT_SCOPE`, …) ada di `last_error`.
 6. Uji cepat: Admin Tenant → `POST /api/tenant-admin/integrations/elitementor/sync` (Sinkron sekarang). 409 `SYNC_RUNNING` = jalan lain sedang berlangsung.
 
 Catatan katalog: course hasil sinkron bersumber `elitementor` dengan ref = id course Moodle. Baris impor berkas lama dengan ref lain (mis. kode SD-BASIC) tidak diubah otomatis. HR memetakan kompetensi ke course hasil sinkron, lalu menonaktifkan baris lama bila tidak dipakai.
@@ -23,22 +23,25 @@ Catatan katalog: course hasil sinkron bersumber `elitementor` dengan ref = id co
    | Isian Moodle | Nilai ELGOS |
    | --- | --- |
    | Platform ID | `LTI_ISSUER` (staging `https://stg-elgos.eliteacademy.id`) |
+   | Client ID | dipilih ELGOS, mis. `elgos-<lingkungan>-<slug>-moodle` |
    | Authentication request URL | `<APP_BASE_URL>/api/lti/authorize` |
    | Public keyset URL | `<APP_BASE_URL>/api/lti/jwks` |
    | Access token URL | `<APP_BASE_URL>/api/lti/token` |
 
-   Salin Client ID dan Deployment ID yang dibuat Moodle, dan dari tab "Tool details": Tool URL, Initiate login URL, JWKS URL.
+   Di tab Deployments platform itu tambahkan Deployment ID (dipilih ELGOS, mis. `1`). ⚠️ Belum diuji pada Moodle klien: bila versi Moodle-nya membuat Client ID sendiri, pakai nilai Moodle. Dari tab "Tool details" salin Tool URL, Initiate login URL, JWKS URL.
 3. Di tiap course: Participants › Published as LTI tools › tambah course itu. Grade sync boleh menyala (data tambahan), users sync mati. Mode akun karyawan masih keputusan terbuka (usulan spek induk: "Existing and new accounts (prompt)"). Salin "Custom properties" (`id=<UUID>`).
 4. ELGOS (etavm2, container API):
 
    ```
-   node scripts/register-lti-tool.js --tenant <slug> --target moodle --nama Moodle \
+   docker compose -p <proyek> exec -T api docker-entrypoint.sh node scripts/register-lti-tool.js --tenant <slug> --target moodle --nama Moodle \
      --client-id <Client ID> --deployment-id <Deployment ID> \
      --login-url <Initiate login URL> --launch-url <Tool URL> --jwks-url <JWKS URL> \
      --resource <id course Moodle>=<UUID> [--resource ...] [--aktifkan-flag]
    ```
 
-   `--aktifkan-flag` menyalakan `lms.lti`. Selama `lms.lti` menyala, tombol EliteMentor di kartu rencana tidak tampil dan skor AGS EliteMentor tidak memajukan rencana.
+   Client ID dan Deployment ID sama persis dengan yang dimasukkan di Moodle. Rencana lama yang dibuat dari impor berkas dengan ref lain (mis. `SD-BASIC`) ikut mendapat tombol bila ref itu juga dipetakan: `--resource SD-BASIC=<UUID>`.
+
+   `--aktifkan-flag` menyalakan `lms.lti`. Selama `lms.lti` menyala dan tool Moodle aktif, tombol EliteMentor di kartu rencana tidak tampil dan skor AGS EliteMentor tidak memajukan rencana.
 
 ## 3. Yang harus dibuktikan di staging sebelum `lms.lti` menyala
 

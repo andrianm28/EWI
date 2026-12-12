@@ -42,6 +42,10 @@ module.exports = {
 
       DELETE FROM lti_resource_links l USING lti_tools t WHERE t.id = l.tool_id AND t.target = 'moodle';
       DROP INDEX IF EXISTS lti_links_plan_tool_idx;
+      -- rotasi tool EliteMentor bisa meninggalkan beberapa link per rencana: sisakan yang terbaru sebelum indeks unik lama dibuat ulang
+      DELETE FROM lti_resource_links l USING lti_resource_links n
+       WHERE l.plan_item_id IS NOT NULL AND n.tenant_id = l.tenant_id AND n.plan_item_id = l.plan_item_id
+         AND (n.created_at, n.id) > (l.created_at, l.id);
       CREATE UNIQUE INDEX lti_links_plan_idx ON lti_resource_links (tenant_id, plan_item_id) WHERE plan_item_id IS NOT NULL;
       ALTER TABLE lti_resource_links DROP COLUMN IF EXISTS resource_id;
       DELETE FROM lti_tools WHERE target = 'moodle';
@@ -53,7 +57,8 @@ module.exports = {
         DROP COLUMN IF EXISTS lti_resource_id;
 
       ALTER TABLE tenants ALTER COLUMN elitementor_organization_id TYPE integer
-        USING CASE WHEN elitementor_organization_id ~ '^[0-9]{1,9}$' THEN elitementor_organization_id::integer END;
+        USING CASE WHEN elitementor_organization_id ~ '^[0-9]{1,10}$' AND elitementor_organization_id::bigint <= 2147483647
+                   THEN elitementor_organization_id::integer END;
     `);
   },
 };

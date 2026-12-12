@@ -62,7 +62,7 @@ async function registerLtiTool(c, input, { env = process.env } = {}) {
     if (byClient && byClient.tenant_id !== t.id) throw new Error('client_id ini sudah terdaftar untuk tenant lain');
     if (byClient && byClient.target !== target) throw new Error(`client_id ini sudah terdaftar untuk target ${byClient.target}`);
     const { rows: [byName] } = byClient ? { rows: [] }
-      : await c.query('SELECT id, status FROM lti_tools WHERE tenant_id = $1 AND name = $2 FOR UPDATE', [t.id, name]);
+      : await c.query('SELECT id, status FROM lti_tools WHERE tenant_id = $1 AND name = $2 AND target = $3 FOR UPDATE', [t.id, name, target]);
     const lama = byClient || byName;
     const nilai = [name, o.clientId, o.deploymentId, o.loginUrl, o.launchUrl, o.jwksUrl];
     let toolId;

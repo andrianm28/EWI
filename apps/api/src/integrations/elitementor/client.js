@@ -38,7 +38,12 @@ function createElitementorClient({ baseUrl, tokenUrl, clientId, clientSecret, sc
     let res = await send(method, path, opts);
     // kunci token EliteMentor dirotasi: buang cache dan ulang sekali
     if (res.status === 401) { cached = null; res = await send(method, path, opts); }
-    if (!res.ok) throw new ElitementorError(`EliteMentor ${method} ${path} gagal: ${res.status}`, res.status);
+    if (!res.ok) {
+      // kode galat EliteMentor (ORG_NOT_ALLOWED, NO_LMS_PLATFORM, INSUFFICIENT_SCOPE…) dibutuhkan operator di last_error
+      let code = '';
+      try { const b = await res.json(); code = (b && (b.error_code || b.error)) ? ` ${b.error_code || b.error}` : ''; } catch { /* badan bukan JSON */ }
+      throw new ElitementorError(`EliteMentor ${method} ${path} gagal: ${res.status}${code}`, res.status);
+    }
     return res.status === 204 ? null : res.json();
   }
 

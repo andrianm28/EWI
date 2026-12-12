@@ -97,12 +97,14 @@ describe('klien OAuth2 EliteMentor: kontrak API eksternal (spek em-api-moodle-lt
       calls += 1;
       if (calls === 1) return { ok: false, status: 401, json: async () => ({}) };
       if (calls === 2) return { ok: true, status: 200, json: async () => ({ ok: 1 }) };
-      return { ok: false, status: 429, json: async () => ({}) };
+      if (calls === 3) return { ok: false, status: 429, json: async () => ({}) };
+      return { ok: false, status: 403, json: async () => ({ status: 'error', error_code: 'ORG_NOT_ALLOWED' }) };
     };
     const c = createElitementorClient({ baseUrl: 'https://em.test', tokenUrl: 'https://em.test/api/ext/oauth/token', clientId: 'c', clientSecret: 's' }, fakeFetch);
     expect(await c.request('GET', '/x', { organizationId: ORG })).toEqual({ ok: 1 });
     expect(tokens).toBe(2);
     await expect(c.request('GET', '/x', { organizationId: ORG })).rejects.toMatchObject({ status: 429 });
+    await expect(c.request('GET', '/x', { organizationId: ORG })).rejects.toThrow(/403 ORG_NOT_ALLOWED/);
   });
 
   it('createExtApi: courses dari data.courses, progress/changes dari data, organisasi di header', async () => {

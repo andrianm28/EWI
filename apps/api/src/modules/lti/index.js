@@ -107,7 +107,7 @@ function createLtiService({ stores, flags, key, config, secret }) {
       if (!allowed.includes(value.redirect_uri)) return { error: 'redirect_uri tidak terdaftar', toolTarget: tool.target };
       if (!(await flags.isEnabled(t.tenantId, flagFor(tool)))) return { error: 'flag mati', toolTarget: tool.target };
       const sub = await stores.lti.subFor(t.tenantId, t.userId, newSub);
-      if (sub !== value.login_hint) return { error: 'login_hint tidak cocok' };
+      if (sub !== value.login_hint) return { error: 'login_hint tidak cocok', toolTarget: tool.target };
       const [link, user] = await Promise.all([stores.lti.getLink(t.tenantId, t.linkId), stores.lti.launchUser(t.tenantId, t.userId)]);
       if (!link || !user) return { error: 'link atau karyawan tidak ada', toolTarget: tool.target };
       const payload = buildIdToken({ issuer, tool, link, user, sub, nonce: value.nonce, base, contextKey: contextKeyOf(secret, t.tenantId) });
@@ -233,7 +233,8 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
       // Dengan LD aktif, efek rencana hanya bila B14 menerapkan event (bukan duplikat/usang).
       const tnaOpen = await submoduleActive({ entitlements, flags }, tenantId, 'tna');
       // ADR 0005: selama course Moodle aktif, rencana hanya digerakkan progres EliteMentor lewat API/webhook
-      const lmsOn = await flags.isEnabled(tenantId, FLAGS.LMS_LTI);
+      // sama dengan syarat tombol Moodle (flag + tool Moodle aktif), agar tombol EliteMentor yang masih tampil tetap menggerakkan rencana
+      const lmsOn = (await flags.isEnabled(tenantId, FLAGS.LMS_LTI)) && Boolean(await stores.lti.activeToolForTenant(tenantId, 'moodle'));
       if (tnaOpen && !lmsOn && (!result.ld || result.ld.applied)) {
         await stores.lti.advancePlan(tenantId, link.planItemId, out.planStatus);
         if (out.completion) await stores.lti.recordCompletion(tenantId, { userId: user.id, courseRef: link.courseRef, status: out.completion, score: out.event.score, at: out.event.occurredAt });

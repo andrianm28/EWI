@@ -70,9 +70,9 @@ Satu migrasi `20261213000100-em-api-moodle-lti.js` (raw SQL, dengan `down`):
 
 Modul baru `modules/ld/em-sync.js`, `createEmSync({ stores, flags, entitlements, api, audit, log })`:
 
-- `syncTenant(tenantId)`: syarat tenant aktif, `elitementor_organization_id` berupa UUID (id lama bukan UUID dilewati: EM menjawab 400 `ORG_REQUIRED`), organisasi itu dipetakan ke **tepat satu** tenant aktif (sama dengan webhook; ambigu → dilewati dengan `last_error`), dan flag `em.api_sync` menyala. Dijaga `pg_try_advisory_xact_lock(hashtext('em-sync:' || tenant_id))` di transaksi pendek per langkah; bila terkunci → `{ skipped: 'running' }` (rute manual menjawab 409 `SYNC_RUNNING`). Dua langkah berurutan, galat satu langkah dicatat ke `last_error` tanpa menghentikan langkah lain:
+- `syncTenant(tenantId)`: syarat tenant aktif, `elitementor_organization_id` berupa UUID (id lama bukan UUID dilewati: EM menjawab 400 `ORG_REQUIRED`), organisasi itu dipetakan ke **tepat satu** tenant aktif (sama dengan webhook; ambigu → dilewati dengan `last_error`), dan flag `em.api_sync` menyala. Dijaga sewa `em_sync_state.locked_until` (10 menit; advisory lock transaksi tidak bertahan melintasi panggilan HTTP yang panjang). Sewa dilepas hanya oleh pemiliknya (token = `locked_until` saat klaim). Bila tersewa → `{ skipped: 'running' }` (rute manual menjawab 409 `SYNC_RUNNING`). Dua langkah berurutan, galat satu langkah dicatat ke `last_error` tanpa menghentikan langkah lain:
   1. **Katalog** (bila submodul `tna` aktif, `submoduleActive`): `listCourses` → upsert `lna_catalog_items (source 'elitementor', external_ref = ref, title, url = lmsUrl, synced_at = now(), lms_missing_since = NULL)`. Baris baru `active = true`; baris lama **tidak** mengubah `active` (keputusan HR). Baris `elitementor` yang punya `synced_at` tetapi tidak ada di daftar → `lms_missing_since = COALESCE(lms_missing_since, now())`, kecuali daftar kosong (dianggap galat LMS, tidak ada yang ditandai). Baris impor berkas yang belum pernah tersinkron tidak disentuh.
-  2. **Progres**: mulai dari `progress_cursor` (kosong = tanpa `since`, EM mulai dari 1970). Ambil halaman `limit=200`, maksimal 20 halaman per jalan. Setelah tiap halaman simpan `progress_cursor = nextCursor ?? kursorHalamanIni` (null tidak pernah ditulis, agar jalan berikutnya tidak mulai dari 1970; halaman ekor dibaca ulang dan dibuang sebagai duplikat oleh id event yang deterministik). Berhenti bila `nextCursor` null. 429 → berhenti, lanjut di jalan berikutnya.
+  2. **Progres**: mulai dari `progress_cursor` (kosong = tanpa `since`, EM mulai dari 1970). Ambil halaman `limit=200`, maksimal 20 halaman per jalan. Setelah tiap halaman simpan `progress_cursor = nextCursor ?? kursorHalamanIni` (null tidak pernah ditulis, agar jalan berikutnya tidak mulai dari 1970; halaman ekor dibaca ulang dan dibuang sebagai duplikat oleh id event yang deterministik). Berhenti bila `nextCursor` null. 429 → berhenti, lanjut di jalan berikutnya. Satu item yang gagal diterapkan dihitung `failed` (maks. 3 pesan di `last_error`) tanpa menahan kursor. `progress_synced_at` hanya diisi bila langkah progres selesai tanpa galat. Tenant ambigu/bukan UUID dicatat `last_error = 'dilewati: <alasan>'`. `syncAll` mengisolasi galat per tenant.
 - Ringkasan per jalan `{ catalog: { upserted, missing }, progress: { applied, duplicate, skipped, userNotFound } }` disimpan di `last_summary` dan dicatat audit `em.sync`.
 - Job `em-sync` di `src/jobs`: semua tenant aktif dengan organisasi terisi. `scripts/run-job.js` meneruskan `config` ke job; job merakit `createFlagService`, `createEntitlementService`, `createAuditService`, dan `createExtApi(createElitementorClient(config.elitementor))`. Tanpa konfigurasi klien → `{ skipped: 'not_configured' }`, kode keluar 0. Timer systemd tiap 15 menit milik thread infra (ditulis di PR).
 - Endpoint `POST /api/tenant-admin/integrations/elitementor/sync` (peran tenant_admin, `req.tenantId`): "Sinkron sekarang" untuk tenant pemanggil, jawab ringkasan di atas. Tombol web-nya `[⏳ DITERIMA]` menyusul di layar Impor data & integrasi (PR #81 belum di base ini).
@@ -88,12 +88,12 @@ Modul baru `modules/ld/em-sync.js`, `createEmSync({ stores, flags, entitlements,
 
 ### 5.4 Peluncuran course Moodle (flag baru `lms.lti`, default mati)
 
-- `lti-stores`: `TOOL_COLS` + `target`, `LINK_COLS` + `resource_id AS "resourceId"`. `activeToolForTenant(tenantId, target = 'elitementor')`. `ensureTrainingLink` memilih tool `target = 'elitementor'`. `linksForUser` hanya link milik tool `elitementor` (JOIN `lti_tools`). `ensurePlanItemLink` menerima `resourceId`, `ON CONFLICT (tenant_id, plan_item_id, tool_id) WHERE plan_item_id IS NOT NULL DO UPDATE SET resource_id = EXCLUDED.resource_id`, dan SELECT akhirnya memfilter `tool_id`. Baru `planForLaunch(tenantId, userId, planItemId)` → rencana milik sendiri, tidak `rejected`/`requested`/dibekukan, dengan item katalog (sumber dan ref rencana) yang aktif, `lms_missing_since IS NULL`, dan `lti_resource_id` terisi. `lmsResourcesForUser(tenantId, userId)` → set `planItemId` yang bisa diluncurkan.
+- `lti-stores`: `TOOL_COLS` + `target`, `LINK_COLS` + `resource_id AS "resourceId"`. `activeToolForTenant(tenantId, target = 'elitementor')`. `ensureTrainingLink` memilih tool `target = 'elitementor'`. `linksForUser` hanya link milik tool `elitementor` (JOIN `lti_tools`). `ensurePlanItemLink` menerima `resourceId`, `ON CONFLICT (tenant_id, plan_item_id, tool_id) WHERE plan_item_id IS NOT NULL DO UPDATE SET resource_id = EXCLUDED.resource_id`, dan SELECT akhirnya memfilter `tool_id`. Baru `lmsPlans(tenantId, userId, planItemId?)` → rencana milik sendiri, tidak `rejected`/`requested`/dibekukan, dengan item katalog (sumber dan ref rencana) yang aktif, `lms_missing_since IS NULL`, dan `lti_resource_id` terisi; tanpa `planItemId` = semua rencana yang bisa diluncurkan (untuk kartu). `linksForUser` mengurutkan link tool aktif terakhir agar link tool lama setelah rotasi tidak menang.
 - `lti/domain.buildIdToken`: untuk tool `moodle`, klaim custom = `{ id: link.resourceId }` (wajib bagi enrol_lti); klaim lain sama (sub acak per karyawan, nama, email, peran Learner, resource link, context, AGS lineitem untuk grade sync Moodle).
 - `lti/index.createLtiService`: flag dipilih menurut `tool.target` (`moodle` → `lms.lti`, `elitementor` → `em.lti`) di `authorize`, `/token`, dan AGS. `startLaunch` (EliteMentor) menolak link milik tool `moodle`. Fungsi baru `lmsAvailable(tenantId)` (flag + kunci + tool `moodle` aktif) dan `startLmsLaunch({ tenantId, userId, planItemId })`. `authorize` mengembalikan `toolTarget`; halaman launch dan galat memakai nama "Moodle" atau "EliteMentor" sesuai target.
 - AGS skor dari tool `moodle`: divalidasi seperti biasa, lalu **hanya dicatat** ke audit (`lti.score`, `kind: 'moodle_grade'`, skor persen dan activityProgress); tidak mengubah rencana atau Learning Delivery (keputusan 11.41 WIB). Penyimpanan terstruktur `[⏳ DITERIMA]` menyusul bila dibutuhkan.
 - Saling eksklusif di runtime (keputusan 11.26: ELGOS tidak meluncurkan EliteMentor): bila `lms.lti` menyala untuk tenant, (a) `GET /my/learning-plan` tidak mengirim tombol EliteMentor untuk kartu rencana, dan (b) skor AGS dari tool `elitementor` untuk link `plan_item` tidak memajukan rencana (Learning Delivery tetap). Pelatihan offline tidak berubah.
-- `my/index`: `GET /learning-plan` menambah `lms: { planItemId, label: 'Buka course di Moodle' } | null` per kartu bila `lmsAvailable` dan rencana ada di `lmsResourcesForUser`. `POST /my/lms/launch { planItemId }` → `{ data: { url } }` + cookie pengikat. Gerbang submodul `tna` sama dengan rute EliteMentor.
+- `my/index`: `GET /learning-plan` menambah `lms: { planItemId, label: 'Buka course di Moodle' } | null` per kartu bila `lmsAvailable` dan rencana ada di `lmsPlans`. `POST /my/lms/launch { planItemId }` → `{ data: { url } }` + cookie pengikat. Gerbang submodul `tna` sama dengan rute EliteMentor.
 - `scripts/register-lti-tool.js`: opsi `--target moodle`. Penonaktifan "tool aktif lain" hanya untuk target yang sama. `--aktifkan-flag` menyalakan flag target (`lms.lti` untuk moodle). Opsi berulang `--resource <ref>=<uuid>` mengisi `lti_resource_id` item katalog tenant dengan `external_ref = ref` (sumber `elitementor` dan `moodle`); ref yang tidak ada → galat, transaksi batal.
 
 Nilai yang ditukar dengan admin Moodle (Site administration › Plugins › Enrolments › Publish as LTI tool › Tool registration, pendaftaran manual):
@@ -140,7 +140,7 @@ Unit:
 
 Integrasi (Postgres, `DATABASE_URL`):
 
-- `em-api-moodle.test.js` (baru): migrasi kolom UUID; webhook dengan organizationId UUID memetakan tenant dan menggerakkan rencana belajar + hasil course (lulus/gagal, tidak turun), juga saat hanya `tna` aktif dan saat event LD duplikat; sinkron katalog upsert/`lms_missing_since` tanpa mengubah `active` dan tanpa menyentuh impor berkas; tenant ambigu dilewati; kunci advisory → 409; `POST /my/lms/launch` → authorize → id_token `custom.id`, flag `lms.lti` mati → 403, rencana orang lain → 404, item tanpa resource → 404; AGS dari tool moodle tidak mengubah rencana; `em.lti` lama tetap jalan (link EliteMentor dan Moodle untuk rencana yang sama, `linksForUser` hanya EliteMentor); `lms.lti` menyala menyembunyikan tombol EliteMentor rencana dan AGS EliteMentor tidak memajukan rencana.
+- `em-api-moodle.test.js` (baru): migrasi kolom UUID; webhook dengan organizationId UUID memetakan tenant dan menggerakkan rencana belajar + hasil course (lulus/gagal, tidak turun), juga saat hanya `tna` aktif dan saat event LD duplikat; sinkron katalog upsert/`lms_missing_since` tanpa mengubah `active` dan tanpa menyentuh impor berkas; tenant ambigu dilewati; sewa berjalan → 409; `POST /my/lms/launch` → authorize → id_token `custom.id`, flag `lms.lti` mati → 403, rencana orang lain → 404, item tanpa resource → 404; AGS dari tool moodle tidak mengubah rencana; `em.lti` lama tetap jalan (link EliteMentor dan Moodle untuk rencana yang sama, `linksForUser` hanya EliteMentor); `lms.lti` menyala menyembunyikan tombol EliteMentor rencana dan AGS EliteMentor tidak memajukan rencana.
 - Test lama yang memasukkan `elitementor_organization_id` angka tetap hijau.
 
 E2E (Playwright, API mock `page.route`): kartu dengan `lms` → klik membuka tab baru ke URL login Moodle; galat → alert, tab ditutup.
@@ -163,20 +163,20 @@ ADR 0005 "ELGOS meluncurkan course Moodle, bukan EliteMentor" (status Diusulkan)
 
 ## 10. Checklist file
 
-- [ ] `apps/api/migrations/20261213000100-em-api-moodle-lti.js`
-- [ ] `apps/api/src/core/flags/index.js` (`em.api_sync`, `lms.lti`)
-- [ ] `apps/api/src/config/env.js` (`ELITEMENTOR_SCOPE`)
-- [ ] `apps/api/src/integrations/elitementor/client.js`, `ext-api.js` (baru)
-- [ ] `apps/api/src/modules/ld/domain.js`, `sync.js`, `em-sync.js` (baru)
-- [ ] `apps/api/src/db/ld-stores.js`, `lti-stores.js`, `lna-stores.js`, store `emSync` baru
-- [ ] `apps/api/src/modules/lti/domain.js`, `index.js`
-- [ ] `apps/api/src/modules/my/index.js`, `tenant-admin` (rute sinkron)
-- [ ] `apps/api/src/jobs/index.js`, `scripts/run-job.js`, `scripts/register-lti-tool.js`
-- [ ] `apps/api/src/app.js` (rakit)
-- [ ] `apps/web/src/api/lna.ts`, `screens/b8-karyawan/LearningPlanView.vue`
-- [ ] test unit, integrasi, e2e di bagian 7
-- [ ] `docs/adr/0005-elgos-luncurkan-course-moodle.md`, `CONTEXT.md` (istilah), `CLAUDE.md` aturan 1
-- [ ] runbook singkat `docs/runbook-em-api-moodle.md` (langkah admin Moodle, pemetaan tenant, timer)
+- [x] `apps/api/migrations/20261213000100-em-api-moodle-lti.js`
+- [x] `apps/api/src/core/flags/index.js` (`em.api_sync`, `lms.lti`)
+- [x] `apps/api/src/config/env.js` (`ELITEMENTOR_SCOPE`)
+- [x] `apps/api/src/integrations/elitementor/client.js`, `ext-api.js` (baru)
+- [x] `apps/api/src/modules/ld/domain.js`, `sync.js`, `em-sync.js` (baru)
+- [x] `apps/api/src/db/ld-stores.js`, `lti-stores.js`, store `emSync` baru (`em-sync-stores.js`; `lna-stores.js` ternyata tidak perlu diubah)
+- [x] `apps/api/src/modules/lti/domain.js`, `index.js`
+- [x] `apps/api/src/modules/my/index.js`, `tenant-admin` (rute sinkron)
+- [x] `apps/api/src/jobs/index.js`, `scripts/run-job.js`, `scripts/register-lti-tool.js`
+- [x] `apps/api/src/app.js` (rakit)
+- [x] `apps/web/src/api/lna.ts`, `screens/b8-karyawan/LearningPlanView.vue`
+- [x] test unit, integrasi, e2e di bagian 7
+- [x] `docs/adr/0005-elgos-luncurkan-course-moodle.md`, `CONTEXT.md` (istilah), `CLAUDE.md` aturan 1
+- [x] runbook singkat `docs/runbook-em-api-moodle.md` (langkah admin Moodle, pemetaan tenant, timer)
 
 ## 11. Triase review spek egm (13 Des)
 
@@ -190,7 +190,7 @@ Dua ikan mas: `egm-design` (lensa zoom out + kritik desain, 12 temuan, kode D) d
 | R4 indeks parsial | Perbaiki: SQL persis + urutan `down` | §4 |
 | R5, D3 gerbang/idempotensi/atomik progres → rencana | Perbaiki: `submoduleActive`; efek rencana selalu diterapkan (monoton), jadi ulangan setelah galat di tengah tetap memajukan rencana. Tolak transaksi gabungan: tidak perlu karena operasi monoton | §5.3 |
 | R6 perakitan job/klien, path, id lama | Perbaiki | §5.1, §5.2 |
-| R7, D6 konkurensi, timeout, 401, 429 | Perbaiki: advisory lock, 409, timeout, ulang sekali saat 401, berhenti saat 429. Tunda: batas tombol per 5 menit (tombol web belum ada) | §5.1, §5.2 |
+| R7, D6 konkurensi, timeout, 401, 429 | Perbaiki: sewa `locked_until` (lihat §12), 409, timeout, ulang sekali saat 401, berhenti saat 429. Tunda: batas tombol per 5 menit (tombol web belum ada) | §5.1, §5.2 |
 | R8, D7 sumber katalog `elitementor` vs `moodle` | Perbaiki: course sinkron = `elitementor`; rencana dicocokkan di kedua sumber dengan ref sama; `--resource` mengisi kedua sumber. Baris impor lama dengan ref bukan id Moodle tidak diubah otomatis: runbook | §5.2–§5.4 |
 | R9 nilai pendaftaran Moodle | Perbaiki: tabel nilai yang ditukar | §5.4 |
 | R10, D4 `lmsUserId`, email di id event, id terpotong | Perbaiki: id = hash; `lmsUserId` diabaikan | §5.1, §5.3 |
@@ -202,3 +202,26 @@ Dua ikan mas: `egm-design` (lensa zoom out + kritik desain, 12 temuan, kode D) d
 | D10 dua jalur peluncuran | Perbaiki: saling eksklusif di runtime bila `lms.lti` menyala; penghapusan kode tetap keputusan terbuka | §5.4 |
 | D11 simpan `lms_user_id`, tandai "belum terdaftar di LMS" | Tunda `[⏳ DITERIMA]`: butuh data pribadi baru di DPIA dan keputusan; sekarang `userNotFound` dihitung di ringkasan. Test dijadwalkan saat dibangun | §5.3 |
 | D12 pecah PR, spike Moodle dulu | Tolak pemecahan: user meminta jalur lengkap (11.26 WIB) dan flag `lms.lti` default mati; risiko ditandai ⚠️ dan diuji di staging sebelum flag menyala | §5.4 |
+
+## 12. Triase review diff (13 Des)
+
+Dua ikan mas atas diff terhadap `origin/claude/project-thread-zb738a`: `egm-codebase-details` (kode C) dan `egm-implementation-readiness` (kode I).
+
+| Temuan | Keputusan | Di mana |
+| --- | --- | --- |
+| C1 rotasi tool EliteMentor: dua link per rencana, link tool lama bisa menang; `down` gagal membuat ulang indeks unik | Perbaiki: `linksForUser` mengutamakan tool aktif terbaru; `down` menyisakan link terbaru per rencana. Test integrasi | §5.4, §4 |
+| C2 spek advisory lock vs sewa kode; `release` menghapus sewa jalan lain | Perbaiki: spek ikut kode (sewa), `release` memakai token pemilik | §5.2 |
+| C3, I5 tenant ambigu tanpa `last_error` | Perbaiki: `noteSkip` + log. Test unit | §5.2 |
+| C4 AGS EliteMentor berhenti memajukan rencana walau tool Moodle belum terdaftar | Perbaiki: syarat sama dengan tombol (flag + tool Moodle aktif) | §5.4 |
+| C5 ref > 128 karakter langsung ditandai hilang | Perbaiki: ref dipotong sama di upsert dan daftar | §5.2 |
+| C6 hitungan `applied` termasuk event usang | Tunda `[⏳ DITERIMA]`: hanya angka ringkasan, tidak mengubah data | §5.2 |
+| C7 `down` membuang id 10 digit | Perbaiki: `^[0-9]{1,10}$` dan ≤ 2147483647 | §4 |
+| C8 `--nama` sama dengan tool EliteMentor menimpa tool itu | Perbaiki: pencarian nama per target; tabrakan nama ditolak dengan pesan. Test integrasi | §5.4 |
+| C9 galat `login_hint` menyebut EliteMentor untuk Moodle | Perbaiki: `toolTarget` | §5.5 |
+| I1 Client ID/Deployment ID: Moodle meminta platform mengisinya, bukan membuatnya | Perbaiki runbook: ELGOS memilih nilai, admin Moodle memasukkannya. ⚠️ tetap diverifikasi di staging | runbook §2 |
+| I2 perintah runbook tanpa `docker-entrypoint.sh` (DATABASE_URL) | Perbaiki runbook | runbook |
+| I3 satu item rusak menahan kursor selamanya | Perbaiki: galat per item dihitung `failed`, kursor maju. Test unit | §5.2 |
+| I4 `syncAll` berhenti di tenant pertama yang galat | Perbaiki: isolasi per tenant. Test unit | §5.2 |
+| I6 kode galat EM dibuang; `progress_synced_at` diisi walau gagal | Perbaiki: `error_code` EM masuk pesan galat; `progress_synced_at` hanya saat sukses. Test unit | §5.1, §5.2 |
+| I7 rencana lama dengan ref impor (mis. SD-BASIC) tidak pernah mendapat tombol Moodle | Perbaiki runbook: `--resource <ref lama>=<UUID>` mengisi baris impor `moodle` dengan ref itu; rencana baru memakai ref sinkron | runbook §2 |
+| I8 "Sinkron sekarang" sinkron penuh, risiko 504 di proxy | Tunda `[⏳ DITERIMA]`: tombol web belum ada (PR #81); saat dibangun, rute manual dibatasi halaman atau berjalan di latar (202) | §5.2 |

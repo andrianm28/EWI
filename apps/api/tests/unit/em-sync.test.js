@@ -48,6 +48,8 @@ function fakeDeps({ pages = [], courses = [], mapping = { organizationId: ORG, t
       async upsertCatalog(tenantId, list) { return { upserted: list.length, missing: list.length ? 1 : 0 }; },
       async catalogTitles() { return new Map([['23', 'Service Delivery - Basic']]); },
       async mappedTenants() { return ['t-1']; },
+      notes: [],
+      async noteSkip(tenantId, reason) { stores.emSync.notes.push([tenantId, reason]); },
     },
   };
   const flags = { isEnabled: async (_t, k) => flagsOn.includes(k) };
@@ -90,6 +92,29 @@ describe('createEmSync.syncTenant', () => {
     expect(await createEmSync(fakeDeps({ mapping: { organizationId: ORG, tenants: 2 } })).syncTenant('t-1')).toEqual({ skipped: 'tenant_ambiguous' });
     expect(await createEmSync(fakeDeps({ mapping: null })).syncTenant('t-1')).toEqual({ skipped: 'not_mapped' });
     expect(await createEmSync(fakeDeps({ lease: false })).syncTenant('t-1')).toEqual({ skipped: 'running' });
+  });
+  it('satu item yang gagal tidak menahan kursor: dihitung galat, item lain tetap diterapkan', async () => {
+    const d = fakeDeps({ pages: [{ items: [item({ email: 'rusak@x.y' }), item()], nextCursor: 'c1' }, { items: [], nextCursor: null }] });
+    const base = d.progress.apply;
+    d.progress.apply = async (t, ev) => { if (ev.user.email === 'rusak@x.y') throw new Error('db rusak'); return base(t, ev); };
+    const out = await createEmSync(d).syncTenant('t-1');
+    expect(d.saved).toEqual(['c1', 'c1']);
+    expect(out.progress).toMatchObject({ applied: 1, failed: 1 });
+    expect(out.errors.join(' ')).toMatch(/db rusak/);
+  });
+  it('lewati karena ambigu/bukan UUID dicatat di em_sync_state (last_error)', async () => {
+    const d = fakeDeps({ mapping: { organizationId: ORG, tenants: 2 } });
+    await createEmSync(d).syncTenant('t-1');
+    expect(d.stores.emSync.notes).toEqual([['t-1', 'tenant_ambiguous']]);
+  });
+  it('syncAll: galat satu tenant tidak menghentikan tenant lain', async () => {
+    const d = fakeDeps();
+    d.stores.emSync.mappedTenants = async () => ['t-1', 't-2'];
+    const baseMap = d.stores.emSync.mapping;
+    d.stores.emSync.mapping = async (t) => { if (t === 't-1') throw new Error('putus'); return baseMap(t); };
+    const res = await createEmSync(d).syncAll();
+    expect(res['t-1']).toEqual({ errors: ['putus'] });
+    expect(res['t-2'].progress).toBeDefined();
   });
   it('tanpa tna aktif katalog tidak disinkron', async () => {
     const d = fakeDeps({ flagsOn: ['em.api_sync', 'module.ld'] });

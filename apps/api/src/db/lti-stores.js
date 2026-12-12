@@ -84,7 +84,9 @@ function createLtiStores(sequelize) {
     async linksForUser(tenantId, userId) {
       // hanya link EliteMentor (ADR 0005: link Moodle diluncurkan lewat lmsPlans)
       const plans = await select(`SELECT ${LINK_COLS} FROM lti_resource_links l JOIN lti_tools tl ON tl.id = l.tool_id AND tl.target = 'elitementor'
-                                   WHERE l.tenant_id = :tenantId AND l.kind = 'plan_item' AND l.user_id = :userId`,
+                                   WHERE l.tenant_id = :tenantId AND l.kind = 'plan_item' AND l.user_id = :userId
+                                   -- setelah rotasi tool satu rencana bisa punya beberapa link: link tool aktif terbaru menang (urutan naik, Map menimpa)
+                                   ORDER BY (tl.status = 'active'), l.created_at`,
       { tenantId, userId });
       const offline = await select(`SELECT ${LINK_COLS}, t.program_tier AS "programTier", t.vendor_name AS "vendorName", t.venue,
                                            to_char(t.starts_on, 'YYYY-MM-DD') AS "startsOn"
