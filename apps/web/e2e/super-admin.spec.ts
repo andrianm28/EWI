@@ -92,7 +92,7 @@ test('1. Super Admin mendarat di Tenant; KPI dan status tenant tampil sebagai te
   await expect(rows.filter({ hasText: 'PT Beku' })).toContainText('Ditangguhkan')
   await expect(nav(page).getByRole('link')).toContainText(['Organisasi', 'Konfigurasi platform'])
   // P7 TEN-1/2/5
-  await expect(page.getByText('Super admin mengonfigurasi multi-tenant: satu tenant adalah satu perusahaan dengan datanya sendiri.')).toBeVisible()
+  await expect(page.getByText('Admin Platform mengelola organisasi klien: satu organisasi adalah satu perusahaan dengan datanya sendiri.')).toBeVisible()
   await expect(page.getByText('dari 3 organisasi terdaftar')).toBeVisible()
   await expect(page.getByText('seluruh organisasi')).toBeVisible()
   await expect(page.getByText('dapat diaktifkan per organisasi')).toBeVisible()
@@ -108,7 +108,7 @@ test('1b. Jawaban tenant berbentuk salah: layar memberi pesan galat, bukan halam
   })
   await loginSebagai(page, 'super', { flags: ON })
   await expect(page.getByRole('heading', { level: 1, name: 'Organisasi' })).toBeVisible()
-  await expect(page.getByText('Data tenant tidak bisa dibaca. Muat ulang halaman; bila masih gagal, hubungi tim ELGOS.')).toBeVisible()
+  await expect(page.getByText('Data organisasi tidak bisa dibaca. Muat ulang halaman; bila masih gagal, hubungi tim ELGOS.')).toBeVisible()
 })
 
 test('1c. Panel Modul: jawaban modul berbentuk salah atau kosong diberi pesan', async ({ page }) => {
@@ -124,11 +124,11 @@ test('1c. Panel Modul: jawaban modul berbentuk salah atau kosong diberi pesan', 
   await loginSebagai(page, 'super', { flags: ON })
   // POC30 TEN-3: kartu modul selalu tampil untuk tenant terpilih (tanpa tombol Tutup); memilih ulang memuat ulang modul
   const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
-  await expect(panel).toContainText('Data modul tidak bisa dibaca. Pilih tenant lagi atau muat ulang halaman.')
+  await expect(panel).toContainText('Data modul tidak bisa dibaca. Pilih organisasi lagi atau muat ulang halaman.')
   await expect(panel.getByRole('button', { name: 'Tutup' })).toHaveCount(0)
   modules = []
   await page.getByRole('button', { name: 'Modul', exact: true }).click()
-  await expect(panel).toContainText('Belum ada modul untuk tenant ini.')
+  await expect(panel).toContainText('Belum ada modul untuk organisasi ini.')
 })
 
 test('1e. Panel Modul: baris memuat tampil, dan pindah tenant cepat tidak menampilkan modul tenant lain', async ({ page }) => {
@@ -227,7 +227,7 @@ test('4. Konfigurasi platform: menurunkan batas sesi meminta konfirmasi, galat r
   await nav(page).getByRole('link', { name: 'Konfigurasi platform' }).click()
   await expect(page).toHaveURL(/\/platform$/)
   await expect(page.getByText('Tidak dipakai (login lewat link email, PD-10)')).toBeVisible()
-  await expect(page.getByText('30 menit tanpa aktivitas, di 1 tenant')).toBeVisible()
+  await expect(page.getByText('30 menit tanpa aktivitas, di 1 organisasi')).toBeVisible()
   const idle = page.getByLabel('Batas waktu sesi (menit)')
   await idle.fill('3')
   await page.getByRole('button', { name: 'Simpan konfigurasi' }).click()
@@ -260,7 +260,7 @@ test('5. Kartu AI: data belum cukup untuk n < 10; unduh CSV biaya; log dan perco
   await page.getByRole('button', { name: 'Unduh CSV' }).click()
   expect((await download).suggestedFilename()).toBe('biaya-ai-mingguan.csv')
   await expect(page.getByRole('table', { name: 'Log audit platform' })).toContainText('PT Elitery')
-  await expect(page.getByRole('table', { name: 'Percobaan masuk tanpa tenant' })).toContainText('Organisasi tidak dikenal')
+  await expect(page.getByRole('table', { name: 'Percobaan masuk tanpa organisasi' })).toContainText('Organisasi tidak dikenal')
 })
 
 test('6. Flag mati: menu Tenant dan Konfigurasi tidak tampil, /tenants tidak bisa dibuka', async ({ page }) => {
@@ -288,7 +288,7 @@ test('P8 R18: kartu model AI memakai label produk dan chip kriteria pilot; ID pe
   await nav(page).getByRole('link', { name: 'Konfigurasi platform' }).click()
   const kartu = page.getByTestId('pf-model')
   await expect(kartu.getByRole('heading', { name: 'Model AI wawancara' })).toBeVisible()
-  await expect(kartu).toContainText('Versi model dan skrip wawancara yang tersedia untuk tenant.')
+  await expect(kartu).toContainText('Versi model dan skrip wawancara yang tersedia untuk organisasi.')
   await expect(kartu.locator('.el-chip').first()).toHaveText('ELGOS-AI (POC)')
   await expect(kartu.locator('.el-chip--review')).toHaveText('Kesepakatan AI–HR ≥ 85% (kriteria pilot)')
   await expect(kartu.getByTestId('pf-model-id')).toHaveText('ID penyedia (hanya Admin Platform): bedrock · model-uji')
