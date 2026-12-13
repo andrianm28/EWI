@@ -13,11 +13,15 @@ const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES,
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
 const { MAX_RESTARTS, NOTE_MIN, NOTE_MAX, questionLimit, publicSummary, sessionView, listView, summaryStateOf, parseConfirmation } = require('./summary');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis, flags, voice = null }) {
   const r = express.Router();
+  // Regresi staging 11 Des (SEC-10/SEC-12): ID sesi yang bukan UUID tidak diteruskan ke Postgres (galat tipe = 500).
+  // Diperlakukan sama dengan sesi yang tidak ada, jadi tidak membocorkan apa pun.
+  r.param('id', (req, res, next, id) => (UUID_RE.test(id) ? next() : next(notFound('Sesi wawancara tidak ditemukan'))));
   // B19: wawancara suara hanya untuk TNA, di balik flag voice.realtime dan penyedia suara deploy ini
   const voiceSupported = submodule === 'tna' && Boolean(flags && voice);
   const voiceEnabled = async (tenantId) => voiceSupported && flags.isEnabled(tenantId, FLAGS.VOICE_REALTIME);

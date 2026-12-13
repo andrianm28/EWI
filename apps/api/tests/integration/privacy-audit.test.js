@@ -117,6 +117,14 @@ run('PK-15 privasi dan audit (Postgres)', () => {
       expect(t.body.error.code).toBe('TRANSCRIPT_PRIVATE');
     });
 
+    // Regresi staging 11 Des (SEC-10/SEC-12): ID sesi yang bukan UUID diteruskan ke Postgres dan menjawab 500
+    it.each(['learner', 'hr'])('ID sesi bukan UUID dijawab 404, bukan 500 (%s)', async (who) => {
+      for (const path of ['/api/tna/sessions/tidak-ada', '/api/tna/sessions/tidak-ada/transcript', '/api/tna/sessions/tidak-ada/analysis']) {
+        const r = await request(app).get(path).set(as(who === 'learner' ? 'ani' : who));
+        expect([path, r.status]).toEqual([path, 404]);
+      }
+    });
+
     it('Super Admin tidak melihat status sesi maupun transkrip (keputusan user 24 Nov)', async () => {
       for (const path of [`/api/tna/sessions/${sessionId}`, `/api/tna/sessions/${sessionId}/transcript`]) {
         expect((await request(app).get(path).set(as('eta'))).body.error.code).toBe('EMPLOYEE_CONTENT_PRIVATE');
