@@ -236,6 +236,13 @@ const audit = computed(() => {
             </template>
           </PercakapanWawancara>
           <UiNote v-if="voiceNotice && mode === 'text'" tone="warning" class="iv-mt">{{ voiceNotice }}</UiNote>
+          <!-- T10 (uat-11des-temuan): AI boleh menutup wawancara lebih cepat; kotak jawaban hilang, jadi beri tahu langkah
+               berikutnya. Wilayah status selalu ada agar pesan diumumkan saat muncul (live region polite, bukan alert). -->
+          <div role="status" class="iv-mt">
+            <UiNote v-if="aiDone && hasAnswer" tone="info" data-testid="iv-ai-selesai">
+              AI sudah selesai bertanya. Klik {{ summaryOn ? 'Lihat ringkasan temuan' : 'Selesai dan kirim' }} untuk memeriksa jawaban Anda, lalu kirim ke HR.
+            </UiNote>
+          </div>
           <div v-if="mode === 'text' && !aiDone && s.voiceAvailable && s.hasVoiceConsent && canReturnToVoice" class="iv-actions iv-mt">
             <UiButton variant="outlined" :disabled="busy" @click="backToVoice">Kembali ke suara</UiButton>
           </div>

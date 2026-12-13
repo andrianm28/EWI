@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Suite regresi penuh ELGOS di stack sementara: API + web (build produksi) + simulator EliteMentor + Postgres,
-# data seed:dev + seed:lti-demo, AI stub, email ke log. Dipakai CI (job "regresi") dan lokal.
+# data seed:dev + seed:lti-demo + tenant uat kosong (seed-uat-kosong, kasus UAT-xx), AI stub, email ke log. Dipakai CI (job "regresi") dan lokal.
 # Prasyarat: Postgres kosong di $DATABASE_URL (nama DB berakhiran _regresi), Node 24, npm ci, chromium Playwright.
 # Keluaran: $OUT (hasil-uat.json, timpa.json NFR, video kasus gagal). Kode keluar 1 bila ada kasus tidak PASS.
 set -euo pipefail
@@ -15,7 +15,7 @@ export NODE_ENV=development DB_SCHEMA=${DB_SCHEMA:-ewi} PORT=$API_PORT AI_PROVID
 acak() { openssl rand -hex "$1"; }
 isi_acak() { local n=$1 v=$2 nilai; [ -n "${!v:-}" ] && return 0; nilai=$(acak "$n"); export "$v=$nilai"; }
 isi_acak 24 EWI_JWT_SECRET; isi_acak 24 SESSION_SECRET; isi_acak 12 DEV_SEED_PASSWORD; isi_acak 32 EWI_LOCAL_MASTER_KEY
-export ETA_ADMIN_EMAILS=eta@demo.test LOGIN_TENANT_PICKER=true
+export ETA_ADMIN_EMAILS=eta@demo.test LOGIN_TENANT_PICKER=true TRUST_PROXY=loopback
 export APP_BASE_URL=http://localhost:$WEB_PORT CORS_ORIGIN=http://localhost:$WEB_PORT
 export ENCRYPTION_PROVIDER=local
 export EWI_UPLOAD_DIR=$OUT/_unggah LTI_ISSUER=https://elgos-regresi.local EM_SIM_JWKS_URL=http://localhost:$SIM_PORT/lti/keys
@@ -37,10 +37,13 @@ tunggu() { for _ in $(seq 1 60); do curl -fsS "$1" >/dev/null 2>&1 && return 0; 
 
 cd "$ROOT/apps/api"
 npm run migrate >"$OUT/migrate.log" 2>&1
-npm run seed:dev >"$OUT/seed.log" 2>&1
-node scripts/seed-lti-demo.js >>"$OUT/seed.log" 2>&1
-node scripts/seed-regresi-tna.js >>"$OUT/seed.log" 2>&1
-(PORT=$SIM_PORT PLATFORM_ISSUER=$LTI_ISSUER ELGOS_INTERNAL_URL=http://localhost:$API_PORT node "$ROOT/deploy/dev-worktree/em-sim/server.js" >"$OUT/em-sim.log" 2>&1) & pids+=($!)
+{
+  npm run seed:dev
+  node scripts/seed-lti-demo.js
+  node scripts/seed-regresi-tna.js
+  node scripts/seed-uat-kosong.js
+} >"$OUT/seed.log" 2>&1
+(PORT=$SIM_PORT PLATFORM_ISSUER=$LTI_ISSUER ELGOS_INTERNAL_URL=http://localhost:$API_PORT EXTRA_CLIENTS=elitementor-sim-uat:elgos-uat node "$ROOT/deploy/dev-worktree/em-sim/server.js" >"$OUT/em-sim.log" 2>&1) & pids+=($!)
 (node src/server.js >"$OUT/api.log" 2>&1) & pids+=($!)
 tunggu "http://localhost:$API_PORT/api/health"
 

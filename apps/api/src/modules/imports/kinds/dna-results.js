@@ -4,6 +4,26 @@
 const v = require('../values');
 const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND } = require('./common');
 
+/**
+ * T4: dari kompetensi bernama sama, pilih yang berlaku untuk posisi karyawan. Urutan: jabatan karyawan dengan jenjang
+ * karyawan, lalu jabatan karyawan tanpa jenjang, lalu kompetensi tanpa jabatan; satu-satunya kandidat selalu dipakai.
+ * Lebih dari satu di tingkat yang sama -> null (ambigu). Tidak ada di tiga tingkat itu: satu-satunya kandidat di
+ * jabatan karyawan (apa pun jenjangnya) dipakai, seperti sebelum T4.
+ */
+function pickForPosition(all, u) {
+  if (all.length === 1) return all[0];
+  if (!u) return null;
+  const tiers = [
+    all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId && c.careerLevelId && c.careerLevelId === u.careerLevelId),
+    all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId && !c.careerLevelId),
+    all.filter((c) => !c.jobRoleId),
+  ];
+  for (const t of tiers) { if (t.length === 1) return t[0]; if (t.length > 1) return null; }
+  // Review: satu-satunya kompetensi bernama ini di jabatan karyawan tetap dipakai (perilaku sebelum T4)
+  const inRole = all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId);
+  return inRole.length === 1 ? inRole[0] : null;
+}
+
 module.exports = {
   key: 'dna_results',
   label: 'Hasil DNA manual (gap)',
@@ -40,9 +60,10 @@ module.exports = {
     else {
       const name = v.text(row.competency).toLowerCase();
       const all = ctx.comps.filter((c) => c.name.trim().toLowerCase() === name);
-      const forRole = u ? all.filter((c) => !c.jobRoleId || c.jobRoleId === u.jobRoleId) : [];
-      comp = forRole.length === 1 ? forRole[0] : (all.length === 1 ? all[0] : null);
-      if (!comp && all.length > 1) return { error: 'Nama kompetensi dipakai beberapa job role; isi ID Kompetensi atau posisi karyawan' };
+      // temuan UAT 10 Des (T4): karyawan dicari dulu, supaya "tidak ditemukan" tidak tertutup galat nama ganda
+      if (!u && all.length) return { error: NOT_FOUND };
+      comp = pickForPosition(all, u);
+      if (!comp && all.length > 1) return { error: 'Nama kompetensi dipakai beberapa jabatan atau jenjang; isi ID Kompetensi atau lengkapi jabatan dan jenjang karyawan' };
     }
     if (!comp) return { error: 'Kompetensi tidak ada di kamus kompetensi organisasi ini' };
     if (!u) return { error: NOT_FOUND };

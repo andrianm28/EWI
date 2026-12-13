@@ -1,5 +1,5 @@
 const { evaluate, effectiveRule, metricKey } = require('../../src/modules/tna/performance');
-const { moodleAdapter, createCatalogService } = require('../../src/integrations/catalog');
+const { moodleAdapter, elitementorAdapter, createCatalogService } = require('../../src/integrations/catalog');
 const { selectInterviewees } = require('../../src/modules/tna/targeting');
 const { rankTrainingNeeds } = require('../../src/modules/tna/pareto');
 
@@ -41,6 +41,14 @@ describe('katalog statis Moodle (PK-18)', () => {
     const hit = await svc.match({ tenantId: 't', targets: ['elitementor', 'moodle'], competency: { id: 'c1', name: 'SLA' }, tier: 'basic' });
     expect(hit).toEqual({ source: 'moodle', ref: 'SDL1-101', title: 'Membaca SLA', url: null });
     expect(calls).toEqual([{ tenantId: 't', source: 'moodle', competencyId: 'c1', tier: 'basic' }]);
+  });
+  it('temuan UAT T5: course EliteMentor dari katalog statis diutamakan sebelum Moodle', async () => {
+    const store = { async findForCompetency(_t, q) { return q.source === 'elitementor' ? [{ ref: 'SDL1-RCA', title: 'RCA (EM)', url: null }] : [{ ref: 'M-1', title: 'RCA Moodle' }]; } };
+    const svc = createCatalogService({ elitementor: elitementorAdapter(store), moodle: moodleAdapter(store) });
+    expect(await svc.match({ tenantId: 't', targets: ['elitementor', 'moodle'], competency: { id: 'c1', name: 'RCA' } }))
+      .toEqual({ source: 'elitementor', ref: 'SDL1-RCA', title: 'RCA (EM)', url: null });
+    // tenant yang hanya memakai Moodle tidak mendapat course EliteMentor
+    expect(await svc.match({ tenantId: 't', targets: ['moodle'], competency: { id: 'c1', name: 'RCA' } })).toMatchObject({ source: 'moodle', ref: 'M-1' });
   });
   it('tanpa store atau tanpa kompetensi hasilnya kosong', async () => {
     expect(await moodleAdapter().findForCompetency({ tenantId: 't', competency: { id: 'c1' } })).toEqual([]);

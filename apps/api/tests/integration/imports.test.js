@@ -9,7 +9,7 @@ const { makeConfig, sessionSigner } = require('../helpers');
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 run('Impor file R3-3 (Postgres)', () => {
-  let db; let app; let tenant; let other; const tok = {};
+  let db; let app; let stores; let tenant; let other; const tok = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
 
   /** Unggah file -> batch (dengan saran pemetaan). */
@@ -27,7 +27,7 @@ run('Impor file R3-3 (Postgres)', () => {
   beforeAll(async () => {
     const config = makeConfig();
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
-    const stores = createStores(db);
+    stores = createStores(db);
     app = createApp({ config, stores });
     const tokens = sessionSigner(config, stores.authSessions);
     const slug = `imp-${Date.now()}`;
@@ -264,5 +264,61 @@ run('Impor file R3-3 (Postgres)', () => {
     expect((await upload('dna', 'employees', 'k.pdf', Buffer.from('x'))).status).toBe(400);
     expect((await upload('dna', 'tidak_ada', 'k.csv', Buffer.from('a\n1'))).status).toBe(404);
     expect((await request(app).post('/api/dna/imports/employees?filename=a.csv').set(as('hr')).send({ a: 1 })).status).toBe(400);
+  });
+  it('temuan UAT 10 Des: jabatan dari Tambah jabatan dilengkapi jenjang, kamus per jenjang tetap bisa dinilai, Sahkan mencakup kompetensi inti berjabatan, course EliteMentor dari katalog', async () => {
+    const commit = async (sm, kind, name, rows, opts = {}) => {
+      const u = await upload(sm, kind, name, await xlsx(rows));
+      expect(u.status).toBe(201);
+      const pv = await request(app).post(`/api/${sm}/imports/batches/${u.body.data.id}/preview`).set(as('hr')).send(opts);
+      const done = await request(app).post(`/api/${sm}/imports/batches/${u.body.data.id}/commit`).set(as('hr')).send(opts);
+      return { pv: pv.body.data, done: done.body.data, status: done.status };
+    };
+    // T3: jabatan tanpa jenjang (seperti Admin > Tambah jabatan), lalu impor Jenjang & program melengkapinya
+    const [[jr]] = await db.query(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'SD UAT') RETURNING id`, { replacements: { t: tenant.id } });
+    let r = await commit('dna', 'dna_job_levels', 'jenjang.xlsx', [['Job Role', 'Jenjang', 'Urutan', 'Program Wajib'], ['SD UAT', 'Junior', 1, 'basic'], ['SD UAT', 'Senior', 2, 'intermediate']]);
+    expect(r.status).toBe(200);
+    expect(r.done.result).toMatchObject({ imported: 2, jobRoles: 0, jobRolesCompleted: 1 });
+    const role = (await request(app).get('/api/dna/job-roles').set(as('hr'))).body.data.find((x) => x.id === jr.id);
+    expect(role.levels.map((l) => l.name)).toEqual(['Junior', 'Senior']);
+    // jabatan yang sudah berjenjang tetap ditolak
+    r = await commit('dna', 'dna_job_levels', 'jenjang2.xlsx', [['Job Role', 'Jenjang'], ['SD UAT', 'Lead']]);
+    expect(r.pv.rejected[0].reason).toMatch(/sudah punya jenjang/);
+
+    // karyawan berjenjang
+    r = await commit('dna', 'employees', 'k.xlsx', [['ID Karyawan', 'Nama', 'Email', 'Job Role', 'Jenjang'], ['U-1', 'Uji Junior', 'uj@imp.test', 'SD UAT', 'Junior'], ['U-2', 'Uji Senior', 'us@imp.test', 'SD UAT', 'Senior']]);
+    expect(r.done.result.imported).toBe(2);
+    // T4: kamus per jenjang (nama sama Junior dan Senior) + kompetensi inti berjabatan
+    r = await commit('dna', 'dna_competencies', 'kamus.xlsx', [
+      ['Job Role', 'Jenjang', 'Jenis', 'Kompetensi', 'Kode', 'Level Program', 'Skor Minimal'],
+      ['SD UAT', 'Junior', 'jabatan', 'Incident Intake UAT', 'UI-B1', 'basic', 3],
+      ['SD UAT', 'Senior', 'jabatan', 'Incident Intake UAT', 'UI-I1', 'intermediate', 3],
+      ['SD UAT', '', 'inti', 'Etika UAT', '', '', 3],
+      ['', '', 'inti', 'Integritas UAT', '', '', 3],
+    ]);
+    expect(r.done.result.imported).toBe(4);
+    r = await commit('dna', 'dna_results', 'dna.xlsx', [['ID Karyawan', 'Kompetensi', 'Skor'], ['U-1', 'Incident Intake UAT', 2], ['U-2', 'Incident Intake UAT', 1]]);
+    expect(r.pv.rejectedCount).toBe(0);
+    const [jrComp] = await db.query(`SELECT u.employee_id, c.code FROM lna_assessments a JOIN lna_competencies c ON c.id = a.competency_id JOIN users u ON u.id = a.user_id
+                                       WHERE a.tenant_id = :t AND u.employee_id IN ('U-1', 'U-2') ORDER BY u.employee_id`, { replacements: { t: tenant.id } });
+    expect(jrComp).toEqual([{ employee_id: 'U-1', code: 'UI-B1' }, { employee_id: 'U-2', code: 'UI-I1' }]);
+
+    // T2: Sahkan kamus mengesahkan kompetensi inti yang terikat jabatan itu juga
+    const ok = await request(app).post(`/api/dna/job-roles/${jr.id}/dictionary/approve`).set(as('hr'));
+    expect(ok.body.data.approved).toBe(3);
+    const [[left]] = await db.query('SELECT count(*)::int AS n FROM lna_competencies WHERE tenant_id = :t AND job_role_id = :r AND approved_at IS NULL', { replacements: { t: tenant.id, r: jr.id } });
+    expect(left.n).toBe(0);
+    // Dashboard menghitung kompetensi tanpa approved_at (dashboard/index.js): yang tersisa hanya inti tanpa jabatan
+    const sisa = (await stores.dna.listCompetencies(tenant.id)).filter((c) => !c.approvedAt && /UAT$/.test(c.name)).map((c) => c.name);
+    expect(sisa).toEqual(['Integritas UAT']);
+
+    // T5: course LMS elitementor tersimpan dengan sumber elitementor; kode yang sama di Moodle tetap baris terpisah
+    r = await commit('tna', 'catalog_courses', 'katalog.xlsx', [
+      ['Kode Course', 'Judul Course', 'Kompetensi', 'LMS'],
+      ['UI-B1', 'Incident Intake (EM)', 'Incident Intake UAT', 'elitementor'],
+      ['UI-B1', 'Incident Intake (Moodle)', 'Incident Intake UAT', ''],
+    ]);
+    expect(r.done.result).toMatchObject({ courses: 2, created: 2 });
+    const items = await db.query(`SELECT source, title FROM lna_catalog_items WHERE tenant_id = :t AND external_ref = 'UI-B1' ORDER BY source`, { replacements: { t: tenant.id }, type: 'SELECT' });
+    expect(items).toEqual([{ source: 'elitementor', title: 'Incident Intake (EM)' }, { source: 'moodle', title: 'Incident Intake (Moodle)' }]);
   });
 });

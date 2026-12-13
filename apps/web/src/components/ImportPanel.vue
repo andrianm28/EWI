@@ -82,7 +82,7 @@ const invite = () => run(async () => {
 })
 
 const fmt = (v: unknown) => (v === null || v === undefined ? '' : String(v))
-const when = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '')
+const when = (s: string | null) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) : '')
 </script>
 
 <template>

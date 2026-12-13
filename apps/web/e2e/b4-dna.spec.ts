@@ -51,8 +51,8 @@ const PLANS: Record<string, unknown> = { e1: plan('e1', 'Ani', 'basic', 1), e2: 
 
 /** Mock API B4 lewat support/ (B18). `state.overview` boleh diganti test; `calls` mencatat query kamus. */
 async function mockDna(page: Page) {
-  const state = { calls: [] as string[], approved: false, overview: OVERVIEW as Record<string, unknown> }
-  const dictStatus = () => status(state.approved ? { approvedCount: 3, approved: true } : {})
+  const state = { calls: [] as string[], approved: false, overview: OVERVIEW as Record<string, unknown>, dict: {} as Record<string, unknown> }
+  const dictStatus = () => status({ ...(state.approved ? { approvedCount: 3, approved: true } : {}), ...state.dict })
   await mockApi(page, (req) => {
     const data = (d: unknown) => ({ json: { data: d } })
     if (cocok(req, 'GET /dna/development/overview')) return data({ ...state.overview, dictionary: dictStatus() })
@@ -305,3 +305,19 @@ test('P-C DN-8/DN-15: kartu JF hanya kode + nama; kartu tingkat rencana tanpa mo
   await expect(advanced.locator('p')).toHaveCount(0)
   await expect(advanced.locator('.el-sr-only')).toHaveText('Belum ada modul.')
 })
+
+test('temuan UAT 10 Des (T1): kamus tanpa Level Program memberi catatan di tab pegawai, bukan diam-diam "Belum dinilai"', async ({ page }) => {
+  const state = await mockDna(page)
+  state.dict = { tool3: false }
+  await loginSebagai(page, 'hr', B4)
+  await page.goto('/dna')
+  await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
+  await expect(page.getByTestId('dn-tanpa-level')).toContainText('Kamus Engineer Service Delivery belum punya Level Program (Basic, Intermediate, Advanced)')
+  // kamus bertingkat: tanpa catatan
+  state.dict = {}
+  await page.reload()
+  await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
+  await expect(page.getByTestId('dn-peg')).toContainText('Klik baris untuk melihat rencana lengkap.')
+  await expect(page.getByTestId('dn-tanpa-level')).toHaveCount(0)
+})
+

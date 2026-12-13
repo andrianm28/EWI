@@ -13,6 +13,7 @@
 //   U.page, U.S           akses Playwright langsung
 
 import { KASUS_TNA } from './kasus-tna.mjs'
+import { KASUS_UAT } from './kasus-uat-11des.mjs'
 
 const HR = 'HR / L&D', AT = 'Atasan', KY = 'Karyawan', AD = 'Admin Tenant', SA = 'Super Admin', PM = 'Pimpinan'
 
@@ -490,4 +491,4 @@ const API = [
 }))
 
 const PUTAR = ['HR-27', 'AT-10', 'AD-04'] // memutar token: selalu paling akhir
-export const KASUS = [...SMOKE, ...KASUS_LAYAR.filter((x) => !PUTAR.includes(x.id)), ...KASUS_TNA, ...API, ...KASUS_LAYAR.filter((x) => PUTAR.includes(x.id))]
+export const KASUS = [...SMOKE, ...KASUS_LAYAR.filter((x) => !PUTAR.includes(x.id)), ...KASUS_TNA, ...KASUS_UAT, ...API, ...KASUS_LAYAR.filter((x) => PUTAR.includes(x.id))]

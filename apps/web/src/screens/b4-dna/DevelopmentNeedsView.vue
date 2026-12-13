@@ -257,6 +257,10 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         <div v-else id="dn-panel-peg" role="tabpanel" aria-labelledby="dn-tab-peg" data-testid="dn-peg">
           <template v-if="employees">
             <p class="el-muted" style="margin:0 0 12px">Apa yang perlu dikembangkan pada setiap {{ job.name }}, berdasarkan kamus kompetensi dan tahap BIA. Klik baris untuk melihat rencana lengkap.</p>
+            <!-- Temuan UAT 10 Des (T1): tanpa Level Program semua pegawai tampil "Belum dinilai"; jelaskan sebabnya, bukan diam -->
+            <UiNote v-if="overview && overview.dictionary.competencyCount > 0 && !overview.dictionary.tool3" tone="warning" style="margin-bottom:12px" data-testid="dn-tanpa-level">
+              Kamus {{ job.name }} belum punya Level Program (Basic, Intermediate, Advanced), jadi tahap pegawai tampil "Belum dinilai". Impor ulang kamus dengan kolom Level Program, lalu sahkan kamus lagi.
+            </UiNote>
             <UiDataTable
               :columns="NEED_COLUMNS" :rows="employees" row-key="id" caption="Kebutuhan pengembangan per pegawai" caption-hidden empty-text="Belum ada pegawai pada jabatan ini."
               :selected-key="plan?.person.id ?? null" @select="(row) => openPlan(String(row.id))"

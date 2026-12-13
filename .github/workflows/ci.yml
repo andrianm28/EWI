@@ -1,7 +1,7 @@
 name: CI
 
 # Gate merge (keputusan P2, 4 Nov): unit + lint + type-check + e2e Playwright di setiap PR.
-# Keputusan user 10 Des: suite regresi penuh (job "regresi": 110 kasus + NFR di stack sementara dari SHA yang sama)
+# Keputusan user 10 Des: suite regresi penuh (job "regresi": 110 kasus + TNA-xx + UAT-xx dari DB kosong + NFR di stack sementara dari SHA yang sama)
 # juga gerbang wajib, termasuk sebelum deploy staging lewat deploy.yml.
 # Push ke main menjalankan CI lewat deploy.yml dan push ke dev lewat deploy-dev.yml (workflow_call),
 # sebagai gate sebelum deploy. Karena itu tidak ada pemicu push di sini.
@@ -136,7 +136,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
-      - name: Suite regresi penuh (110 kasus + NFR)
+      - name: Suite regresi penuh (kasus layar, TNA, UAT 11 Des, NFR)
         run: tests/regresi/jalankan.sh
       - name: Ringkasan
         if: always()

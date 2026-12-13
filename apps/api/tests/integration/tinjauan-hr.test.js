@@ -470,7 +470,12 @@ run('B7 tinjauan HR (Postgres)', () => {
       const list = await request(a).get('/api/ina/actions').set(as('hr'));
       expect(list.status).toBe(200);
       const act = list.body.data.find((x) => x.findingId === f.h);
-      expect(act).toMatchObject({ title: 'Ragu-ragu', category: 'lainnya', status: 'new', involvesIndividual: false, ownerUserId: null, sourceRef: 'Pemahaman SLA' });
+      // keputusan user 10 Des (temuan UAT T7): pemilik awal = atasan langsung karyawan asal temuan
+      expect(act).toMatchObject({ title: 'Ragu-ragu', category: 'lainnya', status: 'new', involvesIndividual: false, ownerUserId: u.spv, sourceRef: 'Pemahaman SLA' });
+      // atasan yang diberi akses langsung melihatnya tanpa HR mengisi Pemilik
+      expect((await request(a).put(`/api/ina/access/${u.spv}`).set(as('hr'))).status).toBe(200);
+      expect((await request(a).get('/api/ina/actions').set(as('spv'))).body.data.map((x) => x.id)).toContain(act.id);
+      await request(a).delete(`/api/ina/access/${u.spv}`).set(as('hr'));
       const [raw] = await db.query('SELECT title FROM ina_actions WHERE id = :id', { replacements: { id: act.id }, type: 'SELECT' });
       expect(raw.title).not.toContain('Ragu-ragu');
       const [fs] = await db.query('SELECT status FROM lna_findings WHERE id = :id', { replacements: { id: f.h }, type: 'SELECT' });
@@ -490,7 +495,7 @@ run('B7 tinjauan HR (Postgres)', () => {
       await db.query('UPDATE lna_findings SET improvement_handoff_at = now(), improvement_handoff_by = :hr WHERE id = :id', { replacements: { id: legacy, hr: u.hr } });
       expect((await handoff(a, [legacy])).body.data).toEqual({ handedOff: [], already: [legacy], skipped: [], actionsCreated: 1 });
       const fixed = (await request(a).get('/api/ina/actions').set(as('hr'))).body.data.filter((x) => x.findingId === legacy);
-      expect(fixed).toEqual([expect.objectContaining({ category: 'sistem', title: 'Akses aplikasi monitoring terbatas' })]);
+      expect(fixed).toEqual([expect.objectContaining({ category: 'sistem', title: 'Akses aplikasi monitoring terbatas', ownerUserId: u.spv })]);
       await db.query('DELETE FROM ina_actions WHERE finding_id = :id', { replacements: { id: legacy } });
       await db.query('DELETE FROM lna_findings WHERE id = :id', { replacements: { id: legacy } });
       await setFlag('ina.dashboard', false);

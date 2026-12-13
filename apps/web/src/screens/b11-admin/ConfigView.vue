@@ -32,7 +32,7 @@ onMounted(load)
 // kamus dari layar ini selalu untuk satu jabatan, dengan sumber DACUM (spek 6.3)
 const dnaOptions = computed(() => ({ jobRoleId: jobRoleId.value, source: 'dacum' }))
 const tnaOptions = computed(() => ({ period: period.value.trim(), source: kpiSource.value }))
-const when = (s: string) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const when = (s: string) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
 const fileLine = (i: LastImport) => `${i.source ? `${SOURCE_LABEL[i.source] ?? i.source} · ` : ''}${i.filename} · ${when(i.uploadedAt)}${i.uploadedByName ? ` · ${i.uploadedByName}` : ''}`
 const LMS_LABEL: Record<string, string> = { elitementor: 'EliteMentor', moodle: 'Moodle' }
 const em = computed(() => summary.value?.integrations.elitementor)

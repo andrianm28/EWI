@@ -89,7 +89,7 @@ const target = (f: ReviewItem) => (f.metricName ? `${f.metricName}: target ${f.t
             <span v-if="f.scoringAgreement === false" class="b7-small">Dua penilaian AI berbeda</span>
             <span v-if="f.reviewStatus !== 'draft'" class="el-muted b7-small b7-end">
               {{ REVIEW_STATUS_LABEL[f.reviewStatus] }}<template v-if="f.reviewedByName"> oleh {{ f.reviewedByName }}</template>
-              <template v-if="f.reviewedAt"> · {{ new Date(f.reviewedAt).toLocaleString('id-ID') }}</template>
+              <template v-if="f.reviewedAt"> · {{ new Date(f.reviewedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) }}</template>
             </span>
           </div>
           <div class="b7-gap-s">{{ f.title }}</div>
