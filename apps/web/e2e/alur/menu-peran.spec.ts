@@ -34,7 +34,7 @@ const MATRIKS: { peran: Peran; grup: string[]; menu: string[] }[] = [
     menu: ['Dashboard tim', 'Wawancara AI', 'Developmental Needs', 'Training Needs', 'Improvement Needs', 'Learning Impact Measurement', 'Career & Promotion'],
   },
   { peran: 'admin', grup: [], menu: ['Pengguna & peran', 'Jabatan & kamus kompetensi', 'Impor data & integrasi'] },
-  { peran: 'super', grup: [], menu: ['Tenant', 'Konfigurasi platform'] },
+  { peran: 'super', grup: [], menu: ['Organisasi', 'Konfigurasi platform'] },
 ]
 
 for (const baris of MATRIKS) {

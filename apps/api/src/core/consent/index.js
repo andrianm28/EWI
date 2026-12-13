@@ -9,6 +9,8 @@
 // apakah hasil pelatihan masih terpakai untuk menilai dampak program; bukan dasar penilaian kinerja individu), menunggu legal.
 // B9 (audit 23 Nov): verifikasi tindakan perbaikan oleh AI memakai draf ina-verifikasi-v1.0 (versi yang sudah dikirim web
 // di apps/web/src/api/ina.ts), menunggu legal. Sebelumnya versi apa pun diterima tanpa dicek.
+// DN-1 (8 Des): wawancara AI DNA memakai dua kunci terpisah agar `dna` (sesi POC /dna/sessions) tetap tertutup:
+// dna_validasi (atasan memvalidasi kamus) dan dna_posisi (karyawan, posisi Basic/Intermediate/Advanced). Draf, menunggu legal.
 // Setiap perubahan isi menaikkan versi; versi lama dihapus dari daftar bila karyawan wajib setuju ulang.
 const CONSENT_VERSIONS = Object.freeze({
   tna: Object.freeze(['tna-consent-id-v1.0']),
@@ -16,6 +18,8 @@ const CONSENT_VERSIONS = Object.freeze({
   cca: Object.freeze(['cca-consent-id-v1.0']),
   lim: Object.freeze(['lim-consent-id-v1.0']),
   ina: Object.freeze(['ina-verifikasi-v1.0']),
+  dna_validasi: Object.freeze(['dna-validasi-consent-id-v1.0']),
+  dna_posisi: Object.freeze(['dna-posisi-consent-id-v1.0']),
 });
 
 // B19 (7.1): persetujuan suara terpisah dari persetujuan utama. teks draf hanya untuk demo dan tenant uji; flag voice.realtime

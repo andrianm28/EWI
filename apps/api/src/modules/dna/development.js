@@ -16,7 +16,9 @@ function mastery(score, target) {
   return target - score === 1 ? 'partial' : 'not_yet';
 }
 
-function advice(stage, focus) {
+function advice(stage, focus, { noTier = false } = {}) {
+  // temuan UAT 10 Des (T1): kamus tanpa Level Program bukan "belum ada asesmen"
+  if (stage === 'not_assessed' && noTier) return 'Kamus jabatan ini belum punya Level Program (Basic, Intermediate, Advanced), jadi tahap belum bisa dihitung.';
   if (stage === 'not_assessed') return 'Belum ada hasil asesmen untuk pegawai ini.';
   if (stage === 'done') return 'Semua modul yang dinilai tercapai. Pertimbangkan peran mentor dan pemetaan ke jenjang karier.';
   const tier = TIER_LABEL[stage];
@@ -59,7 +61,7 @@ function developmentPlan({ competencies, assessments }) {
     total: rows.length,
     untiered,
     focus,
-    advice: advice(stage, focus),
+    advice: advice(stage, focus, { noTier: rows.length === 0 && untiered > 0 }),
     tiers: TIERS.map((tier) => ({ tier, modules: modules.filter((m) => m.tier === tier).map((m) => m.module) })),
   };
 }

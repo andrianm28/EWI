@@ -73,12 +73,12 @@ function firstInWindow(limits, key) {
  */
 function emailLinkRoutes({ users, links, sessions, policy, audit, limits, attempts, queue }) {
   const r = express.Router();
-  const GENERIC = 'Bila email terdaftar di organisasi ini, link masuk sudah dikirim. Periksa kotak masuk Anda.';
+  const GENERIC = 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.';
   const INVALID = 'Link masuk tidak valid, sudah dipakai, atau kedaluwarsa. Minta link baru.';
 
   r.post('/', limitByIp(limits.linkIp, 'link'), wrap(async (req, res) => {
     const { tenant, email } = req.body || {};
-    if (!tenant || !email) throw badRequest('Organisasi dan email wajib diisi');
+    if (!tenant || !email) throw badRequest('Email wajib diisi');
     const slug = String(tenant).trim();
     const user = await users.findByEmail(slug, String(email).trim().toLowerCase());
     // Jawaban sama untuk email terdaftar atau tidak, atau tidak diizinkan (mencegah enumerasi akun), dan dikirim
@@ -122,19 +122,27 @@ function emailLinkRoutes({ users, links, sessions, policy, audit, limits, attemp
   return r;
 }
 
+/**
+ * Kirim undangan masuk ke karyawan (default: yang belum pernah masuk). Dipakai rute HR `/api/invitations` dan rute
+ * Admin `/api/tenant-admin/invitations/pending` (PK-U4). `via` dicatat di audit bila diisi.
+ */
+async function sendPendingInvites(req, { users, links, audit }, { userIds, via } = {}) {
+  const invitees = await users.listInvitees(req.tenantId, userIds ? { userIds } : { pendingOnly: true });
+  const tenantName = users.tenantName ? await users.tenantName(req.tenantId) : null;
+  for (const u of invitees) await links.issue(u, 'invite', { createdBy: req.user.id, tenantName });
+  await audit.record(req, 'create', 'invitation', { count: invitees.length, employeeIds: invitees.map((u) => u.id), ...(via ? { via } : {}) });
+  return { sent: invitees.length };
+}
+
 /** Rute HR (terautentikasi): kirim undangan ke karyawan. */
 function invitationRoutes({ users, links, audit }) {
   const r = express.Router();
   r.post('/', requireRole(ROLES.HR_ADMIN), wrap(async (req, res) => {
     const { userIds } = req.body || {};
     if (userIds !== undefined && (!Array.isArray(userIds) || userIds.length > 5000)) throw badRequest('userIds harus berupa daftar');
-    const invitees = await users.listInvitees(req.tenantId, userIds ? { userIds } : { pendingOnly: true });
-    const tenantName = users.tenantName ? await users.tenantName(req.tenantId) : null;
-    for (const u of invitees) await links.issue(u, 'invite', { createdBy: req.user.id, tenantName });
-    await audit.record(req, 'create', 'invitation', { count: invitees.length, employeeIds: invitees.map((u) => u.id) });
-    res.status(201).json({ data: { sent: invitees.length } });
+    res.status(201).json({ data: await sendPendingInvites(req, { users, links, audit }, { userIds }) });
   }));
   return r;
 }
 
-module.exports = { createEmailLinkService, emailLinkRoutes, invitationRoutes, TTL, RATE };
+module.exports = { createEmailLinkService, emailLinkRoutes, invitationRoutes, sendPendingInvites, TTL, RATE };

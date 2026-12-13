@@ -9,7 +9,7 @@ const { makeConfig, sessionSigner } = require('../helpers');
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 run('Impor file R3-3 (Postgres)', () => {
-  let db; let app; let tenant; let other; const tok = {};
+  let db; let app; let stores; let tenant; let other; const tok = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
 
   /** Unggah file -> batch (dengan saran pemetaan). */
@@ -27,7 +27,7 @@ run('Impor file R3-3 (Postgres)', () => {
   beforeAll(async () => {
     const config = makeConfig();
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
-    const stores = createStores(db);
+    stores = createStores(db);
     app = createApp({ config, stores });
     const tokens = sessionSigner(config, stores.authSessions);
     const slug = `imp-${Date.now()}`;
@@ -172,7 +172,7 @@ run('Impor file R3-3 (Postgres)', () => {
 
     // 6. Kinerja (TNA) dengan tipe nilai BT-26
     up = await upload('tna', 'tna_performance', 'happyfive.csv', csv([
-      'NIK,Jenis,Key Result,Tipe,Goal,Pencapaian,Arah',
+      'NIK,Jenis,Key Result,Tipe,Target,Pencapaian,Arah',
       'E-1001,kpi,Resolusi tiket,persen,90%,"72,5%",',
       'E-1001,sla,Laporan bulanan,tenggat,30/11/2026,2026-11-28,',
       'E-1001,okr,Ikut kelas,biner,,tidak,',
@@ -197,7 +197,7 @@ run('Impor file R3-3 (Postgres)', () => {
 
     // C5 demo 25 Nov: isian Periode kosong, periode dibaca dari kolom berkas; baris tanpa periode tetap ditolak per baris
     up = await upload('tna', 'tna_performance', 'kpi-periode.csv', csv([
-      'NIK,Jenis,Key Result,Goal,Pencapaian,Periode',
+      'NIK,Jenis,Key Result,Target,Pencapaian,Periode',
       'E-1001,kpi,Tiket per jam C5,10,8,2026-10',
       'E-1001,kpi,Tiket per jam C5,10,11,',
     ]));
@@ -210,6 +210,27 @@ run('Impor file R3-3 (Postgres)', () => {
     expect(done.body.data.result).toMatchObject({ imported: 1, rejectedCount: 1 });
     const c5 = (await request(app).get('/api/tna/performance').set(as('hr'))).body.data.filter((p) => p.name === 'Tiket per jam C5');
     expect(c5.map((p) => p.period)).toEqual(['2026-10']);
+
+    // PK-U7 (D2): format sederhana lima kolom (ekspor HappyFive), tanpa Jenis Metrik -> okr, kuartal dinormalkan
+    up = await upload('tna', 'tna_performance', 'happyfive-sederhana.csv', csv([
+      'ID Karyawan,Nama OKR,Target,Realisasi,Periode',
+      'E-1001,OKR sederhana A,100,85,Q1 2026',
+      'E-1001,OKR sederhana B,100,60,Q1 2026',
+      'E-1001,OKR sederhana C,100,90,Q1',
+    ]));
+    id = up.body.data.id;
+    expect(up.body.data.mapping).toMatchObject({ employeeId: 'ID Karyawan', name: 'Nama OKR', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: null });
+    const pvSimple = await request(app).post(`/api/tna/imports/batches/${id}/preview`).set(as('hr')).send({ mapping: up.body.data.mapping, options: {} });
+    expect(pvSimple.status).toBe(200);
+    expect(pvSimple.body.data).toMatchObject({ valid: 2, rejectedCount: 1 });
+    expect(pvSimple.body.data.rejected[0].reason).toMatch(/harus menyertakan tahun/);
+    done = await request(app).post(`/api/tna/imports/batches/${id}/commit`).set(as('hr')).send({ mapping: up.body.data.mapping, options: {} });
+    expect(done.status).toBe(200);
+    expect(done.body.data.result).toMatchObject({ imported: 2, rejectedCount: 1, red: 2 });
+    const simple = (await request(app).get('/api/tna/performance').set(as('hr'))).body.data.filter((p) => p.name.startsWith('OKR sederhana'));
+    expect(simple.map((p) => [p.name, p.metricType, p.period, p.isMet]).sort()).toEqual([
+      ['OKR sederhana A', 'okr', '2026-Q1', false], ['OKR sederhana B', 'okr', '2026-Q1', false],
+    ]);
   });
 
   it('flag dna.development mati: impor kamus berperilaku seperti sebelum B4 (tanpa kolom B4, "Level" = Jenjang, tanpa jenis Job function)', async () => {
@@ -228,6 +249,29 @@ run('Impor file R3-3 (Postgres)', () => {
     expect(bad.status).toBe(400);
   });
 
+  // P-C CP-4 (docs/designs/poc30-pc.md 6.4): kolom opsional Departemen di impor Karyawan
+  it('impor Karyawan mengisi departemen; sel kosong null; kolom tidak ada membiarkan nilai lama; lebih dari 255 karakter ditolak', async () => {
+    const up = await upload('dna', 'employees', 'dept.csv', csv([
+      'ID Karyawan,Nama,Email,Departemen',
+      'D-1,Dewi,dewi@imp.test,Platform & Migration',
+      'D-2,Doni,doni@imp.test,',
+      `D-3,Dina,dina@imp.test,${'x'.repeat(256)}`,
+    ]));
+    expect(up.body.data.mapping).toMatchObject({ department: 'Departemen' });
+    const prev = await request(app).post(`/api/dna/imports/batches/${up.body.data.id}/preview`).set(as('hr')).send({ mapping: up.body.data.mapping });
+    expect(prev.body.data.valid).toBe(2);
+    expect(prev.body.data.rejected).toEqual([expect.objectContaining({ row: 4, reason: 'Departemen maksimal 255 karakter' })]);
+    expect((await request(app).post(`/api/dna/imports/batches/${up.body.data.id}/commit`).set(as('hr')).send({})).status).toBe(200);
+    const [rows] = await db.query(`SELECT employee_id AS "employeeId", department FROM users WHERE employee_id IN ('D-1','D-2') ORDER BY employee_id`);
+    expect(rows).toEqual([{ employeeId: 'D-1', department: 'Platform & Migration' }, { employeeId: 'D-2', department: null }]);
+    // impor ulang tanpa kolom Departemen di berkas membiarkan nilai lama (sel kosong yang dipetakan = null, lihat D-2)
+    const again = await upload('dna', 'employees', 'ulang.csv', csv(['ID Karyawan,Nama,Email', 'D-1,Dewi,dewi@imp.test']));
+    await request(app).post(`/api/dna/imports/batches/${again.body.data.id}/preview`).set(as('hr')).send({ mapping: again.body.data.mapping });
+    expect((await request(app).post(`/api/dna/imports/batches/${again.body.data.id}/commit`).set(as('hr')).send({})).status).toBe(200);
+    const [[d1]] = await db.query(`SELECT department FROM users WHERE employee_id = 'D-1'`);
+    expect(d1.department).toBe('Platform & Migration');
+  });
+
   it('isolasi tenant dan validasi unggahan', async () => {
     const up = await upload('dna', 'employees', 'k.csv', csv(['ID Karyawan,Nama,Email', 'E-9,Nn,nn@imp.test']));
     // R2-3: baris mentah tersimpan terenkripsi
@@ -241,5 +285,135 @@ run('Impor file R3-3 (Postgres)', () => {
     expect((await upload('dna', 'employees', 'k.pdf', Buffer.from('x'))).status).toBe(400);
     expect((await upload('dna', 'tidak_ada', 'k.csv', Buffer.from('a\n1'))).status).toBe(404);
     expect((await request(app).post('/api/dna/imports/employees?filename=a.csv').set(as('hr')).send({ a: 1 })).status).toBe(400);
+  });
+  it('temuan UAT 10 Des: jabatan dari Tambah jabatan dilengkapi jenjang, kamus per jenjang tetap bisa dinilai, Sahkan mencakup kompetensi inti berjabatan, course EliteMentor dari katalog', async () => {
+    const commit = async (sm, kind, name, rows, opts = {}) => {
+      const u = await upload(sm, kind, name, await xlsx(rows));
+      expect(u.status).toBe(201);
+      const pv = await request(app).post(`/api/${sm}/imports/batches/${u.body.data.id}/preview`).set(as('hr')).send(opts);
+      const done = await request(app).post(`/api/${sm}/imports/batches/${u.body.data.id}/commit`).set(as('hr')).send(opts);
+      return { pv: pv.body.data, done: done.body.data, status: done.status };
+    };
+    // T3: jabatan tanpa jenjang (seperti Admin > Tambah jabatan), lalu impor Jenjang & program melengkapinya
+    const [[jr]] = await db.query(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'SD UAT') RETURNING id`, { replacements: { t: tenant.id } });
+    let r = await commit('dna', 'dna_job_levels', 'jenjang.xlsx', [['Job Role', 'Jenjang', 'Urutan', 'Program Wajib'], ['SD UAT', 'Junior', 1, 'basic'], ['SD UAT', 'Senior', 2, 'intermediate']]);
+    expect(r.status).toBe(200);
+    expect(r.done.result).toMatchObject({ imported: 2, jobRoles: 0, jobRolesCompleted: 1 });
+    const role = (await request(app).get('/api/dna/job-roles').set(as('hr'))).body.data.find((x) => x.id === jr.id);
+    expect(role.levels.map((l) => l.name)).toEqual(['Junior', 'Senior']);
+    // jabatan yang sudah berjenjang tetap ditolak
+    r = await commit('dna', 'dna_job_levels', 'jenjang2.xlsx', [['Job Role', 'Jenjang'], ['SD UAT', 'Lead']]);
+    expect(r.pv.rejected[0].reason).toMatch(/sudah punya jenjang/);
+
+    // karyawan berjenjang
+    r = await commit('dna', 'employees', 'k.xlsx', [['ID Karyawan', 'Nama', 'Email', 'Job Role', 'Jenjang'], ['U-1', 'Uji Junior', 'uj@imp.test', 'SD UAT', 'Junior'], ['U-2', 'Uji Senior', 'us@imp.test', 'SD UAT', 'Senior']]);
+    expect(r.done.result.imported).toBe(2);
+    // T4: kamus per jenjang (nama sama Junior dan Senior) + kompetensi inti berjabatan
+    r = await commit('dna', 'dna_competencies', 'kamus.xlsx', [
+      ['Job Role', 'Jenjang', 'Jenis', 'Kompetensi', 'Kode', 'Level Program', 'Skor Minimal'],
+      ['SD UAT', 'Junior', 'jabatan', 'Incident Intake UAT', 'UI-B1', 'basic', 3],
+      ['SD UAT', 'Senior', 'jabatan', 'Incident Intake UAT', 'UI-I1', 'intermediate', 3],
+      ['SD UAT', '', 'inti', 'Etika UAT', '', '', 3],
+      ['', '', 'inti', 'Integritas UAT', '', '', 3],
+    ]);
+    expect(r.done.result.imported).toBe(4);
+    r = await commit('dna', 'dna_results', 'dna.xlsx', [['ID Karyawan', 'Kompetensi', 'Skor'], ['U-1', 'Incident Intake UAT', 2], ['U-2', 'Incident Intake UAT', 1]]);
+    expect(r.pv.rejectedCount).toBe(0);
+    const [jrComp] = await db.query(`SELECT u.employee_id, c.code FROM lna_assessments a JOIN lna_competencies c ON c.id = a.competency_id JOIN users u ON u.id = a.user_id
+                                       WHERE a.tenant_id = :t AND u.employee_id IN ('U-1', 'U-2') ORDER BY u.employee_id`, { replacements: { t: tenant.id } });
+    expect(jrComp).toEqual([{ employee_id: 'U-1', code: 'UI-B1' }, { employee_id: 'U-2', code: 'UI-I1' }]);
+
+    // T2: Sahkan kamus mengesahkan kompetensi inti yang terikat jabatan itu juga
+    const ok = await request(app).post(`/api/dna/job-roles/${jr.id}/dictionary/approve`).set(as('hr'));
+    expect(ok.body.data.approved).toBe(3);
+    const [[left]] = await db.query('SELECT count(*)::int AS n FROM lna_competencies WHERE tenant_id = :t AND job_role_id = :r AND approved_at IS NULL', { replacements: { t: tenant.id, r: jr.id } });
+    expect(left.n).toBe(0);
+    // Dashboard menghitung kompetensi tanpa approved_at (dashboard/index.js): yang tersisa hanya inti tanpa jabatan
+    const sisa = (await stores.dna.listCompetencies(tenant.id)).filter((c) => !c.approvedAt && /UAT$/.test(c.name)).map((c) => c.name);
+    expect(sisa).toEqual(['Integritas UAT']);
+
+    // T5: course LMS elitementor tersimpan dengan sumber elitementor; kode yang sama di Moodle tetap baris terpisah
+    r = await commit('tna', 'catalog_courses', 'katalog.xlsx', [
+      ['Kode Course', 'Judul Course', 'Kompetensi', 'LMS'],
+      ['UI-B1', 'Incident Intake (EM)', 'Incident Intake UAT', 'elitementor'],
+      ['UI-B1', 'Incident Intake (Moodle)', 'Incident Intake UAT', ''],
+    ]);
+    expect(r.done.result).toMatchObject({ courses: 2, created: 2 });
+    const items = await db.query(`SELECT source, title FROM lna_catalog_items WHERE tenant_id = :t AND external_ref = 'UI-B1' ORDER BY source`, { replacements: { t: tenant.id }, type: 'SELECT' });
+    expect(items).toEqual([{ source: 'elitementor', title: 'Incident Intake (EM)' }, { source: 'moodle', title: 'Incident Intake (Moodle)' }]);
+  });
+
+  describe('PK-U4 (U-10): dua penyimpanan bersamaan dan peran lewat impor karyawan', () => {
+    const commit = (sm, bid, body = {}) => request(app).post(`/api/${sm}/imports/batches/${bid}/commit`).set(as('hr')).send(body);
+    const kinerja = (n) => csv(['ID Karyawan,Jenis Metrik,Nama Metrik,Target,Realisasi,Periode', `E-0900,okr,Metrik serentak ${n},90,72,2026-Q3`]);
+
+    it('dua klik Simpan bersamaan pada batch yang sama: satu tersimpan, satu 409, data tidak ganda', async () => {
+      const up = await upload('tna', 'tna_performance', 'serentak.csv', kinerja('A'));
+      expect(up.status).toBe(201);
+      const [a, b] = await Promise.all([commit('tna', up.body.data.id), commit('tna', up.body.data.id)]);
+      expect([a.status, b.status].sort()).toEqual([200, 409]);
+      const [[n]] = await db.query(`SELECT count(*)::int AS n FROM lna_performance_records WHERE tenant_id = :t AND import_batch_id = :b`,
+        { replacements: { t: tenant.id, b: up.body.data.id } });
+      expect(n.n).toBe(1);
+    });
+
+    it('klaim: batch lain jenis allOrNothing yang sedang disimpan membuat simpan kedua 409 IMPORT_BUSY; klaim kedaluwarsa bisa diambil alih dengan pagar', async () => {
+      const up = await upload('tna', 'tna_performance', 'klaim.csv', kinerja('B'));
+      const bid = up.body.data.id;
+      const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
+      // klaim pertama hidup -> klaim kedua pada batch sama gagal (busy)
+      const first = await stores.imports.claim(tenant.id, bid, hr.id);
+      expect(first.ok).toBe(true);
+      expect(await stores.imports.claim(tenant.id, bid, hr.id)).toEqual({ ok: false, reason: 'busy' });
+      expect((await commit('tna', bid)).body.error.code).toBe('IMPORT_BUSY');
+      // klaim dibuat kedaluwarsa (proses mati): pemanggil baru mengambil alih; penulisan akhir pemilik lama ditolak pagar
+      await db.query(`UPDATE import_batches SET claimed_at = claimed_at - interval '20 minutes' WHERE id = :b`, { replacements: { b: bid } });
+      const stale = (await db.query('SELECT claimed_at::text AS c FROM import_batches WHERE id = :b', { replacements: { b: bid }, type: 'SELECT' }))[0].c;
+      const second = await stores.imports.claim(tenant.id, bid, hr.id);
+      expect(second.ok).toBe(true);
+      expect(await stores.imports.markCommitted(tenant.id, bid, hr.id, stale, {})).toBeNull();
+      await stores.imports.release(tenant.id, bid, hr.id, stale); // token lama tidak melepas klaim baru
+      expect((await commit('tna', bid)).body.error.code).toBe('IMPORT_BUSY');
+      await stores.imports.release(tenant.id, bid, hr.id, second.claimedAt);
+      expect((await commit('tna', bid)).status).toBe(200);
+      expect((await commit('tna', bid)).body.error.code).toBe('INVALID_STATE');
+    });
+
+    it('U-10 dua admin, dua batch jenis sama: selama batch pertama diklaim, simpan batch kedua lewat rute 409 IMPORT_BUSY (semua jenis eksklusif)', async () => {
+      const mk = async (name) => (await upload('tna', 'tna_performance', name, kinerja(name))).body.data.id;
+      const [x, y] = [await mk('x.csv'), await mk('y.csv')];
+      const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
+      const cx = await stores.imports.claim(tenant.id, x, hr.id, { exclusive: true });
+      expect(cx.ok).toBe(true);
+      const busy = await commit('tna', y);
+      expect([busy.status, busy.body.error?.code]).toEqual([409, 'IMPORT_BUSY']);
+      const [[n]] = await db.query('SELECT count(*)::int AS n FROM lna_performance_records WHERE tenant_id = :t AND import_batch_id = :b', { replacements: { t: tenant.id, b: y } });
+      expect(n.n).toBe(0);
+      await stores.imports.release(tenant.id, x, hr.id, cx.claimedAt);
+      expect((await commit('tna', y)).status).toBe(200);
+    });
+
+    it('galat validasi setelah klaim melepas klaim (batch bisa disimpan lagi setelah pemetaan diperbaiki)', async () => {
+      const up = await upload('tna', 'tna_performance', 'salah.csv', kinerja('C'));
+      const bid = up.body.data.id;
+      expect((await commit('tna', bid, { mapping: { employeeId: 'Tidak Ada' } })).status).toBe(400);
+      const [[row]] = await db.query('SELECT claimed_by FROM import_batches WHERE id = :b', { replacements: { b: bid } });
+      expect(row.claimed_by).toBeNull();
+      expect((await commit('tna', bid)).status).toBe(200);
+    });
+
+    it('impor karyawan yang mengganti peran: audit user.role dari/ke, dan izin temuan non-training atasan dicabut', async () => {
+      const [[spv]] = await db.query(
+        `INSERT INTO users (tenant_id, email, name, employee_id, role, status) VALUES (:t, 'spvx@imp.test', 'Spv X', 'E-SPVX', 'supervisor', 'active') RETURNING id`,
+        { replacements: { t: tenant.id } });
+      const [[hr]] = await db.query("SELECT id FROM users WHERE email = 'hr@imp.test'");
+      await db.query('INSERT INTO lna_non_training_grants (tenant_id, supervisor_id, granted_by) VALUES (:t, :s, :g)', { replacements: { t: tenant.id, s: spv.id, g: hr.id } });
+      const up = await upload('tna', 'employees', 'karyawan-peran.csv', csv(['ID Karyawan,Nama,Email,Peran', 'E-SPVX,Spv X,spvx@imp.test,karyawan']));
+      expect((await commit('tna', up.body.data.id)).status).toBe(200);
+      const log = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'user.role' ORDER BY id`, { replacements: { t: tenant.id }, type: 'SELECT' });
+      expect(log.at(-1).meta).toMatchObject({ userId: spv.id, employeeId: 'E-SPVX', from: 'supervisor', to: 'learner', via: 'import', batchId: up.body.data.id });
+      const [[g]] = await db.query('SELECT revoked_at FROM lna_non_training_grants WHERE supervisor_id = :s', { replacements: { s: spv.id } });
+      expect(g.revoked_at).not.toBeNull();
+    });
   });
 });

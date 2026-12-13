@@ -48,7 +48,7 @@ test('HR melihat antrean: tenggat, lewat tenggat, dan permintaannya sendiri tanp
   await expect(ani).toContainText('Alasan: Resign')
   await expect(page.getByTestId('dsr-r2')).toContainText('Tarik persetujuan wawancara')
   const sendiri = page.getByTestId('dsr-r3')
-  await expect(sendiri).toContainText('Permintaan Anda sendiri diproses HR lain atau Admin ETA.')
+  await expect(sendiri).toContainText('Permintaan Anda sendiri diproses HR lain atau Admin Platform.')
   await expect(sendiri.getByRole('button')).toHaveCount(0)
 })
 

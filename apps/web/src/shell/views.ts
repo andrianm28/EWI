@@ -6,8 +6,8 @@ export const VIEW_LABEL: Record<ViewKey, string> = {
   hr: 'HR / L&D',
   atasan: 'Atasan',
   karyawan: 'Karyawan',
-  admin: 'Admin Tenant',
-  super: 'Super Admin',
+  admin: 'Admin Organisasi',
+  super: 'Admin Platform',
 }
 
 // Peran API -> tampilan utama. Peran yang tidak dikenal jatuh ke karyawan (hak paling sempit).

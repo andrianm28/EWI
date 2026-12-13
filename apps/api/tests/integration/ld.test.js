@@ -238,6 +238,9 @@ run('Learning Delivery (Postgres)', () => {
     expect(mailer.sent[0].text).toContain('konfirmasi kehadiran');
     expect(mailer.sent[0].text).toContain('Ruang Elang');
     expect((await audits('ld.reminder')).pop().meta).toMatchObject({ trainingId: id, kind: 'confirm', sent: 2 });
+    // P-D LD-4: sudah diminta konfirmasi dalam 24 jam, saran tidak muncul lagi (lastRemindedAt dari listTrainings)
+    const after = (await get('/dashboard')).body.data;
+    expect(after.actions.map((x) => x.key)).not.toContain(`confirm:${id}`);
   });
 
   it('LMS: course dengan status peserta menjadi pelatihan online yang hanya-baca', async () => {

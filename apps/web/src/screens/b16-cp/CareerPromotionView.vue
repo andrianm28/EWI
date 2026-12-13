@@ -5,7 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiSegmented, UiTabs, type ChipTone, type UiColumn } from '@/ui'
-import { cpApi, TIER_LABEL, type Action, type CareerMap, type CareerStatus, type DecisionRow, type Evidence, type MapRow, type Paths } from './api'
+import { cpApi, TIER_LABEL, type Action, type CareerMap, type CareerStatus, type DecisionRow, type Evidence, type MapRow, type Paths, type ReinterviewVerdict } from './api'
 
 type Tone = ChipTone
 const session = useSessionStore()
@@ -47,8 +47,8 @@ function statusText(s: CareerStatus, next: { name: string } | null): string {
     case 'top_level': return 'Jenjang tertinggi'
     case 'next_no_requirement': return 'Jenjang berikutnya belum punya syarat program'
     case 'eligible': return `Memenuhi syarat ${next?.name ?? ''}`.trim()
-    case 'program_passed_okr_low': return `Program lulus, OKR belum ${okrMin.value}%`
-    case 'program_passed_no_okr': return 'Program lulus, data OKR belum ada'
+    case 'program_passed_okr_low': return `Program lulus, kinerja belum ${okrMin.value}%`
+    case 'program_passed_no_okr': return 'Program lulus, data kinerja belum ada'
     default: return next ? `Menuju ${next.name}` : 'Menuju jenjang berikutnya'
   }
 }
@@ -58,9 +58,9 @@ function statusSub(r: Pick<MapRow, 'status' | 'programs' | 'okr' | 'level' | 'ne
   const firstMissing = r.programs.find((p) => !p.passed)
   switch (r.status) {
     case 'below_current': return firstMissing ? `Perlu lulus ${TIER_LABEL[firstMissing.tier]}` : ''
-    case 'eligible': return 'Program dan OKR terpenuhi; menunggu keputusan'
-    case 'program_passed_okr_low': return r.okr ? `OKR saat ini ${fmtPct(r.okr.achievement)}` : ''
-    case 'program_passed_no_okr': return 'OKR belum ada'
+    case 'eligible': return 'Program dan kinerja terpenuhi; menunggu keputusan'
+    case 'program_passed_okr_low': return r.okr ? `Kinerja saat ini ${fmtPct(r.okr.achievement)}` : ''
+    case 'program_passed_no_okr': return 'Kinerja belum ada'
     case 'top_level': return r.level?.name ?? ''
     case 'on_track': return r.nextLevel?.requiredProgramTier ? `Perlu lulus ${TIER_LABEL[r.nextLevel.requiredProgramTier]}` : ''
     default: return ''
@@ -110,30 +110,32 @@ onMounted(async () => { await loadMap(); loading.value = false })
 watch(tab, loadTab)
 watch(selected, loadEvidence)
 
+// CP-7 (P-C): copy retensi LIM (RETENTION) dan mockup M:1632
+const REINTERVIEW_TEXT: Record<ReinterviewVerdict, string> = { confirmed: 'Terkonfirmasi', retention_drop: 'Perlu penguatan', missing: 'Data belum lengkap' }
 const MAP_COLUMNS: UiColumn[] = [
-  { key: 'name', label: 'Karyawan', sortable: true }, { key: 'division', label: 'Divisi', sortable: true },
+  { key: 'name', label: 'Karyawan', sortable: true }, { key: 'division', label: 'Divisi · Departemen', sortable: true },
   { key: 'level', label: 'Jabatan', sortValue: (r) => (r as unknown as MapRow).level?.name }, { key: 'programs', label: 'Program kompetensi' },
   { key: 'status', label: 'Status jenjang', sortable: true },
 ]
 /** CP-9: syarat seperti mockup. */
 function reqText(r: DecisionRow): string {
   const okr = r.requirement.okr
-  if (!okr) return 'Program lulus · OKR belum ada'
-  return okr.met ? 'Program dan OKR terpenuhi' : `OKR ${fmtPct(okr.achievement)} < ${okr.min}%`
+  if (!okr) return 'Program lulus · kinerja belum ada'
+  return okr.met ? 'Program dan kinerja terpenuhi' : `Kinerja ${fmtPct(okr.achievement)} < ${okr.min}%`
 }
 const DEC_COLUMNS: UiColumn[] = [
-  { key: 'employee', label: 'Karyawan' }, { key: 'move', label: 'Usulan jenjang' }, { key: 'req', label: 'Syarat (program + OKR)' },
+  { key: 'employee', label: 'Karyawan' }, { key: 'move', label: 'Usulan jenjang' }, { key: 'req', label: 'Syarat (program + kinerja)' },
   { key: 'supervisor', label: 'Atasan' }, { key: 'hr', label: 'HR' }, { key: 'actions', label: 'Tindakan' },
 ]
 const decisionRows = computed(() => (decisions.value ?? []).map((d) => ({ ...d, id: d.employee.id })))
-const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
 // C2: pembulatan tampilan tidak boleh menyeberangi ambang (79,5 tampil 79%, bukan 80%)
 const fmtPct = (n: number) => { const r = Math.round(n); return `${r >= okrMin.value && n < okrMin.value ? Math.floor(n) : r}%` }
 const decNote = computed(() => (role.value === 'supervisor'
   ? 'Anda memberi rekomendasi. Keputusan akhir ada di HR.'
-  : 'HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan OKR) tidak otomatis disetujui.'))
+  : 'HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan kinerja) tidak otomatis disetujui.'))
 const FLOW = computed(() => [
-  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: lulus program tingkat berikutnya dan OKR ≥ ${okrMin.value}%.` },
+  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: lulus program tingkat berikutnya dan kinerja ≥ ${okrMin.value}%.` },
   { who: 'Atasan', tone: 'review' as Tone, t: 'Menilai kesiapan di pekerjaan dan memberi rekomendasi: setuju atau tunda.' },
   { who: 'HR', tone: 'review' as Tone, t: 'Meninjau rekomendasi, bukti, dan formasi, lalu memutuskan.' },
   { who: 'Hasil', tone: 'success' as Tone, t: 'Keputusan dicatat. Kenaikan jabatan berlaku setelah ada surat keputusan.' },
@@ -144,7 +146,7 @@ function ruleFor(i: number): string {
   const next = levels[i + 1]
   if (!next) return 'Jenjang tertinggi pada jalur ini.'
   if (!next.requiredProgramTier) return `Naik ke ${next.name}: syarat program belum ditetapkan.`
-  return `Naik ke ${next.name}: lulus program ${TIER_LABEL[next.requiredProgramTier]} dan OKR ≥ ${okrMin.value}%, lalu disetujui atasan dan HR.`
+  return `Naik ke ${next.name}: lulus program ${TIER_LABEL[next.requiredProgramTier]} dan kinerja ≥ ${okrMin.value}%, lalu disetujui atasan dan HR.`
 }
 </script>
 
@@ -152,9 +154,9 @@ function ruleFor(i: number): string {
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Career & Promotion' }]" />
     <h1 class="el-h1">Career &amp; Promotion</h1>
-    <p class="el-muted" style="margin:0 0 4px">Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian OKR. {{ scopeText }}</p>
+    <p class="el-muted" style="margin:0 0 4px">Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA). {{ scopeText }}</p>
     <UiNote tone="warning" style="margin:12px 0">
-      <b>Lulus program bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: lulus program jenjang berikutnya dan OKR memenuhi ambang (≥ {{ okrMin }}%).
+      <b>Lulus program bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: lulus program jenjang berikutnya dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
       Itu pun baru syarat; kenaikan jabatan tetap keputusan atasan dan HR.
     </UiNote>
     <UiErrorSummary v-if="error" :errors="[{ message: error }]" style="margin-bottom:16px" />
@@ -167,7 +169,7 @@ function ruleFor(i: number): string {
         <template v-if="map">
           <div class="el-grid el-grid-4">
             <UiKpiCard label="Karyawan" :value="map.kpi.employees" :note="`${map.kpi.divisions} divisi`" />
-            <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`program dan OKR ≥ ${map.okrMin}%; belum keputusan`" />
+            <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`program dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
             <UiKpiCard label="Menunggu keputusan" :value="map.kpi.awaitingDecision" note="atasan atau HR" />
             <UiKpiCard label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
           </div>
@@ -178,7 +180,7 @@ function ruleFor(i: number): string {
           <UiDataTable :columns="MAP_COLUMNS" :rows="people" row-key="id" caption="Karyawan dan status jenjang" caption-hidden empty-text="Belum ada karyawan.">
             <!-- CP-4 / K-P7-3: baris dipilih lewat tombol nama (keyboard), baris terpilih disorot -->
             <template #cell-name="{ row }"><button type="button" class="cp-pick" :aria-current="row.id === selected ? 'true' : undefined" :aria-label="`Pilih ${row.name ?? ''}`" @click="selected = String(row.id)">{{ row.name ?? '(tanpa nama)' }}</button><div class="el-muted" style="font-size:12px">{{ row.jobRoleName ?? 'Tanpa jabatan' }}</div></template>
-            <template #cell-division="{ value }">{{ value ?? 'Tanpa divisi' }}</template>
+            <template #cell-division="{ row }">{{ row.division ?? 'Tanpa divisi' }}<div v-if="row.department" class="el-muted" style="font-size:12px">{{ row.department }}</div></template>
             <template #cell-level="{ row }"><UiChip v-if="row.level" tone="training">{{ row.level.name }}</UiChip><span v-else class="el-muted">–</span></template>
             <template #cell-programs="{ row }">
               <UiChip v-if="!row.programs.length">Belum ada kamus</UiChip>
@@ -194,17 +196,17 @@ function ruleFor(i: number): string {
             <div class="cp-between">
               <div>
                 <h2 class="el-h3" style="margin:0">Bukti untuk {{ evidence.person.name ?? '(tanpa nama)' }}</h2>
-                <div class="el-muted">{{ [evidence.person.division, evidence.person.jobRoleName, evidence.person.level?.name].filter(Boolean).join(' · ') }}</div>
+                <div class="el-muted">{{ [evidence.person.division, evidence.person.department, evidence.person.jobRoleName, evidence.person.level?.name].filter(Boolean).join(' · ') }}</div>
               </div>
               <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel) }}</UiChip>
             </div>
             <div class="el-grid el-grid-4" style="margin-top:12px">
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>
-              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Pencapaian OKR (syarat ≥ {{ evidence.okr?.min ?? okrMin }}%)</span><b>{{ evidence.okr ? `${fmtPct(evidence.okr.achievement)} · ${evidence.okr.met ? 'terpenuhi' : 'belum'}` : 'Belum ada data' }}</b><span v-if="evidence.okr?.period" class="el-muted" style="font-size:12px">Periode {{ evidence.okr.period }}</span></div>
-              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>Belum tersedia</b></div>
+              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Pencapaian kinerja (syarat ≥ {{ evidence.okr?.min ?? okrMin }}%)</span><b>{{ evidence.okr ? `${fmtPct(evidence.okr.achievement)} · ${evidence.okr.met ? 'terpenuhi' : 'belum'}` : 'Belum ada data' }}</b><span v-if="evidence.okr?.period" class="el-muted" style="font-size:12px">Periode {{ evidence.okr.period }}</span></div>
+              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Review atasan</span><b>{{ evidence.supervisorRecommendation ? `${decisionText[evidence.supervisorRecommendation.decision]} oleh ${evidence.supervisorRecommendation.byName ?? 'atasan'}` : 'Belum ada' }}</b></div>
             </div>
-            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan OKR ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
+            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
           </UiCard>
         </template>
       </div>
@@ -239,7 +241,7 @@ function ruleFor(i: number): string {
           <UiNote tone="info" style="margin-bottom:12px">{{ decNote }}</UiNote>
           <p v-if="done" role="status" class="el-muted">{{ done }}</p>
           <UiDataTable :columns="DEC_COLUMNS" :rows="decisionRows" row-key="id" caption="Keputusan promosi" caption-hidden empty-text="Belum ada karyawan yang memenuhi syarat kompetensi.">
-            <template #cell-employee="{ row }"><span style="font-weight:500">{{ row.employee.name ?? '(tanpa nama)' }}</span><div class="el-muted" style="font-size:12px">{{ row.employee.division ?? 'Tanpa divisi' }}</div></template>
+            <template #cell-employee="{ row }"><span style="font-weight:500">{{ row.employee.name ?? '(tanpa nama)' }}</span><div class="el-muted" style="font-size:12px">{{ [row.employee.division ?? 'Tanpa divisi', row.employee.department].filter(Boolean).join(' · ') }}</div></template>
             <template #cell-move="{ row }">{{ row.fromLevel?.name }} → {{ row.toLevel?.name }}</template>
             <template #cell-req="{ row }">
               <UiChip :tone="row.eligible ? 'success' : 'review'">{{ reqText(row as unknown as DecisionRow) }}</UiChip>

@@ -19,6 +19,8 @@ module.exports = {
   label: 'Data karyawan & posisi',
   description: 'Daftar karyawan peserta, atasan langsung, job role, dan jenjang. Untuk DNA, impor Jenjang & program lebih dulu agar job role dikenali.',
   submodules: ['dna', 'tna', 'cca'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   fields: [
     { key: 'employeeId', header: 'ID Karyawan', required: true, aliases: ['nik', 'nip', 'employee id', 'id pegawai', 'no karyawan'], example: 'E-1001' },
     { key: 'name', header: 'Nama', required: true, aliases: ['nama karyawan', 'nama lengkap', 'name', 'full name'], example: 'Dimas Pratama' },
@@ -27,6 +29,8 @@ module.exports = {
     { key: 'supervisorEmployeeId', header: 'ID Atasan', aliases: ['id atasan langsung', 'nik atasan', 'supervisor id'], example: 'E-0900', help: 'ID Karyawan atasan langsung (boleh ada di file yang sama).' },
     { key: 'jobRole', header: 'Job Role', aliases: ['jabatan', 'posisi', 'job role', 'role pekerjaan'], example: 'Service Delivery L1', help: 'Nama job role persis seperti di template Jenjang & program.' },
     { key: 'careerLevel', header: 'Jenjang', aliases: ['level', 'grade', 'jenjang karier'], example: 'Junior' },
+    // P-C CP-4: departemen melekat pada karyawan; kolom tidak ada di berkas = nilai lama dibiarkan, sel kosong = dikosongkan
+    { key: 'department', header: 'Departemen', aliases: ['department', 'dept'], example: 'Platform & Migration' },
   ],
   async context({ stores, tenantId, rows }) {
     const ids = rows.map((r) => v.text(r.employeeId)).filter(Boolean);
@@ -63,18 +67,31 @@ module.exports = {
         careerLevelId = lvl.id;
       }
     } else if (!v.blank(row.careerLevel)) return { error: 'Jenjang butuh Job Role' };
+    let department;
+    if (Object.prototype.hasOwnProperty.call(row, 'department')) {
+      department = v.text(row.department) || null;
+      if (department && department.length > 255) return { error: 'Departemen maksimal 255 karakter' };
+    }
     ctx.seenIds.add(employeeId); ctx.seenEmails.add(email);
     const previousEmail = current && current.email && current.email !== email ? current.email : null;
-    return { value: { id: current ? current.id : null, employeeId, name, email, previousEmail, role, supervisorEmployeeId: sup || null, jobRoleId, careerLevelId } };
+    return { value: { id: current ? current.id : null, employeeId, name, email, previousEmail, previousRole: current ? current.role : null, role, supervisorEmployeeId: sup || null, jobRoleId, careerLevelId, department } };
   },
-  async commit({ stores, tenantId, values, batchId, audit }) {
+  async commit({ stores, tenantId, values, batchId, audit, user }) {
     const changes = values.filter((x) => x.id && x.previousEmail);
-    // fail closed (R2-2): tanpa jejak audit, email tidak boleh berubah
-    if (changes.length && !audit) throw new Error('Perubahan email lewat impor wajib dicatat di audit (PD-19 butir 7)');
+    // PK-U4 (B11 4.3 / CD-8): perubahan peran lewat berkas dicatat dan mencabut izin non-training atasan lama
+    const roleChanges = values.filter((x) => x.id && x.previousRole && x.previousRole !== x.role);
+    // fail closed (R2-2): tanpa jejak audit, email dan peran tidak boleh berubah
+    if ((changes.length || roleChanges.length) && !audit) throw new Error('Perubahan email/peran lewat impor wajib dicatat di audit (PD-19 butir 7)');
     const result = await stores.people.importEmployees(tenantId, values);
     for (const c of changes) {
       await audit.record('update', 'user.email', { userId: c.id, employeeId: c.employeeId, from: c.previousEmail, to: c.email, via: 'import', batchId });
     }
-    return { ...result, emailsChanged: changes.length };
+    for (const c of roleChanges) {
+      await audit.record('update', 'user.role', { userId: c.id, employeeId: c.employeeId, from: c.previousRole, to: c.role, via: 'import', batchId });
+      if (c.previousRole === 'supervisor' && stores.tna && await stores.tna.revokeNonTraining(tenantId, c.id, user ? user.id : null)) {
+        await audit.record('delete', 'tna.non_training_access', { supervisorId: c.id, via: 'import', reason: 'role_changed', batchId });
+      }
+    }
+    return { ...result, emailsChanged: changes.length, rolesChanged: roleChanges.length };
   },
 };

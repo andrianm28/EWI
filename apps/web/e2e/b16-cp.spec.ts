@@ -59,10 +59,10 @@ test('HR: peta per divisi, bukti, jalur jenjang, dan keputusan menunggu atasan',
   const map = page.getByTestId('cp-map')
   await expect(map).toContainText('Memenuhi syarat Senior')
   await expect(map).toContainText('Belum memenuhi kompetensi jabatan')
-  await expect(map).toContainText('Program lulus, OKR belum 80%')
-  await expect(map).toContainText('OKR saat ini 79%') // pembulatan tidak menyeberangi ambang
+  await expect(map).toContainText('Program lulus, kinerja belum 80%')
+  await expect(map).toContainText('Kinerja saat ini 79%') // pembulatan tidak menyeberangi ambang
   await expect(page.getByTestId('cp-evidence')).toContainText('Bukti untuk Ani')
-  await expect(page.getByTestId('cp-evidence')).toContainText('Pencapaian OKR (syarat ≥ 80%)')
+  await expect(page.getByTestId('cp-evidence')).toContainText('Pencapaian kinerja (syarat ≥ 80%)')
   await expect(page.getByTestId('cp-evidence')).toContainText('93% · terpenuhi')
   await page.getByRole('group', { name: 'Divisi' }).getByRole('button', { name: 'Sales' }).click()
   await expect(map.getByRole('table')).not.toContainText('Ani')
@@ -71,7 +71,7 @@ test('HR: peta per divisi, bukti, jalur jenjang, dan keputusan menunggu atasan',
 
   await page.getByRole('tab', { name: 'Jalur jenjang' }).click()
   await expect(page.getByTestId('cp-path')).toContainText('lulus program Basic (4 modul)')
-  await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: lulus program Intermediate dan OKR ≥ 80%')
+  await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: lulus program Intermediate dan kinerja ≥ 80%')
   await expect(page.getByTestId('cp-path')).toContainText('Jenjang tertinggi pada jalur ini.')
   await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
   await expect(page.getByTestId('cp-dec')).toContainText('Junior → Senior')
@@ -151,7 +151,7 @@ test('P7 CP-1..9: copy mockup, label Divisi, baris dipilih lewat nama, chip stat
   await page.goto('/cp')
   await expect(page.getByText('Seluruh divisi dan departemen.')).toBeVisible()
   await expect(page.getByText('Memenuhi syarat jenjang berikutnya')).toBeVisible()
-  await expect(page.getByText('program dan OKR ≥ 80%; belum keputusan')).toBeVisible()
+  await expect(page.getByText('program dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
   await expect(page.getByText('Belum memenuhi kompetensi jabatan', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('perlu lulus program tingkat jabatannya')).toBeVisible()
   await expect(page.getByTestId('cp-map').getByText('Divisi:', { exact: true })).toBeVisible()
@@ -160,8 +160,8 @@ test('P7 CP-1..9: copy mockup, label Divisi, baris dipilih lewat nama, chip stat
   const dedi = table.getByRole('row').filter({ hasText: 'Dedi' })
   await expect(dedi.locator('.el-chip', { hasText: 'Menuju Senior' })).toHaveClass(/el-chip--review/)
   await expect(dedi).toContainText('Perlu lulus Intermediate')
-  await expect(table.getByRole('row').filter({ hasText: 'Ani' })).toContainText('Program dan OKR terpenuhi; menunggu keputusan')
-  await expect(table.getByRole('row').filter({ hasText: 'Cici' })).toContainText('OKR saat ini 79%')
+  await expect(table.getByRole('row').filter({ hasText: 'Ani' })).toContainText('Program dan kinerja terpenuhi; menunggu keputusan')
+  await expect(table.getByRole('row').filter({ hasText: 'Cici' })).toContainText('Kinerja saat ini 79%')
   await expect(table.getByRole('row').filter({ hasText: 'Budi' })).toContainText('Perlu lulus Basic')
   await expect(table.locator('.el-chip .el-icon')).toHaveCount(0)
   await page.getByRole('button', { name: 'Pilih Dedi' }).click()
@@ -169,6 +169,64 @@ test('P7 CP-1..9: copy mockup, label Divisi, baris dipilih lewat nama, chip stat
   await expect(page.getByTestId('cp-evidence')).toContainText('Bukti untuk Dedi')
   await expect(page.getByTestId('cp-evidence')).toContainText('AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.')
   await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
-  await expect(page.getByTestId('cp-dec')).toContainText('HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan OKR) tidak otomatis disetujui.')
-  await expect(page.getByTestId('cp-dec')).toContainText('Program dan OKR terpenuhi')
+  await expect(page.getByTestId('cp-dec')).toContainText('HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan kinerja) tidak otomatis disetujui.')
+  await expect(page.getByTestId('cp-dec')).toContainText('Program dan kinerja terpenuhi')
+})
+
+// P-C C4 (docs/designs/poc30-pc.md 6.4): CP-4/CP-9 departemen di peta, bukti, dan Keputusan; CP-7 wawancara ulang dari LIM
+test('P-C CP-4/7/9: kolom Divisi · Departemen, sub departemen di bukti dan Keputusan, verdict wawancara ulang', async ({ page }) => {
+  const m = { ...MAP, employees: MAP.employees.map((e) => ({ ...e, department: e.id === 'e1' ? 'Platform' : null })) }
+  const reinterview: Record<string, unknown> = { e1: { verdict: 'retention_drop', completedAt: '2026-11-20T03:00:00Z' }, e2: null, e3: { verdict: 'confirmed', completedAt: '2026-11-21T03:00:00Z' } }
+  await mockCp(page, [decision({ employee: { id: 'e1', name: 'Ani', division: 'IT', department: 'Platform', jobRoleName: 'Engineer' } }),
+    decision({ employee: { id: 'e3', name: 'Cici', division: null, department: 'Penjualan', jobRoleName: 'Account' } })])
+  await mockApi(page, (req) => {
+    if (cocok(req, 'GET /dna/career/map')) return { json: { data: m } }
+    const ev = cocok(req, 'GET /dna/career/employees/:id/evidence')
+    if (ev) {
+      const p = m.employees.find((e) => e.id === ev.id)!
+      return { json: { data: { person: { id: p.id, name: p.name, division: p.division, department: p.department, jobRoleName: p.jobRoleName, level: p.level }, status: p.status, nextLevel: p.nextLevel,
+        programsPassed: [], okr: null, reinterview: reinterview[p.id], supervisorRecommendation: null } } }
+    }
+    return undefined
+  })
+  await loginSebagai(page, 'hr', B16)
+  await page.goto('/cp')
+  const table = page.getByTestId('cp-map').getByRole('table')
+  await expect(table.getByRole('columnheader', { name: 'Divisi · Departemen' })).toBeVisible()
+  const ani = table.getByRole('row').filter({ hasText: 'Ani' })
+  await expect(ani.getByRole('cell').nth(1)).toHaveText(/^\s*IT\s*Platform\s*$/)
+  await expect(table.getByRole('row').filter({ hasText: 'Budi' }).getByRole('cell').nth(1)).toHaveText(/^\s*IT\s*$/)
+
+  const bukti = page.getByTestId('cp-evidence')
+  await page.getByRole('button', { name: 'Pilih Ani' }).click()
+  await expect(bukti).toContainText('IT · Platform · Engineer · Junior')
+  const ulang = bukti.locator('.cp-mod').filter({ hasText: 'Wawancara ulang AI' })
+  await expect(ulang.locator('b')).toHaveText('Perlu penguatan')
+  await page.getByRole('button', { name: 'Pilih Budi' }).click()
+  await expect(ulang.locator('b')).toHaveText('Belum ada')
+  await page.getByRole('button', { name: 'Pilih Cici' }).click()
+  await expect(ulang.locator('b')).toHaveText('Terkonfirmasi')
+  reinterview.e2 = { verdict: 'missing', completedAt: '2026-11-22T03:00:00Z' }
+  await page.getByRole('button', { name: 'Pilih Budi' }).click()
+  await expect(ulang.locator('b')).toHaveText('Data belum lengkap')
+
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  const dec = page.getByTestId('cp-dec').getByRole('table')
+  await expect(dec.getByRole('row').filter({ hasText: 'Ani' })).toContainText('IT · Platform')
+  await expect(dec.getByRole('row').filter({ hasText: 'Cici' })).toContainText('Tanpa divisi · Penjualan')
+})
+
+// Regresi 8 Des T-07 (NFR-01): /cp melebar 441 px di 390 px setelah kolom Divisi · Departemen (#70 C4).
+test('NFR-01: Career & Promotion HR tidak melebar di ponsel 390 px; tabel bergulir di wadahnya', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockCp(page, [decision({ actions: ['recommend', 'hold'], blockedReason: null })])
+  await loginSebagai(page, 'hr', B16)
+  await page.goto('/cp')
+  await expect(page.getByTestId('cp-map')).toBeVisible()
+  const muat = () => page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+  expect(await muat()).toBe(true)
+  for (const tab of await page.getByRole('tab').all()) {
+    await tab.click()
+    expect(await muat(), `tab ${await tab.textContent()}`).toBe(true)
+  }
 })

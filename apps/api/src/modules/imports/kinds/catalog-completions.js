@@ -15,6 +15,8 @@ module.exports = {
   label: 'Status lulus course',
   description: 'Status penyelesaian course katalog per karyawan. Course yang lulus menutup rencana training terkait.',
   submodules: ['tna', 'dna'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   fields: [
     ...EMPLOYEE_FIELDS,
     { key: 'courseRef', header: 'Kode Course', required: true, aliases: ['id course', 'course id', 'shortname', 'short name', 'kode', 'kode kursus'], example: 'SDL1-101', help: 'Kode Course seperti di template Katalog course.' },

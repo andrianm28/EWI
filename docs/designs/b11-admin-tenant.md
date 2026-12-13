@@ -157,8 +157,12 @@ Audit: `create`/`update` resource `tenant_admin.job_role`.
 
 | Method + path | Jawaban |
 | --- | --- |
-| `GET /imports/summary` | `{ data: { competencyModel: [...], performance: [...], integrations: {...} } }` |
-| `/imports/dna/...` dan `/imports/tna/...` | Router impor yang sudah ada (`importRouter`), dengan gerbang Admin Tenant dan **hanya** jenis `dna_competencies` (di `dna`) dan `tna_performance` (di `tna`) |
+| `GET /imports/summary` | `{ data: { competencyModel: [...], performance: [...], integrations: {...}, steps: [...] } }` (`steps` sejak PK-U4) |
+| `/imports/{dna,tna,li,cca,lim}/...` | Router impor yang sudah ada (`importRouter`), dengan gerbang Admin Tenant dan **semua** jenis area itu sejak PK-U4 (sebelumnya hanya `dna_competencies` dan `tna_performance`) |
+| `GET /imports/choices`, `POST /invitations/pending` | Sejak PK-U4: daftar proyek/program/rencana untuk isian impor, dan undangan masuk yang pindah dari halaman HR |
+
+> PK-U4 (11 Des 2026, keputusan D4): semua impor pindah ke layar ini. Rincian, urutan langkah, klaim simpan, dan aturan
+> Super Admin (hanya jenis `configData`) ada di `docs/designs/pk-u4-impor-di-admin.md`; bagian ini tidak diulang di sana.
 
 `competencyModel`: satu baris per jabatan, `{ jobRoleId, jobRoleName, competencyCount, status: 'terimpor' | 'belum', lastImport: { batchId, filename, source, uploadedAt, uploadedByName, imported } | null }`.
 
@@ -205,7 +209,7 @@ Data individu: admin tenant tidak membaca hasil individu (`dna_results` tidak di
 
 ## 7. Perubahan web
 
-Dibangun di atas kontrak B0 (PR #18). Layar di `apps/web/src/screens/b11-admin/`: `UsersView.vue` (Pengguna & peran), `JobsView.vue` (Jabatan & kamus kompetensi), `ConfigView.vue` (Impor data & integrasi), `AdminNav.vue` (tab antar layar), dan `ImportFlow.vue` (alur unggah → petakan → periksa → simpan, khusus Admin Tenant; `ImportPanel.vue` HR tidak dipakai karena memanggil rute HR). Rute di `routes.ts`: nama `users`, `jobs`, `cfg` di `/admin/pengguna`, `/admin/jabatan`, `/admin/impor`, meta `flag: 'admin.tenant'`, `views: ['admin', 'super']` (`hr` dicabut 24 Nov). Menu memakai `routeOpen()` dari B0, jadi butir hanya tampil bila rute bisa dibuka. Butir menu `users`/`jobs`/`cfg` hanya untuk tampilan `admin` (peran `tenant_admin`), jadi **sebelum B2 tidak ada akun yang melihat butir menunya**; HR dan Super Admin membuka layar lewat alamatnya. Disengaja agar menu HR tetap sama dengan mockup. API klien `apps/web/src/api/tenantAdmin.ts`.
+Dibangun di atas kontrak B0 (PR #18). Layar di `apps/web/src/screens/b11-admin/`: `UsersView.vue` (Pengguna & peran), `JobsView.vue` (Jabatan & kamus kompetensi), `ConfigView.vue` (Impor data & integrasi), `AdminNav.vue` (tab antar layar), dan `ImportFlow.vue` (alur unggah → petakan → periksa → simpan, khusus Admin Tenant). Sejak PK-U4 `ImportPanel.vue` HR dihapus; langkah impor dirender `ImportStepBlock.vue` per jenis dan halaman HR memakai `components/KelolaDataAdmin.vue`. Rute di `routes.ts`: nama `users`, `jobs`, `cfg` di `/admin/pengguna`, `/admin/jabatan`, `/admin/impor`, meta `flag: 'admin.tenant'`, `views: ['admin', 'super']` (`hr` dicabut 24 Nov). Menu memakai `routeOpen()` dari B0, jadi butir hanya tampil bila rute bisa dibuka. Butir menu `users`/`jobs`/`cfg` hanya untuk tampilan `admin` (peran `tenant_admin`), jadi **sebelum B2 tidak ada akun yang melihat butir menunya**; HR dan Super Admin membuka layar lewat alamatnya. Disengaja agar menu HR tetap sama dengan mockup. API klien `apps/web/src/api/tenantAdmin.ts`.
 
 Detail tampilan (hasil code review):
 

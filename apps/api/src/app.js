@@ -50,6 +50,7 @@ const { createSettingsView } = require('./modules/platform/settings-view');
 const { platformRouter } = require('./modules/platform/routes');
 const { createPlatformLog } = require('./core/platform-log');
 const { requireRole, denyEmployeeContent, ROLES } = require('./core/rbac');
+const { createDnaScoring } = require('./modules/dna/interview');
 const SUBMODULE_MODULES = ['cca', 'dna', 'tna', 'ina', 'li', 'ld', 'lim'].map((k) => require(`./modules/${k}`));
 
 /**
@@ -91,11 +92,13 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   const deps = {
     stores,
     flags,
+    // P-C CP-7: modul yang memeriksa modul lain (submoduleActive), mis. bukti promosi membaca LIM
+    entitlements,
     audit,
     settings,
     ai: ai || createAiProvider(config.ai || config.aiProvider),
     aiConfig: config.ai || {},
-    catalog: catalog || createCatalogService({ elitementor: elitementorAdapter(), moodle: moodleAdapter(stores.catalog) }),
+    catalog: catalog || createCatalogService({ elitementor: elitementorAdapter(stores.catalog), moodle: moodleAdapter(stores.catalog) }),
     // B14: dokumentasi pelatihan. null = EWI_UPLOAD_DIR belum diisi, unggah menjawab 501.
     storage: storage === undefined ? createStorage(config.uploads || {}) : storage,
     mailer: mail,
@@ -116,6 +119,9 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   // PK-14: analisis wawancara berjalan di latar. app.locals.analysis dipakai server (penyapu) dan test (drain).
   deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig });
   app.locals.analysis = deps.analysis;
+  // DN-1: penilaian wawancara DNA karyawan di latar; app.locals.dnaInterview.drain() dipakai test, sweep() oleh server
+  deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, flags }) : null;
+  app.locals.dnaInterview = deps.dnaScoring;
   // B19: gateway suara. server.js memasang upgrade WS lewat app.locals.voice.attach(server); test integrasi juga.
   deps.voice = createVoiceModule({ config, stores, flags, entitlements, sessions, policy, audit, aiConfig: deps.aiConfig, provider: voiceProvider });
   app.locals.voice = deps.voice;
@@ -149,7 +155,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   }
   app.use('/api/auth', authRoutes({
     users: stores.users, sessions, policy, audit, requireAuth: auth, limits, attempts, flags,
-    tenantPicker: config.loginTenantPicker, localLogin: authConfig.localLogin,
+    tenantPicker: config.loginTenantPicker, defaultTenant: config.loginDefaultTenant, localLogin: authConfig.localLogin,
   }));
 
   // B12: konsol Super Admin, dipasang sebelum /api supaya auth tidak berjalan dua kali (ADR 0002)
@@ -223,7 +229,7 @@ function defaultRateLimits() {
     // Review egm: baris audit "ditolak karena batas" paling banyak satu per akun per jendela
     auditOnce: createRateLimiter({ windowMs, max: 1 }),
     // B12: kirim ulang undangan dari konsol Super Admin, per tenant
-    platformReinvite: createRateLimiter({ windowMs, max: 3, message: 'Undangan untuk tenant ini sudah dikirim 3 kali dalam 15 menit. Coba lagi nanti.' }),
+    platformReinvite: createRateLimiter({ windowMs, max: 3, message: 'Undangan untuk organisasi ini sudah dikirim 3 kali dalam 15 menit. Coba lagi nanti.' }),
   };
 }
 

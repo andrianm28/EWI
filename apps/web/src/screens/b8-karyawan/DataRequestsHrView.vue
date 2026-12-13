@@ -82,7 +82,7 @@ const STATUS_LABEL: Record<string, string> = { open: 'Terbuka', done: 'Selesai',
           <p v-if="r.status !== 'open' && r.resolvedByName" class="el-muted b8-small">Ditutup {{ r.resolvedByName }}<template v-if="r.resolvedAt"> · {{ formatWib(r.resolvedAt) }} WIB</template></p>
 
           <template v-if="r.status === 'open'">
-            <p v-if="r.userId === session.user?.id" class="el-muted b8-small">Permintaan Anda sendiri diproses HR lain atau Admin ETA.</p>
+            <p v-if="r.userId === session.user?.id" class="el-muted b8-small">Permintaan Anda sendiri diproses HR lain atau Admin Platform.</p>
             <template v-else-if="r.type === 'withdraw_consent'">
               <div v-if="confirm?.id !== r.id" class="b8-row b8-gap-s">
                 <UiButton size="sm" variant="outlined" :disabled="busy" @click="close(r, false)">Tutup</UiButton>

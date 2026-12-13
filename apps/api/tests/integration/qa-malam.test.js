@@ -91,8 +91,8 @@ run('QA malam dengan penyedia stub (Postgres)', () => {
     const laporan = await jalankanQaMalam({ db, config: makeConfig(), ai: createStubProvider(), persona: [personaUji()], env });
     expect(laporan.persona[0].tautan).toEqual(expect.any(Number));
     expect(laporan.cakupan.operasi).toEqual(expect.objectContaining({ nextQuestion: expect.any(Number), analyzeTna: expect.any(Number) }));
-    // assistantReply (B17) dan wawancara Core Competencies (B10 tahap 2) belum punya persona QA malam
-    expect(laporan.cakupan.belumDiuji).toEqual(['assessCompetencies', 'assistantReply', 'ccaQuestion', 'limQuestion', 'summarizeCca', 'summarizeLim']);
+    // assistantReply (B17) dan wawancara Core Competencies (B10 tahap 2) belum punya persona QA malam; Ubah DACUM (PK-U3) dan wawancara DNA (DN-1) juga
+    expect(laporan.cakupan.belumDiuji).toEqual(['assessCompetencies', 'assistantReply', 'ccaQuestion', 'convertDacum', 'dnaQuestion', 'limQuestion', 'summarizeCca', 'summarizeDna', 'summarizeLim']);
     expect(laporan.cakupan.alur).toEqual({ selesai: 1 });
   });
 
@@ -100,7 +100,7 @@ run('QA malam dengan penyedia stub (Postgres)', () => {
     // Batas dilempar perekam di dalam handler Express (menjadi HTTP 500), jadi pelaksana harus membacanya dari perekam.
     const mahal = createStubProvider();
     const asli = mahal.nextQuestion;
-    mahal.nextQuestion = async (args) => ({ ...(await asli(args)), usage: [{ inputTokens: 60, outputTokens: 40 }] });
+    mahal.nextQuestion = async (args) => ({ ...(await asli(args)), usage: [{ operation: 'next_question', provider: 'stub', model: 'stub', inputTokens: 60, outputTokens: 40, latencyMs: 0 }] });
     const laporan = await jalankanQaMalam({ db, config: makeConfig(), ai: mahal, persona: [personaUji(), personaUji({ id: 'uji-kedua' })], env, maksToken: 150 });
     expect(laporan.kode).toBe(2);
     expect(laporan.persona).toHaveLength(1);

@@ -159,13 +159,13 @@ describe('Audit 24 Nov: XLSX jarang dan lebar tidak menghabiskan memori (8-9)', 
 describe('R3-3 pemetaan kolom', () => {
   const kind = getKind('tna_performance');
   it('menyarankan pemetaan dari judul dan sinonim (ekspor HappyFive)', () => {
-    const m = suggestMapping(['NIK', 'Key Result', 'Goal', 'Pencapaian', 'Tipe'], kind.fields);
-    expect(m).toMatchObject({ employeeId: 'NIK', name: 'Key Result', target: 'Goal', actual: 'Pencapaian', email: null });
+    const m = suggestMapping(['NIK', 'Key Result', 'Target', 'Pencapaian', 'Tipe'], kind.fields);
+    expect(m).toMatchObject({ employeeId: 'NIK', name: 'Key Result', target: 'Target', actual: 'Pencapaian', email: null });
   });
   it('wajib memetakan kolom wajib dan salah satu identitas karyawan', () => {
     const headers = ['NIK', 'Jenis', 'Nama', 'T', 'R'];
     expect(checkMapping({ metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/ID Karyawan atau Email/);
-    expect(checkMapping({ employeeId: 'NIK', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/Jenis Metrik/);
+    expect(checkMapping({ employeeId: 'NIK', target: 'T', actual: 'R' }, headers, kind.fields)).toMatch(/Nama OKR/);
     expect(checkMapping({ employeeId: 'NIK', metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'X' }, headers, kind.fields)).toMatch(/tidak ada di file/);
     expect(checkMapping({ employeeId: 'NIK', metricType: 'Jenis', name: 'Nama', target: 'T', actual: 'R' }, headers, kind.fields)).toBeNull();
     expect(applyMapping({ NIK: 'E-1', T: 3 }, { employeeId: 'NIK', target: 'T', email: null })).toEqual({ employeeId: 'E-1', target: 3 });
@@ -253,6 +253,37 @@ describe('B4 impor kamus: kode, rumpun, level program, job function', () => {
   });
 });
 
+describe('B5b impor kamus: kolom Tahap (Plan-Evaluate)', () => {
+  const kind = getKind('dna_competencies');
+  const role = { id: 'r1', name: 'Service Delivery L1', levels: [] };
+  const keyOf = (c) => `${c.jobRoleId || ''}|${c.careerLevelId || ''}|${c.name.trim().toLowerCase()}`;
+  const makeCtx = (existing = []) => ({
+    roles: [role], keyOf, seen: new Set(), existing: new Map(existing.map((c) => [keyOf({ jobRoleId: 'r1', name: c.name }), c])),
+    jobFunctions: new Map([['r1', new Map()]]), codeKey: (j, c) => `${j}|${c.toLowerCase()}`, codes: new Map(),
+  });
+
+  it('field Tahap di balik flag tna.stage_lag, dipetakan dari judul "Tahap"/"POIME"', () => {
+    expect(kind.fields.find((f) => f.key === 'stage')).toMatchObject({ header: 'Tahap', flag: 'tna.stage_lag' });
+    expect(suggestMapping(['Kompetensi', 'POIME'], kind.fields)).toMatchObject({ name: 'Kompetensi', stage: 'POIME' });
+  });
+
+  it('nilai Inggris dan Indonesia diterima tanpa beda huruf; nilai lain ditolak; kosong = null', () => {
+    const v = (stage) => kind.validate({ jobRole: role.name, name: 'Eskalasi', stage }, makeCtx());
+    expect(v('Plan').value.stage).toBe('plan');
+    expect(v('pelaksanaan').value.stage).toBe('implement');
+    expect(v('EVALUASI').value.stage).toBe('evaluate');
+    expect(v('').value.stage).toBeNull();
+    expect(v('Review').error).toBe('Tahap harus Plan, Organize, Implement, Monitor, atau Evaluate');
+  });
+
+  it('kompetensi yang sudah ada: Tahap saja cukup untuk memperbarui; tahap sama = tidak ada perubahan', () => {
+    const ctx = makeCtx([{ id: 'c1', kind: 'job', name: 'Eskalasi', stage: null }]);
+    expect(kind.validate({ jobRole: role.name, name: 'eskalasi', stage: 'monitor' }, ctx).value).toEqual({ id: 'c1', patch: { stage: 'monitor' }, jobFunctionIds: null });
+    const same = makeCtx([{ id: 'c1', kind: 'job', name: 'Eskalasi', stage: 'monitor' }]);
+    expect(kind.validate({ jobRole: role.name, name: 'eskalasi', stage: 'Monitor' }, same).error).toMatch(/tidak ada perubahan/);
+  });
+});
+
 describe('B4 impor job function', () => {
   const kind = getKind('dna_job_functions');
   const makeCtx = () => ({
@@ -316,5 +347,183 @@ describe('R3-3 template', () => {
       const csv = await parseUpload(Buffer.from(templateCsv(kind)), 't.csv');
       expect(csv.headers).toEqual(kind.fields.map((f) => f.header));
     }
+  });
+});
+
+describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan.md)', () => {
+  it('T3: Jenjang & program menerima jabatan yang sudah ada tetapi belum punya jenjang; jabatan berjenjang tetap ditolak', () => {
+    const kind = getKind('dna_job_levels');
+    const ctx = () => ({ existing: [{ id: 'r1', name: 'Service Delivery L1', levels: [] }, { id: 'r2', name: 'NOC', levels: [{ id: 'l1', name: 'Junior' }] }], seen: new Set() });
+    expect(kind.validate({ jobRole: 'service delivery l1', level: 'Junior', programTier: 'basic' }, ctx()).value)
+      .toMatchObject({ jobRole: 'service delivery l1', existingRoleId: 'r1', level: 'Junior', programTier: 'basic' });
+    expect(kind.validate({ jobRole: 'NOC', level: 'Senior' }, ctx()).error).toMatch(/sudah punya jenjang/);
+    expect(kind.validate({ jobRole: 'Baru', level: 'Junior' }, ctx()).value.existingRoleId).toBeNull();
+  });
+
+  describe('T4: Hasil DNA manual dengan kamus per jenjang', () => {
+    const kind = getKind('dna_results');
+    const users = [
+      { id: 'u-jr', employeeId: 'E1', email: 'jr@x.test', jobRoleId: 'r1', careerLevelId: 'l-jr' },
+      { id: 'u-sr', employeeId: 'E2', email: 'sr@x.test', jobRoleId: 'r1', careerLevelId: 'l-sr' },
+      { id: 'u-mid', employeeId: 'E3', email: 'mid@x.test', jobRoleId: 'r1', careerLevelId: 'l-mid' },
+      { id: 'u-nolvl', employeeId: 'E4', email: 'no@x.test', jobRoleId: 'r1', careerLevelId: null },
+    ];
+    const find = (row) => users.find((u) => u.employeeId === row.employeeId) || null;
+    const comps = [
+      { id: 'c-jr', name: 'Incident Intake', jobRoleId: 'r1', careerLevelId: 'l-jr' },
+      { id: 'c-sr', name: 'Incident Intake', jobRoleId: 'r1', careerLevelId: 'l-sr' },
+      { id: 'c-all', name: 'RCA', jobRoleId: 'r1', careerLevelId: null },
+      { id: 'c-rca-sr', name: 'RCA', jobRoleId: 'r1', careerLevelId: 'l-sr' },
+      { id: 'c-other', name: 'Incident Intake', jobRoleId: 'r9', careerLevelId: null },
+    ];
+    const ctx = { find, comps };
+    const pick = (employeeId, competency) => kind.validate({ employeeId, competency, score: 2 }, ctx);
+    it('memilih kompetensi yang jenjangnya sama dengan jenjang karyawan', () => {
+      expect(pick('E1', 'incident intake').value.competencyId).toBe('c-jr');
+      expect(pick('E2', 'Incident Intake').value.competencyId).toBe('c-sr');
+    });
+    it('jenjang karyawan tidak punya baris khusus: memakai baris tanpa jenjang; tidak ada juga: tetap ditolak', () => {
+      expect(pick('E3', 'RCA').value.competencyId).toBe('c-all');
+      expect(pick('E2', 'RCA').value.competencyId).toBe('c-rca-sr');
+      expect(pick('E3', 'Incident Intake').error).toMatch(/beberapa jabatan atau jenjang/);
+      expect(pick('E4', 'Incident Intake').error).toMatch(/beberapa jabatan atau jenjang/);
+    });
+    it('review: satu-satunya kandidat di jabatan karyawan tetap dipakai walau jenjangnya lain (perilaku sebelum T4)', () => {
+      const ctx2 = { find, comps: [{ id: 'c-a-jr', name: 'SLA', jobRoleId: 'r1', careerLevelId: 'l-jr' }, { id: 'c-b', name: 'SLA', jobRoleId: 'r9', careerLevelId: null }] };
+      expect(kind.validate({ employeeId: 'E2', competency: 'SLA', score: 2 }, ctx2).value.competencyId).toBe('c-a-jr');
+      expect(kind.validate({ employeeId: 'E4', competency: 'SLA', score: 2 }, ctx2).value.competencyId).toBe('c-a-jr');
+    });
+    it('karyawan tidak ditemukan dilaporkan lebih dulu daripada nama kompetensi ganda', () => {
+      expect(pick('E-x', 'Incident Intake').error).toMatch(/Karyawan tidak ditemukan/);
+    });
+  });
+
+  it('T5: Katalog course membawa kolom LMS (moodle bawaan, elitementor); kode sama di LMS berbeda boleh, ganda di LMS sama ditolak', () => {
+    const kind = getKind('catalog_courses');
+    const ctx = { byName: new Map([['rca', ['c1']]]), seen: new Set(), targets: ['elitementor', 'moodle'] };
+    expect(kind.validate({ courseRef: 'SD-1', title: 'RCA', competencies: 'RCA' }, ctx).value.source).toBe('moodle');
+    expect(kind.validate({ courseRef: 'SD-1', title: 'RCA EM', competencies: 'RCA', source: 'EliteMentor' }, ctx).value.source).toBe('elitementor');
+    expect(kind.validate({ courseRef: 'sd-1', title: 'x', source: 'elitementor' }, ctx).error).toMatch(/lebih dari sekali/);
+    expect(kind.validate({ courseRef: 'SD-2', title: 'x', source: 'canvas' }, ctx).error).toMatch(/LMS harus moodle atau elitementor/);
+    expect(kind.validate({ courseRef: 'SD-3', title: 'x', source: 'elitementor' }, { ...ctx, targets: ['moodle'] }).error).toMatch(/belum diaktifkan untuk organisasi ini/);
+    // review: file lama tanpa kolom LMS tetap diterima walau tenant hanya memakai EliteMentor
+    expect(kind.validate({ courseRef: 'SD-4', title: 'x' }, { ...ctx, targets: ['elitementor'] }).value.source).toBe('moodle');
+    // review: kolom generik "Sumber" di ekspor lama bukan kolom LMS
+    expect(kind.fields.find((f) => f.key === 'source').aliases).not.toContain('sumber');
+  });
+});
+
+describe('PK-U4: kelas data tiap jenis impor (fail closed untuk Super Admin)', () => {
+  const { KINDS } = require('../../src/modules/imports/kinds');
+  it('setiap jenis menyatakan configData boolean secara eksplisit', () => {
+    for (const k of KINDS) expect([k.key, typeof k.configData]).toEqual([k.key, 'boolean']);
+  });
+  it('hanya jenis konfigurasi yang configData', () => {
+    expect(KINDS.filter((k) => k.configData).map((k) => k.key).sort())
+      .toEqual(['catalog_courses', 'dna_competencies', 'dna_job_functions', 'dna_job_levels', 'li_modules']);
+  });
+});
+
+describe('PK-U7 periode kuartal dinormalkan (F5)', () => {
+  it('berbagai tulisan kuartal menjadi YYYY-Qn', () => {
+    for (const s of ['Q1 2026', '2026 Q1', 'Q1-2026', 'Q1/2026', '2026-q1', 'TW1 2026', 'TW I 2026', 'Triwulan 1 2026', 'triwulan I 2026', 'Kuartal 1 2026', 'Quarter 1 2026']) {
+      expect(v.period(s)).toEqual({ value: '2026-Q1' });
+    }
+    expect(v.period('Q4 2025')).toEqual({ value: '2025-Q4' });
+    expect(v.period('TW IV 2025')).toEqual({ value: '2025-Q4' });
+  });
+  it('periode bukan kuartal tetap apa adanya; kosong = null', () => {
+    expect(v.period('2026-11')).toEqual({ value: '2026-11' });
+    expect(v.period(' Semester 1 2026 ')).toEqual({ value: 'Semester 1 2026' });
+    expect(v.period('')).toEqual({ value: null });
+  });
+  it('kuartal tanpa tahun ditolak', () => {
+    expect(v.period('Q1').error).toMatch(/harus menyertakan tahun/);
+    expect(v.period('TW 2').error).toMatch(/harus menyertakan tahun/);
+  });
+  it('tulisan kuartal yang tidak dikenali ditolak, bukan disimpan apa adanya (review code-review)', () => {
+    for (const s of ['Q5 2026', 'Q0 2026', 'Quarter 1 FY2026', 'Q1 26', '2026 Q5', 'TW V 2026']) expect(v.period(s).error).toMatch(/kuartal tidak dikenali/);
+    expect(v.period('Quarterly review')).toEqual({ value: 'Quarterly review' });
+  });
+  it('urutan teks hasil normalisasi = urutan waktu (T6 memilih periode terbaru dengan perbandingan teks)', () => {
+    const sorted = ['Q1 2026', 'Q4 2025', 'Q2 2026'].map((s) => v.period(s).value).sort();
+    expect(sorted).toEqual(['2025-Q4', '2026-Q1', '2026-Q2']);
+  });
+});
+
+describe('PK-U7 kinerja format sederhana (keputusan D2)', () => {
+  const kind = getKind('tna_performance');
+  const c = (rules = []) => ({ find: () => ({ id: 'u1' }), rules: new Map(rules.map((r) => [`${r.metricType}|${r.metricKey}`, r])) });
+  const simple = { employeeId: 'E-1', name: 'Tiket P2 selesai tepat waktu', target: 90, actual: 72, period: 'Q1 2026' };
+  it('tanpa Jenis Metrik = okr, arah lebih tinggi lebih baik, periode kuartal dinormalkan', () => {
+    expect(kind.validate(simple, c(), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher', tolerance: 0, isMet: false, period: '2026-Q1', valueType: 'angka' });
+    expect(kind.validate({ ...simple, metricType: 'KPI' }, c(), {}).value.metricType).toBe('kpi');
+    expect(kind.validate({ ...simple, metricType: 'nps' }, c(), {}).error).toMatch(/okr, kpi, atau sla/);
+  });
+  it('isian Periode di layar ikut dinormalkan; kuartal tanpa tahun ditolak', () => {
+    expect(kind.validate({ ...simple, period: '' }, c(), { period: 'TW 4 2025' }).value.period).toBe('2025-Q4');
+    expect(kind.validate({ ...simple, period: 'Q1' }, c(), {}).error).toMatch(/harus menyertakan tahun/);
+    expect(kind.validate({ ...simple, period: '' }, c(), { period: 'Q2' }).error).toMatch(/harus menyertakan tahun/);
+    // isian layar yang salah dihentikan sekali di checkOptions, bukan per baris
+    expect(kind.checkOptions({ period: 'Q2' }, [simple])).toMatch(/harus menyertakan tahun/);
+    expect(kind.checkOptions({ period: 'Q2 2026' }, [simple])).toBeNull();
+  });
+  it('F4c: Jenis Metrik di baris sebelumnya dalam berkas yang sama juga dipakai', () => {
+    const ctx = c();
+    const kpi = { employeeId: 'E-1', name: 'Waktu insiden P2', metricType: 'kpi', direction: 'lebih rendah lebih baik', target: 4, actual: 3, period: '2026-11' };
+    expect(kind.validate(kpi, ctx, {}).value.metricType).toBe('kpi');
+    expect(kind.validate({ ...kpi, metricType: '', direction: '', employeeId: 'E-2' }, ctx, {}).value).toMatchObject({ metricType: 'kpi', direction: 'lower' });
+  });
+  it('pesan memakai istilah Nama OKR', () => {
+    expect(kind.validate({ ...simple, name: '' }, c(), {}).error).toBe('Nama OKR wajib diisi');
+  });
+  it('F4c: tanpa Jenis Metrik memakai aturan KPI/SLA tersimpan tunggal dengan nama sama', () => {
+    const saved = [{ metricType: 'kpi', metricKey: 'waktu insiden p2', direction: 'lower', tolerance: 0.5 }];
+    const row = { employeeId: 'E-1', name: 'Waktu insiden P2', target: 4, actual: 4.4, period: '2026-11' };
+    expect(kind.validate(row, c(saved), {}).value).toMatchObject({ metricType: 'kpi', direction: 'lower', tolerance: 0.5, isMet: true });
+    // aturan okr dengan nama sama menang
+    const withOkr = [...saved, { metricType: 'okr', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
+    expect(kind.validate(row, c(withOkr), {}).value.metricType).toBe('okr');
+    // dua jenis lain dengan nama sama = ambigu -> okr
+    const two = [...saved, { metricType: 'sla', metricKey: 'waktu insiden p2', direction: 'higher', tolerance: 0 }];
+    expect(kind.validate(row, c(two), {}).value).toMatchObject({ metricType: 'okr', direction: 'higher' });
+  });
+});
+
+describe('PK-U7 template dan pemetaan kinerja (F2-F4)', () => {
+  const kind = getKind('tna_performance');
+  it('kolom wajib di depan: identitas, Nama OKR, Target, Realisasi, Periode; sisanya opsional', () => {
+    expect(kind.fields.map((f) => f.header)).toEqual(['ID Karyawan', 'Email', 'Nama OKR', 'Target', 'Realisasi', 'Periode', 'Jenis Metrik', 'Tipe Nilai', 'Arah', 'Toleransi', 'Satuan']);
+    expect(kind.fields.filter((f) => f.required).map((f) => f.header)).toEqual(['Nama OKR', 'Target', 'Realisasi']);
+  });
+  it('berkas lima kolom lolos pemetaan tanpa Jenis Metrik', () => {
+    const headers = ['ID Karyawan', 'Nama OKR', 'Target', 'Realisasi', 'Periode'];
+    const m = suggestMapping(headers, kind.fields);
+    expect(m).toMatchObject({ employeeId: 'ID Karyawan', name: 'Nama OKR', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: null });
+    expect(checkMapping(m, headers, kind.fields)).toBeNull();
+  });
+  it('berkas lama (Nama Metrik, Jenis Metrik) tetap terpetakan', () => {
+    const headers = ['Email', 'Jenis Metrik', 'Nama Metrik', 'Tipe Nilai', 'Target', 'Realisasi', 'Arah', 'Toleransi', 'Satuan', 'Periode'];
+    expect(suggestMapping(headers, kind.fields)).toEqual({ employeeId: null, email: 'Email', name: 'Nama Metrik', target: 'Target', actual: 'Realisasi', period: 'Periode', metricType: 'Jenis Metrik', valueType: 'Tipe Nilai', direction: 'Arah', tolerance: 'Toleransi', unit: 'Satuan' });
+  });
+  it('ekspor bergaya HappyFive terpetakan; Key Result didahulukan dari Objective; kolom Name bukan Nama OKR', () => {
+    const hf = ['Employee ID', 'Name', 'Objective', 'Key Result', 'Target Value', 'Current Value', 'Quarter'];
+    expect(suggestMapping(hf, kind.fields)).toMatchObject({ employeeId: 'Employee ID', name: 'Key Result', target: 'Target Value', actual: 'Current Value', period: 'Quarter' });
+    expect(suggestMapping(['Employee ID', 'Name', 'Goal', 'Target', 'Progress', 'Quarter'], kind.fields)).toMatchObject({ name: 'Goal', actual: 'Progress' });
+  });
+  it('lembar Petunjuk template menandai Jenis Metrik opsional dengan default okr', async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await templateXlsx(kind));
+    const rows = []; wb.getWorksheet('Petunjuk').eachRow((r) => rows.push(r.values.slice(1)));
+    const jm = rows.find((r) => r[0] === 'Jenis Metrik');
+    expect(jm[1]).toBe('Tidak');
+    expect(jm[2]).toMatch(/kosong = okr/i);
+  });
+});
+
+describe('PK-U4: configKind (aturan tunggal Super Admin untuk importRouter dan ringkasan langkah)', () => {
+  const { configKind } = require('../../src/modules/imports');
+  it('jenis konfigurasi boleh, isi karyawan dan jenis tak dikenal ditolak (fail closed)', () => {
+    expect(['dna_competencies', 'catalog_courses', 'employees', 'dna_results', 'tidak_ada'].map(configKind)).toEqual([true, true, false, false, false]);
   });
 });

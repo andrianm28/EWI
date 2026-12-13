@@ -51,8 +51,8 @@ const PLANS: Record<string, unknown> = { e1: plan('e1', 'Ani', 'basic', 1), e2: 
 
 /** Mock API B4 lewat support/ (B18). `state.overview` boleh diganti test; `calls` mencatat query kamus. */
 async function mockDna(page: Page) {
-  const state = { calls: [] as string[], approved: false, overview: OVERVIEW as Record<string, unknown> }
-  const dictStatus = () => status(state.approved ? { approvedCount: 3, approved: true } : {})
+  const state = { calls: [] as string[], approved: false, overview: OVERVIEW as Record<string, unknown>, dict: {} as Record<string, unknown> }
+  const dictStatus = () => status({ ...(state.approved ? { approvedCount: 3, approved: true } : {}), ...state.dict })
   await mockApi(page, (req) => {
     const data = (d: unknown) => ({ json: { data: d } })
     if (cocok(req, 'GET /dna/development/overview')) return data({ ...state.overview, dictionary: dictStatus() })
@@ -146,6 +146,28 @@ test('karyawan membuka menu Developmental Needs: diarahkan ke halaman POC, bukan
   await expect(page).toHaveURL(/\/m\/dna$/)
 })
 
+// Integrasi poc30 (drift P-A): b4Open memakai peran aktif tampilan, bukan semua peran akun (kelas celah yang sama dengan A1).
+// Akun HR yang juga role_leader di tampilan Atasan memakai token role_leader; API B4 menolaknya, jadi diarahkan ke POC.
+test('b4Open: HR + role_leader di tampilan Atasan diarahkan ke POC; di tampilan HR layar B4 terbuka', async ({ page }) => {
+  await mockDna(page)
+  await mockPocDna(page)
+  const state = { role: 'role_leader', view: 'atasan' }
+  const roles = [{ role: 'hr_admin', view: 'hr', label: 'HR / L&D' }, { role: 'role_leader', view: 'atasan', label: 'Atasan' }, { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' }]
+  await mockApi(page, (req) => {
+    if (cocok(req, 'GET /me/access')) return { json: { submodules: ['dna'], products: ['full_suite'], flags: { 'module.dna': true, 'dna.development': true }, roles, role: state.role, view: state.view } }
+    return undefined
+  })
+  await loginSebagai(page, 'hr', { ...B4, peranLain: ['atasan'] })
+  await page.goto('/dna')
+  await expect(page).toHaveURL(/\/m\/dna$/)
+
+  state.role = 'hr_admin'; state.view = 'hr'
+  await page.reload()
+  await page.goto('/dna')
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/dna$/)
+  await expect(page.getByTestId('dn-jobs')).toBeVisible()
+})
+
 // Paritas P3 (docs/designs/paritas-mockup/p3-komponen-bersama.md)
 test('P3 DN-1/DN-2: breadcrumb 12px; kartu Agen AI tanpa tombol bila daftar wawancara AI tertutup', async ({ page }) => {
   await mockDna(page)
@@ -161,18 +183,24 @@ test('P3 DN-1/DN-2: breadcrumb 12px; kartu Agen AI tanpa tombol bila daftar wawa
   await expect(kartu.getByRole('link')).toHaveCount(0)
 })
 
-test('Gap C7: "Buka wawancara AI" ke tab Wawancara AI Core Competencies (HR) dan /aiv (atasan)', async ({ page }) => {
+// DN-1 (bug 8 Des): "Buka wawancara AI" dulu membuka wawancara Core Competencies (/cc?tab=aiv, /aiv). Kini ke wawancara
+// AI khusus Developmental Needs; tanpa flag dna.interview tombol tidak tampil walau cca.interview menyala.
+test('DN-1: "Buka wawancara AI" ke /dna/wawancara untuk HR dan atasan, bukan ke Core Competencies', async ({ page }) => {
   await mockDna(page)
-  await loginSebagai(page, 'hr', { flags: { 'dna.development': true, 'cca.interview': true } })
+  await loginSebagai(page, 'hr', { flags: { 'dna.development': true, 'cca.interview': true, 'dna.interview': true } })
   await page.goto('/dna')
-  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/cc?tab=aiv')
+  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/dna/wawancara')
 })
 
-test('Gap C7: atasan membuka /aiv dari kartu Agen AI DNA', async ({ page }) => {
+test('DN-1: atasan dengan dna.interview ke /dna/wawancara; tanpa flag tidak ada tombol walau cca.interview menyala', async ({ page }) => {
   await mockDna(page)
+  await loginSebagai(page, 'atasan', { flags: { 'dna.development': true, 'cca.interview': true, 'dna.interview': true } })
+  await page.goto('/dna')
+  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/dna/wawancara')
   await loginSebagai(page, 'atasan', { flags: { 'dna.development': true, 'cca.interview': true } })
   await page.goto('/dna')
-  await expect(page.getByTestId('dn-agen').getByRole('link', { name: 'Buka wawancara AI' })).toHaveAttribute('href', '/aiv')
+  await expect(page.getByTestId('dn-agen')).toBeVisible()
+  await expect(page.getByTestId('dn-agen').getByRole('link')).toHaveCount(0)
 })
 
 // Paritas P5 (docs/designs/paritas-mockup/p5-lna.md)
@@ -245,3 +273,57 @@ test('review egm: rencana yang tiba belakangan tidak menimpa pegawai yang baru d
   await expect(page.getByTestId('dn-plan')).toContainText('Rencana pengembangan: Budi')
   await expect(page.getByRole('row', { name: /Budi/ })).toHaveClass(/is-selected/)
 })
+
+// P-C C2 (docs/designs/poc30-pc.md 6.2): DN-7 tautan impor ke Konfigurasi hanya bila boleh; DN-8 kartu JF kode + nama; DN-15 tingkat kosong tanpa teks
+test('P-C DN-7: tautan impor ke Impor data & integrasi hanya untuk akun yang punya tampilan Admin Tenant', async ({ page }) => {
+  const state = await mockDna(page)
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'admin.tenant': true, 'dashboard.main': true }, peranLain: ['admin'] })
+  const tampilan = page.getByRole('group', { name: 'Tampilan' })
+  await tampilan.getByRole('button', { name: 'HR / L&D' }).click()
+  await expect(tampilan.getByRole('button', { name: 'HR / L&D' })).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/dna')
+  await expect(page.getByRole('link', { name: 'Impor data dan hasil asesmen per karyawan' })).toHaveAttribute('href', '/admin/impor')
+  state.overview = { ...OVERVIEW, jobs: [OVERVIEW.jobs[1]], selectedJobRoleId: null }
+  await page.reload()
+  await expect(page.getByTestId('dn-empty').getByRole('link')).toHaveAttribute('href', '/admin/impor')
+
+  const lain = await page.context().newPage()
+  const s2 = await mockDna(lain)
+  await loginSebagai(lain, 'hr', { flags: { ...B4.flags, 'admin.tenant': true } })
+  await lain.goto('/dna')
+  await expect(lain.getByTestId('dn-dash')).toBeVisible()
+  await expect(lain.getByRole('link', { name: 'Impor data dan hasil asesmen per karyawan' })).toHaveCount(0)
+  s2.overview = { ...OVERVIEW, jobs: [OVERVIEW.jobs[1]], selectedJobRoleId: null }
+  await lain.reload()
+  await expect(lain.getByTestId('dn-empty')).toContainText('Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.')
+  await expect(lain.getByTestId('dn-empty').getByRole('link')).toHaveCount(0)
+})
+
+test('P-C DN-8/DN-15: kartu JF hanya kode + nama; kartu tingkat rencana tanpa modul kosong secara visual', async ({ page }) => {
+  await mockDna(page)
+  await loginSebagai(page, 'hr', B4)
+  await page.goto('/dna')
+  await page.getByRole('tab', { name: 'Kamus kompetensi' }).click()
+  const jf1 = page.getByTestId('dn-kamus').getByRole('button', { name: /JF1/ })
+  await expect(jf1).toHaveText(/^\s*JF1\s*Penanganan insiden\s*$/)
+  await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
+  const advanced = page.getByTestId('dn-plan').locator('.el-card').filter({ has: page.getByRole('heading', { name: 'Advanced' }) })
+  await expect(advanced.locator('p')).toHaveCount(0)
+  await expect(advanced.locator('.el-sr-only')).toHaveText('Belum ada modul.')
+})
+
+test('temuan UAT 10 Des (T1): kamus tanpa Level Program memberi catatan di tab pegawai, bukan diam-diam "Belum dinilai"', async ({ page }) => {
+  const state = await mockDna(page)
+  state.dict = { tool3: false }
+  await loginSebagai(page, 'hr', B4)
+  await page.goto('/dna')
+  await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
+  await expect(page.getByTestId('dn-tanpa-level')).toContainText('Kamus Engineer Service Delivery belum punya Level Program (Basic, Intermediate, Advanced)')
+  // kamus bertingkat: tanpa catatan
+  state.dict = {}
+  await page.reload()
+  await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
+  await expect(page.getByTestId('dn-peg')).toContainText('Klik baris untuk melihat rencana lengkap.')
+  await expect(page.getByTestId('dn-tanpa-level')).toHaveCount(0)
+})
+

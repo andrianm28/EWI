@@ -99,14 +99,16 @@ async function assertUnzippedSize(buffer) {
   }
 }
 
-/** Lembar -> [{ n: nomor baris, vals }] hanya untuk baris yang punya isi. */
-async function parseXlsx(buffer) {
+/** Buffer XLSX -> workbook exceljs, setelah ukuran isi zip dicek (dipakai juga Paket DACUM, PK-U3). */
+async function loadWorkbook(buffer) {
   await assertUnzippedSize(buffer);
   const wb = new ExcelJS.Workbook();
   try { await wb.xlsx.load(buffer); } catch { throw badRequest('File Excel tidak bisa dibaca. Simpan ulang sebagai .xlsx atau .csv'); }
-  // Lembar pertama yang bukan "Petunjuk" (template ELGOS punya lembar petunjuk)
-  const ws = wb.worksheets.find((w) => !/^petunjuk/i.test(w.name)) || wb.worksheets[0];
-  if (!ws) return [];
+  return wb;
+}
+
+/** Lembar -> [{ n: nomor baris, vals }] hanya untuk baris yang punya isi. Sel gabungan membawa nilai sel induknya. */
+function sheetRows(ws) {
   const out = filledRows();
   ws.eachRow((r, n) => { // tanpa includeEmpty: baris tanpa sel bernilai dilewati
     const vals = [];
@@ -118,6 +120,14 @@ async function parseXlsx(buffer) {
     out.add(vals, n);
   });
   return out.rows;
+}
+
+async function parseXlsx(buffer) {
+  const wb = await loadWorkbook(buffer);
+  // Lembar pertama yang bukan "Petunjuk" (template ELGOS punya lembar petunjuk)
+  const ws = wb.worksheets.find((w) => !/^petunjuk/i.test(w.name)) || wb.worksheets[0];
+  if (!ws) return [];
+  return sheetRows(ws);
 }
 
 function parseCsvFilled(content) {
@@ -151,4 +161,4 @@ async function parseUpload(buffer, filename) {
   return { headers, rows };
 }
 
-module.exports = { parseUpload, parseCsv, cellValue, MAX_ROWS, MAX_COLS, MAX_UNZIPPED_BYTES };
+module.exports = { parseUpload, parseCsv, cellValue, loadWorkbook, sheetRows, MAX_ROWS, MAX_COLS, MAX_UNZIPPED_BYTES };

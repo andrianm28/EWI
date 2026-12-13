@@ -33,8 +33,8 @@ function platformRouter({ service, settings, platformLog, limits = {} }) {
   const r = express.Router();
 
   r.param('tenantId', (_req, _res, next, value) => {
-    if (!UUID_RE.test(value)) return next(notFound('Tenant tidak ditemukan'));
-    return service.tenantExists(value).then((ok) => next(ok ? undefined : notFound('Tenant tidak ditemukan')), next);
+    if (!UUID_RE.test(value)) return next(notFound('Organisasi tidak ditemukan'));
+    return service.tenantExists(value).then((ok) => next(ok ? undefined : notFound('Organisasi tidak ditemukan')), next);
   });
 
   r.post('/tenants', wrap(async (req, res) => {

@@ -14,15 +14,23 @@ function memoryMailer() {
   return { name: 'memory', sent, async send(msg) { sent.push(msg); } };
 }
 
-function sesMailer({ from, region }) {
+/** Opsi klien SES: kunci terpisah hanya bila diisi (MAIL_ACCESS_KEY_ID/SECRET, sementara akun management). */
+function sesClientOptions({ region, credentials }) {
+  if (!credentials) return { region };
+  return { region, credentials: { accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey } };
+}
+
+function sesMailer(config) {
+  const { from, configurationSet } = config;
   // dimuat saat dipakai agar test/dev tanpa AWS tidak memerlukannya
   const { SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2');
-  const client = new SESv2Client({ region });
+  const client = new SESv2Client(sesClientOptions(config));
   return {
     name: 'ses',
     async send({ to, subject, text, html }) {
       await client.send(new SendEmailCommand({
         FromEmailAddress: from,
+        ...(configurationSet ? { ConfigurationSetName: configurationSet } : {}),
         Destination: { ToAddresses: [to] },
         Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' }, ...(html ? { Html: { Data: html, Charset: 'UTF-8' } } : {}) } } },
       }));
@@ -66,4 +74,4 @@ function createMailer(config = {}) {
   return withDomainAllowlist(base, config.allowedDomains || []);
 }
 
-module.exports = { createMailer, memoryMailer, withDomainAllowlist, recipientDomain };
+module.exports = { createMailer, sesClientOptions, memoryMailer, withDomainAllowlist, recipientDomain };

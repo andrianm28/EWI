@@ -73,7 +73,7 @@ function developmentRoutes(r, { stores, audit, flags }) {
     const q = lowerId(req.query.jobRoleId);
     if (q === undefined || q === '') return jobs.find((j) => j.tieredCount > 0) || jobs.find((j) => j.dictionary === 'available') || null;
     const job = jobs.find((j) => j.id === q);
-    if (!job) throw badRequest('jobRoleId bukan jabatan di organisasi ini');
+    if (!job) throw badRequest('Jabatan tidak ditemukan');
     return job;
   }
   async function jobsWithDictionary(tenantId) {

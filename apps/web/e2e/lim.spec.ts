@@ -56,23 +56,30 @@ async function setup(page: Page, o: Opts = {}, calls: { method: string; url: str
     if (path === '/plans/p-1/overview') return o.overviewFails ? r.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'Layanan sedang sibuk' } } }) : r.fulfill({ json: { data: OVERVIEW } })
     if (path === '/plans/p-1/queue') return r.fulfill({ json: { data: QUEUE } })
     if (path === '/plans/p-1/pre-from-dna') return r.fulfill({ json: { data: { filled: 2 } } })
-    if (path === '/imports/templates') return r.fulfill({ json: { data: [{ key: 'lim_measurements', label: 'Skor dampak belajar (Impact Measurement)', description: 'Skor per karyawan per kompetensi.',
-      fields: [{ key: 'competencyName', header: 'Nama Kompetensi', required: false, oneOf: 'competency', help: null, example: null }],
-      options: [{ key: 'planId', label: 'Rencana pengukuran', type: 'lim_plan', required: true }] }] } })
-    if (path === '/imports/batches') return r.fulfill({ json: { data: [] } })
-    if (path === '/imports/lim_measurements') return r.fulfill({ status: 201, json: { data: { id: 'bt-1', kind: 'lim_measurements', filename: 'skor.csv', status: 'uploaded', rowCount: 1, headers: ['Nama Kompetensi'], mapping: { competencyName: 'Nama Kompetensi' }, options: {}, result: null, createdAt: '2026-11-19T00:00:00Z', committedAt: null, createdByName: null } } })
-    if (path === '/imports/batches/bt-1/preview') return r.fulfill({ json: { data: { valid: 1, rejectedCount: 0, rejected: [], sample: [] } } })
     if (path === '/plans/p-1/queue/schedule') return r.fulfill({ json: { data: { scheduled: body.userIds, skipped: [], rejected: [] } } })
     return r.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: `mock tidak ada: ${path}` } } })
   })
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
   await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible()
 }
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navigasi utama' })
+
+// POC30 X-4 review egm (S3): dua rencana memakai UiField "Rencana" berlabel blok
+test('POC30 X-4: dua rencana, pemilih Rencana berupa select berlabel blok', async ({ page }) => {
+  await setup(page, { plans: [
+    { id: 'p-1', title: 'Pilot L1', jobRoleName: null, moduleCount: 1, participantCount: 6 },
+    { id: 'p-2', title: 'Pilot L2', jobRoleName: null, moduleCount: 2, participantCount: 4 },
+  ] })
+  await nav(page).getByRole('link', { name: 'Learning Impact Measurement' }).click()
+  const rencana = page.getByLabel('Rencana')
+  await expect(rencana).toHaveJSProperty('tagName', 'SELECT')
+  await expect(rencana.locator('option')).toHaveText(['Pilot L1 · 6 peserta', 'Pilot L2 · 4 peserta'])
+  await expect(page.locator('label[for="lim-rencana"]')).toHaveCSS('display', 'block')
+})
 
 test('HR: Ringkasan memuat lima pertanyaan, rantai 6 tingkat, dan insight berbasis aturan', async ({ page }) => {
   await setup(page)
@@ -119,6 +126,14 @@ test('HR: Pengukuran AI menjadwalkan wawancara ulang per karyawan', async ({ pag
   await expect(q).toContainText('Karyawan A')
   await expect(q).toContainText('Belum dijadwalkan')
   await expect(q).toContainText('Selesai')
+  // POC30 B1/B2/B3 (X-3, X-2, X-4): breadcrumb, status chip terisi seperti mockup (QST: c-n, c-rv, c-ok), label blok UiField
+  const crumb = page.getByRole('navigation', { name: 'Lokasi' })
+  await expect(crumb).toHaveText('Learning Impact Measurement')
+  await expect(crumb.locator('[aria-current="page"]')).toHaveText('Learning Impact Measurement')
+  await expect(q.getByRole('row', { name: /Karyawan A/ }).locator('.el-chip--neutral')).toHaveText('Belum dijadwalkan')
+  await expect(q.locator('.el-chip--success').first()).toHaveText('Selesai')
+  await expect(page.locator('main .el-status')).toHaveCount(0)
+  await expect(page.locator('label[for="lim-tanggal"]')).toHaveText('Tanggal wawancara ulang')
   await page.getByLabel('Tanggal wawancara ulang').fill('2026-11-25')
   await q.getByRole('button', { name: 'Jadwalkan Karyawan A' }).click()
   await expect.poll(() => calls.find((c) => c.url === '/plans/p-1/queue/schedule')?.body).toEqual({ userIds: ['u-a'], date: '2026-11-25' })
@@ -169,7 +184,7 @@ test('ringkasan gagal dimuat: pemilih rencana dan "Rencana baru" tetap ada (revi
   await expect(page.getByRole('button', { name: 'Rencana baru' })).toBeVisible()
 })
 
-test('HR: isi pre dari asesmen DNA dan impor skor untuk rencana yang sedang dibuka', async ({ page }) => {
+test('HR: isi pre dari asesmen DNA; impor skor ada di Admin (PK-U4)', async ({ page }) => {
   const calls: { method: string; url: string; body: unknown }[] = []
   await setup(page, {}, calls)
   await page.goto('/lim')
@@ -178,11 +193,10 @@ test('HR: isi pre dari asesmen DNA dan impor skor untuk rencana yang sedang dibu
   await page.getByRole('button', { name: 'Isi pre dari asesmen DNA' }).click()
   await expect(page.getByTestId('info')).toContainText('2 skor pre diisi dari asesmen DNA (level × 25)')
   expect(calls.some((c) => c.method === 'POST' && c.url === '/plans/p-1/pre-from-dna')).toBe(true)
-  const panel = page.getByTestId('import-panel')
-  await panel.getByLabel('File (.xlsx atau .csv)').setInputFiles({ name: 'skor.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Kompetensi\nRCA') })
-  await expect(panel.getByLabel('Rencana pengukuran *')).toHaveValue('p-1')
-  await panel.getByRole('button', { name: 'Periksa' }).click()
-  await expect.poll(() => (calls.find((c) => c.url === '/imports/batches/bt-1/preview')?.body as { options?: unknown })?.options).toEqual({ planId: 'p-1' })
+  // D4 (UAT 11 Des): impor skor pindah ke Admin › Impor data & integrasi langkah 6.2
+  await expect(page.getByTestId('kelola-data-admin')).toContainText('Data diimpor oleh Admin Organisasi di menu Admin Organisasi › Impor data & integrasi.')
+  await expect(page.getByTestId('import-panel')).toHaveCount(0)
+  expect(calls.some((c) => c.url.startsWith('/imports'))).toBe(false)
 })
 
 test('atasan tidak melihat tombol isian HR', async ({ page }) => {
@@ -191,7 +205,7 @@ test('atasan tidak melihat tombol isian HR', async ({ page }) => {
   await page.getByRole('tab', { name: 'Per kompetensi' }).click()
   await expect(page.getByRole('table', { name: 'Kompetensi sampai kinerja' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Isi pre dari asesmen DNA' })).toHaveCount(0)
-  await expect(page.getByTestId('import-panel')).toHaveCount(0)
+  await expect(page.getByTestId('kelola-data-admin')).toHaveCount(0)
 })
 
 test('HR tanpa rencana: membuat rencana dari formulir', async ({ page }) => {

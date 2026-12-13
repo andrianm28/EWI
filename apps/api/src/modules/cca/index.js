@@ -10,7 +10,7 @@ const v = require('../imports/values');
 const { importRouter } = require('../imports');
 const { buildOverview, GROUP_KINDS } = require('./readiness');
 const { validateProgramConfig, buildReport, normalizeManualReport, buildManualReport, KEY_RE } = require('./program-report');
-const { mountInterview } = require('./interview');
+const { mountInterview, QUESTION_COUNT } = require('./interview');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -275,6 +275,7 @@ module.exports = {
         return res.json({
           data: {
             role: 'hr',
+            questionCount: QUESTION_COUNT,
             mine,
             kpis: {
               leadersEligible: rows.length,
@@ -287,7 +288,8 @@ module.exports = {
           },
         });
       }
-      if (!isLeaderRole(req)) return res.json({ data: { role: 'employee', mine } });
+      // P-C AIV-5: jumlah pertanyaan di ketiga bentuk respons; kartu karyawan juga terbuka untuk akun pimpinan/HR di tampilan karyawan
+      if (!isLeaderRole(req)) return res.json({ data: { role: 'employee', questionCount: QUESTION_COUNT, mine } });
       const members = await teamOf(req);
       const theirs = await stores.cca.listAssignments(req.tenantId, { assigneeIds: members.map((m) => m.id), tier: 'employee' });
       const statusOf = new Map(theirs.map((a) => [a.assigneeId, a.status]));
@@ -295,6 +297,7 @@ module.exports = {
       return res.json({
         data: {
           role: 'leader',
+          questionCount: QUESTION_COUNT,
           mine,
           canAssign: !!own.leader && own.leader.status === 'completed',
           team: members.map((m) => ({ userId: m.id, name: m.name, jobRoleName: m.jobRoleName ?? null, status: statusOf.get(m.id) || 'none' })),

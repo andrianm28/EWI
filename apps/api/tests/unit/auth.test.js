@@ -51,4 +51,9 @@ describe('GET /api/auth/tenants (pilihan organisasi di login)', () => {
     expect((await request(makeApp()).get('/api/auth/methods')).body.tenantPicker).toBe(false);
     expect((await request(makeApp({}, { LOGIN_TENANT_PICKER: 'true' })).get('/api/auth/methods')).body.tenantPicker).toBe(true);
   });
+
+  it('masukan demo 2 Des: LOGIN_DEFAULT_TENANT dikirim sebagai defaultTenant supaya layar masuk cukup meminta email', async () => {
+    expect((await request(makeApp()).get('/api/auth/methods')).body).not.toHaveProperty('defaultTenant');
+    expect((await request(makeApp({}, { LOGIN_DEFAULT_TENANT: ' elgos ' })).get('/api/auth/methods')).body.defaultTenant).toBe('elgos');
+  });
 });

@@ -83,19 +83,19 @@ test('1. Super Admin mendarat di Tenant; KPI dan status tenant tampil sebagai te
   await konsol(page)
   await loginSebagai(page, 'super', { flags: ON })
   await expect(page).toHaveURL(/\/tenants$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Tenant' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Organisasi' })).toBeVisible()
   await expect(page.getByTestId('kpi-tenant')).toContainText('3')
   await expect(page.getByText('43', { exact: true })).toBeVisible()
-  const rows = page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row')
+  const rows = page.getByRole('table', { name: 'Daftar organisasi' }).getByRole('row')
   await expect(rows.filter({ hasText: 'PT Elitery' })).toContainText('Aktif')
   await expect(rows.filter({ hasText: 'PT Tunggu' })).toContainText('Menunggu admin')
   await expect(rows.filter({ hasText: 'PT Beku' })).toContainText('Ditangguhkan')
-  await expect(nav(page).getByRole('link')).toContainText(['Tenant', 'Konfigurasi platform'])
+  await expect(nav(page).getByRole('link')).toContainText(['Organisasi', 'Konfigurasi platform'])
   // P7 TEN-1/2/5
-  await expect(page.getByText('Super admin mengonfigurasi multi-tenant: satu tenant adalah satu perusahaan dengan datanya sendiri.')).toBeVisible()
-  await expect(page.getByText('dari 3 tenant terdaftar')).toBeVisible()
-  await expect(page.getByText('seluruh tenant')).toBeVisible()
-  await expect(page.getByText('dapat diaktifkan per tenant')).toBeVisible()
+  await expect(page.getByText('Admin Platform mengelola organisasi klien: satu organisasi adalah satu perusahaan dengan datanya sendiri.')).toBeVisible()
+  await expect(page.getByText('dari 3 organisasi terdaftar')).toBeVisible()
+  await expect(page.getByText('seluruh organisasi')).toBeVisible()
+  await expect(page.getByText('dapat diaktifkan per organisasi')).toBeVisible()
   await expect(rows.filter({ hasText: 'PT Elitery' })).toContainText(/\d+ \/ \d+/)
 })
 
@@ -107,8 +107,8 @@ test('1b. Jawaban tenant berbentuk salah: layar memberi pesan galat, bukan halam
     return undefined
   })
   await loginSebagai(page, 'super', { flags: ON })
-  await expect(page.getByRole('heading', { level: 1, name: 'Tenant' })).toBeVisible()
-  await expect(page.getByText('Data tenant tidak bisa dibaca. Muat ulang halaman; bila masih gagal, hubungi tim ELGOS.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Organisasi' })).toBeVisible()
+  await expect(page.getByText('Data organisasi tidak bisa dibaca. Muat ulang halaman; bila masih gagal, hubungi tim ELGOS.')).toBeVisible()
 })
 
 test('1c. Panel Modul: jawaban modul berbentuk salah atau kosong diberi pesan', async ({ page }) => {
@@ -122,13 +122,13 @@ test('1c. Panel Modul: jawaban modul berbentuk salah atau kosong diberi pesan', 
     return undefined
   })
   await loginSebagai(page, 'super', { flags: ON })
-  await page.getByRole('button', { name: 'Modul', exact: true }).click()
-  const panel = page.getByRole('region', { name: 'Modul PT Elitery' })
-  await expect(panel).toContainText('Data modul tidak bisa dibaca. Tutup panel lalu coba lagi.')
-  await panel.getByRole('button', { name: 'Tutup' }).click()
+  // POC30 TEN-3: kartu modul selalu tampil untuk tenant terpilih (tanpa tombol Tutup); memilih ulang memuat ulang modul
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  await expect(panel).toContainText('Data modul tidak bisa dibaca. Pilih organisasi lagi atau muat ulang halaman.')
+  await expect(panel.getByRole('button', { name: 'Tutup' })).toHaveCount(0)
   modules = []
   await page.getByRole('button', { name: 'Modul', exact: true }).click()
-  await expect(panel).toContainText('Belum ada modul untuk tenant ini.')
+  await expect(panel).toContainText('Belum ada modul untuk organisasi ini.')
 })
 
 test('1e. Panel Modul: baris memuat tampil, dan pindah tenant cepat tidak menampilkan modul tenant lain', async ({ page }) => {
@@ -145,11 +145,11 @@ test('1e. Panel Modul: baris memuat tampil, dan pindah tenant cepat tidak menamp
     return undefined
   })
   await loginSebagai(page, 'super', { flags: ON })
-  const rows = page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row')
+  const rows = page.getByRole('table', { name: 'Daftar organisasi' }).getByRole('row')
   await rows.filter({ hasText: 'PT Elitery' }).getByRole('button', { name: 'Modul', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Modul PT Elitery' })).toContainText('Memuat modul…')
+  await expect(page.getByRole('region', { name: 'Modul untuk PT Elitery' })).toContainText('Memuat modul…')
   await rows.filter({ hasText: 'PT Tunggu' }).getByRole('button', { name: 'Modul', exact: true }).click()
-  const panel = page.getByRole('region', { name: 'Modul PT Tunggu' })
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Tunggu' })
   await expect(panel).toContainText('Training Needs')
   lepasLambat()
   await page.waitForTimeout(300)
@@ -174,23 +174,28 @@ test('1d. Shell Super Admin tidak meminta isi karyawan (GET /ina/access/me) wala
 test('2. Buat tenant: Periksa memberi slug, slug ganda diperingatkan, simpan, undangan gagal bisa dikirim ulang', async ({ page }) => {
   const { sent } = await konsol(page)
   await loginSebagai(page, 'super', { flags: ON })
-  await page.getByRole('button', { name: 'Buat tenant baru' }).click()
+  // POC30 TEN-3: formulir selalu tampil di kartu "Buat tenant baru" di bawah tabel
+  await expect(page.getByRole('button', { name: 'Buat organisasi baru' })).toHaveCount(0)
   // P7 TEN-6
   await expect(page.getByLabel('Nama perusahaan')).toHaveAttribute('placeholder', 'PT Contoh Sejahtera')
-  await expect(page.getByLabel('Email admin tenant')).toHaveAttribute('placeholder', 'admin@contoh.co.id')
-  await expect(page.getByText('Admin tenant menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.')).toBeVisible()
+  await expect(page.getByLabel('Email Admin Organisasi')).toHaveAttribute('placeholder', 'admin@contoh.co.id')
+  await expect(page.getByText('Admin Organisasi menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.')).toBeVisible()
   await page.getByLabel('Nama perusahaan').fill('PT Elitery')
-  await page.getByLabel('Email admin tenant').fill('admin@baru.test')
+  await page.getByLabel('Email Admin Organisasi').fill('admin@baru.test')
   await page.getByRole('button', { name: 'Periksa' }).click()
   await expect(page.getByTestId('slug-hasil')).toContainText('pt-elitery')
   await expect(page.getByTestId('slug-hasil')).toContainText('sudah dipakai')
   await page.getByLabel('Nama perusahaan').fill('PT Contoh Baru')
   await page.getByRole('button', { name: 'Periksa' }).click()
   await expect(page.getByTestId('slug-hasil')).toContainText('pt-contoh-baru')
-  await page.getByRole('button', { name: 'Buat tenant', exact: true }).click()
+  await page.getByRole('button', { name: 'Buat organisasi', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('email undangan gagal terkirim')
   await expect(page.getByRole('status').locator('.el-note--warning')).toBeVisible()
-  const row = page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row').filter({ hasText: 'PT Contoh Baru' })
+  // POC30 TEN-3: formulir yang selalu tampil dikosongkan setelah tenant dibuat
+  await expect(page.getByLabel('Nama perusahaan')).toHaveValue('')
+  await expect(page.getByLabel('Email Admin Organisasi')).toHaveValue('')
+  await expect(page.getByTestId('slug-hasil')).toHaveCount(0)
+  const row = page.getByRole('table', { name: 'Daftar organisasi' }).getByRole('row').filter({ hasText: 'PT Contoh Baru' })
   await expect(row).toContainText('Menunggu admin')
   await row.getByRole('button', { name: 'Kirim ulang undangan' }).click()
   await expect(page.getByRole('status')).toContainText('Undangan dikirim ulang')
@@ -201,13 +206,18 @@ test('2. Buat tenant: Periksa memberi slug, slug ganda diperingatkan, simpan, un
 test('3. Panel modul: nyalakan Training Needs; kill switch dan tanpa akses tampil sebagai teks', async ({ page }) => {
   const { sent } = await konsol(page)
   await loginSebagai(page, 'super', { flags: ON })
-  await page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row').filter({ hasText: 'PT Elitery' }).getByRole('button', { name: 'Modul' }).click()
-  const panel = page.getByRole('region', { name: 'Modul PT Elitery' })
-  await expect(panel.getByRole('row').filter({ hasText: 'Developmental Needs' })).toContainText('Dimatikan darurat')
-  await expect(panel.getByRole('row').filter({ hasText: 'Learning Intervention' })).toContainText('Belum berlangganan')
-  await expect(panel.getByRole('row').filter({ hasText: 'Core Competencies' })).toContainText('Akses awal')
-  await panel.getByRole('checkbox', { name: 'Aktifkan Training Needs' }).check()
-  await expect(panel.getByRole('row').filter({ hasText: 'Training Needs' })).toContainText('Aktif')
+  // POC30 TEN-4: satu baris per modul (nama + chip Akses awal + teks kecil akses · status) dengan sakelar
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  const baris = (nama: string) => panel.getByRole('listitem').filter({ hasText: nama })
+  await expect(baris('Developmental Needs')).toContainText('Dimatikan darurat')
+  await expect(baris('Learning Intervention')).toContainText('Belum berlangganan')
+  await expect(baris('Core Competencies').locator('.el-chip--review')).toHaveText('Akses awal')
+  await expect(panel.getByRole('checkbox')).toHaveCount(0)
+  const tna = panel.getByRole('switch', { name: 'Aktifkan Training Needs' })
+  await expect(tna).toHaveAttribute('aria-checked', 'false')
+  await tna.click()
+  await expect(tna).toHaveAttribute('aria-checked', 'true')
+  await expect(baris('Training Needs')).toContainText('Aktif')
   expect(sent).toContainEqual({ method: 'PUT', path: '/platform/tenants/t-1/modules/tna', body: { enabled: true } })
 })
 
@@ -217,7 +227,7 @@ test('4. Konfigurasi platform: menurunkan batas sesi meminta konfirmasi, galat r
   await nav(page).getByRole('link', { name: 'Konfigurasi platform' }).click()
   await expect(page).toHaveURL(/\/platform$/)
   await expect(page.getByText('Tidak dipakai (login lewat link email, PD-10)')).toBeVisible()
-  await expect(page.getByText('30 menit tanpa aktivitas, di 1 tenant')).toBeVisible()
+  await expect(page.getByText('30 menit tanpa aktivitas, di 1 organisasi')).toBeVisible()
   const idle = page.getByLabel('Batas waktu sesi (menit)')
   await idle.fill('3')
   await page.getByRole('button', { name: 'Simpan konfigurasi' }).click()
@@ -225,7 +235,7 @@ test('4. Konfigurasi platform: menurunkan batas sesi meminta konfirmasi, galat r
   expect(sent).toEqual([])
   await idle.fill('20')
   await page.getByRole('button', { name: 'Simpan konfigurasi' }).click()
-  await expect(page.getByTestId('konfirmasi-sesi')).toContainText('berlaku untuk semua tenant')
+  await expect(page.getByTestId('konfirmasi-sesi')).toContainText('berlaku untuk semua organisasi')
   await page.getByRole('button', { name: 'Ya, turunkan batas sesi' }).click()
   await expect(page.getByRole('status')).toContainText('Konfigurasi disimpan')
   expect(sent).toEqual([{ method: 'PUT', path: '/platform/settings', body: { sessionIdleMinutes: 20, aiHrAgreementTarget: 85 } }])
@@ -239,7 +249,7 @@ test('5. Kartu AI: data belum cukup untuk n < 10; unduh CSV biaya; log dan perco
   }))
   await loginSebagai(page, 'super', { flags: ON })
   await page.goto('/platform')
-  const quality = page.getByRole('table', { name: 'Kesepakatan AI–HR per tenant' })
+  const quality = page.getByRole('table', { name: 'Kesepakatan AI–HR per organisasi' })
   await expect(quality.getByRole('row').filter({ hasText: 'PT Elitery' })).toContainText('Memenuhi target')
   await expect(quality.getByRole('row').filter({ hasText: 'PT Tunggu' })).toContainText('Data belum cukup (n < 10)')
   await quality.getByRole('row').filter({ hasText: 'PT Elitery' }).getByRole('button', { name: 'Per hari' }).click()
@@ -250,13 +260,13 @@ test('5. Kartu AI: data belum cukup untuk n < 10; unduh CSV biaya; log dan perco
   await page.getByRole('button', { name: 'Unduh CSV' }).click()
   expect((await download).suggestedFilename()).toBe('biaya-ai-mingguan.csv')
   await expect(page.getByRole('table', { name: 'Log audit platform' })).toContainText('PT Elitery')
-  await expect(page.getByRole('table', { name: 'Percobaan masuk tanpa tenant' })).toContainText('Organisasi tidak dikenal')
+  await expect(page.getByRole('table', { name: 'Percobaan masuk tanpa organisasi' })).toContainText('Organisasi tidak dikenal')
 })
 
 test('6. Flag mati: menu Tenant dan Konfigurasi tidak tampil, /tenants tidak bisa dibuka', async ({ page }) => {
   await konsol(page)
   await loginSebagai(page, 'super', { flags: { 'platform.console': false } })
-  await expect(nav(page).getByRole('link', { name: 'Tenant' })).toHaveCount(0)
+  await expect(nav(page).getByRole('link', { name: 'Organisasi' })).toHaveCount(0)
   await expect(nav(page).getByRole('link', { name: 'Konfigurasi platform' })).toHaveCount(0)
   await page.goto('/tenants')
   await expect(page).not.toHaveURL(/\/tenants$/)
@@ -266,10 +276,10 @@ test('6. Flag mati: menu Tenant dan Konfigurasi tidak tampil, /tenants tidak bis
 test('P8 R3: status tenant berupa chip terisi', async ({ page }) => {
   await konsol(page)
   await loginSebagai(page, 'super', { flags: ON })
-  const rows = page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row')
+  const rows = page.getByRole('table', { name: 'Daftar organisasi' }).getByRole('row')
   await expect(rows.filter({ hasText: 'PT Elitery' }).locator('.el-chip--success')).toHaveText('Aktif')
   await expect(rows.filter({ hasText: 'PT Beku' }).locator('.el-chip--review')).toHaveText('Ditangguhkan')
-  await expect(page.getByRole('table', { name: 'Daftar tenant' }).locator('.el-status')).toHaveCount(0)
+  await expect(page.getByRole('table', { name: 'Daftar organisasi' }).locator('.el-status')).toHaveCount(0)
 })
 
 test('P8 R18: kartu model AI memakai label produk dan chip kriteria pilot; ID penyedia hanya baris Super Admin', async ({ page }) => {
@@ -278,22 +288,122 @@ test('P8 R18: kartu model AI memakai label produk dan chip kriteria pilot; ID pe
   await nav(page).getByRole('link', { name: 'Konfigurasi platform' }).click()
   const kartu = page.getByTestId('pf-model')
   await expect(kartu.getByRole('heading', { name: 'Model AI wawancara' })).toBeVisible()
-  await expect(kartu).toContainText('Versi model dan skrip wawancara yang tersedia untuk tenant.')
+  await expect(kartu).toContainText('Versi model dan skrip wawancara yang tersedia untuk organisasi.')
   await expect(kartu.locator('.el-chip').first()).toHaveText('ELGOS-AI (POC)')
   await expect(kartu.locator('.el-chip--review')).toHaveText('Kesepakatan AI–HR ≥ 85% (kriteria pilot)')
-  await expect(kartu.getByTestId('pf-model-id')).toHaveText('ID penyedia (hanya Super Admin): bedrock · model-uji')
+  await expect(kartu.getByTestId('pf-model-id')).toHaveText('ID penyedia (hanya Admin Platform): bedrock · model-uji')
 })
 
 test('Gap C8 (mockup super--tenants): kartu modul tampil untuk tenant pertama tanpa klik, dan berpindah ke tenant yang baru dibuat', async ({ page }) => {
   await konsol(page)
   await loginSebagai(page, 'super', { flags: ON })
-  const first = page.getByRole('region', { name: 'Modul PT Elitery' })
-  await expect(first.getByRole('checkbox', { name: 'Aktifkan Training Needs' })).toBeVisible()
-  await page.getByRole('button', { name: 'Buat tenant baru' }).click()
+  const first = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  await expect(first.getByRole('switch', { name: 'Aktifkan Training Needs' })).toBeVisible()
   await page.getByLabel('Nama perusahaan').fill('PT Contoh Baru')
-  await page.getByLabel('Email admin tenant').fill('admin@baru.test')
+  await page.getByLabel('Email Admin Organisasi').fill('admin@baru.test')
   await page.getByRole('button', { name: 'Periksa' }).click()
   await expect(page.getByTestId('slug-hasil')).toContainText('Slug tersedia')
-  await page.getByRole('button', { name: 'Buat tenant', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Modul PT Contoh Baru' }).getByRole('checkbox', { name: 'Aktifkan Training Needs' })).toBeVisible()
+  await page.getByRole('button', { name: 'Buat organisasi', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Modul untuk PT Contoh Baru' }).getByRole('switch', { name: 'Aktifkan Training Needs' })).toBeVisible()
+})
+
+test('POC30 TEN-3: dua kartu berdampingan di bawah tabel; tenant pertama terpilih; klik baris memilih tenant lain', async ({ page }) => {
+  const { sent } = await konsol(page)
+  await loginSebagai(page, 'super', { flags: ON })
+  const table = page.getByRole('table', { name: 'Daftar organisasi' })
+  const modul = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  const buat = page.getByRole('region', { name: 'Buat organisasi baru' })
+  await expect(modul.getByRole('heading', { name: 'Modul untuk PT Elitery' })).toBeVisible()
+  await expect(buat.getByRole('heading', { name: 'Buat organisasi baru' })).toBeVisible()
+  await expect(buat.getByLabel('Nama perusahaan')).toBeVisible()
+  // berdampingan dan di bawah tabel
+  const [t, m, b] = await Promise.all([table.boundingBox(), modul.boundingBox(), buat.boundingBox()])
+  expect(m!.y).toBeGreaterThan(t!.y + t!.height - 1)
+  expect(Math.abs(m!.y - b!.y)).toBeLessThan(2)
+  expect(b!.x).toBeGreaterThan(m!.x + m!.width - 1)
+  await expect(table.locator('tr.is-selected')).toContainText('PT Elitery')
+  // klik sel nama (bukan tombol) memilih tenant
+  await table.getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('cell').first().click()
+  const kedua = page.getByRole('region', { name: 'Modul untuk PT Tunggu' })
+  await expect(kedua.getByRole('switch', { name: 'Aktifkan Developmental Needs' })).toHaveAttribute('aria-checked', 'true')
+  await expect(table.locator('tr.is-selected')).toContainText('PT Tunggu')
+  expect(sent.filter((s) => s.method !== 'GET')).toEqual([])
+})
+
+test('POC30 TEN-4 review: sakelar tenant A lalu pindah ke tenant B sebelum jawaban; panel B tidak ditimpa modul A', async ({ page }) => {
+  let lepas: () => void = () => {}
+  const tahan = new Promise<void>((r) => { lepas = r })
+  const put: string[] = []
+  await mockApi(page, async (req) => {
+    if (req.method === 'GET' && req.path === '/platform/tenants') {
+      return { json: { data: { kpis: { tenants: 2, activeTenants: 1, users: 43, modulesAvailable: 8 }, tenants: TENANTS.slice(0, 2) } } }
+    }
+    if (req.method === 'GET' && req.path === '/platform/settings') return { json: { data: SETTINGS } }
+    const g = cocok(req, 'GET /platform/tenants/:id/modules')
+    if (g?.id === 't-1') return { json: { data: [MODULES[2]] } }
+    if (g?.id === 't-2') return { json: { data: [{ ...MODULES[2], name: 'Training Needs B' }] } }
+    const m = cocok(req, 'PUT /platform/tenants/:id/modules/:key')
+    if (m) { put.push(m.id); await tahan; return { json: { data: { ...MODULES[2], flagOn: true, effective: true } } } }
+    return undefined
+  })
+  await loginSebagai(page, 'super', { flags: ON })
+  const a = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  const sw = a.getByRole('switch', { name: 'Aktifkan Training Needs' })
+  await sw.focus()
+  await page.keyboard.press('Space')
+  // review self (B0 §4 pola `pending` UiSegmented): selama PUT sakelar aria-disabled, bukan disabled, sehingga fokus tidak hilang
+  await expect(sw).toHaveAttribute('aria-disabled', 'true')
+  await expect(sw).toBeFocused()
+  await page.keyboard.press('Space')
+  expect(put).toEqual(['t-1'])
+  await page.getByRole('table', { name: 'Daftar organisasi' }).getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('cell').first().click()
+  const b = page.getByRole('region', { name: 'Modul untuk PT Tunggu' })
+  await expect(b.getByRole('switch', { name: 'Aktifkan Training Needs B' })).toHaveAttribute('aria-checked', 'false')
+  lepas()
+  await page.waitForTimeout(300)
+  await expect(b.getByRole('switch', { name: 'Aktifkan Training Needs B' })).toHaveAttribute('aria-checked', 'false')
+  expect(put).toEqual(['t-1'])
+})
+
+// POC30 review egm (S2, S5, R7): galat PUT, tombol Modul terpilih, pengumuman tenant terpilih, tanpa daftar kosong saat galat
+test('POC30 TEN-4 review: PUT gagal tidak mengubah sakelar dan menampilkan galat; Modul terpilih aria-pressed', async ({ page }) => {
+  await mockApi(page, (req) => {
+    if (req.method === 'GET' && req.path === '/platform/tenants') {
+      return { json: { data: { kpis: { tenants: 2, activeTenants: 1, users: 43, modulesAvailable: 8 }, tenants: TENANTS.slice(0, 2) } } }
+    }
+    if (req.method === 'GET' && req.path === '/platform/settings') return { json: { data: SETTINGS } }
+    if (cocok(req, 'GET /platform/tenants/:id/modules')) return { json: { data: MODULES } }
+    if (cocok(req, 'PUT /platform/tenants/:id/modules/:key')) return { status: 500, json: { error: { code: 'X', message: 'Modul gagal diubah, coba lagi.' } } }
+    return undefined
+  })
+  await loginSebagai(page, 'super', { flags: ON })
+  const table = page.getByRole('table', { name: 'Daftar organisasi' })
+  await expect(table.getByRole('row').filter({ hasText: 'PT Elitery' }).getByRole('button', { name: 'Modul' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(table.getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('button', { name: 'Modul' })).toHaveAttribute('aria-pressed', 'false')
+  // pengumuman tenant terpilih di wilayah live yang selalu ada
+  await expect(page.getByTestId('tn-terpilih')).toHaveText('Modul untuk PT Elitery')
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  const tna = panel.getByRole('switch', { name: 'Aktifkan Training Needs' })
+  await expect(tna).toHaveAttribute('aria-checked', 'false')
+  await tna.click()
+  await expect(panel.locator('.el-note--critical')).toContainText('Modul gagal diubah, coba lagi.')
+  await expect(tna).toHaveAttribute('aria-checked', 'false')
+  await expect(tna).not.toHaveAttribute('aria-disabled', 'true')
+  await table.getByRole('row').filter({ hasText: 'PT Tunggu' }).getByRole('button', { name: 'Modul' }).click()
+  await expect(page.getByTestId('tn-terpilih')).toHaveText('Modul untuk PT Tunggu')
+})
+
+test('POC30 TEN-4 review: galat muat modul tanpa daftar kosong', async ({ page }) => {
+  await mockApi(page, (req) => {
+    if (req.method === 'GET' && req.path === '/platform/tenants') {
+      return { json: { data: { kpis: { tenants: 1, activeTenants: 1, users: 42, modulesAvailable: 8 }, tenants: TENANTS.slice(0, 1) } } }
+    }
+    if (req.method === 'GET' && req.path === '/platform/settings') return { json: { data: SETTINGS } }
+    if (cocok(req, 'GET /platform/tenants/:id/modules')) return { status: 500, json: { error: { code: 'X', message: 'Modul tidak bisa dimuat.' } } }
+    return undefined
+  })
+  await loginSebagai(page, 'super', { flags: ON })
+  const panel = page.getByRole('region', { name: 'Modul untuk PT Elitery' })
+  await expect(panel).toContainText('Modul tidak bisa dimuat.')
+  await expect(panel.getByRole('list')).toHaveCount(0)
 })

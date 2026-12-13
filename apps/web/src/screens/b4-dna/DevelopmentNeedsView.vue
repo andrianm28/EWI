@@ -5,26 +5,30 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
+import { useRoute } from 'vue-router'
+import DictionaryProposals from './DictionaryProposals.vue'
+import ScoreProposals from './ScoreProposals.vue'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type PlanModule, type Stage } from './api'
 
 const session = useSessionStore()
 const isHr = computed(() => session.user?.role === 'hr_admin')
-// "Buka wawancara AI" (mockup go.aiv, gap C7): daftar wawancara AI yang ada per tampilan aktif. HR/Super Admin ke tab
-// Wawancara AI Core Competencies (flag cca.interview), atasan ke /aiv. Wawancara validasi kamus khusus DNA (DN-1) belum diputuskan.
-const aivTo = computed(() => {
-  const v = session.activeView
-  if ((v === 'hr' || v === 'super') && session.hasFlag('cca.interview') && routeOpen('cc', v)) return { name: 'cc', query: { tab: 'aiv' } }
-  if (v === 'atasan' && routeOpen('aiv', v)) return { name: 'aiv' }
-  return null
-})
+// DN-7 (P-C): impor data asesmen ada di Konfigurasi (B11 `cfg`); tautan hanya bila salah satu tampilan akun boleh membukanya
+const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? { name: 'cfg' } : null))
+// "Buka wawancara AI" (mockup go.aiv). DN-1 (bug 8 Des: tombol ini dulu membuka wawancara Core Competencies di /cc
+// atau /aiv): kini ke wawancara AI khusus Developmental Needs bila flag dna.interview menyala; selain itu tanpa tombol.
+const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
+// DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
+const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },
   // Paritas P5 DN-3: label tab mockup
   { key: 'kur', label: 'Kurikulum Basic · Intermediate · Advanced' }, { key: 'peg', label: 'Kebutuhan pengembangan pegawai' },
 ]
-const tab = ref('dash')
+// DN-1: tautan "Tinjau usulan" dari layar wawancara membuka tab lewat ?tab=
+const route = useRoute()
+const tab = ref(TABS.some((t) => t.key === route.query.tab) ? String(route.query.tab) : 'dash')
 const error = ref('')
 const loading = ref(true)
 
@@ -93,7 +97,7 @@ async function approve() {
   await Promise.all([loadOverview(id), loadDictionary()])
 }
 
-onMounted(async () => { await loadOverview(); loading.value = false })
+onMounted(async () => { await loadOverview(); loading.value = false; if (tab.value !== 'dash') await loadTab() })
 watch(tab, loadTab)
 watch([jobFunctionId, tier], loadDictionary)
 
@@ -133,7 +137,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
     <UiBreadcrumb :items="[{ label: 'Learning Needs Analysis' }, { label: 'Developmental Needs' }]" />
     <h1 class="el-h1">Developmental Needs</h1>
     <p class="el-muted" style="margin:0 0 16px">Proaktif: kebutuhan pengembangan setiap jabatan berdasarkan kamus kompetensi dan tingkat Basic, Intermediate, Advanced (BIA).</p>
-    <!-- Gap C7 25 Nov (mengganti K-P3-2): tombol ke daftar wawancara AI seperti mockup; tanpa tombol bila rute/flag tertutup -->
+    <!-- Gap C7 25 Nov + DN-1 8 Des: tombol ke wawancara AI Developmental Needs; tanpa tombol bila rute/flag tertutup -->
     <UiAgentCard title="Validasi kamus kompetensi" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
       AI mewawancarai atasan pemilik jabatan untuk memvalidasi hasil DACUM, lalu karyawan jabatan itu untuk menilai posisi mereka pada tingkat Basic, Intermediate, Advanced.
     </UiAgentCard>
@@ -155,7 +159,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 
       <UiNote v-if="!job" tone="info" data-testid="dn-empty">
         Belum ada jabatan yang punya kamus kompetensi. Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.
-        <RouterLink :to="{ name: 'dna-poc' }">Buka impor dan data asesmen</RouterLink>
+        <RouterLink v-if="cfgTo" :to="cfgTo">Buka impor dan data asesmen</RouterLink>
       </UiNote>
 
       <template v-else>
@@ -196,10 +200,11 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               <UiButton variant="tonal" size="sm" @click="tab = 'kamus'">Buka kamus kompetensi</UiButton>
             </UiCard>
           </div>
-          <p style="margin-top:16px"><RouterLink :to="{ name: 'dna-poc' }">Impor data dan hasil asesmen per karyawan</RouterLink></p>
+          <p v-if="cfgTo" style="margin-top:16px"><RouterLink :to="cfgTo">Impor data dan hasil asesmen per karyawan</RouterLink></p>
         </div>
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
+          <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
           <div v-if="dictionary" class="dn-kamus">
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
@@ -209,7 +214,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 :aria-pressed="f.id === jobFunctionId" @click="jobFunctionId = f.id === jobFunctionId ? null : f.id"
               >
                 <span style="font-weight:500">JF{{ f.order }}</span>
-                <span class="el-muted" style="font-size:13px">{{ f.name }} · {{ f.competencyCount }} kompetensi</span>
+                <span class="el-muted" style="font-size:13px">{{ f.name }}</span>
               </button>
             </UiCard>
             <div>
@@ -253,8 +258,13 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         </div>
 
         <div v-else id="dn-panel-peg" role="tabpanel" aria-labelledby="dn-tab-peg" data-testid="dn-peg">
+          <ScoreProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="loadTab" />
           <template v-if="employees">
             <p class="el-muted" style="margin:0 0 12px">Apa yang perlu dikembangkan pada setiap {{ job.name }}, berdasarkan kamus kompetensi dan tahap BIA. Klik baris untuk melihat rencana lengkap.</p>
+            <!-- Temuan UAT 10 Des (T1): tanpa Level Program semua pegawai tampil "Belum dinilai"; jelaskan sebabnya, bukan diam -->
+            <UiNote v-if="overview && overview.dictionary.competencyCount > 0 && !overview.dictionary.tool3" tone="warning" style="margin-bottom:12px" data-testid="dn-tanpa-level">
+              Kamus {{ job.name }} belum punya Level Program (Basic, Intermediate, Advanced), jadi tahap pegawai tampil "Belum dinilai". Impor ulang kamus dengan kolom Level Program, lalu sahkan kamus lagi.
+            </UiNote>
             <UiDataTable
               :columns="NEED_COLUMNS" :rows="employees" row-key="id" caption="Kebutuhan pengembangan per pegawai" caption-hidden empty-text="Belum ada pegawai pada jabatan ini."
               :selected-key="plan?.person.id ?? null" @select="(row) => openPlan(String(row.id))"
@@ -273,7 +283,8 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               <div class="el-grid el-grid-3" style="align-items:start">
                 <UiCard v-for="t in plan.tiers" :key="t.tier" tonal>
                   <h3 class="el-h3">{{ TIER_LABEL[t.tier] }}</h3>
-                  <p v-if="!t.modules.length" class="el-muted">Belum ada modul.</p>
+                  <!-- DN-15: kartu kosong seperti mockup; pembaca layar tetap tahu tingkat ini kosong -->
+                  <span v-if="!t.modules.length" class="el-sr-only">Belum ada modul.</span>
                   <div v-for="m in t.modules" :key="m.competencyId" class="dn-mod">
                     <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ m.code ?? '–' }}</span><UiChip :tone="moduleChip(m).tone">{{ moduleChip(m).label }}</UiChip></span>
                     <span style="font-weight:500">{{ m.name }}</span>

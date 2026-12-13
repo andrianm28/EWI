@@ -22,7 +22,9 @@ function errorHandler(err, _req, res, _next) {
   if (status >= 500 && !expected) console.error(err);
   const message = status >= 500 && !expected ? 'Terjadi kesalahan' : err.message;
   if (err.retryAfter) res.set('Retry-After', String(err.retryAfter));
-  res.status(status).json({ error: { code: err.code || 'INTERNAL', message } });
+  // details: rincian galat yang disengaja (mis. galat per lembar Paket DACUM, PK-U3); tidak pernah untuk 5xx tak terduga
+  const details = expected && err.details ? { details: err.details } : {};
+  res.status(status).json({ error: { code: err.code || 'INTERNAL', message, ...details } });
 }
 
 module.exports = { HttpError, unauthorized, forbidden, notFound, badRequest, conflict, tooManyRequests, errorHandler };

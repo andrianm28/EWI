@@ -55,16 +55,18 @@ Yang sudah sama: 27 token warna `:root`, menu kelima peran (fungsi `N`) kecuali 
 
 Layar yang belum ada (Asisten, Tinjauan per gap, wawancara ulang LIM) dikerjakan pemilik paketnya. Thread paritas memeriksa hasilnya dengan katalog yang sama.
 
-## Status 23 Nov 2026 (akhir P8)
+## Status 30 Nov 2026 (setelah paket poc30 P-A..P-D; riwayat akhir P8 23 Nov di bawah)
 
 Semua tahap P1–P7 plus layar B17 (Asisten) dan B7 (Tinjauan per gap) ada di PR #39, masing-masing dengan review egm independen dan triase. P8 ([p8-keputusan-r1-r22.md](p8-keputusan-r1-r22.md), branch `paritas-p8`) menerapkan keputusan R1–R22, lalu triase dua review independen, dua keputusan user 23 Nov (Wawancara untuk Anda di `/tna`, Asisten tanpa tampilan Super Admin), dan temuan audit PR 39 (39-1, 39-2, 39-3, 39-5), digabung dengan `claude/project-thread-scbrmb` `10c91a6` ([egm/p8-code-review.md](egm/p8-code-review.md)). Hitungan baris tidak berubah oleh triase (catatan ditambahkan di baris terkait). Hitungan baris gap (termasuk baris "bukan gap"); "Diputuskan" = gap ditutup oleh keputusan produk (perilaku aplikasi dipertahankan), tanpa ubah tampilan:
 
 | File | Baris | Ditutup | Diputuskan | Sebagian | Terbuka |
 | --- | --- | --- | --- | --- | --- |
-| gaps-shell.md | 21 | 15 | 2 | 0 | 4 |
-| gaps-lna.md | 83 | 52 | 19 | 6 | 6 (1 bukan gap) |
-| gaps-modul.md | 73 | 50 | 12 | 8 | 3 |
-| gaps-peran.md | 52 | 35 | 3 | 2 | 12 (1 tidak dikerjakan, 2 bukan gap) |
+| gaps-shell.md | 21 | 17 | 2 | 0 | 2 (S3 tidak dikerjakan, S6 dipertahankan) |
+| gaps-lna.md | 83 | 57 | 19 | 6 | 1 (bukan gap) |
+| gaps-modul.md | 73 | 60 | 11 | 2 | 0 |
+| gaps-peran.md | 52 | 45 | 2 | 2 | 3 (1 tidak dikerjakan, 2 bukan gap) |
+
+30 Nov (paket P-C, [../poc30-pc.md](../poc30-pc.md)): TD-1, DN-7, DN-8, DN-15, MY-4, AIV-3, AIV-5 (Terbuka), CP-4, CP-7, CP-9 (Sebagian), dan MY-5 (Diputuskan, R16 dibalik) menjadi Ditutup; Paket P-B ([../poc30-pb.md](../poc30-pb.md)) menutup X-2, X-3, X-4, T3, IN-8, TEN-3, TEN-4, D4, LG-01; P-D ([../poc30-pd.md](../poc30-pd.md)) menutup LI-29, LI-31, LD-4, LD-10, JOB-1, CFG-1, CFG-3, CFG-4; P-A ([../poc30-pa.md](../poc30-pa.md)) menutup temuan UAT E-06/E-12 dan 403 Atasan+Pimpinan (bukan baris gap). Sisa T3: `screens/b6-iv` (PercakapanWawancara) masih memakai salinan lokal `iv-msg`/`iv-ac`; migrasi ke `UiChatBubble`/`UiChoiceGroup` dicatat sebagai utang setelah POC (tanpa beda tampilan). Hitungan di tabel dihitung ulang dari status terakhir tiap baris setelah keempat paket digabung (integrasi 30 Nov, branch kbo9sg). Sisa yang sengaja tidak dikerjakan: S3 (tenant_admin tanpa hr_admin, perluasan akses menunggu Andrian) dan S6 (butir menu hak data dipertahankan); penyimpangan sengaja 24 Nov tetap (keputusan user 30 Nov 10.52 WIB).
 
 Hitungan dikoreksi 24 Nov oleh P9 ([egm/pr39-full-code-review.md](egm/pr39-full-code-review.md), SP-1 sampai SP-3): AA-4, TN-10, IN-11, dan ADM-1 berpindah dari Ditutup ke Diputuskan (perilaku aplikasi dipertahankan); LI-14 dan LD-10 kembali Terbuka (chip "Contoh (dummy)" dan placeholder tanggal belum sama dengan mockup, alasannya di baris masing-masing). Selisih spek dan kode setelah P9: [egm/p9-drift.md](egm/p9-drift.md). 24 Nov: LI-14 menjadi Diputuskan (keputusan user: hijau bila kamus ada, netral bila belum).
 
@@ -95,7 +97,7 @@ User memilih "Terapkan semua rekomendasi" (23 Nov 2026). Semua butir **Diterapka
 | R13 | Pilihan jawaban di wawancara akar masalah | K-2 | Samakan gaya input saja; pilihan jawaban AI menunggu paket B6 | Diterapkan: input satu baris di IV; pilihan jawaban AIV bergaya `.ac` |
 | R14 | Galat persetujuan | K-4 | `UiErrorSummary` standar | Diterapkan (sudah sesuai) |
 | R15 | Breadcrumb karyawan "Training Needs ›" | K-5 | Ikuti mockup tanpa tautan bila menu tidak ada (sudah di sesi IV) | Diterapkan: breadcrumb daftar IV; tautan mengikuti menu |
-| R16 | "Lihat contoh rekomendasi" | K-6 | Hilangkan sampai ada halaman contoh | Diterapkan (sudah sesuai) |
+| R16 | "Lihat contoh rekomendasi" | K-6 | ~~Hilangkan sampai ada halaman contoh~~ Dibalik 30 Nov: tombol + halaman contoh statis | Diterapkan ([poc30-pc.md](../poc30-pc.md) 6.5) |
 | R17 | Teks undangan Hasil saya | K-7 | Ikuti fokus wawancara (KPI belum tercapai) | Diterapkan: undangan berfokus KPI |
 | R18 | ID model di konfigurasi platform | K-8 | Label produk "ELGOS-AI (POC)" untuk tenant; ID penyedia hanya untuk Super Admin | Diterapkan: kartu model Konfigurasi platform |
 | R19 | Peran saat mengundang | K-9 | Pertahankan perilaku aplikasi | Diterapkan (keputusan saja) |

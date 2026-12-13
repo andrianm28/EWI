@@ -60,6 +60,8 @@ module.exports = {
   label: 'Library modul (KSA)',
   description: 'Modul belajar dari DACUM Tool 2: satu baris per butir Knowledge, Skill, atau Attitude. Dipakai Learning Intervention.',
   submodules: ['li'],
+  // PK-U4: konfigurasi, boleh diimpor Super Admin
+  configData: true,
   fields: [
     { key: 'code', header: 'Kode Modul', required: true, aliases: ['kode', 'module code', 'kode course', 'code'], example: 'ST-A2', help: 'Kode unik modul. Baris dengan kode yang sama menjadi satu modul.' },
     { key: 'name', header: 'Nama Modul', aliases: ['nama', 'judul modul', 'module', 'module name', 'modul'], example: 'Root Cause Analysis & Post-Incident Report', help: 'Wajib di baris pertama tiap modul.' },
@@ -98,3 +100,5 @@ module.exports = {
     return { modules: modules.length, created, updated, items };
   },
 };
+// PK-U3: pilihan nilai dibagi pakai dengan Paket DACUM (modules/dacum/package.js)
+module.exports.CHOICES = { KIND_CHOICES, LEVEL_CHOICES };

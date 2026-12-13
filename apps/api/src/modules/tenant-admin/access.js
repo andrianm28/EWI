@@ -8,8 +8,8 @@ const { forbidden, unauthorized } = require('../../core/errors');
 const TENANT_ADMIN = ROLES.TENANT_ADMIN;
 
 const ROLE_LABELS = Object.freeze({
-  [ROLES.ETA_ADMIN]: 'Super Admin',
-  [TENANT_ADMIN]: 'Admin Tenant',
+  [ROLES.ETA_ADMIN]: 'Admin Platform',
+  [TENANT_ADMIN]: 'Admin Organisasi',
   [ROLES.HR_ADMIN]: 'HR / L&D',
   [ROLES.SUPERVISOR]: 'Atasan',
   [ROLES.LEARNER]: 'Karyawan',
@@ -27,7 +27,7 @@ function isTenantAdmin(user) {
   return role === ROLES.ETA_ADMIN || role === TENANT_ADMIN;
 }
 
-const denied = () => forbidden('ROLE_FORBIDDEN', 'Layar ini hanya untuk Admin Tenant');
+const denied = () => forbidden('ROLE_FORBIDDEN', 'Layar ini hanya untuk Admin Organisasi');
 
 /**
  * Gerbang Admin Tenant. Peran di token bisa sudah basi (token berlaku sampai 8 jam), padahal layar ini memberi

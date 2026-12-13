@@ -21,7 +21,7 @@ describe('resolveView', () => {
     expect(() => resolveView('hr_admin', 'admin_x')).toThrow(expect.objectContaining({ status: 400, code: 'BAD_REQUEST' }));
   });
   it('label dan daftar tampilan mengikuti B0 §5.1', () => {
-    expect(resolveView('eta_admin')).toMatchObject({ roleLabel: 'Super Admin', views: [{ key: 'super', label: 'Super Admin' }] });
+    expect(resolveView('eta_admin')).toMatchObject({ roleLabel: 'Admin Platform', views: [{ key: 'super', label: 'Admin Platform' }] });
     expect(resolveView('hr_admin').views).toEqual([{ key: 'hr', label: 'HR / L&D' }, { key: 'karyawan', label: 'Karyawan' }]);
     expect(resolveView('pimpinan').views.map((v) => v.key)).toEqual(['atasan', 'karyawan']);
   });

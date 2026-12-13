@@ -7,9 +7,12 @@ const { FLAGS, requireFlag } = require('../../core/flags');
 const { ROLES } = require('../../core/rbac/roles');
 const { denyEmployeeContent } = require('../../core/rbac');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
-const { RATE } = require('../../core/auth/email-link');
-const { importRouter } = require('../imports');
-const { requireSubmodule } = require('../../core/entitlement/guard');
+const { RATE, sendPendingInvites } = require('../../core/auth/email-link');
+const { importRouter, configKind } = require('../imports');
+const { requireSubmodule, submoduleOpenForAdmin } = require('../../core/entitlement/guard');
+const { getKind } = require('../imports/kinds');
+const { IMPORT_STEPS, IMPORT_AREAS, PACKAGE_KIND, PACKAGE_STEPS } = require('./import-steps');
+const { dacumRouter } = require('../dacum/routes');
 const { isUniqueViolation } = require('../../db/tenant-admin-stores');
 const { requireTenantAdmin, assignableRoles, roleLabel } = require('./access');
 
@@ -18,9 +21,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TIERS = ['basic', 'intermediate', 'advanced'];
 const USER_STATUSES = ['invited', 'active', 'disabled'];
-// Hanya dua kartu di mockup: model kompetensi (per jabatan) dan KPI/OKR (per periode). Jenis impor lain
-// (karyawan, hasil DNA individu, status lulus) tetap di layar HR.
-const IMPORT_KINDS = Object.freeze({ dna: ['dna_competencies'], tna: ['tna_performance'] });
 const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);
 const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const conflict = (code, message) => new HttpError(409, code, message);
@@ -49,15 +49,15 @@ function optionalId(body, key, label) {
 }
 
 function checkRole(role, actor) {
-  if (role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Peran Super Admin tidak bisa diberikan dari layar Admin Tenant');
+  if (role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Peran Admin Platform tidak bisa diberikan dari layar Admin Organisasi');
   if (actor && actor.role === ROLES.ETA_ADMIN && role !== ROLES.TENANT_ADMIN) {
-    throw forbidden('ROLE_FORBIDDEN', 'Super Admin hanya bisa memberi peran Admin Tenant. Peran lain diberikan oleh Admin Tenant.');
+    throw forbidden('ROLE_FORBIDDEN', 'Admin Platform hanya bisa memberi peran Admin Organisasi. Peran lain diberikan oleh Admin Organisasi.');
   }
   const allowed = assignableRoles(actor);
   if (!allowed.includes(role)) throw badRequest(`Peran harus salah satu dari: ${allowed.join(', ')}`);
 }
 
-const RECOVERY_ONLY = 'Tenant ini sudah punya Admin Tenant aktif. Super Admin hanya memberi peran Admin Tenant untuk memulihkan tenant tanpa pengelola; peran lain diberikan Admin Tenant tersebut.';
+const RECOVERY_ONLY = 'Organisasi ini sudah punya Admin Organisasi aktif. Admin Platform hanya memberi peran Admin Organisasi untuk memulihkan organisasi tanpa pengelola; peran lain diberikan Admin Organisasi tersebut.';
 
 /** R8-1: Super Admin memberi tenant_admin hanya bila tenant belum punya Admin Tenant aktif (keputusan user, kartu 24 Nov malam). */
 async function assertRecoveryGrant(req, role, db) {
@@ -67,11 +67,11 @@ async function assertRecoveryGrant(req, role, db) {
 
 module.exports = {
   key: 'tenant-admin',
-  title: 'Admin Tenant',
-  router({ stores, flags, audit, settings, entitlements, links, elitementor = {} }) {
+  title: 'Admin Organisasi',
+  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, ai, aiConfig }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
-    r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin Tenant belum diaktifkan untuk organisasi Anda'));
+    r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
     const adminOnly = requireTenantAdmin(db);
     r.use(adminOnly);
 
@@ -82,7 +82,7 @@ module.exports = {
       const careerLevelId = optionalId(body, 'careerLevelId', 'Jenjang');
       const supervisorId = optionalId(body, 'supervisorId', 'Atasan');
       if (jobRoleId !== undefined) {
-        if (jobRoleId && !(await db.getJobRole(req.tenantId, jobRoleId))) throw badRequest('Jabatan tidak ditemukan di organisasi ini');
+        if (jobRoleId && !(await db.getJobRole(req.tenantId, jobRoleId))) throw badRequest('Jabatan tidak ditemukan');
         out.jobRoleId = jobRoleId;
         // jabatan berganti: jenjang lama tidak berlaku lagi
         if (current && jobRoleId !== current.jobRoleId && careerLevelId === undefined) out.careerLevelId = null;
@@ -100,7 +100,7 @@ module.exports = {
         if (supervisorId) {
           if (current && supervisorId === current.id) throw badRequest('Atasan tidak boleh dirinya sendiri');
           const sup = await db.getUser(req.tenantId, supervisorId);
-          if (!sup) throw badRequest('Atasan tidak ditemukan di organisasi ini');
+          if (!sup) throw badRequest('Atasan tidak ditemukan');
           if (current && sup.supervisorId === current.id) throw badRequest('Dua akun tidak boleh saling menjadi atasan');
         }
         out.supervisorId = supervisorId;
@@ -162,7 +162,7 @@ module.exports = {
 
     r.patch('/users/:id', wrap(async (req, res) => {
       const current = await loadUser(req);
-      if (current.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak bisa diubah dari layar Admin Tenant');
+      if (current.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Admin Platform tidak bisa diubah dari layar Admin Organisasi');
       const body = req.body || {};
       const patch = {};
       if (has(body, 'name')) {
@@ -202,7 +202,7 @@ module.exports = {
 
     r.post('/users/:id/invite', wrap(async (req, res) => {
       const user = await loadUser(req);
-      if (user.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak dikelola dari layar Admin Tenant');
+      if (user.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Admin Platform tidak dikelola dari layar Admin Organisasi');
       if (!pendingLogin(user)) throw conflict('INVALID_STATE', 'Undangan hanya bisa dikirim ulang ke akun yang belum pernah masuk');
       if ((await links.recentCount({ id: user.id, tenantId: req.tenantId })) >= RATE.max) {
         throw new HttpError(429, 'RATE_LIMITED', 'Undangan untuk akun ini baru saja dikirim. Coba lagi 15 menit lagi.');
@@ -225,7 +225,7 @@ module.exports = {
 
     async function jobRoleRows(tenantId) {
       const [stats, withLevels, batches] = await Promise.all([
-        db.jobRoleStats(tenantId), stores.dna.listJobRoles(tenantId), stores.imports.listCommitted(tenantId, ['dna_competencies']),
+        db.jobRoleStats(tenantId), stores.dna.listJobRoles(tenantId), stores.imports.listCommitted(tenantId, ['dna_competencies', PACKAGE_KIND]),
       ]);
       return stats.map((s) => ({
         ...s,
@@ -291,11 +291,14 @@ module.exports = {
         db.tenantInfo(req.tenantId), settings.get(req.tenantId),
         flags.isEnabled(req.tenantId, FLAGS.SSO_ELITEMENTOR), flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC),
       ]);
+      // PK-U3: panel Paket DACUM hanya tampil bila rutenya terbuka (flag paket + kamus per job function)
+      const dacumPackage = (await flags.isEnabled(req.tenantId, FLAGS.DNA_DACUM_PACKAGE)) && (await flags.isEnabled(req.tenantId, FLAGS.DNA_DEVELOPMENT));
       const organizationMapped = Boolean(tenant && tenant.organizationMapped);
       // hanya boolean: URL, client id, secret, dan id organisasi tidak pernah dikirim ke klien
       const serverConfigured = Boolean(elitementor.baseUrl && elitementor.tokenUrl && elitementor.clientId && elitementor.clientSecret);
       res.json({
         data: {
+          dacumPackage,
           competencyModel: roles.map((x) => ({
             jobRoleId: x.id, jobRoleName: x.name, competencyCount: x.competencyCount,
             status: x.competencyCount > 0 ? 'terimpor' : 'belum', lastImport: x.lastImport,
@@ -310,19 +313,69 @@ module.exports = {
             elitementor: { status: serverConfigured && organizationMapped ? 'terkonfigurasi' : 'belum_dikonfigurasi', organizationMapped, sso, webhookSync },
             lms: { targets: conf.lms.targets, gapExport: true },
           },
+          steps: await importSteps(req),
         },
       });
     }));
 
-    // Alur impor yang sama dengan /api/{dna,tna}/imports, dengan gerbang Admin Tenant. Yang disyaratkan entitlement
-    // submodulnya dan saklar darurat global, bukan flag modul tenant (requireSubmodule tenantFlag:false).
-    // gerbang Admin Tenant sudah dipasang untuk seluruh router ini (r.use di atas), jadi tidak diulang di importRouter
+    /**
+     * PK-U4 bagian 3.1: langkah impor berurutan untuk layar Admin. Langkah tampil bila salah satu areanya terbuka
+     * (entitlement + saklar darurat, sama dengan gerbang rute) dan flag jenisnya menyala. Super Admin hanya melihat
+     * langkah konfigurasi (fail closed, sama dengan importRouter configOnlyFor).
+     */
+    async function importSteps(req) {
+      const open = {};
+      for (const sm of IMPORT_AREAS) open[sm] = await submoduleOpenForAdmin({ entitlements, flags }, req.tenantId, sm);
+      const configOnly = req.user.role === ROLES.ETA_ADMIN;
+      const batches = await stores.imports.listCommitted(req.tenantId, [...IMPORT_STEPS.map((x) => x.key), PACKAGE_KIND]);
+      const steps = [];
+      for (const step of IMPORT_STEPS) {
+        const kind = getKind(step.key);
+        if (!kind || (configOnly && !configKind(step.key))) continue;
+        if (kind.flag && !(await flags.isEnabled(req.tenantId, kind.flag))) continue;
+        const area = step.areas.find((sm) => open[sm] && kind.submodules.includes(sm));
+        if (!area) continue;
+        const last = batches.find((b) => b.kind === step.key || (b.kind === PACKAGE_KIND && PACKAGE_STEPS.has(step.key)));
+        const info = batchInfo(last);
+        if (info) delete info.source;
+        steps.push({ no: step.no, key: step.key, area, label: kind.label, description: kind.description, lastImport: info });
+      }
+      return steps;
+    }
+
+    // PK-U4: pilihan untuk isian impor (proyek kinerja, program CCA, rencana LIM). Nama dan id saja; bagian yang
+    // submodulnya tidak terbuka dikirim kosong.
+    r.get('/imports/choices', wrap(async (req, res) => {
+      const isOpen = (sm) => submoduleOpenForAdmin({ entitlements, flags }, req.tenantId, sm);
+      const [projects, programs, plans] = await Promise.all([
+        (await isOpen('tna')) && stores.projects ? stores.projects.list(req.tenantId) : [],
+        (await isOpen('cca')) && stores.cca ? stores.cca.listPrograms(req.tenantId) : [],
+        (await isOpen('lim')) && stores.lim ? stores.lim.listPlans(req.tenantId) : [],
+      ]);
+      res.json({
+        data: {
+          projects: projects.map((x) => ({ id: x.id, name: x.name })),
+          programs: programs.map((x) => ({ key: x.key, name: x.name })),
+          plans: plans.map((x) => ({ id: x.id, name: x.title })),
+        },
+      });
+    }));
+
+    // PK-U4: undangan masuk massal (pindah dari panel impor HR). Data karyawan: Super Admin ditolak.
+    r.post('/invitations/pending', denyEmployeeContent, wrap(async (req, res) => {
+      res.status(201).json({ data: await sendPendingInvites(req, { users: stores.users, links, audit }, { via: 'tenant-admin' }) });
+    }));
+
+    // Alur impor yang sama dengan /api/<submodul>/imports, dengan gerbang Admin Tenant. PK-U4 (D4): SEMUA jenis impor
+    // submodul terbuka di sini. Yang disyaratkan entitlement submodul dan saklar darurat global, bukan flag modul tenant
+    // (requireSubmodule tenantFlag:false; diperluas ke li/cca/lim, perlu persetujuan Andrian, spek PK-U4 3.2).
+    // Gerbang Admin Tenant sudah dipasang untuk seluruh router ini (r.use di atas), jadi tidak diulang di importRouter.
+    // Data karyawan: Super Admin hanya boleh jenis configData (fail closed per jenis, importRouter configOnlyFor).
     const passThrough = (_req, _res, next) => next();
-    // KPI/OKR per karyawan (tna_performance) adalah data karyawan: Super Admin ditolak seperti di /api/tna (24 Nov).
-    // Model kompetensi per jabatan (dna) tetap konfigurasi.
-    const CONTENT_IMPORTS = new Set(['tna']);
-    for (const [sm, only] of Object.entries(IMPORT_KINDS)) {
-      r.use(`/imports/${sm}`, CONTENT_IMPORTS.has(sm) ? denyEmployeeContent : passThrough, requireSubmodule(sm, { entitlements, flags }, { tenantFlag: false }), importRouter({ submodule: sm, stores, audit, flags, guard: passThrough, only, ownDrafts: true }));
+    // PK-U3: Paket DACUM = model kompetensi (konfigurasi), gerbang sama dengan impor dna
+    r.use('/dacum-package', requireSubmodule('dna', { entitlements, flags }, { tenantFlag: false }), dacumRouter({ stores, audit, flags, entitlements, ai, aiConfig }));
+    for (const sm of IMPORT_AREAS) {
+      r.use(`/imports/${sm}`, requireSubmodule(sm, { entitlements, flags }, { tenantFlag: false }), importRouter({ submodule: sm, stores, audit, flags, guard: passThrough, ownDrafts: true, configOnlyFor: [ROLES.ETA_ADMIN] }));
     }
 
     return r;

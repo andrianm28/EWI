@@ -4,7 +4,7 @@
 // Isi, label, dan data-testid dipertahankan; gaya memakai komponen Ui* dan token --el-* (tanpa Tailwind).
 // HR wajib memilih siapa yang diwawancarai karena BT-29 belum diputuskan (tidak ada pilihan bawaan).
 import { computed, onMounted, ref } from 'vue'
-import ImportPanel from '@/components/ImportPanel.vue'
+import KelolaDataAdmin from '@/components/KelolaDataAdmin.vue'
 import TnaMySessions from './TnaMySessions.vue'
 import { EMPTY, UiButton, UiCard, UiDataTable, UiField, UiKpiCard, UiNote, type UiColumn } from '@/ui'
 import {
@@ -165,8 +165,8 @@ const target = (f: Finding) => (f.metricName ? `${f.metricName}: target ${f.targ
       <UiKpiCard label="Item training plan" :value="plan.length" />
     </div>
 
-    <!-- R3-3: data kinerja (mis. ekspor HappyFive) dan data karyawan lewat file XLSX/CSV. ImportPanel bersama belum dimigrasi (p5-lna.md) -->
-    <ImportPanel v-if="isHr" submodule="tna" :projects="projects" data-import-panel @imported="load" />
+    <!-- PK-U4 (D4): data kinerja, karyawan, dan katalog diimpor di Admin › Impor data & integrasi -->
+    <KelolaDataAdmin v-if="isHr" target="cfg-kpi" />
 
     <UiCard v-if="isHr && !assignmentOn" as="form" class="tna-form" @submit.prevent="schedule">
       <h2 class="tna-h2">Jadwalkan wawancara TNA</h2>

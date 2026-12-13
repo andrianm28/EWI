@@ -121,13 +121,15 @@ const backToVoice = () => run(async () => {
   canReturnToVoice.value = false
   panelKey.value += 1
 }, 'Gagal kembali ke mode suara')
+// Pesan dari gateway/API kadang sudah berakhir "Lanjutkan dengan mengetik."; buang dulu supaya ajakan mengetik tidak tampil dua kali
+const withoutTypeHint = (m: string) => m.replace(/\s*(Lanjutkan|Anda bisa melanjutkan) dengan mengetik\.?\s*$/i, '').trim()
 function onVoiceEnded(reason: string, message?: string) {
   caption.value = null
   releaseMic()
   if (reason === 'done') { aiDone.value = true; return }
   if (reason === 'time') return toText('Batas waktu wawancara suara habis. Lanjutkan dengan mengetik.', false)
-  if (reason === 'provider') return toText(`${message || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
-  if (reason === 'blocked') return toText(`${message || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
+  if (reason === 'provider') return toText(`${withoutTypeHint(message || '') || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
+  if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
   // Tab lain yang sekarang memegang sesi suara: jangan pindah mode (akan menghentikan tab itu); tawarkan lanjut di sini
   if (reason === 'superseded') { voiceElsewhere.value = true; return undefined }
   if (reason === 'session_changed' || reason === 'withdrawn') return run(load, 'Sesi wawancara tidak bisa dimuat')
@@ -234,6 +236,13 @@ const audit = computed(() => {
             </template>
           </PercakapanWawancara>
           <UiNote v-if="voiceNotice && mode === 'text'" tone="warning" class="iv-mt">{{ voiceNotice }}</UiNote>
+          <!-- T10 (uat-11des-temuan): AI boleh menutup wawancara lebih cepat; kotak jawaban hilang, jadi beri tahu langkah
+               berikutnya. Wilayah status selalu ada agar pesan diumumkan saat muncul (live region polite, bukan alert). -->
+          <div role="status" class="iv-mt">
+            <UiNote v-if="aiDone && hasAnswer" tone="info" data-testid="iv-ai-selesai">
+              AI sudah selesai bertanya. Klik {{ summaryOn ? 'Lihat ringkasan temuan' : 'Selesai dan kirim' }} untuk memeriksa jawaban Anda, lalu kirim ke HR.
+            </UiNote>
+          </div>
           <div v-if="mode === 'text' && !aiDone && s.voiceAvailable && s.hasVoiceConsent && canReturnToVoice" class="iv-actions iv-mt">
             <UiButton variant="outlined" :disabled="busy" @click="backToVoice">Kembali ke suara</UiButton>
           </div>

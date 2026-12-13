@@ -27,8 +27,8 @@ function createVoiceEligibility({ stores, flags, entitlements, sessions, policy,
       if (policy && !policy.allows(claims)) throw forbidden('Sesi login tidak berlaku');
       if (sessions && !(await sessions.check(claims, { activity: true })).ok) throw forbidden('Sesi login tidak berlaku');
     }
-    if (claims.role === ROLES.ETA_ADMIN) throw forbidden('Isi wawancara tidak dibuka untuk Super Admin');
-    if (!(await submoduleActive({ entitlements, flags }, tenantId, 'tna'))) throw forbidden('TNA belum aktif untuk organisasi Anda');
+    if (claims.role === ROLES.ETA_ADMIN) throw forbidden('Isi wawancara tidak dibuka untuk Admin Platform');
+    if (!(await submoduleActive({ entitlements, flags }, tenantId, 'tna'))) throw forbidden('TNA belum aktif untuk perusahaan Anda');
     if (!(await flags.isEnabled(tenantId, FLAGS.VOICE_REALTIME))) throw disabled();
     if (!provider || provider.name === 'none') throw unavailable();
     const s = await stores.interviews.get(tenantId, sessionId);

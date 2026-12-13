@@ -2,12 +2,12 @@
 // B1: layar masuk mengikuti mockup Pak Eji (panel kepercayaan kiri, formulir kanan). Spek: docs/designs/b1-login.md.
 // PD-10: produksi hanya link email. Kata sandi tampil bila API mengizinkan (dev/staging), SSO bila flag tenant menyala.
 // Kartu "Masuk sebagai (khusus demo)" di mockup tidak dibangun (K4: data demo bukan bagian produk).
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import LoginLayout from '@/components/LoginLayout.vue'
-import { UiButton, UiErrorSummary, UiField, UiNote } from '@/ui'
+import { UiButton, UiErrorSummary, UiField, UiIcon, UiNote } from '@/ui'
 
 const session = useSessionStore()
 const router = useRouter()
@@ -25,44 +25,70 @@ const sentTo = ref('')
 const stepHeading = ref<HTMLElement | null>(null)
 // Daftar organisasi hanya tersedia bila API mengizinkan (LOGIN_TENANT_PICKER, dev/staging). Selain itu input teks.
 const tenants = ref<{ slug: string; name: string }[]>([])
+// true bila perusahaan sudah diketahui (?org=, LOGIN_DEFAULT_TENANT, atau satu-satunya pilihan): kolomnya tidak ditampilkan
+const orgKnown = ref(false)
 // Bila API tidak bisa ditanya, anggap link email saja (tanpa sandi, tanpa SSO)
 const passwordEnabled = ref(false)
-const ssoEnabled = ref(false)
+// POC30 LG-01 (docs/designs/poc30-pb.md 3.8): unknown = organisasi kosong, sedang ditanya, atau API gagal
+type SsoState = 'unknown' | 'on' | 'off'
+const ssoState = ref<SsoState>('unknown')
+// Regresi 8 Des T-02b: tanpa kata "organisasi" (masukan Pak Eji 2 Des), dan hanya selama kode perusahaan masih
+// ditanyakan. Perusahaan yang sudah diketahui tidak diberi keterangan; layar masuk seperti SaaS biasa.
+const ssoInfo = computed(() => {
+  if (orgKnown.value) return ''
+  if (ssoState.value === 'off') {
+    return `SSO belum aktif untuk perusahaan ini. ${passwordEnabled.value ? 'Masuk dengan kata sandi atau link email.' : 'Masuk lewat link email.'}`
+  }
+  if (ssoState.value === 'unknown' && !tenant.value.trim()) return 'Masuk dengan SSO perusahaan tersedia bila diaktifkan admin perusahaan Anda.'
+  return ''
+})
 const expired = computed(() => route.query.alasan === 'sesi-habis' || route.query.alasan === 'sesi-diam')
 // B12 tahap 2: tanpa angka menit, karena pengguna biasa tidak bisa membaca konfigurasi platform
 const expiredText = computed(() => (route.query.alasan === 'sesi-diam'
   ? 'Sesi Anda berakhir karena tidak aktif. Silakan masuk lagi.'
   : 'Sesi Anda sudah berakhir. Silakan masuk lagi.'))
 
-interface Methods { password?: boolean; emailLink?: boolean; sso?: boolean; tenantPicker?: boolean }
+interface Methods { password?: boolean; emailLink?: boolean; sso?: boolean; tenantPicker?: boolean; defaultTenant?: string }
 // Kata sandi ditentukan lingkungan (tanpa organisasi); SSO ditentukan flag organisasi, jadi ditanya terpisah.
 // C10 demo 25 Nov: daftar organisasi hanya diminta bila API menyatakan tersedia (tanpa panggilan 404 di /login).
 async function loadMethods() {
   let m: Methods = {}
   try { m = await api<Methods>('/auth/methods') } catch { /* anggap link email saja */ }
   passwordEnabled.value = m.password === true
+  if (!tenant.value && typeof m.defaultTenant === 'string') tenant.value = m.defaultTenant
   if (m.tenantPicker === true) {
     try { tenants.value = (await api<{ data: { slug: string; name: string }[] }>('/auth/tenants')).data } catch { tenants.value = [] }
   }
 }
+// Token permintaan: jawaban untuk organisasi lama tidak menimpa keadaan organisasi yang sedang diketik
+let ssoRequest = 0
 async function loadSso() {
+  const id = ++ssoRequest
   const slug = tenant.value.trim()
-  if (!slug) { ssoEnabled.value = false; return }
-  try { ssoEnabled.value = (await api<Methods>(`/auth/methods?tenant=${encodeURIComponent(slug)}`)).sso === true } catch { ssoEnabled.value = false }
+  if (!slug) { ssoState.value = 'unknown'; return }
+  let next: SsoState = 'unknown'
+  try { next = (await api<Methods>(`/auth/methods?tenant=${encodeURIComponent(slug)}`)).sso === true ? 'on' : 'off' } catch { /* tetap unknown */ }
+  if (id === ssoRequest) ssoState.value = next
 }
 
 onMounted(async () => {
   await loadMethods()
-  if (tenants.value.length === 1 && !tenant.value) tenant.value = tenants.value[0]!.slug
+  // Masukan demo 2 Des (Pak Eji): perusahaan yang sudah diketahui tidak ditanyakan lagi; layar masuk seperti SaaS biasa
+  // Organisasi tunggal dari picker: pengamat `tenant` di bawah yang bertanya SSO (tanpa permintaan ganda)
+  if (tenants.value.length === 1 && !tenant.value) { tenant.value = tenants.value[0]!.slug; orgKnown.value = true; return }
+  orgKnown.value = !!tenant.value.trim()
   await loadSso()
 })
 
 // SSO tergantung organisasi: tanya ulang setelah organisasi dipilih atau diketik
 let ssoTimer: ReturnType<typeof setTimeout> | null = null
 watch(tenant, () => {
+  ssoRequest++
+  ssoState.value = 'unknown'
   if (ssoTimer) clearTimeout(ssoTimer)
   ssoTimer = setTimeout(loadSso, 300)
 })
+onBeforeUnmount(() => { if (ssoTimer) clearTimeout(ssoTimer) })
 
 // Kembali ke halaman semula setelah sesi habis; hanya path internal
 function target() {
@@ -72,7 +98,7 @@ function target() {
 
 function requireFields(withPassword: boolean) {
   const list: { message: string; fieldId: string }[] = []
-  if (!tenant.value.trim()) list.push({ message: 'Isi organisasi Anda', fieldId: 'org' })
+  if (!tenant.value.trim()) list.push({ message: 'Isi kode perusahaan Anda', fieldId: 'org' })
   if (!email.value.trim()) list.push({ message: 'Isi email kerja Anda', fieldId: 'em' })
   if (withPassword && !password.value) list.push({ message: 'Isi kata sandi', fieldId: 'pw' })
   errors.value = list
@@ -148,12 +174,12 @@ async function sso() {
       <div v-if="expired" data-testid="session-expired"><UiNote tone="warning">{{ expiredText }}</UiNote></div>
       <UiErrorSummary :errors="errors" />
 
-      <UiField id="org" v-slot="{ attrs }" label="Organisasi" :error="fieldError('org')">
+      <UiField v-if="!orgKnown" id="org" v-slot="{ attrs }" label="Kode perusahaan" :error="fieldError('org')">
         <select v-if="tenants.length" v-bind="attrs" v-model="tenant" name="tenant" class="el-input lg-w" autocomplete="organization">
-          <option value="" disabled>Pilih organisasi</option>
+          <option value="" disabled>Pilih perusahaan</option>
           <option v-for="t in tenants" :key="t.slug" :value="t.slug">{{ t.name }}</option>
         </select>
-        <input v-else v-bind="attrs" v-model="tenant" name="tenant" class="el-input lg-w" placeholder="kode organisasi" autocomplete="organization" />
+        <input v-else v-bind="attrs" v-model="tenant" name="tenant" class="el-input lg-w" placeholder="kode perusahaan" autocomplete="organization" />
       </UiField>
       <UiField id="em" v-slot="{ attrs }" label="Email kerja" :error="fieldError('em')">
         <input v-bind="attrs" v-model="email" name="email" type="email" class="el-input lg-w" placeholder="nama@perusahaan.com" autocomplete="email" />
@@ -165,8 +191,9 @@ async function sso() {
       <div class="lg-actions">
         <UiButton type="submit" :disabled="loading">{{ loading ? 'Memproses…' : (passwordEnabled ? 'Masuk' : 'Kirim link masuk') }}</UiButton>
         <UiButton v-if="passwordEnabled" variant="text" :disabled="loading" @click="sendLink">Minta link lewat email</UiButton>
-        <UiButton v-if="ssoEnabled" variant="outlined" icon="badge" :disabled="loading" @click="sso">Masuk dengan SSO perusahaan</UiButton>
+        <UiButton v-if="ssoState === 'on'" variant="outlined" icon="badge" :disabled="loading" @click="sso">Masuk dengan SSO perusahaan</UiButton>
       </div>
+      <p v-if="ssoInfo" class="lg-sso" data-testid="sso-info"><UiIcon name="badge" :size="18" />{{ ssoInfo }}</p>
       <p v-if="!passwordEnabled" class="lg-help">Kami mengirim link masuk ke email Anda. Link berlaku 15 menit dan hanya bisa dipakai sekali.</p>
     </form>
 
@@ -187,5 +214,7 @@ async function sso() {
 .lg-w { width: 100%; }
 .lg-actions { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
 .lg-actions :deep(.el-btn) { justify-content: center; }
+.lg-sso { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--el-on-surface-variant); margin: 12px 0 0; }
+.lg-sso :deep(.el-icon) { margin-top: 1px; }
 .lg-help { font-size: 13px; color: var(--el-on-surface-variant); margin-top: 12px; }
 </style>

@@ -1,21 +1,22 @@
 // Label tampilan B15. Teks statis mockup (jebakan, prinsip pelaporan) ada di sini, bukan di API (spek bagian 3).
 import { EMPTY, formatNumber, formatScore } from '@/ui/format'
-import type { StatusTone } from '@/ui/tones'
+import type { ChipTone } from '@/ui/tones'
 import type { Application, Confidence, Coverage, Indicator, QueueRow, Retention, Strength, Verdict } from './api'
 
-type Tone = StatusTone
+// POC30 B2 (X-2): status LIM berupa chip terisi; nada dari data mockup (Main.dc.html 1550-1588), tabel spek poc30-pb §3.2
+type Tone = ChipTone
 export const COVERAGE: Record<Coverage, { text: string; tone: Tone }> = {
-  measured: { text: 'Terukur', tone: 'success' }, partial: { text: 'Sebagian', tone: 'warning' }, missing: { text: 'Belum ada data', tone: 'neutral' },
+  measured: { text: 'Terukur', tone: 'success' }, partial: { text: 'Sebagian', tone: 'review' }, missing: { text: 'Belum ada data', tone: 'neutral' },
 }
 export const VERDICT: Record<Verdict, { text: string; tone: Tone }> = {
   terkonfirmasi: { text: 'Terkonfirmasi', tone: 'success' }, retensi_turun: { text: 'Retensi turun, perlu penguatan', tone: 'critical' }, belum_diukur: { text: 'Belum diukur', tone: 'neutral' },
 }
 export const STRENGTH: Record<Strength, { text: string; tone: Tone }> = {
-  strong: { text: 'Indikasi kuat', tone: 'success' }, moderate: { text: 'Indikasi sedang', tone: 'info' },
-  weak: { text: 'Indikasi lemah', tone: 'warning' }, no_data: { text: 'Belum ada data', tone: 'neutral' },
+  strong: { text: 'Indikasi kuat', tone: 'success' }, moderate: { text: 'Indikasi sedang', tone: 'review' },
+  weak: { text: 'Indikasi lemah', tone: 'review' }, no_data: { text: 'Belum ada data', tone: 'neutral' },
 }
 export const QUEUE_STATUS: Record<QueueRow['status'], { text: string; tone: Tone }> = {
-  none: { text: 'Belum dijadwalkan', tone: 'warning' }, scheduled: { text: 'Dijadwalkan', tone: 'info' }, done: { text: 'Selesai', tone: 'success' },
+  none: { text: 'Belum dijadwalkan', tone: 'neutral' }, scheduled: { text: 'Dijadwalkan', tone: 'review' }, done: { text: 'Selesai', tone: 'success' },
 }
 // Tahap 3: temuan benchmark (mockup Pak Eji, fungsi limFind) dan tingkat keyakinan
 export const RETENTION: Record<Retention, { title: string; text: string; tone: Tone }> = {
@@ -24,7 +25,7 @@ export const RETENTION: Record<Retention, { title: string; text: string; tone: T
   missing: { title: 'Skor post atau wawancara ulang belum ada', text: 'Data belum lengkap', tone: 'neutral' },
 }
 export const APPLICATION: Record<Application, { title: string; text: string; tone: Tone }> = {
-  application_gap: { title: 'Belum diterapkan penuh di pekerjaan', text: 'Cek Improvement Needs', tone: 'warning' },
+  application_gap: { title: 'Belum diterapkan penuh di pekerjaan', text: 'Cek Improvement Needs', tone: 'review' },
   applied: { title: 'Kemampuan terlihat di kinerja', text: 'Terapan baik', tone: 'success' },
   missing: { title: 'Skor kinerja belum diisi atasan', text: 'Data belum lengkap', tone: 'neutral' },
 }

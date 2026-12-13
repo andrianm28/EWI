@@ -75,7 +75,7 @@ const gapOf = computed(() => (jobName.value || onlyJob.value ? `total gap jabata
 const paretoNote = computed(() => {
   const p = lib.value?.pareto
   if (!p) return ''
-  if (!p.available) return 'Training Needs belum aktif untuk tenant ini, jadi prioritas belum bisa dihitung.'
+  if (!p.available) return 'Training Needs belum aktif untuk perusahaan Anda, jadi prioritas belum bisa dihitung.'
   if (!p.count) return 'Belum ada gap training yang terhubung ke modul. Prioritas muncul setelah hasil Training Needs tersedia.'
   const head = `${p.count} modul prioritas Pareto (${p.codes.join(', ')}) menyumbang sekitar ${pct(p.cumulativeShare)} ${gapOf.value}. ${p.withoutGapData} modul lain belum punya data gap.`
   // jumlah modul prioritas yang spesifik perusahaan hanya benar bila daftar tidak dipersempit filter lain

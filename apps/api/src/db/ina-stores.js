@@ -7,26 +7,37 @@ const { QueryTypes } = require('sequelize');
 const NO_ID = '00000000-0000-0000-0000-000000000000';
 const isUnique = (e) => e && (e.name === 'SequelizeUniqueConstraintError' || (e.original && e.original.code === '23505'));
 
+// PK-U5: pemilik yang bisa menindaklanjuti di /ina = akun berperan Atasan atau HR di tenant yang sama
+const OWNER_ROLES = Object.freeze(['supervisor', 'hr_admin']);
+const OWNER_ROLE_LIST = OWNER_ROLES.map((r) => `'${r}'`).join(', ');
+const OWNER_ROLE_SQL = (u) => `EXISTS (SELECT 1 FROM user_roles ur WHERE ur.tenant_id = ${u}.tenant_id AND ur.user_id = ${u}.id
+  AND ur.role IN (${OWNER_ROLE_LIST}))`;
 const ACTION_COLS = `a.id, a.title, a.detail, a.category, a.sub_label AS "subLabel", a.owner_user_id AS "ownerUserId",
   o.name AS "ownerName", jr.name AS "ownerJobRoleName", a.finding_id AS "findingId", a.source_ref AS "sourceRef",
   a.competency_id AS "competencyId", a.performance_record_id AS "performanceRecordId",
   to_char(a.due_date, 'YYYY-MM-DD') AS "dueDate", a.status, a.involves_individual AS "involvesIndividual",
   a.created_at AS "createdAt", a.updated_at AS "updatedAt", a.completed_at AS "completedAt",
   v.id AS "verificationId", v.status AS "verificationStatus", v.reported_status AS "verificationReportedStatus",
-  v.ended_at AS "verificationEndedAt"`;
+  v.ended_at AS "verificationEndedAt",
+  a.approval_status AS "approvalStatus", a.action_text AS "actionText", a.suggested_category AS "suggestedCategory",
+  a.suggested_sub_label AS "suggestedSubLabel", a.suggested_action AS "suggestedAction", a.suggestion_reason AS "suggestionReason",
+  a.suggestion_source AS "suggestionSource", a.approved_at AS "approvedAt", a.notified_at AS "notifiedAt",
+  a.completion_note AS "completionNote", a.evidence_url AS "evidenceUrl", cb.name AS "completedByName",
+  (o.id IS NOT NULL AND o.status <> 'disabled' AND ${OWNER_ROLE_SQL('o')}) AS "ownerEligible"`;
 // verifikasi terakhir yang masih bermakna (yang dibatalkan atau ditarik tidak ditampilkan)
 const ACTION_FROM = `FROM ina_actions a
   LEFT JOIN users o ON o.id = a.owner_user_id AND o.tenant_id = a.tenant_id
   LEFT JOIN lna_job_roles jr ON jr.id = o.job_role_id AND jr.tenant_id = a.tenant_id
+  LEFT JOIN users cb ON cb.id = a.completed_by AND cb.tenant_id = a.tenant_id
   LEFT JOIN LATERAL (SELECT x.id, x.status, x.reported_status, x.ended_at FROM ina_verifications x
                       WHERE x.action_id = a.id AND x.tenant_id = a.tenant_id AND x.status NOT IN ('cancelled','withdrawn')
                       ORDER BY x.created_at DESC LIMIT 1) v ON true`;
-const ACTION_ENC = ['title', 'detail'];
+const ACTION_ENC = ['title', 'detail', 'actionText', 'suggestedAction', 'suggestionReason', 'completionNote', 'evidenceUrl'];
 // field API -> kolom
 const ACTION_FIELDS = Object.freeze({
   title: 'title', detail: 'detail', category: 'category', subLabel: 'sub_label', ownerUserId: 'owner_user_id',
   sourceRef: 'source_ref', competencyId: 'competency_id', performanceRecordId: 'performance_record_id',
-  dueDate: 'due_date', status: 'status', involvesIndividual: 'involves_individual',
+  dueDate: 'due_date', status: 'status', involvesIndividual: 'involves_individual', actionText: 'action_text',
 });
 
 const VERIF_COLS = `v.id, v.action_id AS "actionId", a.title AS "actionTitle", to_char(a.due_date, 'YYYY-MM-DD') AS "actionDueDate",
@@ -69,9 +80,11 @@ function createInaStores(sequelize, { cipher } = {}) {
      * scope: { all: true } | { userIds } terhadap pemilik tindakan. hidden: false = hanya yang bukan temuan
      * individu (bawaan); true = hanya yang bertanda individu (khusus HR).
      */
-    async listActions(tenantId, { scope, hidden = false } = {}) {
+    async listActions(tenantId, { scope, hidden = false, approvedOnly = false } = {}) {
       const rep = { tenantId, hidden };
       let sql = `SELECT ${ACTION_COLS} ${ACTION_FROM} WHERE a.tenant_id = :tenantId AND a.involves_individual = :hidden`;
+      // PK-U5: tindakan yang menunggu persetujuan HR hanya untuk HR (berdasarkan kolom, bukan flag)
+      if (approvedOnly) sql += " AND a.approval_status = 'approved'";
       if (scope && !scope.all) {
         rep.scopeIds = scope.userIds && scope.userIds.length ? scope.userIds : [NO_ID];
         sql += ' AND a.owner_user_id IN (:scopeIds)';
@@ -94,19 +107,24 @@ function createInaStores(sequelize, { cipher } = {}) {
      */
     async createAction(tenantId, a, createdBy) {
       const title = await enc(tenantId, a.title); const detail = await enc(tenantId, a.detail);
+      const sug = a.suggestion || null;
+      const actionText = await enc(tenantId, a.actionText); const sAction = await enc(tenantId, sug && sug.action); const sReason = await enc(tenantId, sug && sug.reason);
       try {
         const done = await sequelize.transaction(async (transaction) => {
           const [rows] = await sequelize.query(
           `INSERT INTO ina_actions (tenant_id, finding_id, title, detail, category, sub_label, owner_user_id, source_ref, competency_id,
-                                    performance_record_id, due_date, involves_individual, created_by)
+                                    performance_record_id, due_date, involves_individual, created_by, approval_status, action_text,
+                                    suggested_category, suggested_sub_label, suggested_action, suggestion_reason, suggestion_source)
            VALUES (:tenantId, :findingId, :title, :detail, :category, :subLabel, :ownerUserId, :sourceRef, :competencyId,
-                   :performanceRecordId, :dueDate, :involvesIndividual, :createdBy) RETURNING id`,
+                   :performanceRecordId, :dueDate, :involvesIndividual, :createdBy, :approvalStatus, :actionText,
+                   :sCategory, :sSubLabel, :sAction, :sReason, :sSource) RETURNING id`,
           {
             replacements: {
               tenantId, createdBy, findingId: a.findingId ?? null, title, detail,
               category: a.category, subLabel: a.subLabel ?? null, ownerUserId: a.ownerUserId ?? null, sourceRef: a.sourceRef ?? null,
               competencyId: a.competencyId ?? null, performanceRecordId: a.performanceRecordId ?? null, dueDate: a.dueDate ?? null,
-              involvesIndividual: a.involvesIndividual === true,
+              involvesIndividual: a.involvesIndividual === true, approvalStatus: a.approvalStatus || 'approved', actionText,
+              sCategory: sug ? sug.category : null, sSubLabel: sug ? sug.subLabel : null, sAction, sReason, sSource: sug ? sug.source : null,
             },
             transaction,
           },
@@ -131,7 +149,13 @@ function createInaStores(sequelize, { cipher } = {}) {
         sets.push(`${col} = :${k}`);
         rep[k] = ACTION_ENC.includes(k) ? await enc(tenantId, patch[k]) : patch[k];
       }
-      if (patch.status !== undefined) sets.push(`completed_at = ${patch.status === 'done' ? 'now()' : 'NULL'}`);
+      if (patch.status !== undefined) {
+        sets.push(`completed_at = ${patch.status === 'done' ? 'now()' : 'NULL'}`);
+        // PK-U5: HR yang menandai Selesai tercatat sebagai penyelesai tanpa catatan; membuka ulang mengosongkan penyelesaian
+        sets.push('completion_note = NULL', 'evidence_url = NULL', `completed_by = ${patch.status === 'done' ? ':actorId' : 'NULL'}`);
+        rep.actorId = effects.actorId || null;
+      }
+      if (effects.resetNotified) sets.push('notified_at = NULL');
       const done = await sequelize.transaction(async (transaction) => {
         if (sets.length) {
           const [rows] = await sequelize.query(`UPDATE ina_actions SET ${sets.join(', ')}, updated_at = now()
@@ -146,6 +170,78 @@ function createInaStores(sequelize, { cipher } = {}) {
       if (!done) return null;
       const action = await ina.getAction(tenantId, id);
       return Object.assign(action, { effects: done });
+    },
+
+    // ----- PK-U5: saran, persetujuan, notifikasi, tindak lanjut pemilik -----
+    /**
+     * Simpan saran (AI/aturan) selama tindakan masih menunggu persetujuan dan belum ditolak. Kategori dan teks tindakan
+     * hanya ditimpa bila `overwrite` mengizinkan (isian masih sama dengan saran sebelumnya: HR belum mengubahnya).
+     * Return true bila tersimpan.
+     */
+    async applySuggestion(tenantId, id, sug, overwrite = { category: true, action: true }) {
+      const sets = ['suggested_category = :category', 'suggested_sub_label = :subLabel', 'suggested_action = :action',
+        'suggestion_reason = :reason', 'suggestion_source = :source', 'updated_at = now()'];
+      if (overwrite.category) sets.push('category = :category', 'sub_label = :subLabel');
+      if (overwrite.action) sets.push('action_text = :action');
+      const rows = await write(`UPDATE ina_actions SET ${sets.join(', ')}
+                                 WHERE tenant_id = :tenantId AND id = :id AND approval_status = 'pending' AND status <> 'rejected' RETURNING id`, {
+        tenantId, id, category: sug.category, subLabel: sug.subLabel ?? null, source: sug.source,
+        action: await enc(tenantId, sug.action), reason: await enc(tenantId, sug.reason),
+      });
+      return rows.length > 0;
+    },
+    /** Persetujuan HR. Hanya satu pemenang (approval_status = 'pending' AND status = 'new'); selain itu null. */
+    async approveAction(tenantId, id, { category, subLabel, actionText, dueDate, ownerUserId, approvedBy }) {
+      const rows = await write(`UPDATE ina_actions SET approval_status = 'approved', category = :category, sub_label = :subLabel,
+                                       action_text = :actionText, due_date = :dueDate, owner_user_id = :ownerUserId,
+                                       approved_by = :approvedBy, approved_at = now(), notified_at = NULL, updated_at = now()
+                                 WHERE tenant_id = :tenantId AND id = :id AND approval_status = 'pending' AND status = 'new' RETURNING id`, {
+        tenantId, id, category, subLabel: subLabel ?? null, actionText: await enc(tenantId, actionText), dueDate, ownerUserId, approvedBy,
+      });
+      return rows.length ? ina.getAction(tenantId, id) : null;
+    },
+    async markNotified(tenantId, id) {
+      await write('UPDATE ina_actions SET notified_at = now() WHERE tenant_id = :tenantId AND id = :id RETURNING id', { tenantId, id });
+    },
+    /**
+     * Tindak lanjut pemilik dalam satu transaksi: UPDATE bersyarat (masih milik pemanggil, disetujui, bukan individu, status
+     * belum berubah), batal verifikasi terbuka bila Selesai, temuan asal -> resolved. Return tindakan + effects, atau null.
+     */
+    async ownerStatus(tenantId, id, { from, to, ownerId, note, evidenceUrl }) {
+      const done = to === 'done';
+      const rep = { tenantId, id, from, to, ownerId, note: done ? await enc(tenantId, note) : null, url: done ? await enc(tenantId, evidenceUrl) : null };
+      const out = await sequelize.transaction(async (transaction) => {
+        const [rows] = await sequelize.query(`UPDATE ina_actions SET status = :to, updated_at = now()
+                                   ${done ? ', completed_at = now(), completion_note = :note, evidence_url = :url, completed_by = :ownerId' : ''}
+                                 WHERE tenant_id = :tenantId AND id = :id AND status = :from AND approval_status = 'approved'
+                                   AND owner_user_id = :ownerId AND NOT involves_individual RETURNING finding_id AS "findingId"`, { replacements: rep, transaction });
+        if (!rows.length) return null;
+        const effects = { cancelled: [], finding: null };
+        if (done) {
+          effects.cancelled = await cancelOpen(tenantId, id, transaction);
+          if (rows[0].findingId) effects.finding = await moveFinding(tenantId, rows[0].findingId, 'resolved', transaction);
+        }
+        return effects;
+      });
+      if (!out) return null;
+      return Object.assign(await ina.getAction(tenantId, id), { effects: out });
+    },
+    async countPendingApproval(tenantId) {
+      return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND approval_status = 'pending'
+                           AND status NOT IN ('rejected')`, { tenantId })).n;
+    },
+    /** Pengingat in-app: tindakan disetujui, berstatus Baru, milik pemanggil, bukan individu (sama dengan daftar pemilik). */
+    async countAssigned(tenantId, ownerId) {
+      return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND owner_user_id = :ownerId
+                           AND approval_status = 'approved' AND status = 'new' AND NOT involves_individual`, { tenantId, ownerId })).n;
+    },
+    /** Akun aktif di tenant dengan peran Atasan atau HR (bisa membuka /ina untuk menindaklanjuti). */
+    async eligibleOwner(tenantId, id) {
+      return one(`SELECT u.id, u.name, u.email FROM users u WHERE u.tenant_id = :tenantId AND u.id = :id AND u.status <> 'disabled'
+                    AND ${OWNER_ROLE_SQL('u')}`, { tenantId, id });
+    },
+    async contact(tenantId, id) {
+      return one(`SELECT id, name, email FROM users WHERE tenant_id = :tenantId AND id = :id AND status <> 'disabled'`, { tenantId, id });
     },
 
     // ----- rujukan dalam tenant -----
@@ -169,7 +265,7 @@ function createInaStores(sequelize, { cipher } = {}) {
     },
 
     async ownerOptions(tenantId) {
-      return select(`SELECT u.id, u.name, jr.name AS "jobRoleName" FROM users u
+      return select(`SELECT u.id, u.name, jr.name AS "jobRoleName", ${OWNER_ROLE_SQL('u')} AS "canOwn" FROM users u
                        LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id AND jr.tenant_id = u.tenant_id
                       WHERE u.tenant_id = :tenantId AND u.status <> 'disabled' ORDER BY u.name NULLS LAST LIMIT 2000`, { tenantId });
     },
@@ -182,7 +278,7 @@ function createInaStores(sequelize, { cipher } = {}) {
           `INSERT INTO ina_verifications (tenant_id, action_id, owner_user_id, due_date, assigned_by)
            SELECT a.tenant_id, a.id, a.owner_user_id, :dueDate, :assignedBy FROM ina_actions a
             WHERE a.tenant_id = :tenantId AND a.id = :actionId AND a.owner_user_id = :ownerUserId
-              AND a.status IN ('new','in_progress') AND NOT a.involves_individual
+              AND a.status IN ('new','in_progress') AND NOT a.involves_individual AND a.approval_status = 'approved'
            RETURNING id`,
           { tenantId, actionId, ownerUserId, dueDate: dueDate ?? null, assignedBy });
         // tindakan berubah di antara baca dan simpan (pemilik, status, atau individu): tidak ada yang dibuat

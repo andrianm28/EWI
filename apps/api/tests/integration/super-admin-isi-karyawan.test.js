@@ -73,10 +73,33 @@ run('Super Admin tidak membaca isi data karyawan (Postgres)', () => {
     expect(res.body.error.code).toBe('EMPLOYEE_CONTENT_PRIVATE');
   });
 
-  it('impor KPI/OKR per karyawan lewat layar Admin Tenant ditolak; impor model kompetensi tidak kena', async () => {
+  it('PK-U4: impor data karyawan lewat layar Admin Tenant ditolak per jenis (fail closed); impor konfigurasi tidak kena', async () => {
     await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'admin.tenant', true)`, { replacements: { t: tenant.id } });
-    expect((await request(app).get('/api/tenant-admin/imports/tna/templates').set(as('eta'))).body.error.code).toBe('EMPLOYEE_CONTENT_PRIVATE');
-    expect((await request(app).get('/api/tenant-admin/imports/dna/templates').set(as('eta'))).body.error?.code).not.toBe('EMPLOYEE_CONTENT_PRIVATE');
+    const eta = (path) => request(app).get(`/api/tenant-admin${path}`).set(as('eta'));
+    const up = (sm, kind) => request(app).post(`/api/tenant-admin/imports/${sm}/${kind}?filename=x.csv`).set(as('eta'))
+      .set('Content-Type', 'application/octet-stream').send(Buffer.from('ID Karyawan,Nama,Email\nE-9,N,n@superisi.test\n'));
+    // daftar jenis hanya konfigurasi
+    expect((await eta('/imports/tna/templates')).body.data.map((k) => k.key)).toEqual(['catalog_courses']);
+    expect((await eta('/imports/dna/templates')).body.data.map((k) => k.key)).not.toEqual(expect.arrayContaining(['employees']));
+    expect((await eta('/imports/dna/templates')).body.data.map((k) => k.key)).toEqual(expect.arrayContaining(['dna_job_levels', 'dna_competencies', 'catalog_courses']));
+    // jenis data karyawan: templat, unggah, dan batch ditolak
+    for (const res of [await eta('/imports/tna/templates/tna_performance.csv'), await up('tna', 'employees'), await up('dna', 'dna_results'), await up('lim', 'lim_measurements')]) {
+      expect(res.body.error?.code).toBe('EMPLOYEE_CONTENT_PRIVATE');
+    }
+    const [[b]] = await db.query(
+      `INSERT INTO import_batches (id, tenant_id, submodule, kind, filename, row_count, headers, rows, mapping, created_by, status)
+       VALUES (gen_random_uuid(), :t, 'tna', 'tna_performance', 'okr.csv', 0, '[]', '[]', '{}', :by, 'committed') RETURNING id`,
+      { replacements: { t: tenant.id, by: u.eta } });
+    expect((await eta(`/imports/tna/batches/${b.id}`)).body.error?.code).toBe('EMPLOYEE_CONTENT_PRIVATE');
+    expect((await eta('/imports/tna/batches')).body.data.map((x) => x.id)).not.toContain(b.id);
+    // konfigurasi tetap bisa diunggah
+    expect((await up('dna', 'dna_job_levels')).status).toBe(201);
+    // ringkasan langkah tanpa langkah data karyawan; undangan massal ditolak
+    const keys = (await eta('/imports/summary')).body.data.steps.map((x) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(['dna_job_levels', 'catalog_courses']));
+    expect(keys).not.toEqual(expect.arrayContaining(['employees']));
+    expect(keys).not.toContain('tna_performance');
+    expect((await request(app).post('/api/tenant-admin/invitations/pending').set(as('eta')).send({})).body.error?.code).toBe('EMPLOYEE_CONTENT_PRIVATE');
   });
 
   it('peran lain tidak kena aturan ini', async () => {

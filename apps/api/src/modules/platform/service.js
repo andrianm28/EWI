@@ -6,7 +6,7 @@ const { ensureEntitlement, onboardTenant, OnboardingError, TenantExistsError } =
 const { inviteAdmins } = require('../../core/tenant/invite');
 const { HttpError, notFound, badRequest } = require('../../core/errors');
 
-const ACTOR_LABEL = 'Super Admin ELGOS';
+const ACTOR_LABEL = 'Admin Platform ELGOS';
 const VIA = 'api/platform';
 
 /** Adapter `{ query(sql, params) -> { rows } }` (parameter $n, gaya pg) di atas transaksi Sequelize. */
@@ -98,8 +98,8 @@ function createPlatformService({ db, store, flags, entitlements, audit, platform
     async reinvite(actor, tenantId) {
       const target = await store.pendingAdmin(tenantId);
       if (!target) {
-        if (await store.hasActiveAdmin(tenantId)) throw new HttpError(409, 'ADMIN_ALREADY_ACTIVE', 'Admin tenant sudah aktif; undangan tidak perlu dikirim ulang');
-        throw new HttpError(404, 'NO_PENDING_ADMIN', 'Tidak ada admin tenant yang menunggu undangan');
+        if (await store.hasActiveAdmin(tenantId)) throw new HttpError(409, 'ADMIN_ALREADY_ACTIVE', 'Admin Organisasi sudah aktif; undangan tidak perlu dikirim ulang');
+        throw new HttpError(404, 'NO_PENDING_ADMIN', 'Tidak ada Admin Organisasi yang menunggu undangan');
       }
       const who = targetAudit(actor, tenantId);
       const pending = await db.transaction(async (transaction) => {

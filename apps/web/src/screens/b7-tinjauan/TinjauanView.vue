@@ -277,7 +277,7 @@ async function handoff() {
               </template>
               <template v-else>
                 <UiButton :disabled="solutionBlocked" @click="runTraining">Buat rencana</UiButton>
-                <div class="el-muted b7-small b7-gap-s">Organisasi Anda belajar di {{ delivery.label }}. Buat rencana, lalu unduh daftar gap untuk diunggah ke sana.</div>
+                <div class="el-muted b7-small b7-gap-s">Perusahaan Anda belajar di {{ delivery.label }}. Buat rencana, lalu unduh daftar gap untuk diunggah ke sana.</div>
               </template>
             </template>
           </template>
@@ -292,7 +292,7 @@ async function handoff() {
             <template v-else-if="solutions.inaEnabled">
               <UiButton :disabled="solutionBlocked" @click="handoff">Buat tindakan di Improvement Needs</UiButton>
             </template>
-            <div v-else class="el-muted">Modul Improvement Needs belum aktif untuk organisasi Anda.</div>
+            <div v-else class="el-muted">Modul Improvement Needs belum aktif untuk perusahaan Anda.</div>
           </template>
           <div v-else class="el-muted b7-gap-s">Belum ada temuan non-pelatihan.</div>
         </UiCard>
