@@ -108,18 +108,19 @@ _Avoid_: rencana contoh karyawan lain, preview rencana
 
 **Tenant**:
 Satu perusahaan klien beserta seluruh datanya di ELGOS; data satu tenant tidak pernah terlihat oleh tenant lain.
-_Avoid_: organisasi (di teks UI boleh), klien, org
+_Avoid_: klien, org. Di teks layar tenant ditulis **organisasi** (keputusan user 13 Des 2026); di kode, rute, flag, dan DB tetap `tenant`.
+Jangan tertukar dengan **Organisasi** di bagian Divisi/Departemen (struktur organisasi di dalam satu tenant).
 
-**Super Admin**:
+**Admin Platform** (label layar sejak 13 Des 2026; dulu **Super Admin**, kode `eta_admin`):
 Orang tim ETA yang mengelola semua tenant dari konsol platform: membuat tenant, menyalakan modul, dan mengatur konfigurasi platform. Tidak melihat isi jawaban wawancara karyawan.
-_Avoid_: Admin ETA (nama lama di kode: `eta_admin`), superuser
+_Avoid_: Super Admin (label lama, disangka admin tertinggi di sisi klien), Admin ETA, superuser
 
-**Admin Tenant**:
+**Admin Organisasi** (label layar sejak 13 Des 2026; dulu **Admin Tenant**, kode `tenant_admin`):
 Orang di perusahaan klien yang menyiapkan tenantnya sendiri: pengguna dan peran, jabatan, dan impor data.
-Sejak PK-U4 (keputusan D4, UAT 11 Des) semua **Impor data** hanya ada di layar Admin › Impor data & integrasi, berurutan
-langkah 1.1–6.2 dengan prasyarat. Admin Tenant mengimpor data karyawan dan hasil penilaian untuk seluruh tenant: ini
+Sejak PK-U4 (keputusan D4, UAT 11 Des) semua **Impor data** hanya ada di layar Admin Organisasi › Impor data & integrasi, berurutan
+langkah 1.1–6.2 dengan prasyarat. Admin Organisasi mengimpor data karyawan dan hasil penilaian untuk seluruh tenant: ini
 pengecualian RG-3 yang disengaja (data masuk, bukan dilihat). Halaman HR hanya dashboard dan aksi.
-_Avoid_: admin HR, admin klien
+_Avoid_: Admin Tenant (label lama), admin HR, admin klien
 
 **Impor data**:
 Satu langkah unggah berkas (xlsx/csv) → petakan kolom → periksa → simpan untuk satu jenis data, di layar Admin.
@@ -127,7 +128,7 @@ Satu jenis hanya disimpan satu proses sekaligus per tenant (klaim berpagar).
 _Avoid_: upload, panel impor HR
 
 **Modul tenant**:
-Satu dari delapan modul ELGOS (misalnya Training Needs) yang dinyalakan atau dimatikan Super Admin untuk satu tenant.
+Satu dari delapan modul ELGOS (misalnya Training Needs) yang dinyalakan atau dimatikan Admin Platform untuk satu tenant.
 _Avoid_: fitur, submodul (submodul adalah istilah lama untuk CCA/DNA/TNA/INA)
 
 **Akses awal**:
@@ -143,7 +144,7 @@ Persentase temuan AI yang disetujui HR tanpa diubah saat tinjauan; dipantau hari
 _Avoid_: akurasi AI
 
 **Log audit platform**:
-Catatan tindakan Super Admin yang tidak milik satu tenant atau menyentuh tenant lain, misalnya membuat tenant, menyalakan modul tenant, dan mengubah konfigurasi platform.
+Catatan tindakan Admin Platform yang tidak milik satu tenant atau menyentuh tenant lain, misalnya membuat tenant, menyalakan modul tenant, dan mengubah konfigurasi platform.
 _Avoid_: log platform, audit tenant (itu catatan per tenant)
 
 **Hitungan percobaan**:

@@ -101,16 +101,16 @@ test('Admin ETA: tampilan Super Admin dengan baris konsol platform', async ({ pa
   await loginAs(page, { role: 'eta_admin' })
   // R39-2: Training Needs tidak di menu Super Admin (aturan 24 Nov, diblokir dari isi karyawan)
   await expect(nav(page).getByRole('link')).toHaveText(['Beranda', 'Developmental Needs'])
-  await expect(page.getByTestId('identitas')).toContainText('Super Admin')
-  await expect(page.getByText('Konsol platform ELGOS · semua tenant')).toBeVisible()
+  await expect(page.getByTestId('identitas')).toContainText('Admin Platform')
+  await expect(page.getByText('Konsol platform ELGOS · semua organisasi')).toBeVisible()
 })
 
 test('Admin ETA dengan platform.console menyala: mendarat di Tenant (B12), menu konsol menggantikan butir peralihan', async ({ page }) => {
   await page.route('**/api/platform/**', (r) => r.fulfill({ json: { data: { kpis: { tenants: 0, activeTenants: 0, modulesAvailable: 8 }, tenants: [], editable: {}, display: {}, encryptionProvider: 'local' } } }))
   await loginAs(page, { role: 'eta_admin', flags: { 'platform.console': true } })
   await expect(page).toHaveURL(/\/tenants$/)
-  await expect(nav(page).getByRole('link')).toHaveText(['Tenant', 'Konfigurasi platform'])
-  await expect(page.getByTestId('identitas')).toContainText('Super Admin')
+  await expect(nav(page).getByRole('link')).toHaveText(['Organisasi', 'Konfigurasi platform'])
+  await expect(page.getByTestId('identitas')).toContainText('Admin Platform')
 })
 
 test('ganti tampilan: HR pindah ke Karyawan (saya), menu berganti, pilihan bertahan setelah muat ulang', async ({ page }) => {
@@ -182,7 +182,7 @@ test('meta.entitlement: gagal-tertutup bila /me/access tidak mengirim products',
 
 test('Admin Tenant yang juga HR: tetap melihat DNA/TNA lama selama layar Pengguna (B11) belum ada', async ({ page }) => {
   await loginAs(page, { role: 'tenant_admin', roles: ['tenant_admin', 'hr_admin'] })
-  await expect(page.getByTestId('identitas')).toContainText('Admin')
+  await expect(page.getByTestId('identitas')).toContainText('Admin Organisasi')
   await expect(nav(page).getByRole('link')).toHaveText(['Beranda', 'Developmental Needs', 'Training Needs'])
 })
 

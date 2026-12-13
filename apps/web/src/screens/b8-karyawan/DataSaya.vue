@@ -95,7 +95,7 @@ const cancel = (id: string) => run(async () => {
       </div>
     </section>
 
-    <p v-if="adminAccount" class="b8-gap-s">Akun HR atau Admin ETA dihapus lewat Admin ETA.</p>
+    <p v-if="adminAccount" class="b8-gap-s">Akun HR atau Admin Platform dihapus lewat Admin Platform.</p>
     <form v-else-if="rowsLoaded && !openDelete" class="b8-form" novalidate @submit.prevent="requestDelete">
       <UiField id="b8-reason" label="Alasan (opsional)" :hint="`${reason.length}/1000 karakter`">
         <template #default="{ attrs }"><textarea v-bind="attrs" v-model="reason" rows="2" maxlength="1000" class="el-input" /></template>

@@ -10,7 +10,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 
 test('NFR-01: Admin Tenant dengan tiga tampilan, Pengguna & peran tidak melebar di 390 px', async ({ page }) => {
   await mockApi(page, (req) => {
-    if (req.path === '/tenant-admin/users') return responsData([{ id: 'u-1', name: 'Admin Satu', email: 'admin@contoh.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false }])
+    if (req.path === '/tenant-admin/users') return responsData([{ id: 'u-1', name: 'Admin Satu', email: 'admin@contoh.test', employeeId: null, role: 'tenant_admin', roleLabel: 'Admin Organisasi', jobRoleId: null, jobRoleName: null, careerLevelId: null, supervisorId: null, status: 'active', lastLoginAt: '2026-11-19T01:00:00Z', pendingLogin: false }])
     if (req.path.startsWith('/tenant-admin/')) return responsData([])
     return undefined
   })
@@ -38,8 +38,23 @@ test('NFR-01: Super Admin, layar Tenant tidak melebar di 390 px; tabel bergulir 
   })
   await loginSebagai(page, 'super', SEMUA_MODUL)
   await page.goto('/tenants')
-  await expect(page.getByRole('heading', { level: 1, name: 'Tenant' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Organisasi' })).toBeVisible()
   await expect(page.getByText('admin@demo.test')).toBeAttached()
   await expect(page.getByText('Menyala, menunggu langganan')).toBeAttached()
+  expect(await muat(page)).toBe(true)
+})
+
+test('label Admin Organisasi (13 Des): bilah atas akun tiga tampilan di 1280 px tetap dua baris seperti sebelumnya dan label tampil utuh', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await mockApi(page, (req) => (req.path.startsWith('/tenant-admin/') ? responsData([]) : undefined))
+  await loginSebagai(page, 'admin', { ...SEMUA_MODUL, peranLain: ['hr', 'karyawan'] })
+  await page.goto('/admin/pengguna')
+  const pengalih = page.getByRole('group', { name: 'Tampilan' })
+  await expect(pengalih.getByRole('button', { name: 'Admin Organisasi', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('identitas')).toContainText('Admin Organisasi')
+  await expect(pengalih.getByRole('button', { name: 'Admin Organisasi', exact: true })).toBeInViewport({ ratio: 1 })
+  // Sebelum ganti label ("Admin") bar akun tiga tampilan sudah membungkus jadi dua baris (101 px); label baru tidak menambah baris.
+  const bar = await page.locator('header.el-top').boundingBox()
+  expect(bar!.height).toBeLessThanOrEqual(101)
   expect(await muat(page)).toBe(true)
 })

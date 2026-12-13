@@ -67,7 +67,7 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
   const names = flagNames(kinds);
   r.use(guard || requireRole(ROLES.HR_ADMIN));
   const configOnly = (req) => Boolean(configOnlyFor && configOnlyFor.includes(req.user.role));
-  const privateKind = () => forbidden('EMPLOYEE_CONTENT_PRIVATE', 'Isi data karyawan tidak dibuka untuk Super Admin');
+  const privateKind = () => forbidden('EMPLOYEE_CONTENT_PRIVATE', 'Isi data karyawan tidak dibuka untuk Admin Platform');
   const permitted = (req, key) => !configOnly(req) || configKind(key);
   const visible = (req, b) => allowed.has(b.kind) && permitted(req, b.kind) && (!ownDrafts || b.status !== 'uploaded' || b.createdBy === req.user.id);
 

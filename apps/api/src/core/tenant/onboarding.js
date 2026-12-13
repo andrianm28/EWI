@@ -72,7 +72,7 @@ function normalizeSpec(raw, { requireId = false } = {}) {
     users.push({ email, role, name: typeof u.name === 'string' && u.name.trim() ? u.name.trim() : null });
   }
   // Masa interim hr_admin dicabut 24 Nov (keputusan user): hanya tenant_admin yang mengelola tenant
-  if (!users.some((u) => u.role === 'tenant_admin')) errors.push('users wajib berisi minimal satu tenant_admin (pengelola tenant)');
+  if (!users.some((u) => u.role === 'tenant_admin')) errors.push('users wajib berisi minimal satu tenant_admin (pengelola organisasi)');
 
   let settings = null;
   if (spec.settings !== undefined) {
@@ -80,7 +80,7 @@ function normalizeSpec(raw, { requireId = false } = {}) {
     else errors.push('settings harus objek');
   }
 
-  if (errors.length) throw new OnboardingError('Spesifikasi tenant tidak valid', errors);
+  if (errors.length) throw new OnboardingError('Spesifikasi organisasi tidak valid', errors);
   return { id, slug, name, products, flags, users, settings };
 }
 
@@ -129,15 +129,15 @@ async function onboardTenant({ db, provider, spec: rawSpec, production = false, 
   const byId = spec.id ? (await db.query('SELECT id, slug, name FROM tenants WHERE id = $1', [spec.id])).rows[0] : null;
   if (mode === 'create' && (bySlug || byId)) {
     const taken = bySlug ? `Slug ${spec.slug}` : `ID ${spec.id}`;
-    if (!dryRun) throw new TenantExistsError(`${taken} sudah dipakai tenant lain`);
+    if (!dryRun) throw new TenantExistsError(`${taken} sudah dipakai organisasi lain`);
     return { tenantId: (bySlug || byId).id, slug: spec.slug, name: spec.name, dryRun, exists: true,
-      report: [{ step: 'tenant', status: 'ada', detail: `${taken} sudah dipakai tenant lain` }], users: spec.users };
+      report: [{ step: 'tenant', status: 'ada', detail: `${taken} sudah dipakai organisasi lain` }], users: spec.users };
   }
   if (bySlug && spec.id && bySlug.id !== spec.id) {
-    throw new OnboardingError(`Slug ${spec.slug} sudah dipakai tenant lain (${bySlug.id})`);
+    throw new OnboardingError(`Slug ${spec.slug} sudah dipakai organisasi lain (${bySlug.id})`);
   }
   if (byId && byId.slug !== spec.slug) {
-    throw new OnboardingError(`Tenant ${spec.id} sudah ada dengan slug ${byId.slug}; ganti slug tidak dilakukan lewat onboarding`);
+    throw new OnboardingError(`Organisasi ${spec.id} sudah ada dengan slug ${byId.slug}; ganti slug tidak dilakukan lewat onboarding`);
   }
   const existing = byId || bySlug || null;
   const tenantId = existing ? existing.id : (spec.id || crypto.randomUUID());
@@ -155,7 +155,7 @@ async function onboardTenant({ db, provider, spec: rawSpec, production = false, 
     const hint = provider.name === 'kms'
       ? ` Pastikan ${tenantId} ada di tenant_ids (infra/live/<env>), terraform apply sudah dijalankan, dan KMS_KEY_ALIAS_PREFIX sesuai lingkungan.`
       : ' Pastikan EWI_LOCAL_MASTER_KEY sama dengan yang dipakai API.';
-    throw new OnboardingError(`Kunci enkripsi tenant (${ref}) tidak bisa dipakai: ${e.message}.${hint}`);
+    throw new OnboardingError(`Kunci enkripsi organisasi (${ref}) tidak bisa dipakai: ${e.message}.${hint}`);
   }
 
   await db.query('BEGIN');
@@ -167,13 +167,13 @@ async function onboardTenant({ db, provider, spec: rawSpec, production = false, 
         inserted = (await db.query('INSERT INTO tenants (id, slug, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id',
           [tenantId, spec.slug, spec.name])).rows[0];
       } catch (e) {
-        if (e.code === '23505' && mode === 'create') throw new TenantExistsError(`Slug ${spec.slug} sudah dipakai tenant lain`);
+        if (e.code === '23505' && mode === 'create') throw new TenantExistsError(`Slug ${spec.slug} sudah dipakai organisasi lain`);
         throw e;
       }
       // balapan dua request: tenant lain menang di antara pemeriksaan dan insert
       if (!inserted) {
-        if (mode === 'create') throw new TenantExistsError(`Slug ${spec.slug} sudah dipakai tenant lain`);
-        throw new OnboardingError(`Slug ${spec.slug} atau id ${tenantId} baru saja dipakai tenant lain; jalankan ulang`);
+        if (mode === 'create') throw new TenantExistsError(`Slug ${spec.slug} sudah dipakai organisasi lain`);
+        throw new OnboardingError(`Slug ${spec.slug} atau id ${tenantId} baru saja dipakai organisasi lain; jalankan ulang`);
       }
       add('tenant', 'dibuat', `${spec.slug} (${tenantId})`);
     } else if (existing.name !== spec.name) {

@@ -88,7 +88,7 @@ run('onboarding tenant (Postgres)', () => {
   });
 
   it('slug milik tenant lain ditolak', async () => {
-    await expect(onboardTenant({ db, provider, spec: { ...elitery, id: crypto.randomUUID(), slug: uji.slug } })).rejects.toThrow(/sudah dipakai tenant lain/);
+    await expect(onboardTenant({ db, provider, spec: { ...elitery, id: crypto.randomUUID(), slug: uji.slug } })).rejects.toThrow(/sudah dipakai organisasi lain/);
   });
 
   it('--periksa tidak menyimpan apa pun', async () => {
@@ -110,7 +110,7 @@ run('onboarding tenant (Postgres)', () => {
       return { calls, name: 'local', keyRef: p.keyRef, generateDataKey: (...a) => { calls.push('generate'); return p.generateDataKey(...a); },
         decryptDataKey: (...a) => { calls.push('decrypt'); return p.decryptDataKey(...a); } };
     };
-    const actor = { userId: null, label: 'Super Admin ELGOS', via: 'api/platform' };
+    const actor = { userId: null, label: 'Admin Platform ELGOS', via: 'api/platform' };
     const fresh = (key) => ({ id: crypto.randomUUID(), slug: `${key}-${sfx}`, name: `PT ${key}`, products: [],
       users: [{ email: `admin-${key}-${sfx}@uji.test`, role: 'tenant_admin' }] });
 
@@ -155,7 +155,7 @@ run('onboarding tenant (Postgres)', () => {
       expect(await one('SELECT role, status FROM users WHERE tenant_id = $1', [spec.id])).toEqual([{ role: 'tenant_admin', status: 'invited' }]);
       expect(await one('SELECT product FROM entitlements WHERE tenant_id = $1', [spec.id])).toEqual([]);
       const [a] = await one("SELECT meta FROM audit_logs WHERE tenant_id = $1 AND resource = 'tenant.onboarding'", [spec.id]);
-      expect(a.meta).toMatchObject({ actor: 'Super Admin ELGOS', via: 'api/platform' });
+      expect(a.meta).toMatchObject({ actor: 'Admin Platform ELGOS', via: 'api/platform' });
     });
   });
 });

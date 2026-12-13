@@ -229,7 +229,7 @@ function defaultRateLimits() {
     // Review egm: baris audit "ditolak karena batas" paling banyak satu per akun per jendela
     auditOnce: createRateLimiter({ windowMs, max: 1 }),
     // B12: kirim ulang undangan dari konsol Super Admin, per tenant
-    platformReinvite: createRateLimiter({ windowMs, max: 3, message: 'Undangan untuk tenant ini sudah dikirim 3 kali dalam 15 menit. Coba lagi nanti.' }),
+    platformReinvite: createRateLimiter({ windowMs, max: 3, message: 'Undangan untuk organisasi ini sudah dikirim 3 kali dalam 15 menit. Coba lagi nanti.' }),
   };
 }
 

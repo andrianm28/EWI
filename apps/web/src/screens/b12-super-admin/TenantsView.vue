@@ -40,9 +40,9 @@ async function load() {
 onMounted(load)
 
 const COLUMNS: UiColumn[] = [
-  { key: 'name', label: 'Tenant', sortable: true },
+  { key: 'name', label: 'Organisasi', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
-  { key: 'adminEmail', label: 'Admin tenant', mono: true },
+  { key: 'adminEmail', label: 'Admin Organisasi', mono: true },
   { key: 'users', label: 'Pengguna', sortable: true, align: 'right' },
   { key: 'activeModules', label: 'Modul aktif', sortable: true, align: 'right' },
   { key: 'aksi', label: 'Aksi' },
@@ -73,8 +73,8 @@ function resetForm() {
 function validate() {
   const errs: { message: string; fieldId?: string }[] = []
   if (!form.name.trim()) errs.push({ message: 'Isi nama perusahaan.', fieldId: 'tn-nama' })
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) errs.push({ message: 'Isi email admin tenant yang benar, misalnya admin@perusahaan.co.id.', fieldId: 'tn-email' })
-  if (encryption.value === 'kms' && !form.id.trim()) errs.push({ message: 'Isi ID tenant dari infra (UUID di Terraform).', fieldId: 'tn-id' })
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail.trim())) errs.push({ message: 'Isi email Admin Organisasi yang benar, misalnya admin@perusahaan.co.id.', fieldId: 'tn-email' })
+  if (encryption.value === 'kms' && !form.id.trim()) errs.push({ message: 'Isi ID organisasi dari infra (tenant UUID di Terraform).', fieldId: 'tn-id' })
   formErrors.value = errs
   return errs.length === 0
 }
@@ -99,8 +99,8 @@ async function create() {
     const res = await platform.createTenant(input())
     noticeTone.value = res.data.invitation === 'sent' ? 'success' : 'warning'
     notice.value = res.data.invitation === 'sent'
-      ? `Tenant ${res.data.tenant.name} dibuat. Undangan dikirim ke ${form.adminEmail.trim()} (berlaku 7 hari).`
-      : `Tenant ${res.data.tenant.name} dibuat, tetapi email undangan gagal terkirim. Kirim ulang dari tabel.`
+      ? `Organisasi ${res.data.tenant.name} dibuat. Undangan dikirim ke ${form.adminEmail.trim()} (berlaku 7 hari).`
+      : `Organisasi ${res.data.tenant.name} dibuat, tetapi email undangan gagal terkirim. Kirim ulang dari tabel.`
     resetForm()
     await load()
     // modul tenant baru langsung bisa dinyalakan (gap C8)
@@ -158,16 +158,16 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
 
 <template>
   <AppShell>
-    <h1 class="el-h1">Tenant</h1>
-    <p class="el-muted sa__lead">Super admin mengonfigurasi multi-tenant: satu tenant adalah satu perusahaan dengan datanya sendiri. Transkrip wawancara tidak pernah tampil di konsol ini.</p>
+    <h1 class="el-h1">Organisasi</h1>
+    <p class="el-muted sa__lead">Admin Platform mengelola organisasi klien: satu organisasi adalah satu perusahaan dengan datanya sendiri. Transkrip wawancara tidak pernah tampil di konsol ini.</p>
 
     <UiNote v-if="loadError" tone="critical">{{ loadError }}</UiNote>
-    <p v-else-if="loading" class="el-muted">Memuat tenant…</p>
+    <p v-else-if="loading" class="el-muted">Memuat organisasi…</p>
     <template v-else-if="list">
       <div class="el-grid el-grid-3">
-        <UiKpiCard data-testid="kpi-tenant" label="Tenant aktif" :value="list.kpis.activeTenants" :note="`dari ${list.kpis.tenants} tenant terdaftar`" />
-        <UiKpiCard label="Total pengguna" :value="list.kpis.users" note="seluruh tenant" />
-        <UiKpiCard label="Modul tersedia" :value="list.kpis.modulesAvailable" note="dapat diaktifkan per tenant" />
+        <UiKpiCard data-testid="kpi-tenant" label="Organisasi aktif" :value="list.kpis.activeTenants" :note="`dari ${list.kpis.tenants} organisasi terdaftar`" />
+        <UiKpiCard label="Total pengguna" :value="list.kpis.users" note="seluruh organisasi" />
+        <UiKpiCard label="Modul tersedia" :value="list.kpis.modulesAvailable" note="dapat diaktifkan per organisasi" />
       </div>
 
       <div v-if="notice" class="sa__notice sa__section" role="status"><UiNote :tone="noticeTone">{{ notice }}</UiNote></div>
@@ -175,11 +175,11 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
 
       <!-- POC30 TEN-3: baris bisa dipilih (latar baris terpilih mockup); tombol Modul tetap untuk papan ketik -->
       <UiDataTable
-        v-model:sort="sort" :columns="COLUMNS" :rows="rows" row-key="id" caption="Daftar tenant" caption-hidden empty-text="Belum ada tenant."
+        v-model:sort="sort" :columns="COLUMNS" :rows="rows" row-key="id" caption="Daftar organisasi" caption-hidden empty-text="Belum ada organisasi."
         class="sa__section" :selected-key="selected?.id ?? null" @select="(row) => openModules(asTenant(row))"
       >
         <template #toolbar>
-          <UiChip>{{ list.kpis.tenants }} tenant</UiChip>
+          <UiChip>{{ list.kpis.tenants }} organisasi</UiChip>
         </template>
         <template #cell-name="{ row }"><b>{{ asTenant(row).name }}</b><br /><span class="el-muted sa__mono">{{ asTenant(row).slug }}</span></template>
         <!-- P8 R3 (K-3): status tenant berupa chip terisi seperti mockup -->
@@ -203,7 +203,7 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
           <h2 class="el-h3">Modul untuk {{ selected.name }}</h2>
           <UiNote v-if="moduleError" tone="critical">{{ moduleError }}</UiNote>
           <p v-if="modulesLoading" class="el-muted">Memuat modul…</p>
-          <p v-else-if="!moduleError && modules.length === 0" class="el-muted">Belum ada modul untuk tenant ini.</p>
+          <p v-else-if="!moduleError && modules.length === 0" class="el-muted">Belum ada modul untuk organisasi ini.</p>
           <ul v-else-if="modules.length" class="sa__mods">
             <li v-for="m in modules" :key="m.key" class="sa__mod">
               <div class="sa__mod-text">
@@ -216,39 +216,39 @@ const accessLabel = (m: TenantModule) => (m.entitled === null ? 'Tidak perlu lan
               />
             </li>
           </ul>
-          <UiNote class="sa__section">Menyalakan modul berlangganan menambah akses untuk tenant ini. Setiap perubahan dicatat di log audit tenant dan log audit platform.</UiNote>
+          <UiNote class="sa__section">Menyalakan modul berlangganan menambah akses untuk organisasi ini. Setiap perubahan dicatat di log audit organisasi dan log audit platform.</UiNote>
         </UiCard>
-        <UiCard v-else as="section" aria-label="Modul tenant">
-          <h2 class="el-h3">Modul tenant</h2>
-          <p class="el-muted">Pilih tenant di tabel untuk melihat modulnya.</p>
+        <UiCard v-else as="section" aria-label="Modul organisasi">
+          <h2 class="el-h3">Modul organisasi</h2>
+          <p class="el-muted">Pilih organisasi di tabel untuk melihat modulnya.</p>
         </UiCard>
 
-        <UiCard as="section" aria-label="Buat tenant baru" data-testid="tn-form">
-          <h2 class="el-h3">Buat tenant baru</h2>
+        <UiCard as="section" aria-label="Buat organisasi baru" data-testid="tn-form">
+          <h2 class="el-h3">Buat organisasi baru</h2>
           <form novalidate @submit.prevent="create">
             <UiErrorSummary :errors="formErrors" />
-            <UiField id="tn-nama" v-slot="{ attrs }" label="Nama perusahaan" hint="Slug dibuat dari nama ini dan tidak bisa diganti setelah tenant dibuat.">
+            <UiField id="tn-nama" v-slot="{ attrs }" label="Nama perusahaan" hint="Slug dibuat dari nama ini dan tidak bisa diganti setelah organisasi dibuat.">
               <input v-bind="attrs" v-model="form.name" class="el-input" type="text" maxlength="255" autocomplete="off" placeholder="PT Contoh Sejahtera" />
             </UiField>
-            <UiField id="tn-email" v-slot="{ attrs }" label="Email admin tenant" hint="Link undangan dikirim ke alamat ini dan berlaku 7 hari.">
+            <UiField id="tn-email" v-slot="{ attrs }" label="Email Admin Organisasi" hint="Link undangan dikirim ke alamat ini dan berlaku 7 hari.">
               <input v-bind="attrs" v-model="form.adminEmail" class="el-input" type="email" maxlength="320" autocomplete="off" placeholder="admin@contoh.co.id" />
             </UiField>
-            <UiField id="tn-admin" v-slot="{ attrs }" label="Nama admin tenant" hint="Opsional.">
+            <UiField id="tn-admin" v-slot="{ attrs }" label="Nama Admin Organisasi" hint="Opsional.">
               <input v-bind="attrs" v-model="form.adminName" class="el-input" type="text" maxlength="255" autocomplete="off" />
             </UiField>
-            <UiField v-if="encryption === 'kms'" id="tn-id" v-slot="{ attrs }" label="ID tenant (dari infra)" hint="UUID yang sudah dibuat di Terraform (tenant_ids).">
+            <UiField v-if="encryption === 'kms'" id="tn-id" v-slot="{ attrs }" label="ID organisasi (tenant UUID dari infra)" hint="UUID yang sudah dibuat di Terraform (tenant_ids).">
               <input v-bind="attrs" v-model="form.id" class="el-input sa__mono" type="text" maxlength="36" autocomplete="off" />
             </UiField>
             <p v-if="checked && checked.for === formKey()" class="sa__slug" data-testid="slug-hasil">
               Slug: <code>{{ checked.slug }}</code>
-              <UiStatus v-if="checked.exists" tone="warning">Slug ini sudah dipakai tenant lain. Ganti nama perusahaan.</UiStatus>
+              <UiStatus v-if="checked.exists" tone="warning">Slug ini sudah dipakai organisasi lain. Ganti nama perusahaan.</UiStatus>
               <UiStatus v-else tone="success">Slug tersedia</UiStatus>
             </p>
             <div class="sa__row sa__section">
               <UiButton variant="outlined" :disabled="busy" @click="check">Periksa</UiButton>
-              <UiButton type="submit" :disabled="busy || !canCreate">Buat tenant</UiButton>
+              <UiButton type="submit" :disabled="busy || !canCreate">Buat organisasi</UiButton>
             </div>
-            <p class="el-muted sa__small">Admin tenant menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.</p>
+            <p class="el-muted sa__small">Admin Organisasi menerima undangan dan menyiapkan pengguna, jabatan, dan data sendiri.</p>
           </form>
         </UiCard>
       </div>

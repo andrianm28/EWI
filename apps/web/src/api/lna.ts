@@ -161,7 +161,7 @@ export const lna = {
 }
 
 export const ROLE_LABEL: Record<string, string> = {
-  hr_admin: 'HR', supervisor: 'Atasan', learner: 'Karyawan', eta_admin: 'Admin ETA',
+  hr_admin: 'HR', supervisor: 'Atasan', learner: 'Karyawan', eta_admin: 'Admin Platform',
 }
 // K-3: satu set status rencana (sama dengan apps/api/src/modules/tna/plan-status.js)
 export const COURSE_STATUS_LABEL: Record<string, string> = { passed: 'Lulus', in_progress: 'Berjalan', failed: 'Tidak lulus' }

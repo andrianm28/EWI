@@ -48,7 +48,7 @@ const idleRow = computed(() => {
   const s = settings.value
   if (!s) return ''
   if (s.display.idleEnforcement === 'not_yet') return 'Belum ditegakkan (sesi berlaku 8 jam)'
-  return `${s.editable.sessionIdleMinutes} menit tanpa aktivitas, di ${s.display.idleEnforcedTenants} tenant`
+  return `${s.editable.sessionIdleMinutes} menit tanpa aktivitas, di ${s.display.idleEnforcedTenants} organisasi`
 })
 
 function parsed() {
@@ -70,7 +70,7 @@ async function save(confirmed = false) {
   busy.value = true
   try {
     fill((await platform.updateSettings(patch)).data)
-    notice.value = 'Konfigurasi disimpan. Nilai berlaku untuk semua tenant.'
+    notice.value = 'Konfigurasi disimpan. Nilai berlaku untuk semua organisasi.'
     log.value = (await platform.log()).data
   } catch (e) {
     errors.value = [{ message: fail(e) }]
@@ -84,7 +84,7 @@ const fmtNum = (n: number) => formatNumber(n)
 // Biaya: empat angka desimal (sen dolar per panggilan), di luar formatNumber yang membulatkan dua angka
 const fmtUsd = (n: number) => `US$${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
-const RESOURCE: Record<string, string> = { tenant: 'Tenant', 'tenant.invitation': 'Undangan', 'tenant.module': 'Modul tenant', 'platform.setting': 'Konfigurasi platform' }
+const RESOURCE: Record<string, string> = { tenant: 'Organisasi', 'tenant.invitation': 'Undangan', 'tenant.module': 'Modul organisasi', 'platform.setting': 'Konfigurasi platform' }
 function logDetail(r: PlatformLogRow) {
   const m = r.meta
   if (r.resource === 'tenant.module') return `${String(m.module ?? '')} ${m.enabled ? 'dinyalakan' : 'dimatikan'}`
@@ -102,7 +102,7 @@ async function downloadCsv() {
 <template>
   <AppShell>
     <h1 class="el-h1">Konfigurasi platform</h1>
-    <p class="el-muted pf__lead">Pengaturan yang berlaku untuk seluruh tenant. Perubahan dicatat di log audit platform.</p>
+    <p class="el-muted pf__lead">Pengaturan yang berlaku untuk seluruh organisasi. Perubahan dicatat di log audit platform.</p>
 
     <UiNote v-if="loadError" tone="critical">{{ loadError }}</UiNote>
     <p v-else-if="loading" class="el-muted">Memuat konfigurasi…</p>
@@ -114,19 +114,19 @@ async function downloadCsv() {
         <UiCard>
           <h2 class="el-h3">Isolasi data</h2>
           <dl class="pf__dl">
-            <dt>Isolasi per tenant</dt><dd>Setiap query memfilter tenant dari sesi; data tenant tidak bisa dibaca tenant lain.</dd>
-            <dt>Enkripsi data</dt><dd>{{ settings.display.encryption === 'kms' ? 'Kunci per tenant di AWS KMS' : 'Kunci induk lokal (non-produksi)' }}</dd>
+            <dt>Isolasi per organisasi</dt><dd>Setiap query memfilter organisasi dari sesi; data satu organisasi tidak bisa dibaca organisasi lain.</dd>
+            <dt>Enkripsi data</dt><dd>{{ settings.display.encryption === 'kms' ? 'Kunci per organisasi di AWS KMS' : 'Kunci induk lokal (non-produksi)' }}</dd>
           </dl>
         </UiCard>
         <!-- P8 R18 (K-8, PLT-2): label produk seperti mockup; ID penyedia hanya di sini (layar Super Admin) -->
         <UiCard data-testid="pf-model">
           <h2 class="el-h3">Model AI wawancara</h2>
-          <p class="el-muted pf__desc">Versi model dan skrip wawancara yang tersedia untuk tenant.</p>
+          <p class="el-muted pf__desc">Versi model dan skrip wawancara yang tersedia untuk organisasi.</p>
           <div class="pf__chips">
             <UiChip>{{ AI_PRODUCT_LABEL }}</UiChip>
             <UiChip tone="review">Kesepakatan AI–HR ≥ {{ settings.editable.aiHrAgreementTarget }}% (kriteria pilot)</UiChip>
           </div>
-          <p class="el-mono pf__id" data-testid="pf-model-id">ID penyedia (hanya Super Admin): {{ settings.display.aiModel.provider }}<template v-if="settings.display.aiModel.model"> · {{ settings.display.aiModel.model }}</template></p>
+          <p class="el-mono pf__id" data-testid="pf-model-id">ID penyedia (hanya Admin Platform): {{ settings.display.aiModel.provider }}<template v-if="settings.display.aiModel.model"> · {{ settings.display.aiModel.model }}</template></p>
         </UiCard>
         <UiCard>
           <h2 class="el-h3">Kebijakan bawaan</h2>
@@ -139,7 +139,7 @@ async function downloadCsv() {
         <UiCard>
           <h2 class="el-h3">Autentikasi</h2>
           <dl class="pf__dl">
-            <dt>SSO perusahaan per tenant</dt><dd>{{ settings.display.ssoTenants }} tenant</dd>
+            <dt>SSO perusahaan per organisasi</dt><dd>{{ settings.display.ssoTenants }} organisasi</dd>
             <dt>Verifikasi dua langkah</dt><dd>Tidak dipakai (login lewat link email, PD-10)</dd>
             <dt>Batas waktu sesi</dt><dd>{{ idleRow }}</dd>
           </dl>
@@ -150,7 +150,7 @@ async function downloadCsv() {
         <h2 class="el-h3">Ubah konfigurasi</h2>
         <form novalidate @submit.prevent="save()">
           <div class="el-grid el-grid-2">
-            <UiField id="pf-sesi" v-slot="{ attrs }" label="Batas waktu sesi (menit)" hint="5–480 menit tanpa aktivitas. Ditegakkan di tenant yang flag sesi diamnya menyala.">
+            <UiField id="pf-sesi" v-slot="{ attrs }" label="Batas waktu sesi (menit)" hint="5–480 menit tanpa aktivitas. Ditegakkan di organisasi yang flag sesi diamnya menyala.">
               <input v-bind="attrs" v-model="form.sessionIdleMinutes" class="el-input" type="text" inputmode="numeric" autocomplete="off" />
             </UiField>
             <UiField id="pf-target" v-slot="{ attrs }" label="Target kesepakatan AI–HR (%)" hint="50–100. Dipakai kartu kesepakatan di bawah.">
@@ -158,7 +158,7 @@ async function downloadCsv() {
             </UiField>
           </div>
           <UiNote v-if="confirmLower" tone="warning" class="pf__section" data-testid="konfirmasi-sesi">
-            Menurunkan batas sesi berlaku untuk semua tenant: pengguna yang diam lebih lama akan diminta masuk lagi.
+            Menurunkan batas sesi berlaku untuk semua organisasi: pengguna yang diam lebih lama akan diminta masuk lagi.
             <div class="pf__row pf__section">
               <UiButton size="sm" :disabled="busy" @click="save(true)">Ya, turunkan batas sesi</UiButton>
               <UiButton size="sm" variant="text" @click="confirmLower = false">Batal</UiButton>
@@ -172,10 +172,10 @@ async function downloadCsv() {
 
       <UiCard class="pf__section">
         <h2 class="el-h3">Kesepakatan AI–HR (30 hari)</h2>
-        <p class="el-muted">Persentase temuan AI yang disetujui HR tanpa diubah. Target {{ target }}%. Tenant dengan kurang dari 10 temuan ditinjau belum dinilai.</p>
+        <p class="el-muted">Persentase temuan AI yang disetujui HR tanpa diubah. Target {{ target }}%. Organisasi dengan kurang dari 10 temuan ditinjau belum dinilai.</p>
         <table class="pf__table">
-          <caption class="el-sr-only">Kesepakatan AI–HR per tenant</caption>
-          <thead><tr><th scope="col">Tenant</th><th scope="col">Ditinjau</th><th scope="col">Disetujui</th><th scope="col">Kesepakatan</th><th scope="col">Status</th></tr></thead>
+          <caption class="el-sr-only">Kesepakatan AI–HR per organisasi</caption>
+          <thead><tr><th scope="col">Organisasi</th><th scope="col">Ditinjau</th><th scope="col">Disetujui</th><th scope="col">Kesepakatan</th><th scope="col">Status</th></tr></thead>
           <tbody>
             <template v-for="q in quality" :key="q.tenantId">
             <tr>
@@ -224,7 +224,7 @@ async function downloadCsv() {
         </div>
         <table class="pf__table">
           <caption class="el-sr-only">Biaya token mingguan</caption>
-          <thead><tr><th scope="col">Minggu</th><th scope="col">Tenant</th><th scope="col">Sesi</th><th scope="col">Panggilan</th><th scope="col">Token masuk</th><th scope="col">Token keluar</th><th scope="col">Biaya</th></tr></thead>
+          <thead><tr><th scope="col">Minggu</th><th scope="col">Organisasi</th><th scope="col">Sesi</th><th scope="col">Panggilan</th><th scope="col">Token masuk</th><th scope="col">Token keluar</th><th scope="col">Biaya</th></tr></thead>
           <tbody>
             <tr v-for="c in cost" :key="`${c.week}-${c.tenantId}`">
               <td>{{ c.week }}</td>
@@ -245,7 +245,7 @@ async function downloadCsv() {
           <h2 class="el-h3">Log audit platform</h2>
           <table class="pf__table">
             <caption class="el-sr-only">Log audit platform</caption>
-            <thead><tr><th scope="col">Waktu</th><th scope="col">Pelaku</th><th scope="col">Tindakan</th><th scope="col">Tenant</th></tr></thead>
+            <thead><tr><th scope="col">Waktu</th><th scope="col">Pelaku</th><th scope="col">Tindakan</th><th scope="col">Organisasi</th></tr></thead>
             <tbody>
               <tr v-for="r in log" :key="r.id">
                 <td>{{ fmtTime(r.at) }}</td>
@@ -258,9 +258,9 @@ async function downloadCsv() {
           </table>
         </UiCard>
         <UiCard>
-          <h2 class="el-h3">Percobaan masuk tanpa tenant (7 hari)</h2>
+          <h2 class="el-h3">Percobaan masuk tanpa organisasi (7 hari)</h2>
           <table class="pf__table">
-            <caption class="el-sr-only">Percobaan masuk tanpa tenant</caption>
+            <caption class="el-sr-only">Percobaan masuk tanpa organisasi</caption>
             <thead><tr><th scope="col">Tanggal</th><th scope="col">Jenis</th><th scope="col">Jumlah</th></tr></thead>
             <tbody>
               <tr v-for="a in attempts" :key="`${a.day}-${a.outcome}`">

@@ -25,7 +25,7 @@ async function tampilan(U, label) {
 }
 
 /**
- * PK-U4 (D4): semua impor di Admin › Impor data & integrasi, satu langkah per jenis (`langkah-<kind>`).
+ * PK-U4 (D4): semua impor di Admin Organisasi › Impor data & integrasi, satu langkah per jenis (`langkah-<kind>`).
  * Buka langkah lewat alamat #impor-<kind> (lipatan terbuka otomatis), isi isian tambahan, pilih berkas, Periksa, Simpan.
  */
 async function imporAdmin(U, kind, file, { baris, jabatan } = {}) {
@@ -43,7 +43,7 @@ async function imporAdmin(U, kind, file, { baris, jabatan } = {}) {
 /** Jalankan langkah di tampilan Admin, lalu selalu kembali ke HR: runner menyimpan token terakhir untuk kasus uat-hr berikutnya. */
 async function diAdmin(U, fn) {
   await U.ke('/dashboard') // pengalih Tampilan ada di top bar halaman yang sudah dimuat
-  await tampilan(U, 'Admin')
+  await tampilan(U, 'Admin Organisasi')
   try { await fn() } finally { await tampilan(U, 'HR / L&D') }
 }
 
@@ -75,7 +75,7 @@ const UAT_1A = { ...dasar, id: 'UAT-1a', peran: HR, akun: 'uat-hr', modul: 'Impo
   async jalan(U) {
     const b = await berkas()
     await U.ke('/dna') // pemilih Tampilan ada di top bar halaman yang sudah termuat
-    await tampilan(U, 'Admin')
+    await tampilan(U, 'Admin Organisasi')
     // Selalu kembali ke HR walau langkah Admin gagal: runner menyimpan token terakhir untuk kasus uat-hr berikutnya
     try {
       await U.ke('/admin/impor')
@@ -110,7 +110,7 @@ const UAT_1A_UBAH = { ...dasar, id: 'UAT-1a-ubah', peran: HR, akun: 'uat-hr', mo
   async jalan(U) {
     const b = await berkas()
     await U.ke('/dna') // pemilih Tampilan ada di top bar halaman yang sudah termuat
-    await tampilan(U, 'Admin')
+    await tampilan(U, 'Admin Organisasi')
     try {
       await U.ke('/admin/impor')
       const panel = U.page.getByTestId('dacum-paket')

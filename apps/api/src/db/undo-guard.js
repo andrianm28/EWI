@@ -61,7 +61,7 @@ const GUARDS = {
   ]),
   // turun = Admin Tenant diturunkan jadi karyawan dan peran tambahan hilang
   '20261119000200-user-roles.js': rowsCheck([
-    ['akun Admin Tenant', "SELECT count(*)::int AS n FROM users WHERE role = 'tenant_admin'"],
+    ['akun Admin Organisasi (tenant_admin)', "SELECT count(*)::int AS n FROM users WHERE role = 'tenant_admin'"],
     ['peran tambahan', 'SELECT count(*)::int AS n FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE ur.role <> u.role'],
   ]),
   // turun = keputusan review HR atas hasil AI dan teks asli AI hilang (PK-14)

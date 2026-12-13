@@ -5,7 +5,7 @@ const { HttpError, badRequest } = require('../../core/errors');
 const { ROLES } = require('../../core/rbac/roles');
 
 // Kunci dan label tampilan mengikuti B0 §5.1 (docs/designs/b0-fondasi-ui.md)
-const VIEW_LABEL = Object.freeze({ karyawan: 'Karyawan', atasan: 'Atasan', hr: 'HR / L&D', super: 'Super Admin' });
+const VIEW_LABEL = Object.freeze({ karyawan: 'Karyawan', atasan: 'Atasan', hr: 'HR / L&D', super: 'Admin Platform' });
 
 // Peran akun -> label dan tampilan yang boleh (bawaan lebih dulu), sama dengan pemetaan B0 §5.1 dan aturan K2.
 // Super Admin memakai fakta tampilan hr sampai layar Tenant (B12) ada, seperti butir peralihan B0.
@@ -16,7 +16,7 @@ const ROLE_VIEWS = Object.freeze({
   [ROLES.PIMPINAN]: { label: 'Pimpinan', views: ['atasan', 'karyawan'] },
   [ROLES.ROLE_LEADER]: { label: 'Role leader', views: ['atasan', 'karyawan'] },
   [ROLES.HR_ADMIN]: { label: 'HR / L&D', views: ['hr', 'karyawan'] },
-  [ROLES.ETA_ADMIN]: { label: 'Super Admin', views: ['super'] },
+  [ROLES.ETA_ADMIN]: { label: 'Admin Platform', views: ['super'] },
 });
 
 /** Tampilan yang menentukan penyusun fakta: super memakai fakta hr (peralihan B0). */

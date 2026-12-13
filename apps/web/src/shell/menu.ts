@@ -59,7 +59,7 @@ export const MENU: MenuItem[] = [
   { key: 'users', label: 'Pengguna & peran', icon: 'group', views: ['admin'] },
   { key: 'jobs', label: 'Jabatan & kamus kompetensi', icon: 'badge', views: ['admin'] },
   { key: 'cfg', label: 'Impor data & integrasi', icon: 'upload_file', views: ['admin'] },
-  { key: 'tenants', label: 'Tenant', icon: 'apartment', views: ['super'] },
+  { key: 'tenants', label: 'Organisasi', icon: 'apartment', views: ['super'] },
   { key: 'platform', label: 'Konfigurasi platform', icon: 'tune', views: ['super'] },
 ]
 

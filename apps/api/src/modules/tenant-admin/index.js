@@ -49,15 +49,15 @@ function optionalId(body, key, label) {
 }
 
 function checkRole(role, actor) {
-  if (role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Peran Super Admin tidak bisa diberikan dari layar Admin Tenant');
+  if (role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Peran Admin Platform tidak bisa diberikan dari layar Admin Organisasi');
   if (actor && actor.role === ROLES.ETA_ADMIN && role !== ROLES.TENANT_ADMIN) {
-    throw forbidden('ROLE_FORBIDDEN', 'Super Admin hanya bisa memberi peran Admin Tenant. Peran lain diberikan oleh Admin Tenant.');
+    throw forbidden('ROLE_FORBIDDEN', 'Admin Platform hanya bisa memberi peran Admin Organisasi. Peran lain diberikan oleh Admin Organisasi.');
   }
   const allowed = assignableRoles(actor);
   if (!allowed.includes(role)) throw badRequest(`Peran harus salah satu dari: ${allowed.join(', ')}`);
 }
 
-const RECOVERY_ONLY = 'Tenant ini sudah punya Admin Tenant aktif. Super Admin hanya memberi peran Admin Tenant untuk memulihkan tenant tanpa pengelola; peran lain diberikan Admin Tenant tersebut.';
+const RECOVERY_ONLY = 'Organisasi ini sudah punya Admin Organisasi aktif. Admin Platform hanya memberi peran Admin Organisasi untuk memulihkan organisasi tanpa pengelola; peran lain diberikan Admin Organisasi tersebut.';
 
 /** R8-1: Super Admin memberi tenant_admin hanya bila tenant belum punya Admin Tenant aktif (keputusan user, kartu 24 Nov malam). */
 async function assertRecoveryGrant(req, role, db) {
@@ -67,7 +67,7 @@ async function assertRecoveryGrant(req, role, db) {
 
 module.exports = {
   key: 'tenant-admin',
-  title: 'Admin Tenant',
+  title: 'Admin Organisasi',
   router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, ai, aiConfig }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
@@ -162,7 +162,7 @@ module.exports = {
 
     r.patch('/users/:id', wrap(async (req, res) => {
       const current = await loadUser(req);
-      if (current.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak bisa diubah dari layar Admin');
+      if (current.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Admin Platform tidak bisa diubah dari layar Admin Organisasi');
       const body = req.body || {};
       const patch = {};
       if (has(body, 'name')) {
@@ -202,7 +202,7 @@ module.exports = {
 
     r.post('/users/:id/invite', wrap(async (req, res) => {
       const user = await loadUser(req);
-      if (user.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak dikelola dari layar Admin');
+      if (user.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Admin Platform tidak dikelola dari layar Admin Organisasi');
       if (!pendingLogin(user)) throw conflict('INVALID_STATE', 'Undangan hanya bisa dikirim ulang ke akun yang belum pernah masuk');
       if ((await links.recentCount({ id: user.id, tenantId: req.tenantId })) >= RATE.max) {
         throw new HttpError(429, 'RATE_LIMITED', 'Undangan untuk akun ini baru saja dikirim. Coba lagi 15 menit lagi.');

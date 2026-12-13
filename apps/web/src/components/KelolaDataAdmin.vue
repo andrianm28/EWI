@@ -22,7 +22,7 @@ async function go() {
     await session.setView('admin')
     await router.push({ name: 'cfg', hash: `#${props.target}` })
   } catch {
-    error.value = 'Tampilan Admin tidak bisa dibuka. Coba lagi.'
+    error.value = 'Tampilan Admin Organisasi tidak bisa dibuka. Coba lagi.'
   } finally {
     busy.value = false
   }
@@ -32,12 +32,12 @@ async function go() {
 <template>
   <div class="kda" data-testid="kelola-data-admin">
     <template v-if="isAdmin && adminOn">
-      <UiButton variant="outlined" size="sm" icon="upload_file" :disabled="busy" @click="go">Kelola data di Admin</UiButton>
-      <span class="el-muted kda__hint">Impor data ada di Admin › Impor data &amp; integrasi.</span>
+      <UiButton variant="outlined" size="sm" icon="upload_file" :disabled="busy" @click="go">Kelola data di Admin Organisasi</UiButton>
+      <span class="el-muted kda__hint">Impor data ada di Admin Organisasi › Impor data &amp; integrasi.</span>
       <p v-if="error" role="alert" class="kda__error">{{ error }}</p>
     </template>
     <UiNote v-else>
-      Data diimpor oleh Admin tenant di menu Admin › Impor data &amp; integrasi.<template v-if="!adminOn"> Minta ETA menyalakan menu Admin untuk organisasi Anda.</template>
+      Data diimpor oleh Admin Organisasi di menu Admin Organisasi › Impor data &amp; integrasi.<template v-if="!adminOn"> Minta ETA menyalakan menu Admin Organisasi untuk organisasi Anda.</template>
     </UiNote>
   </div>
 </template>

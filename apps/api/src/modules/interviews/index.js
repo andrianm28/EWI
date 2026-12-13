@@ -83,7 +83,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
 
   // B2: lapis kedua di atas PO-6 (transkrip sudah TRANSCRIPT_PRIVATE untuk semua selain yang diwawancarai).
   // Super Admin tetap melihat status sesi, tetapi tidak ikut dalam percakapan atau menutup sesi.
-  const noSuperAdmin = denyRoles([ROLES.ETA_ADMIN], 'INTERVIEW_CONTENT_PRIVATE', 'Isi wawancara tidak dibuka untuk Super Admin');
+  const noSuperAdmin = denyRoles([ROLES.ETA_ADMIN], 'INTERVIEW_CONTENT_PRIVATE', 'Isi wawancara tidak dibuka untuk Admin Platform');
 
   r.get('/:id', wrap(async (req, res) => {
     const s = await loadVisible(req);

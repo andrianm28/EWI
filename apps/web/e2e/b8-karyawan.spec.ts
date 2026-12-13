@@ -183,7 +183,7 @@ test('Data saya: galat 409 tampil; akun HR tidak melihat isian hapus', async ({ 
   await dataSaya(hr, { peran: 'hr' })
   await hr.getByRole('group', { name: 'Tampilan' }).getByRole('button', { name: 'Karyawan (saya)' }).click()
   const k = hr.getByTestId('my-privacy')
-  await expect(k).toContainText('Akun HR atau Admin ETA dihapus lewat Admin ETA.')
+  await expect(k).toContainText('Akun HR atau Admin Platform dihapus lewat Admin Platform.')
   await expect(k.getByRole('button', { name: 'Kirim permintaan hapus' })).toHaveCount(0)
 })
 

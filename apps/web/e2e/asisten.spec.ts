@@ -8,7 +8,7 @@ import { tinjauanGap, T_DRAF } from './support/tinjauan'
 
 const DENGAN_ASISTEN = semuaModulDengan({ assistant: true })
 
-const LABEL: Record<string, string> = { karyawan: 'Karyawan', atasan: 'Atasan', hr: 'HR / L&D', super: 'Super Admin' }
+const LABEL: Record<string, string> = { karyawan: 'Karyawan', atasan: 'Atasan', hr: 'HR / L&D', super: 'Admin Platform' }
 const SARAN: Record<string, string[]> = {
   karyawan: ['Apa rencana belajar saya?', 'Ada wawancara yang perlu saya ikuti?'],
   atasan: ['Bagaimana status wawancara tim saya?'],
@@ -93,11 +93,11 @@ for (const peran of ['karyawan', 'atasan', 'hr'] as const) {
 // Tampilan super tidak memuat asisten sama sekali; tampilan lain akun eta_admin ditolak server (403 EMPLOYEE_CONTENT_PRIVATE).
 test('Super Admin: tanpa asisten di tampilan super; tampilan HR akun yang sama ditolak server (EMPLOYEE_CONTENT_PRIVATE)', async ({ page }) => {
   const diterima = await mockAsisten(page, {
-    intro: () => ({ status: 403, json: { error: { code: 'EMPLOYEE_CONTENT_PRIVATE', message: 'Super Admin tidak dapat melihat isi karyawan' } } }),
+    intro: () => ({ status: 403, json: { error: { code: 'EMPLOYEE_CONTENT_PRIVATE', message: 'Admin Platform tidak dapat melihat isi karyawan' } } }),
   })
   await masuk(page, 'super', { ...DENGAN_ASISTEN, peranLain: ['hr'] })
   const tampilan = page.getByRole('group', { name: 'Tampilan' })
-  await expect(tampilan.getByRole('button', { name: 'Super Admin' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(tampilan.getByRole('button', { name: 'Admin Platform' })).toHaveAttribute('aria-pressed', 'true')
   await expect(fab(page)).toHaveCount(0)
   expect(diterima.filter((r) => r.query.get('view') === 'super')).toEqual([])
   await tampilan.getByRole('button', { name: 'HR / L&D' }).click()
@@ -110,7 +110,7 @@ test('Super Admin: tanpa asisten di tampilan super; tampilan HR akun yang sama d
 // R39-1: 403 EMPLOYEE_CONTENT_PRIVATE diperlakukan sama dengan VIEW_FORBIDDEN, juga saat menjawab pertanyaan
 test('R39-1: pertanyaan ditolak 403 EMPLOYEE_CONTENT_PRIVATE: asisten disembunyikan seperti VIEW_FORBIDDEN', async ({ page }) => {
   const diterima = await mockAsisten(page, {
-    jawab: () => ({ status: 403, json: { error: { code: 'EMPLOYEE_CONTENT_PRIVATE', message: 'Super Admin tidak dapat melihat isi karyawan' } } }),
+    jawab: () => ({ status: 403, json: { error: { code: 'EMPLOYEE_CONTENT_PRIVATE', message: 'Admin Platform tidak dapat melihat isi karyawan' } } }),
   })
   await masuk(page, 'karyawan')
   await fab(page).click()

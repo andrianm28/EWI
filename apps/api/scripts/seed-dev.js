@@ -27,12 +27,12 @@ async function seedDev(c, { password, stores, slug = 'demo', env = process.env }
      ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash RETURNING id`, [t.id, hash]);
   // Pengelola tenant (B11): sejak masa interim HR dicabut 24 Nov, hanya tenant_admin yang membuka layar Admin Tenant
   await c.query(
-    `INSERT INTO users (tenant_id, email, name, role, password_hash, status) VALUES ($1, 'admin@demo.test', 'Admin Tenant Demo', 'tenant_admin', $2, 'active')
+    `INSERT INTO users (tenant_id, email, name, role, password_hash, status) VALUES ($1, 'admin@demo.test', 'Admin Organisasi Demo', 'tenant_admin', $2, 'active')
      ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash`, [t.id, hash]);
   // Super Admin demo (eta_admin): konsol Tenant dan Konfigurasi platform. Bila ETA_ADMIN_EMAILS diisi, tambahkan
   // eta@demo.test ke daftar itu; di produksi seed ini tidak pernah jalan.
   await c.query(
-    `INSERT INTO users (tenant_id, email, name, role, password_hash, status) VALUES ($1, 'eta@demo.test', 'Super Admin Demo', 'eta_admin', $2, 'active')
+    `INSERT INTO users (tenant_id, email, name, role, password_hash, status) VALUES ($1, 'eta@demo.test', 'Admin Platform Demo', 'eta_admin', $2, 'active')
      ON CONFLICT (tenant_id, email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, status = 'active'`, [t.id, hash]);
   await c.query(
     `INSERT INTO users (tenant_id, email, name, role, password_hash, status, supervisor_id) VALUES ($1, 'learner@demo.test', 'Learner Demo', 'learner', $2, 'active', $3)

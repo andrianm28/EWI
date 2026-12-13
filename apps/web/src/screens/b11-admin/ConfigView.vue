@@ -110,7 +110,7 @@ async function invite() {
   <AppShell>
     <AdminLinks current="cfg" />
     <h1 class="el-h1">Impor data &amp; integrasi</h1>
-    <p class="el-muted adm__lead">Admin menyiapkan model kompetensi, katalog, karyawan, dan data kinerja perusahaan.</p>
+    <p class="el-muted adm__lead">Admin Organisasi menyiapkan model kompetensi, katalog, karyawan, dan data kinerja perusahaan.</p>
 
     <UiNote v-if="loadError" tone="critical">{{ loadError }}</UiNote>
     <p v-else-if="loading" class="el-muted">Memuat ringkasan impor…</p>
