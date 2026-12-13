@@ -1,6 +1,6 @@
 // B4 Developmental Needs (spek: docs/designs/b4-developmental-needs.md). Menggantikan screens/legacy-dna.
-// Halaman POC lama (impor, gap per karyawan, mulai wawancara) tetap di /m/dna (`dna-poc`) sampai penggantinya
-// terpasang: B8 `my` untuk karyawan dan B11 `cfg` untuk impor. Pemilik rute ini menghapus `dna-poc` saat itu.
+// Halaman POC lama (gap per karyawan, mulai wawancara) tetap di /m/dna (`dna-poc`) sampai B8 `my` menggantikannya.
+// Impor sudah pindah ke B11 `cfg` (PK-U4, D4 UAT 11 Des); halaman ini hanya menautkan ke sana.
 import type { RouteRecordRaw } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import type { ViewKey } from '@/shell/views'
@@ -23,6 +23,15 @@ export default [
     path: '/dna', name: 'dna', component: () => import('./DevelopmentNeedsView.vue'),
     meta: { views: ['hr', 'atasan', 'karyawan', 'admin', 'super'], submodule: 'dna', menuKey: 'dna', title: 'Developmental Needs' },
     beforeEnter: () => (b4Open(useSessionStore()) ? true : { name: 'dna-poc' }),
+  },
+  // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview); tidak pernah ke /cc atau /aiv
+  {
+    path: '/dna/wawancara', name: 'dna-aiv', component: () => import('./DnaInterviewView.vue'),
+    meta: { views: ['hr', 'atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
+  },
+  {
+    path: '/dna/wawancara/:id', name: 'dna-aiv-sesi', component: () => import('./DnaInterviewSessionView.vue'), props: true,
+    meta: { views: ['atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
   },
   {
     path: '/m/dna', name: 'dna-poc', component: () => import('@/views/DnaView.vue'),

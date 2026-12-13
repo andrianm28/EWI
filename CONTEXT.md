@@ -38,6 +38,18 @@ _Avoid_: kebutuhan training (di teks bebas boleh), TNA (TNA adalah submodulnya)
 Temuan yang penyebabnya di luar pelatihan, misalnya SOP, tools, sistem, akses, beban kerja, atau koordinasi.
 _Avoid_: non-training needs, temuan non-pelatihan (istilah teknis lama)
 
+**Saran AI**:
+Kategori dan teks tindakan perbaikan yang ELGOS usulkan untuk satu Improvement Needs, dari AI atau, bila AI tidak tersedia, dari kata kunci judul (saran aturan). HR boleh mengubahnya sebelum **Persetujuan tindakan**.
+_Avoid_: rekomendasi AI, kategori otomatis
+
+**Persetujuan tindakan**:
+Keputusan HR yang menetapkan kategori, tindakan, pemilik, dan tenggat sebuah tindakan perbaikan. Sebelum disetujui, tindakan hanya terlihat HR; sesudahnya tindakan dikirim ke pemilik lewat email dan pengingat di aplikasi.
+_Avoid_: approval, validasi, Beri akses (itu izin melihat tindakan tim)
+
+**Tindak lanjut pemilik**:
+Pemilik tindakan (bawaan: atasan langsung karyawan asal temuan) memulai lalu menandai tindakan selesai dengan catatan dan tautan bukti.
+_Avoid_: solve, closing
+
 **Perlu ditinjau HR**:
 Keadaan gap yang sudah diwawancarai tetapi temuannya belum disetujui HR atau berisi Training Needs dan Improvement Needs sekaligus.
 _Avoid_: pending review
@@ -104,7 +116,15 @@ _Avoid_: Admin ETA (nama lama di kode: `eta_admin`), superuser
 
 **Admin Tenant**:
 Orang di perusahaan klien yang menyiapkan tenantnya sendiri: pengguna dan peran, jabatan, dan impor data.
+Sejak PK-U4 (keputusan D4, UAT 11 Des) semua **Impor data** hanya ada di layar Admin › Impor data & integrasi, berurutan
+langkah 1.1–6.2 dengan prasyarat. Admin Tenant mengimpor data karyawan dan hasil penilaian untuk seluruh tenant: ini
+pengecualian RG-3 yang disengaja (data masuk, bukan dilihat). Halaman HR hanya dashboard dan aksi.
 _Avoid_: admin HR, admin klien
+
+**Impor data**:
+Satu langkah unggah berkas (xlsx/csv) → petakan kolom → periksa → simpan untuk satu jenis data, di layar Admin.
+Satu jenis hanya disimpan satu proses sekaligus per tenant (klaim berpagar).
+_Avoid_: upload, panel impor HR
 
 **Modul tenant**:
 Satu dari delapan modul ELGOS (misalnya Training Needs) yang dinyalakan atau dimatikan Super Admin untuk satu tenant.
@@ -175,3 +195,22 @@ _Avoid_: notifikasi, reminder (di teks UI)
 **Kamus tersedia**:
 Keadaan jabatan yang sudah punya minimal satu kompetensi di kamus kompetensinya.
 _Avoid_: jabatan aktif, kamus terimpor
+
+### Model kompetensi (DACUM)
+
+**Paket DACUM**:
+Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, tidak pernah menghapus data, dan tidak mengesahkan kamus.
+_Avoid_: berkas impor kamus, template DACUM
+
+**DACUM mentah**:
+Berkas hasil lokakarya DACUM sebelum diubah ke Paket DACUM (misalnya form Tool 1 sampai 3 buatan ETA).
+_Avoid_: DACUM asli, file DACUM
+
+**Ubah DACUM**:
+Langkah mengubah DACUM mentah menjadi Paket DACUM untuk jabatan yang dipilih pengguna, lalu menampilkan pratinjaunya sebelum disimpan. Form DACUM ETA dikenali tanpa AI; format lain memakai agen AI bila diaktifkan.
+_Avoid_: konversi, splitter, agen DACUM (agen hanya salah satu jalannya)
+
+**Form DACUM ETA**:
+DACUM mentah berlayout ETA v2.x: job function bernomor di Tool 1 dan satu baris per butir K/S/A per kode kursus di Tool 2 (LC KSA Consolidation).
+_Avoid_: format Elitery, DACUM v2.1 (itu satu berkas, bukan formatnya)
+

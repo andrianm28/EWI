@@ -142,8 +142,18 @@ test('P-D JOB-1: banyak jabatan berkamus diurutkan, paling banyak tiga nama; tan
   await expect(page.locator('.adm__lead')).toHaveText('Setiap jabatan memiliki kamus kompetensi dan kurikulum Basic · Intermediate · Advanced sendiri.')
 })
 
-test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan KPI, status integrasi', async ({ page }) => {
+// PK-U4 (UAT 11 Des, keputusan D4): semua impor di Admin, berurutan 1.1-6.2 dengan prasyarat
+const STEPS = [
+  { no: '1.1', key: 'dna_job_levels', area: 'dna', label: 'Jenjang & program', description: 'Jabatan beserta jenjangnya.', lastImport: { batchId: 'b-0', filename: 'jenjang.csv', uploadedAt: '2026-11-18T02:00:00Z', uploadedByName: 'Admin Satu', imported: 3 } },
+  { no: '1.3', key: 'dna_competencies', area: 'dna', label: 'Kamus kompetensi', description: 'Kompetensi per jabatan.', lastImport: null },
+  { no: '3.1', key: 'employees', area: 'tna', label: 'Data karyawan & posisi', description: 'Karyawan dan atasan.', lastImport: null },
+  { no: '4.1', key: 'tna_performance', area: 'tna', label: 'Kinerja KPI/OKR/SLA', description: 'Target dan realisasi.', lastImport: null },
+]
+const CHOICES = { projects: [], programs: [], plans: [] }
+
+test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DACUM, ringkasan KPI, status integrasi', async ({ page }) => {
   const previews: unknown[] = []
+  let invited = 0
   await page.route('**/api/tenant-admin/**', (r) => {
     const method = r.request().method()
     const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
@@ -156,10 +166,16 @@ test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan K
         performance: [{ period: '2026-Q4', records: 3, missed: 2, lastImport: { batchId: 'b-2', filename: 'okr_q4_2026.csv', source: 'berkas', uploadedAt: '2026-11-18T04:00:00Z', uploadedByName: null } },
           { period: '2026-Q3', records: 0, missed: 0, lastImport: null }],
         integrations: { elitementor: { status: 'terkonfigurasi', organizationMapped: true, sso: true, webhookSync: true }, lms: { targets: ['elitementor', 'moodle'], gapExport: true } },
+        steps: STEPS,
       } })
     }
+    if (path === '/imports/choices') return json(r, { data: CHOICES })
+    if (path === '/invitations/pending' && method === 'POST') { invited += 1; return json(r, { data: { sent: 4 } }) }
     if (path === '/imports/tna/templates') {
-      return json(r, { data: [{ key: 'tna_performance', label: 'Kinerja', description: '', options: [], fields: [{ key: 'target', header: 'Target', required: true, oneOf: null, help: null, example: null }] }] })
+      return json(r, { data: [
+        { key: 'employees', label: 'Data karyawan & posisi', description: '', options: [], fields: [{ key: 'email', header: 'Email', required: true, oneOf: null, help: null, example: null }] },
+        { key: 'tna_performance', label: 'Kinerja', description: '', options: [], fields: [{ key: 'target', header: 'Target', required: true, oneOf: null, help: null, example: null }] },
+      ] })
     }
     if (path === '/imports/tna/tna_performance' && method === 'POST') {
       return json(r, { data: { id: 'b-8', kind: 'tna_performance', filename: 'kpi.csv', status: 'uploaded', rowCount: 1, headers: ['Target'], mapping: { target: 'Target' }, options: {}, result: null, createdAt: '', committedAt: null, createdByName: null } }, 201)
@@ -169,7 +185,10 @@ test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan K
       return json(r, { data: { valid: 1, rejectedCount: 0, rejected: [], sample: [] } })
     }
     if (path === '/imports/dna/templates') {
-      return json(r, { data: [{ key: 'dna_competencies', label: 'Kamus', description: '', options: [], fields: [{ key: 'name', header: 'Nama Kompetensi', required: true, oneOf: null, help: null, example: null }] }] })
+      return json(r, { data: [
+        { key: 'dna_job_levels', label: 'Jenjang & program', description: '', options: [], fields: [{ key: 'jobRole', header: 'Job Role', required: true, oneOf: null, help: null, example: null }] },
+        { key: 'dna_competencies', label: 'Kamus', description: '', options: [], fields: [{ key: 'name', header: 'Nama Kompetensi', required: true, oneOf: null, help: null, example: null }] },
+      ] })
     }
     if (path === '/imports/dna/dna_competencies' && method === 'POST') {
       return json(r, { data: { id: 'b-9', kind: 'dna_competencies', filename: 'kamus-sales.csv', status: 'uploaded', rowCount: 2, headers: ['Nama Kompetensi'], mapping: { name: 'Nama Kompetensi' }, options: {}, result: null, createdAt: '', committedAt: null, createdByName: null } }, 201)
@@ -182,6 +201,19 @@ test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan K
   })
   await login(page)
   await nav(page).getByRole('link', { name: 'Impor data & integrasi' }).click()
+
+  // urutan impor: satu daftar bernomor dengan status, tautan membuka lipatan langkahnya
+  const urutan = page.getByTestId('cfg-urutan')
+  await expect(urutan.getByRole('listitem')).toHaveText([/^1\.1 Jenjang & program\s*Terimpor$/, /^1\.3 Kamus kompetensi\s*Belum$/, /^3\.1 Data karyawan & posisi\s*Belum$/, /^4\.1 Kinerja KPI\/OKR\/SLA\s*Belum$/])
+  await expect(page.getByTestId('langkah-dna_competencies')).toContainText('Prasyarat: Langkah 1.1 Jenjang & program sudah diimpor.')
+  await expect(page.getByTestId('langkah-tna_performance')).toContainText('Prasyarat: Langkah 3.1 Data karyawan & posisi sudah diimpor.')
+  await expect(page.getByTestId('langkah-dna_job_levels')).toContainText('Terimpor · 3 baris')
+  await urutan.getByRole('link', { name: '1.3 Kamus kompetensi' }).click()
+  await expect(page).toHaveURL(/#impor-dna_competencies$/)
+  await expect(page.locator('#impor-dna_competencies')).toHaveAttribute('open', '')
+  await expect(page.getByRole('heading', { name: '1.3 Kamus kompetensi' })).toBeFocused()
+  await page.locator('#impor-dna_competencies summary').click()
+
   const kamus = page.getByTestId('cfg-kamus')
   await expect(kamus).toContainText('DACUM · DACUM_SD_v2.1.xlsx')
   await expect(kamus).toContainText('Terimpor · 12 kompetensi')
@@ -192,47 +224,174 @@ test('Impor data & integrasi: kamus per jabatan dengan sumber DACUM, ringkasan K
   await expect(kpiCard).not.toContainText('3 target')
   await expect(kpiCard).toContainText('Berkas · okr_q4_2026.csv · 18 Nov 2026')
   await expect(kpiCard).toContainText('2 belum tercapai')
-  // P-D CFG-1: tiap berkas di kotak berbingkai radius 12 dengan ikon dekoratif dan chip kanan
+  // P-D CFG-1: tiap berkas di kotak berbingkai radius 12 dengan ikon dekoratif dan chip kanan (2 jabatan + 2 periode + 4 langkah)
   const files = page.locator('.adm__file')
-  await expect(files).toHaveCount(4)
+  await expect(files).toHaveCount(8)
   await expect(kpiCard.locator('.el-chip', { hasText: '0 key result' })).toHaveClass(/el-chip--neutral/)
   await expect(kpiCard.locator('.el-chip', { hasText: '3 key result' })).toHaveClass(/el-chip--success/)
   await expect(files.first()).toHaveCSS('border-radius', '12px')
   await expect(files.first().locator('svg[aria-hidden="true"]')).toHaveCount(1)
-  // P-D CFG-3: formulir impor dilipat di balik "Impor berkas"
+  // P-D CFG-3: formulir impor dilipat di balik "Impor berkas"; tiap lipatan punya nama aksesibel berbeda
   await expect(page.getByLabel('Impor kamus untuk jabatan')).toBeHidden()
   await expect(page.getByLabel('Periode')).toBeHidden()
-  // dua lipatan dengan nama aksesibel berbeda (teks tampak sama)
-  await expect(kamus.locator('summary')).toHaveText(/^Impor berkas\s*model kompetensi$/)
-  await expect(kpiCard.locator('summary')).toHaveText(/^Impor berkas\s*KPI dan OKR$/)
-  await kamus.locator('summary').click()
+  const kamusFold = page.locator('#impor-dna_competencies summary')
+  const kpiFold = page.locator('#impor-tna_performance summary')
+  await expect(kamusFold).toHaveText(/^Impor berkas\s*Kamus kompetensi$/)
+  await expect(kpiFold).toHaveText(/^Impor berkas\s*Kinerja KPI\/OKR\/SLA$/)
+  await kamusFold.click()
   await expect(page.getByLabel('Impor kamus untuk jabatan')).toBeVisible()
-  await kpiCard.locator('summary').click()
+  await kpiFold.click()
   await expect(page.getByTestId('cfg-integrasi')).toContainText('EliteMentor: Terkonfigurasi (SSO · sync-back)')
   await expect(page.getByTestId('cfg-integrasi')).not.toContainText('deep link')
   await expect(page.getByTestId('cfg-integrasi')).toContainText('EliteMentor, Moodle')
 
+  // kompetensi inti tersedia sebagai pilihan jabatan
+  await expect(page.getByLabel('Impor kamus untuk jabatan').locator('option')).toHaveText(['Engineer Service Delivery', 'Sales', 'Kompetensi inti (semua jabatan)'])
   await page.getByLabel('Impor kamus untuk jabatan').selectOption('j-2')
-  await kamus.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'kamus-sales.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Kompetensi\nNegosiasi\nProspek\n') })
-  await expect(page.getByTestId('impor-pemetaan-dna')).toContainText('kamus-sales.csv · 2 baris')
+  const kamusStep = page.getByTestId('langkah-dna_competencies')
+  // U-03: tombol "Pilih berkas" yang jelas; input asli tetap punya label untuk pembaca layar
+  await expect(kamusStep.getByRole('button', { name: 'Pilih berkas Kamus kompetensi', exact: true })).toBeVisible()
+  await expect(kamusStep.getByRole('button', { name: 'Unduh XLSX Kamus kompetensi', exact: true })).toBeVisible()
+  await expect(kamusStep).toContainText('Belum ada berkas dipilih')
+  const chooser = page.waitForEvent('filechooser')
+  await kamusStep.getByRole('button', { name: 'Pilih berkas' }).click()
+  await (await chooser).setFiles({ name: 'kamus-sales.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Kompetensi\nNegosiasi\nProspek\n') })
+  await expect(page.getByTestId('impor-pemetaan-dna_competencies')).toContainText('kamus-sales.csv · 2 baris')
   // lipatan ditutup lalu dibuka lagi: alur impor yang sedang berjalan tidak hilang
-  await kamus.locator('summary').click()
-  await expect(page.getByTestId('impor-pemetaan-dna')).toBeHidden()
-  await kamus.locator('summary').click()
-  await expect(page.getByTestId('impor-pemetaan-dna')).toContainText('kamus-sales.csv · 2 baris')
-  await kamus.getByRole('button', { name: 'Periksa' }).click()
-  await expect(page.getByTestId('impor-pratinjau-dna')).toContainText('2 baris valid')
-  await expect(kamus.getByRole('button', { name: 'Simpan 2 baris' })).toBeVisible()
+  await kamusFold.click()
+  await expect(page.getByTestId('impor-pemetaan-dna_competencies')).toBeHidden()
+  await kamusFold.click()
+  await expect(page.getByTestId('impor-pemetaan-dna_competencies')).toContainText('kamus-sales.csv · 2 baris')
+  await kamusStep.getByRole('button', { name: 'Periksa' }).click()
+  await expect(page.getByTestId('impor-pratinjau-dna_competencies')).toContainText('2 baris valid')
+  await expect(kamusStep.getByRole('button', { name: 'Simpan 2 baris' })).toBeVisible()
   expect(previews[0]).toEqual({ mapping: { name: 'Nama Kompetensi' }, options: { jobRoleId: 'j-2', source: 'dacum' } })
 
   // sumber data kinerja dipilih admin, bukan ditetapkan layar
-  const kpi = page.getByTestId('cfg-kpi')
+  const kpi = page.getByTestId('langkah-tna_performance')
   await page.getByLabel('Periode').fill('2026-Q4')
   await page.getByLabel('Sumber data kinerja').selectOption('hris')
   await kpi.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'kpi.csv', mimeType: 'text/csv', buffer: Buffer.from('Target\nSLA\n') })
   await kpi.getByRole('button', { name: 'Periksa' }).click()
-  await expect(page.getByTestId('impor-pratinjau-tna')).toContainText('1 baris valid')
+  await expect(page.getByTestId('impor-pratinjau-tna_performance')).toContainText('1 baris valid')
   expect(previews[1]).toEqual({ mapping: { target: 'Target' }, options: { period: '2026-Q4', source: 'hris' } })
+
+  // undangan masuk pindah dari halaman HR ke kartu Karyawan
+  await page.getByTestId('cfg-undangan').getByRole('button', { name: 'Kirim undangan masuk ke karyawan yang belum pernah masuk' }).click()
+  await expect(page.getByTestId('cfg-undangan').getByRole('status')).toHaveText('Undangan masuk dikirim ke 4 karyawan.')
+  expect(invited).toBe(1)
+})
+
+// R3-3 dipindah dari halaman DNA (PK-U4): hasil DNA manual dengan pemetaan kolom dan opsi pengisi kolom kosong
+test('Impor data & integrasi: hasil DNA manual dengan pemetaan kolom, unduh template, simpan (R3-3)', async ({ page }) => {
+  let uploaded = ''; let previewBody: unknown = null; let commitBody: unknown = null; let summaries = 0
+  const batch = { id: 'b1', kind: 'dna_results', filename: 'hasil-elgos.csv', rowCount: 3, options: {}, createdAt: '2026-11-13T10:00:00Z', createdByName: 'HR' }
+  await page.route('**/api/tenant-admin/**', async (r) => {
+    const method = r.request().method()
+    const url = new URL(r.request().url())
+    const path = url.pathname.replace(/^.*\/api\/tenant-admin/, '')
+    if (path === '/imports/summary') {
+      summaries += 1
+      return json(r, { data: { competencyModel: [], performance: [], integrations: { elitementor: { status: 'belum', organizationMapped: false, sso: false, webhookSync: false }, lms: { targets: [], gapExport: false } },
+        steps: [{ no: '5.1', key: 'dna_results', area: 'dna', label: 'Hasil DNA manual', description: 'Skor 0-4 per karyawan per kompetensi.', lastImport: null }] } })
+    }
+    if (path === '/imports/choices') return json(r, { data: CHOICES })
+    if (path === '/imports/dna/templates') {
+      return json(r, { data: [{ key: 'dna_results', label: 'Hasil DNA manual (gap)', description: 'Skor 0-4 per karyawan per kompetensi.', options: [
+        { key: 'assessor', label: 'Pewawancara (bila kolom kosong)', type: 'text' }, { key: 'assessedAt', label: 'Tanggal wawancara (bila kolom kosong)', type: 'date' }],
+      fields: [
+        { key: 'employeeId', header: 'ID Karyawan', required: false, oneOf: 'employee', help: null, example: 'E-1' },
+        { key: 'email', header: 'Email', required: false, oneOf: 'employee', help: null, example: null },
+        { key: 'competency', header: 'Kompetensi', required: false, oneOf: 'competency', help: null, example: null },
+        { key: 'score', header: 'Skor', required: true, oneOf: null, help: 'Bilangan bulat 0-4.', example: 2 },
+      ] }] })
+    }
+    if (path === '/imports/dna/templates/dna_results.xlsx') return r.fulfill({ body: Buffer.from('xlsx'), headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } })
+    if (path === '/imports/dna/dna_results' && method === 'POST') {
+      uploaded = url.searchParams.get('filename') ?? ''
+      expect(r.request().headers()['content-type']).toBe('application/octet-stream')
+      return json(r, { data: { ...batch, status: 'uploaded', headers: ['NIK', 'Nama Kompetensi', 'Nilai'], mapping: { employeeId: 'NIK', email: null, competency: null, score: 'Nilai' }, result: null, committedAt: null } }, 201)
+    }
+    if (path === '/imports/dna/batches/b1/preview') {
+      previewBody = r.request().postDataJSON()
+      return json(r, { data: { valid: 2, rejectedCount: 1, rejected: [{ row: 4, reason: 'Kompetensi tidak ada di kamus kompetensi organisasi ini' }], sample: [{ row: 2, values: { employeeId: 'D-RINA', competency: 'Memahami kontrak proyek', score: 4 } }] } })
+    }
+    if (path === '/imports/dna/batches/b1/commit') {
+      commitBody = r.request().postDataJSON()
+      return json(r, { data: { ...batch, status: 'committed', headers: [], mapping: {}, result: { imported: 2, rejectedCount: 1, rejected: [] }, committedAt: '2026-11-13T10:01:00Z' } })
+    }
+    return json(r, { error: { code: 'NOT_FOUND', message: 'tidak ada' } }, 404)
+  })
+  await login(page)
+  await page.goto('/admin/impor#impor-dna_results')
+  const step = page.getByTestId('langkah-dna_results')
+  await expect(page.locator('#impor-dna_results')).toHaveAttribute('open', '')
+  await expect(step).toContainText('Prasyarat: Langkah kamus kompetensi dan data karyawan sudah diimpor.')
+  const download = page.waitForEvent('download')
+  await step.getByRole('button', { name: 'Unduh XLSX' }).click()
+  expect((await download).suggestedFilename()).toBe('template-elgos-dna_results.xlsx')
+
+  await step.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'hasil-elgos.csv', mimeType: 'text/csv', buffer: Buffer.from('NIK,Nama Kompetensi,Nilai\nD-RINA,Memahami kontrak proyek,4\n') })
+  const mapping = page.getByTestId('impor-pemetaan-dna_results')
+  await expect(mapping).toContainText('hasil-elgos.csv · 3 baris')
+  await expect(mapping.getByLabel('ID Karyawan')).toHaveValue('NIK')
+  await mapping.getByLabel('Kompetensi').selectOption('Nama Kompetensi')
+  await step.getByLabel('Pewawancara (bila kolom kosong)').fill('Tim ETA')
+  await step.getByLabel('Tanggal wawancara (bila kolom kosong)').fill('2026-10-20')
+  await step.getByRole('button', { name: 'Periksa' }).click()
+  const preview = page.getByTestId('impor-pratinjau-dna_results')
+  await expect(preview).toContainText('2 baris valid, 1 baris akan dilewati')
+  await expect(preview).toContainText('Baris 4: Kompetensi tidak ada')
+  await expect(preview).toContainText('Memahami kontrak proyek')
+  const expected = { mapping: { employeeId: 'NIK', email: null, competency: 'Nama Kompetensi', score: 'Nilai' }, options: { assessor: 'Tim ETA', assessedAt: '2026-10-20' } }
+  expect(previewBody).toEqual(expected)
+  const before = summaries
+  await step.getByRole('button', { name: 'Simpan 2 baris' }).click()
+  await expect(step.getByRole('status')).toHaveText('2 baris disimpan dari hasil-elgos.csv, 1 baris dilewati.')
+  expect(commitBody).toEqual(expected)
+  expect(uploaded).toBe('hasil-elgos.csv')
+  await expect(mapping).toHaveCount(0)
+  await expect.poll(() => summaries).toBeGreaterThan(before)
+})
+
+// D4: skor dampak belajar diimpor di Admin; rencana pengukuran dipilih dari daftar (satu rencana langsung terpilih)
+test('Impor data & integrasi: program 6.1 dan rencana pengukuran 6.2 dipilih dari daftar pilihan', async ({ page }) => {
+  let previewBody: unknown = null
+  await page.route('**/api/tenant-admin/**', (r) => {
+    const method = r.request().method()
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
+    if (path === '/imports/summary') {
+      return json(r, { data: { competencyModel: [], performance: [], integrations: { elitementor: { status: 'belum', organizationMapped: false, sso: false, webhookSync: false }, lms: { targets: [], gapExport: false } },
+        steps: [{ no: '6.1', key: 'cca_program_results', area: 'cca', label: 'Hasil program nilai korporasi', description: 'Hasil per karyawan.', lastImport: null },
+          { no: '6.2', key: 'lim_measurements', area: 'lim', label: 'Skor dampak belajar', description: 'Skor per karyawan per kompetensi.', lastImport: null }] } })
+    }
+    if (path === '/imports/choices') return json(r, { data: { projects: [], programs: [{ key: 'pg-1', name: 'Elite Way' }, { key: 'pg-2', name: 'Elite Care' }], plans: [{ id: 'p-1', name: 'Pilot L1' }] } })
+    if (path === '/imports/cca/templates') {
+      return json(r, { data: [{ key: 'cca_program_results', label: 'Hasil program', description: '', options: [{ key: 'programKey', label: 'Program', type: 'text', required: true }], fields: [] }] })
+    }
+    if (path === '/imports/lim/templates') {
+      return json(r, { data: [{ key: 'lim_measurements', label: 'Skor dampak belajar', description: '', options: [{ key: 'planId', label: 'Rencana pengukuran', type: 'lim_plan', required: true }],
+        fields: [{ key: 'competencyName', header: 'Nama Kompetensi', required: true, oneOf: null, help: null, example: null }] }] })
+    }
+    if (path === '/imports/lim/lim_measurements' && method === 'POST') {
+      return json(r, { data: { id: 'bt-1', kind: 'lim_measurements', filename: 'skor.csv', status: 'uploaded', rowCount: 1, headers: ['Nama Kompetensi'], mapping: { competencyName: 'Nama Kompetensi' }, options: {}, result: null, createdAt: '', committedAt: null, createdByName: null } }, 201)
+    }
+    if (path === '/imports/lim/batches/bt-1/preview') { previewBody = r.request().postDataJSON(); return json(r, { data: { valid: 1, rejectedCount: 0, rejected: [], sample: [] } }) }
+    return json(r, { error: { code: 'NOT_FOUND', message: 'tidak ada' } }, 404)
+  })
+  await login(page)
+  await page.goto('/admin/impor#impor-cca_program_results')
+  // 6.1: program dipilih dari daftar program CCA (lebih dari satu = belum terpilih)
+  const program = page.getByTestId('langkah-cca_program_results').getByLabel(/^Program/)
+  await expect(program.locator('option')).toHaveText(['Pilih', 'Elite Way', 'Elite Care'])
+  await expect(program).toHaveValue('')
+  await page.goto('/admin/impor#impor-lim_measurements')
+  const step = page.getByTestId('langkah-lim_measurements')
+  await expect(step).toContainText('Rencana pengukuran dibuat HR lebih dulu di Impact Measurement.')
+  await step.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'skor.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Kompetensi\nRCA') })
+  await expect(step.getByLabel(/Rencana pengukuran/)).toHaveValue('p-1')
+  await step.getByRole('button', { name: 'Periksa' }).click()
+  await expect.poll(() => (previewBody as { options?: unknown } | null)?.options).toEqual({ planId: 'p-1' })
 })
 
 test('flag admin.tenant mati: layar tidak bisa dibuka', async ({ page }) => {

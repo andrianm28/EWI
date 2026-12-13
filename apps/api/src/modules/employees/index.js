@@ -52,7 +52,8 @@ async function buildExport({ stores, flags, tenantId, person, self }) {
     findings,
     planItems,
     performance,
-    dna: { assessments, completions },
+    // DN-1 (A9): penugasan wawancara DNA; ringkasan hanya pada ekspor milik sendiri
+    dna: { assessments, completions, interviewAssignments: stores.dnaInterview ? await stores.dnaInterview.exportFor(tenantId, person.id, { withSummary: self }) : [] },
     // B8: permintaan data milik karyawan (tarik persetujuan, minta hapus)
     dataRequests: stores.dataRequests ? await stores.dataRequests.listForUser(tenantId, person.id) : [],
     // B17: pertanyaan dan jawaban Asisten ELGOS, hanya pada ekspor milik sendiri (spek B17: log atasan bisa memuat

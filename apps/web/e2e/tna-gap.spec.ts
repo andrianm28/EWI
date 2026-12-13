@@ -245,7 +245,7 @@ test('flag penugasan mati: detail gap tanpa formulir penugasan', async ({ page }
 })
 
 // Paritas P5 (docs/designs/paritas-mockup/p5-lna.md)
-// ImportPanel bersama (B0 kode bersama) dikecualikan; lihat p5-lna.md "Tidak dikerjakan"
+// PK-U4: ImportPanel dihapus (impor di Admin), jadi tidak ada lagi pengecualian gaya
 test('P5 TN-2: papan menyala, pengelolaan TNA pindah ke /tna/kelola lewat tautan Kelola TNA, tanpa gaya Tailwind', async ({ page }) => {
   await setup(page, { flags: BOARD })
   await page.goto('/tna')
@@ -258,7 +258,7 @@ test('P5 TN-2: papan menyala, pengelolaan TNA pindah ke /tna/kelola lewat tautan
   await expect(page.getByRole('heading', { level: 1, name: 'Kelola TNA' })).toBeVisible()
   await expect(page.getByTestId('tna-findings')).toContainText('Kesulitan analisis insiden')
   await expect(page.getByTestId('tna-stats')).toBeVisible()
-  const tailwind = await page.locator('main [class]').evaluateAll((els) => els.filter((e) => !e.closest('[data-import-panel]')).map((e) => e.getAttribute('class') ?? '').filter((c) => /\b(slate-|bg-white|text-blue|rounded-lg|border-amber|text-sm|mt-4)/.test(c)))
+  const tailwind = await page.locator('main [class]').evaluateAll((els) => els.map((e) => e.getAttribute('class') ?? '').filter((c) => /\b(slate-|bg-white|text-blue|rounded-lg|border-amber|text-sm|mt-4)/.test(c)))
   expect(tailwind).toEqual([])
   await page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Training Needs' }).click()
   await expect(page).toHaveURL(/\/tna$/)
@@ -269,7 +269,7 @@ test('P5 TN-2: papan mati, pengelolaan tetap di /tna tanpa gaya Tailwind', async
   await page.goto('/tna')
   await expect(page.getByTestId('tna-findings')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Kelola TNA' })).toHaveCount(0)
-  const tailwind = await page.locator('main [class]').evaluateAll((els) => els.filter((e) => !e.closest('[data-import-panel]')).map((e) => e.getAttribute('class') ?? '').filter((c) => /\b(slate-|bg-white|text-blue|rounded-lg|text-sm|mt-4)/.test(c)))
+  const tailwind = await page.locator('main [class]').evaluateAll((els) => els.map((e) => e.getAttribute('class') ?? '').filter((c) => /\b(slate-|bg-white|text-blue|rounded-lg|text-sm|mt-4)/.test(c)))
   expect(tailwind).toEqual([])
 })
 

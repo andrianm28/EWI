@@ -10,7 +10,9 @@ const P = require('./prompts');
 // Batas keluaran per operasi. Claude asli menulis pertanyaan berformat JSON yang lebih panjang dari stub;
 // batas 400/500 memotong JSON di tengah (stopReason max_tokens) sehingga parser menolak (AI_BAD_OUTPUT).
 // Biaya tetap mengikuti token yang benar-benar dipakai, bukan batas ini.
-const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500 });
+const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000 });
+// Batas waktu per operasi (default config.timeoutMs). PK-U3: Ubah DACUM menulis paket panjang dan berjalan di latar.
+const TIMEOUT_MS = Object.freeze({ convert_dacum: 300000 });
 
 /** Ubah galat SDK menjadi AiError dengan pesan yang jelas. */
 function mapError(err, modelId, region) {
@@ -59,7 +61,7 @@ function createBedrockProvider(config, { client } = {}) {
     if (config.extraFields) input.additionalModelRequestFields = config.extraFields;
     let response;
     try {
-      response = await bedrock.send(new ConverseCommand(input), { abortSignal: AbortSignal.timeout(config.timeoutMs || 30000) });
+      response = await bedrock.send(new ConverseCommand(input), { abortSignal: AbortSignal.timeout(TIMEOUT_MS[operation] || config.timeoutMs || 30000) });
     } catch (e) {
       throw mapError(e, modelId, region);
     }
@@ -147,6 +149,20 @@ function createBedrockProvider(config, { client } = {}) {
       return { ...value, usage };
     },
 
+    // DN-1: pertanyaan dan ringkasan wawancara Developmental Needs
+    async dnaQuestion({ tier, theme, position, jobRole, competencies, turns }) {
+      const p = P.dnaQuestionPrompt({ tier, theme, position, jobRole, competencies, turns });
+      const { value, usage } = await converseParsed('dna_question', p, P.parseDnaQuestion, 'pertanyaan');
+      return { question: value, usage };
+    },
+
+    async summarizeDna({ tier, turns, competencies }) {
+      const p = P.dnaSummaryPrompt({ tier, turns, competencies });
+      const { value, usage } = await converseParsed('summarize_dna', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes }), 'ringkasan wawancara');
+      return { ...value, usage };
+    },
+
     // B15 tahap 3: pertanyaan dan penilaian wawancara ulang
     async limQuestion({ competency, competencies, kind, position, total, turns }) {
       const p = P.limQuestionPrompt({ competency, competencies, kind, position, total, turns });
@@ -161,6 +177,38 @@ function createBedrockProvider(config, { client } = {}) {
       return { scores: value, usage };
     },
 
+    // PK-U3: DACUM mentah -> Paket DACUM. Terpotong max_tokens tidak dicoba ulang (hasilnya pasti terpotong lagi).
+    async convertDacum({ sheetsText, jobRole }) {
+      const p = P.convertDacumPrompt({ sheetsText, jobRole });
+      const usage = [];
+      const messages = [{ role: 'user', text: p.user }];
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        let r;
+        try { r = await converse('convert_dacum', { system: p.system, messages }); } catch (e) { e.usage = usage; throw e; }
+        usage.push(r.usage);
+        if (r.stopReason === 'max_tokens') {
+          const err = new AiError('DACUM_TOO_LARGE', 'DACUM terlalu besar untuk diubah AI. Pecah per jabatan atau pakai template Paket DACUM.', { status: 413 });
+          err.usage = usage;
+          throw err;
+        }
+        try { return { package: P.parseDacumPackage(r.text), usage }; } catch {
+          messages.push({ role: 'assistant', text: r.text || '(kosong)' });
+          messages.push({ role: 'user', text: 'Format jawaban tidak sesuai. Ulangi dan ikuti format yang diminta persis, tanpa teks lain.' });
+        }
+      }
+      const err = AI_ERRORS.badOutput('Paket DACUM');
+      err.usage = usage;
+      throw err;
+    },
+
+    // PK-U5: saran kategori dan tindakan Improvement Needs (hanya judul temuan + nama kompetensi)
+    async suggestImprovement({ title, competencyName }) {
+      const p = P.improvementSuggestionPrompt({ title, competencyName });
+      const { value, usage } = await converseParsed('suggest_improvement', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+        P.parseImprovementSuggestion, 'saran tindakan perbaikan');
+      return { ...value, usage };
+    },
+
     // B17: jawaban Asisten ELGOS dari fakta yang sudah disaring server
     async assistantReply({ roleLabel, facts, pages, question }) {
       const p = P.assistantPrompt({ roleLabel, facts, pages, question });
@@ -172,4 +220,4 @@ function createBedrockProvider(config, { client } = {}) {
   };
 }
 
-module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS };
+module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS, TIMEOUT_MS };

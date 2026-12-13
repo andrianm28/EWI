@@ -28,6 +28,8 @@ module.exports = {
   label: 'Hasil program nilai korporasi',
   description: 'Hasil per karyawan dari laporan program nilai (kegiatan selesai, skor akhir, skor per nilai, skor per komponen). Halaman Core Competencies hanya menampilkan agregatnya.',
   submodules: ['cca'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   // Menyimpan impor mengganti seluruh hasil program, jadi baris yang ditolak tidak boleh diam-diam menghapus karyawannya.
   allOrNothing: true,
   fields: [

@@ -82,7 +82,6 @@ export interface OpsiPapanGap {
 export function papanGapTna(o: OpsiPapanGap): { penangan: Penangan; terkirim: Terkirim[] } {
   const terkirim: Terkirim[] = []
   const penangan: Penangan = (req) => {
-    if (cocok(req, 'GET /:sm/imports/templates') || cocok(req, 'GET /:sm/imports/batches')) return data([])
     // Pengelolaan TNA lama
     if (cocok(req, 'GET /tna/dashboard')) return data({ role: PERAN_API[o.peran], people: null, redTargets: 1, sessions: {}, trainingFindings: 0, planItems: {}, reviewPending: o.reviewPending })
     if (cocok(req, 'GET /tna/findings')) return data([{ id: 'f1', userId: 'd', userName: 'Dimas', title: 'Kesulitan analisis insiden', status: 'open', competencyName: null, metricName: null, target: null, actual: null }])

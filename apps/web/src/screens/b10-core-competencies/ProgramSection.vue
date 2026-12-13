@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Hasil program nilai korporasi (program budaya milik tenant): laporan agregat, lalu kelola program (konfigurasi, impor, isian agregat).
+// Hasil program nilai korporasi (program budaya milik tenant): laporan agregat, lalu kelola program (konfigurasi, isian agregat).
+// PK-U4 (D4): impor hasil per karyawan pindah ke Admin › Impor data & integrasi (langkah 6.1).
 // Halaman ini tidak pernah menampilkan hasil per orang.
 import { computed, onMounted, ref } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { cca, fmt, fmtDate, type Program, type ProgramReport } from '@/api/cca'
-import ImportPanel from '@/components/ImportPanel.vue'
+import KelolaDataAdmin from '@/components/KelolaDataAdmin.vue'
 import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar, type UiColumn } from '@/ui'
 import ManualReportForm from './ManualReportForm.vue'
 import ProgramForm from './ProgramForm.vue'
@@ -160,8 +161,8 @@ const divisionRows = computed(() => (report.value?.divisions ?? []).map((d) => (
     <ProgramForm v-else-if="panel === 'config' && program" :key="program.key" :program="program" @saved="saved" @cancel="panel = ''" />
     <ManualReportForm v-else-if="panel === 'manual' && program" :key="program.key" :program="program" @saved="saved(program.key)" @cancel="panel = ''" />
     <div v-else-if="panel === 'import' && program">
-      <UiNote>Isi "Program" dengan key <b class="el-mono">{{ program.key }}</b>. Menyimpan impor mengganti seluruh hasil program ini, jadi semua baris harus valid.</UiNote>
-      <ImportPanel submodule="cca" style="margin-top: 12px" @imported="load(program.key)" />
+      <UiNote>Impor hasil per karyawan untuk program <b>{{ program.name }}</b> dilakukan di Admin › Impor data &amp; integrasi, langkah Hasil program nilai korporasi. Menyimpan impor mengganti seluruh hasil program ini, jadi semua baris harus valid.</UiNote>
+      <KelolaDataAdmin target="impor-cca_program_results" />
     </div>
   </section>
 </template>

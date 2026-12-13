@@ -10,6 +10,8 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const ExcelJS = require('exceljs')
+// PK-U3: Paket DACUM ditulis dengan penulis workbook API yang sama (satu format, tidak disalin)
+const { writePackage } = require('../../../apps/api/src/modules/dacum/workbook.js')
 
 export const JABATAN = 'Service Delivery L1'
 export const KOMP = {
@@ -72,6 +74,46 @@ export async function bangunBerkas(dir, { now = new Date() } = {}) {
       [JABATAN, '', 'inti', '', KOMP.etika, '', 'Etika kerja', 'Tepat waktu', 3, 4, 'dacum'],
       [JABATAN, '', 'inti', '', KOMP.orientasi, '', 'Orientasi customer', 'Kolaborasi tim', 3, 4, 'dacum'],
     ])
+  // PK-U3 (UAT-1a): Paket DACUM = jenjang + kamus di atas dalam satu berkas, ditambah job function dan lembar Modul.
+  // Kode wajib di paket, jadi kompetensi inti berjabatan diberi kode NT-*.
+  const k = (code, name, tier, definition, indicator, score, importance, extra = {}) => ({
+    code, name, kind: 'job', stream: null, programTier: tier, careerLevel: null, definition, indicators: [indicator], requiredScore: score, importance, stage: null, jobFunctions: null, ...extra,
+  })
+  berkas.paket = path.join(dir, '1-paket-dacum.xlsx')
+  fs.writeFileSync(berkas.paket, await writePackage({
+    jobRole: { name: JABATAN, division: 'Service Delivery', description: null },
+    levels: [{ name: 'Junior', programTier: 'basic' }, { name: 'Senior', programTier: 'intermediate' }],
+    jobFunctions: [{ order: 1, name: 'Menangani tiket dan insiden pelanggan' }, { order: 2, name: 'Menyiapkan infrastruktur layanan' }],
+    competencies: [
+      k('ST-B1', KOMP.fondasi, 'basic', 'Memahami kontrak layanan', 'Menjelaskan SLA', 3, 4, { jobFunctions: [1] }),
+      k('ST-B2', KOMP.tiket, 'basic', 'Mengelola siklus tiket', 'Menutup tiket dengan konfirmasi', 3, 4, { jobFunctions: [1] }),
+      k('ST-I3', KOMP.insiden, 'intermediate', 'Menerima dan mengeskalasi insiden', 'Menentukan severity', 3, 5, { jobFunctions: [1] }),
+      k('ST-A2J', KOMP.rca, 'advanced', 'Analisis akar masalah (Junior)', 'Menyusun kronologi', 3, 5, { careerLevel: 'Junior' }),
+      k('ST-A2S', KOMP.rca, 'advanced', 'Analisis akar masalah (Senior)', 'Menulis laporan pasca-insiden', 4, 5, { careerLevel: 'Senior' }),
+      k('ST-B4', KOMP.provisioning, 'basic', 'Dasar provisioning', 'Menyiapkan VM', 3, 3, { jobFunctions: [2] }),
+      k('ST-I5', KOMP.analitis, 'intermediate', 'Berpikir analitis', 'Memecah masalah', 3, 3),
+      k('NT-ETIKA', KOMP.etika, null, 'Etika kerja', 'Tepat waktu', 3, 4, { kind: 'core' }),
+      k('NT-ORIENTASI', KOMP.orientasi, null, 'Orientasi customer', 'Kolaborasi tim', 3, 4, { kind: 'core' }),
+    ],
+    modules: [
+      { code: 'ST-B1', name: KOMP.fondasi, level: 'basic', stream: 'Specific Technical', objective: 'Memahami kontrak layanan',
+        items: [{ kind: 'K', text: 'Isi kontrak SOW' }, { kind: 'S', text: 'Membaca target SLA' }] },
+      { code: 'ST-I3', name: KOMP.insiden, level: 'intermediate', stream: 'Specific Technical', objective: 'Menerima dan mengeskalasi insiden',
+        items: [{ kind: 'K', text: 'Matriks severity' }, { kind: 'A', text: 'Tenang saat eskalasi' }] },
+    ],
+  }))
+  // PK-U3 (UAT-1a-ubah): form DACUM layout ETA sintetis untuk Ubah DACUM mentah (jalur tanpa AI)
+  const eta = new ExcelJS.Workbook()
+  const jcm = eta.addWorksheet('Tool 1 - JCM')
+  ;[['JOB ROLE', 'JOB FUNCTIONS'], ['Engineer', 1, 'Menyiapkan layanan pelanggan'], ['Engineer', 2, 'Menangani insiden']].forEach((r) => jcm.addRow(r))
+  const ksa = eta.addWorksheet('Tool 2 - LC KSA Consolidation')
+  ;[['LEVEL', 'COURSE', 'SUB STREAMING', 'KSA', 'CONTEXT', 'CODING', 'LEARNING TOPIC', 'LEARNING OBJECTIVE'],
+    ['Basic', 'UB-B1', 'Technical', 'K', 'Isi kontrak SOW', '1.1.a', 'Fondasi Layanan Uji', 'Memahami kontrak'],
+    ['Basic', 'UB-B1', 'Technical', 'S', 'Membaca SLA', '1.2.a//2.1.a', null, null],
+    ['Intermediate', 'UB-I1', 'Technical', 'S', 'Eskalasi insiden', '2.1.b', 'Eskalasi Insiden Uji', 'Mengelola eskalasi'],
+  ].forEach((r) => ksa.addRow(r))
+  berkas.dacumEta = path.join(dir, '1-dacum-form-eta.xlsx')
+  await eta.xlsx.writeFile(berkas.dacumEta)
   berkas.katalog = await tulis(f('4-katalog-modul-pareto.xlsx'), ['Kode Course', 'Judul Course', 'Kompetensi', 'Program', 'LMS'], KURSUS)
   berkas.karyawan = await tulis(f('2-karyawan.xlsx'), ['ID Karyawan', 'Nama', 'Email', 'Peran', 'ID Atasan', 'Job Role', 'Jenjang'],
     KARYAWAN.map(([id, nama, email, peran, atasan, jenjang]) => [id, nama, email, peran, atasan, JABATAN, jenjang]))

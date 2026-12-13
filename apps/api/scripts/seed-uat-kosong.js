@@ -10,7 +10,9 @@ const { DEMO_FLAGS } = require('./demo-flags');
 const SLUG = 'uat';
 // Sama dengan staging 10 Des: 23 dari 24 flag demo menyala, platform.console mati. em.lti menyala di sini agar fungsi 7
 // teruji dengan simulator EliteMentor (di staging menunggu URL EliteMentor).
-const FLAGS = Object.freeze([...DEMO_FLAGS.filter((k) => k !== 'platform.console'), 'em.lti']);
+// PK-U3: Paket DACUM (dna.dacum_package) menggantikan impor jenjang + kamus di UAT-1a; agen AI (dna.dacum_agent) tetap
+// mati karena regresi memakai AI stub dan jalur form ETA tidak butuh AI.
+const FLAGS = Object.freeze([...DEMO_FLAGS.filter((k) => k !== 'platform.console'), 'em.lti', 'dna.dacum_package']);
 const AKUN = Object.freeze([
   // [email, nama, peran utama, peran tambahan]
   ['hr@uat.test', 'HR UAT', 'hr_admin', ['tenant_admin']],

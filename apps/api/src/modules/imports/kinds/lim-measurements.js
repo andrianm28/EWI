@@ -14,6 +14,8 @@ module.exports = {
   label: 'Skor dampak belajar (Impact Measurement)',
   description: 'Skor sebelum, sesudah, dan kinerja per karyawan per kompetensi untuk satu rencana pengukuran dampak.',
   submodules: ['lim'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   fields: [
     ...EMPLOYEE_FIELDS,
     { key: 'competencyId', header: 'ID Kompetensi', oneOf: 'competency', aliases: ['competency id', 'id kompetensi'], help: 'Isi ini bila nama kompetensi dipakai di lebih dari satu jabatan atau level.' },

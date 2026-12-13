@@ -29,6 +29,8 @@ module.exports = {
   label: 'Hasil DNA manual (gap)',
   description: 'Skor 0-4 per karyawan per kompetensi dari wawancara manual; gap dihitung terhadap skor minimal.',
   submodules: ['dna'],
+  // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
+  configData: false,
   fields: [
     ...EMPLOYEE_FIELDS,
     { key: 'competency', header: 'Kompetensi', oneOf: 'competency', aliases: ['nama kompetensi', 'competency'], example: 'Memahami kontrak proyek', help: 'Nama persis seperti di kamus kompetensi.' },
