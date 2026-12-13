@@ -19,7 +19,7 @@ test.afterEach(({ page }) => { expect(permintaanBelumDimock(page)).toEqual([]) }
 const TAMPILAN_UTAMA: { peran: Peran; label: string; butirPertama: string }[] = [
   { peran: 'hr', label: 'HR / L&D', butirPertama: 'Dashboard utama' },
   { peran: 'atasan', label: 'Atasan', butirPertama: 'Dashboard tim' },
-  { peran: 'admin', label: 'Admin Tenant', butirPertama: 'Pengguna & peran' },
+  { peran: 'admin', label: 'Admin', butirPertama: 'Pengguna & peran' },
 ]
 for (const t of TAMPILAN_UTAMA) {
   test(`jalur 1 (${t.peran}): masuk lewat tautan email, menu sesuai peran, ganti ke Karyawan (saya) dan kembali`, async ({ page }) => {

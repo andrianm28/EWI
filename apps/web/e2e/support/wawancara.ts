@@ -1,4 +1,5 @@
 import { cocok, responsData as data, type Penangan, type ResponsApi, type Terkirim } from './api'
+import { akhirHariWib } from './tanggal'
 
 // B6 Wawancara akar masalah: mock berstate untuk sesi s1, dipakai iv.spec.ts dan alur/jalur-utama.spec.ts.
 // Data karangan tangan mengikuti kontrak di docs/designs/b6-wawancara-akar-masalah.md, bukan fixture tangkapan;
@@ -44,7 +45,7 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
   const ringkasan = () => ({ findings: TEMUAN_RINGKASAN, createdAt: s.summaryAt, confirmedAt: null, state: 'pending' })
   const penangan: Penangan = (req) => {
     if (cocok(req, 'GET /tna/sessions')) return data([
-      { id: 's1', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: s.status, triggerCount: 0, focusKind: 'competency', focusLabel: 'Analisis insiden', durationMinutes: 15, inviteExpiresAt: '2026-12-05T16:59:59.000Z' },
+      { id: 's1', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: s.status, triggerCount: 0, focusKind: 'competency', focusLabel: 'Analisis insiden', durationMinutes: 15, inviteExpiresAt: akhirHariWib(7) },
       { id: 's0', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: 'completed', triggerCount: 1, focusKind: null, focusLabel: null, durationMinutes: null, inviteExpiresAt: '2026-11-10T16:59:59.000Z' },
     ])
     if (cocok(req, 'GET /tna/sessions/s1')) {

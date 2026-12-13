@@ -113,6 +113,39 @@ test('P7 AIV-2/4/6/7/9: daftar ber-bullet, sesi di kartu mandiri, audit agen, ri
   await expect(page.getByTestId('cc-wawancara-karyawan')).toBeVisible()
 })
 
+// P-C AIV-3/AIV-5 (docs/designs/poc30-pc.md 6.3): label tampilan karyawan dan jumlah pertanyaan dari daftar
+test('P-C AIV-3/5: ditugaskan atasan dengan jumlah pertanyaan; tanpa penugasan tombol "Menunggu penugasan atasan" nonaktif', async ({ page }) => {
+  let mine: unknown = assignment('assigned')
+  await mockApi(page, (req) => (req.method === 'GET' && req.path === '/cca/assignments'
+    ? { json: { data: { role: 'employee', questionCount: 4, mine: { leader: null, employee: mine } } } } : undefined))
+  await loginSebagai(page, 'karyawan', { flags: FLAGS })
+  await page.goto('/aiv')
+  const kartu = page.getByTestId('cc-wawancara-karyawan')
+  await expect(kartu.getByText('Ditugaskan atasan', { exact: true })).toBeVisible()
+  await expect(kartu.locator('.cc-list li')).toHaveText([
+    'Sekitar 10 menit, 4 pertanyaan singkat.', 'Dipakai untuk rencana belajar, bukan penilaian kinerja.',
+    'Atasan hanya melihat status selesai atau belum.', 'Batas waktu 30 November 2026.',
+  ])
+  await expect(kartu.getByRole('button', { name: 'Mulai wawancara' })).toBeEnabled()
+
+  mine = null
+  await page.reload()
+  await expect(kartu.getByText('Belum ada penugasan', { exact: true })).toBeVisible()
+  await expect(kartu).toContainText('Atasan Anda belum menugaskan wawancara ini.')
+  await expect(kartu.locator('.cc-list li')).toHaveText([
+    'Sekitar 10 menit, 4 pertanyaan singkat.', 'Dipakai untuk rencana belajar, bukan penilaian kinerja.', 'Atasan hanya melihat status selesai atau belum.',
+  ])
+  // aria-disabled (bukan disabled): tetap bisa difokus sehingga pembaca layar mengumumkan alasannya
+  const tunggu = kartu.getByRole('button', { name: 'Menunggu penugasan atasan' })
+  await expect(tunggu).toHaveAttribute('aria-disabled', 'true')
+  await tunggu.focus()
+  await expect(tunggu).toBeFocused()
+  // Playwright menganggap aria-disabled tidak bisa diklik; force mensimulasikan klik/Enter pengguna
+  await tunggu.press('Enter')
+  await tunggu.click({ force: true })
+  await expect(page.getByTestId('cc-sesi')).toHaveCount(0)
+})
+
 test('karyawan: pertanyaan gagal dimuat bisa diminta ulang', async ({ page }) => {
   const tulis = await mockSesi(page, { aiGagalSekali: true })
   await loginSebagai(page, 'karyawan', { flags: FLAGS })
@@ -236,8 +269,18 @@ test('P8 R13 AIV-8: pilihan jawaban bergaya .ac mockup dan input satu baris "Ata
   await sesi.getByLabel('Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.').check()
   await sesi.getByRole('button', { name: 'Mulai wawancara' }).click()
   const pilihan = sesi.getByRole('group', { name: 'Pilihan jawaban' }).getByRole('button', { name: 'Cukup jelas' })
-  await expect(pilihan).toHaveClass(/iv-ac/)
+  // POC30 B4 (T3): pilihan dan gelembung dari ui/ (UiChoiceGroup, UiChatBubble) tanpa beda tampilan
+  await expect(pilihan).toHaveClass(/el-ac/)
   await expect(pilihan).toHaveCSS('border-top-left-radius', '8px')
+  await expect(pilihan).toHaveCSS('min-height', '36px')
+  await expect(pilihan).toHaveCSS('padding', '8px 14px')
+  await expect(pilihan).toHaveCSS('border-top-color', 'rgb(115, 119, 127)')
+  const ai = sesi.getByTestId('cc-turn-ai').first()
+  await expect(ai).toHaveClass(/el-msg el-msg--ai/)
+  await expect(ai).toHaveCSS('border-top-left-radius', '16px')
+  await expect(ai).toHaveCSS('border-bottom-left-radius', '4px')
+  await expect(ai).toHaveCSS('padding', '12px 16px')
+  await expect(ai).toHaveCSS('max-width', '78%')
   const jawaban = sesi.getByLabel('Jawaban', { exact: true })
   await expect(jawaban).toHaveJSProperty('tagName', 'INPUT')
   await expect(jawaban).toHaveAttribute('placeholder', 'Atau ketik jawaban Anda sendiri')

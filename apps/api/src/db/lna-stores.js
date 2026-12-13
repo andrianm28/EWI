@@ -12,7 +12,7 @@ const { summaryStateOf, MAX_RESTARTS } = require('../modules/interviews/summary'
 
 const COMPETENCY_COLS = `c.id, c.job_role_id AS "jobRoleId", c.career_level_id AS "careerLevelId", c.kind, c.name,
   c.definition, c.indicators, c.source, c.version, c.required_score AS "requiredScore", c.importance,
-  c.approved_at AS "approvedAt", c.code, c.stream, c.program_tier AS "programTier"`;
+  c.approved_at AS "approvedAt", c.code, c.stream, c.program_tier AS "programTier", c.stage`;
 const COMPETENCY_RETURNING = COMPETENCY_COLS.replace(/\bc\./g, '');
 const JOB_FUNCTION_COLS = `f.id, f.job_role_id AS "jobRoleId", f.fn_order AS "order", f.name,
   COALESCE((SELECT array_agg(m.competency_id ORDER BY m.competency_id) FROM lna_job_function_competencies m
@@ -140,7 +140,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async get(tenantId, userId) {
       return one(`SELECT u.id, u.name, u.email, u.employee_id AS "employeeId", u.role, u.supervisor_id AS "supervisorId",
-                         u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName"
+                         u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", u.department
                     FROM users u LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id
                    WHERE u.tenant_id = :tenantId AND u.id = :userId`, { tenantId, userId });
     },
@@ -171,11 +171,12 @@ function createLnaStores(sequelize, { cipher } = {}) {
       try {
         let created = 0; let updated = 0;
         for (const r of rows) {
-          const rep = withNulls({ tenantId, ...r }, ['id', 'jobRoleId', 'careerLevelId']);
+          const rep = withNulls({ tenantId, ...r, department: r.department ?? null, keepDepartment: r.department === undefined }, ['id', 'jobRoleId', 'careerLevelId']);
           if (r.id) {
             await sequelize.query(
               `UPDATE users SET employee_id = :employeeId, name = :name, email = :email, role = :role,
-                      job_role_id = :jobRoleId, career_level_id = :careerLevelId, updated_at = now()
+                      job_role_id = :jobRoleId, career_level_id = :careerLevelId,
+                      department = CASE WHEN :keepDepartment THEN department ELSE :department END, updated_at = now()
                 WHERE tenant_id = :tenantId AND id = :id
                   AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.tenant_id = users.tenant_id AND ur.user_id = users.id
                                      AND ur.role IN (:privileged))`,
@@ -184,8 +185,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
             updated += 1;
           } else {
             await sequelize.query(
-              `INSERT INTO users (tenant_id, employee_id, name, email, role, status, job_role_id, career_level_id)
-               VALUES (:tenantId, :employeeId, :name, :email, :role, 'active', :jobRoleId, :careerLevelId)`,
+              `INSERT INTO users (tenant_id, employee_id, name, email, role, status, job_role_id, career_level_id, department)
+               VALUES (:tenantId, :employeeId, :name, :email, :role, 'active', :jobRoleId, :careerLevelId, :department)`,
               { replacements: rep, transaction: t },
             );
             created += 1;
@@ -297,15 +298,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async createCompetency(tenantId, c) {
       return insert(`INSERT INTO lna_competencies (tenant_id, job_role_id, career_level_id, kind, name, definition, indicators, source, required_score, importance,
-                                                    code, stream, program_tier)
+                                                    code, stream, program_tier, stage)
                      VALUES (:tenantId, :jobRoleId, :careerLevelId, :kind, :name, :definition, CAST(:indicators AS jsonb), :source, :requiredScore, :importance,
-                             :code, :stream, :programTier)
+                             :code, :stream, :programTier, :stage)
                      RETURNING ${COMPETENCY_RETURNING}`,
-      withNulls({ tenantId, ...c, indicators: JSON.stringify(c.indicators || []) }, ['code', 'stream', 'programTier']));
+      withNulls({ tenantId, ...c, indicators: JSON.stringify(c.indicators || []) }, ['code', 'stream', 'programTier', 'stage']));
     },
     /** B4: ubah sebagian kolom; pengesahan direset karena isi kamus berubah (A7). */
     async updateCompetency(tenantId, id, patch) {
-      const cols = { name: 'name', definition: 'definition', code: 'code', stream: 'stream', programTier: 'program_tier', requiredScore: 'required_score', importance: 'importance' };
+      const cols = { name: 'name', definition: 'definition', code: 'code', stream: 'stream', programTier: 'program_tier', requiredScore: 'required_score', importance: 'importance', stage: 'stage' };
       const keys = Object.keys(patch).filter((k) => Object.hasOwn(cols, k));
       if (!keys.length) return dna.getCompetency(tenantId, id);
       return insert(`UPDATE lna_competencies SET ${keys.map((k) => `${cols[k]} = :${k}`).join(', ')}, approved_at = NULL, approved_by = NULL
@@ -1360,6 +1361,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return select(`SELECT ${ITEM_COLS} FROM lna_catalog_items ci WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.external_ref IN (:refs)`,
         { tenantId, source, refs });
     },
+    /** B5b S4: ID kompetensi (dari `ids`) yang punya minimal satu item katalog aktif, sumber apa pun. */
+    async coveredCompetencyIds(tenantId, ids) {
+      if (!ids || !ids.length) return [];
+      return (await select(`SELECT DISTINCT m.competency_id AS id FROM lna_catalog_item_competencies m
+                              JOIN lna_catalog_items ci ON ci.id = m.catalog_item_id AND ci.tenant_id = m.tenant_id
+                             WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
+    },
     /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
     async findForCompetency(tenantId, { source, competencyId, tier }) {
       if (!competencyId) return [];
@@ -1852,7 +1860,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async people(tenantId, scope) {
       const rep = { tenantId, roles: ['learner', 'supervisor', 'role_leader', 'sme'] };
       let sql = `SELECT u.id, u.name, u.role, u.supervisor_id AS "supervisorId", s.role AS "supervisorRole",
-                        u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", jr.division
+                        u.job_role_id AS "jobRoleId", u.career_level_id AS "careerLevelId", jr.name AS "jobRoleName", jr.division,
+                        u.department
                    FROM users u
                    LEFT JOIN lna_job_roles jr ON jr.id = u.job_role_id AND jr.tenant_id = u.tenant_id
                    LEFT JOIN users s ON s.id = u.supervisor_id AND s.tenant_id = u.tenant_id AND s.status <> 'disabled'

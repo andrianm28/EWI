@@ -55,7 +55,7 @@ describe('Akses Admin Tenant (B11)', () => {
     expect(assignableRoles()).not.toContain('eta_admin');
     expect(assignableRoles()).toEqual(expect.arrayContaining(['hr_admin', 'supervisor', 'learner']));
     expect(roleLabel('learner')).toBe('Karyawan');
-    expect(roleLabel('tenant_admin')).toBe('Admin Tenant');
+    expect(roleLabel('tenant_admin')).toBe('Admin');
   });
 
   it('Super Admin hanya boleh memberi tenant_admin (R8-1); Admin Tenant semua kecuali eta_admin', () => {

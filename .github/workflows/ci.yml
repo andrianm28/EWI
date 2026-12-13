@@ -1,11 +1,18 @@
 name: CI
 
 # Gate merge (keputusan P2, 4 Nov): unit + lint + type-check + e2e Playwright di setiap PR.
+# Keputusan user 10 Des: suite regresi penuh (job "regresi": 110 kasus + NFR di stack sementara dari SHA yang sama)
+# juga gerbang wajib, termasuk sebelum deploy staging lewat deploy.yml.
 # Push ke main menjalankan CI lewat deploy.yml dan push ke dev lewat deploy-dev.yml (workflow_call),
 # sebagai gate sebelum deploy. Karena itu tidak ada pemicu push di sini.
 on:
   pull_request:
   workflow_call:
+    inputs:
+      regresi:
+        description: Jalankan suite regresi penuh (deploy-dev memberi false; PR dan deploy.yml menjalankannya)
+        type: boolean
+        default: true
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -88,8 +95,9 @@ jobs:
           done
       - name: Cek skrip + compose deploy VPS
         run: |
-          for f in deploy/vps/*.sh deploy/vps/ops/*.sh deploy/dev-worktree/*.sh; do bash -n "$f"; done
-          shellcheck -x deploy/vps/*.sh deploy/vps/ops/*.sh deploy/dev-worktree/*.sh
+          for f in deploy/vps/*.sh deploy/vps/ops/*.sh deploy/dev-worktree/*.sh tests/regresi/*.sh; do bash -n "$f"; done
+          shellcheck -x deploy/vps/*.sh deploy/vps/ops/*.sh deploy/dev-worktree/*.sh tests/regresi/*.sh
+          tests/regresi/gerbang-sha.test.sh
           ELGOS_ENV=staging ELGOS_ENV_FILE="$PWD/deploy/vps/.env.example" ELGOS_DB_ENV_FILE="$PWD/deploy/vps/db.env.example" ELGOS_API_IMAGE=a ELGOS_WEB_IMAGE=w \
             PUBLIC_URL=https://contoh WEB_PORT=8181 docker compose -f deploy/vps/docker-compose.yml config -q
           ACME_EMAIL=ci@example.com docker compose -f deploy/vps/proxy/docker-compose.yml config -q
@@ -97,3 +105,65 @@ jobs:
         run: docker build -f apps/api/Dockerfile -t elgos-api:ci .
       - name: Build image web (dev publik)
         run: docker build -f apps/web/Dockerfile -t elgos-web:ci .
+
+  regresi:
+    # Stack penuh sementara: Postgres + API + web build produksi + simulator EliteMentor, data seed (bukan data asli).
+    # Nama job "regresi" dipakai tests/regresi/gerbang-sha.sh ("ci / regresi"); jangan diganti tanpa mengubah skrip itu.
+    # PR ke main (calon rilis), PR berlabel "regresi" (opt-in), dan deploy.yml; PR fitur lain dan deploy-dev
+    # tidak menunggu ~25 menit
+    if: >-
+      (github.event_name == 'pull_request' && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'regresi'))) ||
+      (github.event_name != 'pull_request' && inputs.regresi)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ewi
+          POSTGRES_PASSWORD: ewi
+          POSTGRES_DB: elgos_regresi
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ewi" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://ewi:ewi@localhost:5432/elgos_regresi
+      OUT: ${{ github.workspace }}/regresi-hasil
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Suite regresi penuh (110 kasus + NFR)
+        run: tests/regresi/jalankan.sh
+      - name: Ringkasan
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs"); const d = process.env.OUT;
+            const h = fs.existsSync(d + "/hasil-uat.json") ? JSON.parse(fs.readFileSync(d + "/hasil-uat.json", "utf8")) : [];
+            const n = (s) => h.filter((x) => x.status === s).length;
+            const t = fs.existsSync(d + "/timpa.json") ? JSON.parse(fs.readFileSync(d + "/timpa.json", "utf8")) : {};
+            const baris = [`### Suite regresi: ${n("PASS")} PASS, ${n("FAIL")} FAIL, ${n("BLOCKED")} BLOCKED dari ${h.length}`, ""];
+            for (const x of h.filter((x) => x.status !== "PASS")) baris.push(`- ${x.id} ${x.status}: ${(x.langkah || []).filter((l) => !l.ok).map((l) => l.t).join(" | ").slice(0, 300)}`);
+            for (const k of ["NFR-01", "NFR-02", "NFR-03"]) if (t[k]) baris.push(`- ${k} ${t[k].status}: ${t[k].catatan}`);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, baris.join("\n") + "\n");'
+      - name: Hapus video kasus lulus
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs"); const d = process.env.OUT; const f = d + "/hasil-uat.json";
+            if (!fs.existsSync(f)) process.exit(0);
+            for (const x of JSON.parse(fs.readFileSync(f, "utf8"))) if (x.status === "PASS") fs.rmSync(`${d}/video/${x.id}.webm`, { force: true });'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regresi-hasil
+          path: |
+            regresi-hasil/hasil-uat.json
+            regresi-hasil/timpa.json
+            regresi-hasil/video
+            regresi-hasil/*.log
+          retention-days: 30

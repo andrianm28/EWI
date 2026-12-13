@@ -247,3 +247,13 @@ Sumbu Spec:
 | Mekanisme berbeda dari "lewat `AI_ALLOW_CROSS_REGION` atau serupa"; alasan "user hanya menyebut `global.`" berlebihan | Judgement call | Alasan diperbaiki (5.5 di Singapura hanya lewat `global.`); mekanisme tetap. ✅ 24 Nov: user memilih opt-in eksplisit per lingkungan (`AI_ALLOW_GLOBAL_PROFILE=true`) |
 | Region di ARN profil tidak diperiksa | Judgement call | Dicatat di risiko; tidak diubah (perilaku lama untuk `apac.`, IAM membatasi) |
 | Test `global.` + `us-east-1` bisa lulus karena alasan salah | Judgement call | Diperbaiki: hanya galat region yang diterima |
+
+## Tambahan 30 Nov: application inference profile bertag dan kunci Bedrock terpisah
+
+Keputusan user 30 Nov 11.41 WIB (thread infra): AI prod sementara memakai Claude di akun AWS management sampai kasus AWS Support akun ELGOS selesai; KMS dan SES tetap di akun ELGOS. Biaya dialokasikan ke ELGOS lewat application inference profile bertag (Project=ELGOS, Environment=<env>) yang disalin dari `global.anthropic.claude-sonnet-5-5`.
+
+- `BEDROCK_MODEL_ID` boleh berupa ARN `arn:aws:bedrock:<region>:<akun 12 digit>:application-inference-profile/<id>`. ARN tidak memuat awalan `global.`/`apac.`, jadi operator wajib menyatakan cakupan profil sumber di `BEDROCK_PROFILE_SCOPE` (`global` | `apac` | `in-region`). Aturan bagian 7 berlaku pada nilai itu: `global` wajib `AI_ALLOW_GLOBAL_PROFILE=true`; region di ARN wajib sama dengan `BEDROCK_REGION`.
+- ARN yang menyebut `application-inference-profile` tetapi tidak sesuai pola ditolak saat boot (gagal tertutup). `BEDROCK_PROFILE_SCOPE` untuk ID model biasa juga ditolak.
+- Risiko diterima: cakupan dinyatakan operator dan tidak diverifikasi ke AWS (`GetInferenceProfile`) saat boot. Untuk DPIA, profil prod yang dipakai harus dicatat bersama profil sumbernya di runbook infra.
+- ARN memuat ID akun management. ID akun bukan rahasia, tetapi ikut tampil di log boot, catatan pemakaian, pesan galat AI, dan tampilan model AI untuk peran yang sudah bisa melihat nama model. Diterima untuk POC; samarkan bila nanti dianggap sensitif.
+- `BEDROCK_ACCESS_KEY_ID` + `BEDROCK_SECRET_ACCESS_KEY` (berpasangan, opsional) hanya dipasang di klien BedrockRuntime. Kosong = rantai kredensial bawaan SDK. Kunci harus milik IAM user permanen (tanpa `sessionToken`); kebijakannya perlu izin invoke pada ARN profil aplikasi dan pada profil/model sumber.

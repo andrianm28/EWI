@@ -253,6 +253,37 @@ describe('B4 impor kamus: kode, rumpun, level program, job function', () => {
   });
 });
 
+describe('B5b impor kamus: kolom Tahap (Plan-Evaluate)', () => {
+  const kind = getKind('dna_competencies');
+  const role = { id: 'r1', name: 'Service Delivery L1', levels: [] };
+  const keyOf = (c) => `${c.jobRoleId || ''}|${c.careerLevelId || ''}|${c.name.trim().toLowerCase()}`;
+  const makeCtx = (existing = []) => ({
+    roles: [role], keyOf, seen: new Set(), existing: new Map(existing.map((c) => [keyOf({ jobRoleId: 'r1', name: c.name }), c])),
+    jobFunctions: new Map([['r1', new Map()]]), codeKey: (j, c) => `${j}|${c.toLowerCase()}`, codes: new Map(),
+  });
+
+  it('field Tahap di balik flag tna.stage_lag, dipetakan dari judul "Tahap"/"POIME"', () => {
+    expect(kind.fields.find((f) => f.key === 'stage')).toMatchObject({ header: 'Tahap', flag: 'tna.stage_lag' });
+    expect(suggestMapping(['Kompetensi', 'POIME'], kind.fields)).toMatchObject({ name: 'Kompetensi', stage: 'POIME' });
+  });
+
+  it('nilai Inggris dan Indonesia diterima tanpa beda huruf; nilai lain ditolak; kosong = null', () => {
+    const v = (stage) => kind.validate({ jobRole: role.name, name: 'Eskalasi', stage }, makeCtx());
+    expect(v('Plan').value.stage).toBe('plan');
+    expect(v('pelaksanaan').value.stage).toBe('implement');
+    expect(v('EVALUASI').value.stage).toBe('evaluate');
+    expect(v('').value.stage).toBeNull();
+    expect(v('Review').error).toBe('Tahap harus Plan, Organize, Implement, Monitor, atau Evaluate');
+  });
+
+  it('kompetensi yang sudah ada: Tahap saja cukup untuk memperbarui; tahap sama = tidak ada perubahan', () => {
+    const ctx = makeCtx([{ id: 'c1', kind: 'job', name: 'Eskalasi', stage: null }]);
+    expect(kind.validate({ jobRole: role.name, name: 'eskalasi', stage: 'monitor' }, ctx).value).toEqual({ id: 'c1', patch: { stage: 'monitor' }, jobFunctionIds: null });
+    const same = makeCtx([{ id: 'c1', kind: 'job', name: 'Eskalasi', stage: 'monitor' }]);
+    expect(kind.validate({ jobRole: role.name, name: 'eskalasi', stage: 'Monitor' }, same).error).toMatch(/tidak ada perubahan/);
+  });
+});
+
 describe('B4 impor job function', () => {
   const kind = getKind('dna_job_functions');
   const makeCtx = () => ({

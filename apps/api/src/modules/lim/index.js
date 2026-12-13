@@ -94,7 +94,7 @@ module.exports = {
   router({ stores, audit, flags, ai, aiConfig, mailer, appBaseUrl = '' } = {}) {
     const r = express.Router();
     // B15 tahap 3: wawancara ulang AI. Rute karyawan dipasang sebelum pembatas peran HR/atasan (spek 12.3).
-    const reinterview = requireFlag(flags, FLAGS.LIM_REINTERVIEW, 'Wawancara ulang AI belum diaktifkan untuk organisasi Anda');
+    const reinterview = requireFlag(flags, FLAGS.LIM_REINTERVIEW, 'Wawancara ulang AI belum diaktifkan untuk perusahaan Anda');
     mountMine(r, { stores, ai, aiConfig, audit, gate: reinterview });
     r.use(requireRole(...HR_ROLES, ...LEADER_ROLES));
     const hr = requireRole(ROLES.HR_ADMIN);
@@ -351,7 +351,7 @@ module.exports = {
       // "Mulai sekarang" (mockup): notify = kabari karyawan lewat email bahwa wawancara ulang sudah bisa dimulai
       if (notify && date === null) throw badRequest('notify hanya untuk penjadwalan, bukan pembatalan');
       // email menunjuk menu Wawancara ulang, jadi hanya bila fitur itu menyala
-      if (notify && !(await flags.isEnabled(req.tenantId, FLAGS.LIM_REINTERVIEW))) throw badRequest('Wawancara ulang AI belum diaktifkan untuk organisasi Anda');
+      if (notify && !(await flags.isEnabled(req.tenantId, FLAGS.LIM_REINTERVIEW))) throw badRequest('Wawancara ulang AI belum diaktifkan untuk perusahaan Anda');
       const err = lim.checkScheduleDate(date, todayJakarta());
       if (err) throw badRequest(err);
       const [{ queue }, index] = await Promise.all([queueOf(req, plan), stores.lim.reinterviewIndex(req.tenantId, plan.id)]);

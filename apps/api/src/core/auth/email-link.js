@@ -73,12 +73,12 @@ function firstInWindow(limits, key) {
  */
 function emailLinkRoutes({ users, links, sessions, policy, audit, limits, attempts, queue }) {
   const r = express.Router();
-  const GENERIC = 'Bila email terdaftar di organisasi ini, link masuk sudah dikirim. Periksa kotak masuk Anda.';
+  const GENERIC = 'Bila email terdaftar, link masuk sudah dikirim. Periksa kotak masuk Anda.';
   const INVALID = 'Link masuk tidak valid, sudah dipakai, atau kedaluwarsa. Minta link baru.';
 
   r.post('/', limitByIp(limits.linkIp, 'link'), wrap(async (req, res) => {
     const { tenant, email } = req.body || {};
-    if (!tenant || !email) throw badRequest('Organisasi dan email wajib diisi');
+    if (!tenant || !email) throw badRequest('Email wajib diisi');
     const slug = String(tenant).trim();
     const user = await users.findByEmail(slug, String(email).trim().toLowerCase());
     // Jawaban sama untuk email terdaftar atau tidak, atau tidak diizinkan (mencegah enumerasi akun), dan dikirim

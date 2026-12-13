@@ -71,7 +71,7 @@ module.exports = {
   router({ stores, flags, audit, settings, entitlements, links, elitementor = {} }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
-    r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin Tenant belum diaktifkan untuk organisasi Anda'));
+    r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
     const adminOnly = requireTenantAdmin(db);
     r.use(adminOnly);
 
@@ -82,7 +82,7 @@ module.exports = {
       const careerLevelId = optionalId(body, 'careerLevelId', 'Jenjang');
       const supervisorId = optionalId(body, 'supervisorId', 'Atasan');
       if (jobRoleId !== undefined) {
-        if (jobRoleId && !(await db.getJobRole(req.tenantId, jobRoleId))) throw badRequest('Jabatan tidak ditemukan di organisasi ini');
+        if (jobRoleId && !(await db.getJobRole(req.tenantId, jobRoleId))) throw badRequest('Jabatan tidak ditemukan');
         out.jobRoleId = jobRoleId;
         // jabatan berganti: jenjang lama tidak berlaku lagi
         if (current && jobRoleId !== current.jobRoleId && careerLevelId === undefined) out.careerLevelId = null;
@@ -100,7 +100,7 @@ module.exports = {
         if (supervisorId) {
           if (current && supervisorId === current.id) throw badRequest('Atasan tidak boleh dirinya sendiri');
           const sup = await db.getUser(req.tenantId, supervisorId);
-          if (!sup) throw badRequest('Atasan tidak ditemukan di organisasi ini');
+          if (!sup) throw badRequest('Atasan tidak ditemukan');
           if (current && sup.supervisorId === current.id) throw badRequest('Dua akun tidak boleh saling menjadi atasan');
         }
         out.supervisorId = supervisorId;
@@ -162,7 +162,7 @@ module.exports = {
 
     r.patch('/users/:id', wrap(async (req, res) => {
       const current = await loadUser(req);
-      if (current.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak bisa diubah dari layar Admin Tenant');
+      if (current.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak bisa diubah dari layar Admin');
       const body = req.body || {};
       const patch = {};
       if (has(body, 'name')) {
@@ -202,7 +202,7 @@ module.exports = {
 
     r.post('/users/:id/invite', wrap(async (req, res) => {
       const user = await loadUser(req);
-      if (user.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak dikelola dari layar Admin Tenant');
+      if (user.role === ROLES.ETA_ADMIN) throw forbidden('ROLE_FORBIDDEN', 'Akun Super Admin tidak dikelola dari layar Admin');
       if (!pendingLogin(user)) throw conflict('INVALID_STATE', 'Undangan hanya bisa dikirim ulang ke akun yang belum pernah masuk');
       if ((await links.recentCount({ id: user.id, tenantId: req.tenantId })) >= RATE.max) {
         throw new HttpError(429, 'RATE_LIMITED', 'Undangan untuk akun ini baru saja dikirim. Coba lagi 15 menit lagi.');

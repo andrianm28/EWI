@@ -348,7 +348,7 @@ test('tenant belajar di LMS sendiri: buat rencana saja, lalu unduh daftar gap', 
   await page.goto(ALAMAT)
   const solusi = kartu(page, 'Solusi pelatihan')
   await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
-  await expect(solusi).toContainText('Organisasi Anda belajar di Moodle Elitery.')
+  await expect(solusi).toContainText('Perusahaan Anda belajar di Moodle Elitery.')
   await solusi.getByRole('button', { name: 'Buat rencana' }).click()
   await expect(solusi.getByRole('note')).toHaveText('Rencana dibuat. Unduh daftar gap untuk Moodle Elitery.')
   const unduh = page.waitForEvent('download')
@@ -378,7 +378,7 @@ test('modul Improvement Needs mati: tombol serah tidak tampil', async ({ page })
   await page.goto(ALAMAT)
   const ina = kartu(page, 'Tindakan perbaikan')
   await expect(ina.getByRole('button', { name: 'Buat tindakan di Improvement Needs' })).toHaveCount(0)
-  await expect(ina).toContainText('Modul Improvement Needs belum aktif untuk organisasi Anda.')
+  await expect(ina).toContainText('Modul Improvement Needs belum aktif untuk perusahaan Anda.')
 })
 
 test('tanpa temuan pelatihan dan non-pelatihan: teks kosong mockup', async ({ page }) => {

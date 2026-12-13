@@ -1,5 +1,6 @@
 import type { Penangan, ResponsApi } from './api'
 import { cocok } from './api'
+import { akhirHariWib } from './tanggal'
 
 // B8 "Hasil saya" (GET /my/results) dan permintaan data sendiri (GET /employees/me/data-requests): satu sumber data
 // untuk spec paket (b8-karyawan.spec.ts) dan jalur 3 B18 (alur/jalur-utama.spec.ts).
@@ -19,7 +20,7 @@ export function hasilSaya(me: string, ubah: Record<string, unknown> = {}) {
       ],
       summary: { total: 4, assessed: 3, met: 1, partial: 1, gaps: 1 },
     },
-    invitations: [{ sessionId: SESI_UNDANGAN, submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-05T16:59:59.000Z', expired: false, canStart: true, canContinue: false, consentVersionRequired: 'tna-consent-id-v1.0' }],
+    invitations: [{ sessionId: SESI_UNDANGAN, submodule: 'tna', status: 'scheduled', inviteExpiresAt: akhirHariWib(7), expired: false, canStart: true, canContinue: false, consentVersionRequired: 'tna-consent-id-v1.0' }],
     interviews: [],
     plan: { total: 0, byStatus: {} },
     privacy: { exportPath: `/api/employees/${me}/export`, requestsPath: '/api/employees/me/data-requests', openRequests: [] },

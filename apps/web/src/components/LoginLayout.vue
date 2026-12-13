@@ -14,11 +14,11 @@ import { UiAuditLine, UiIcon } from '@/ui'
       </div>
       <div>
         <p class="lg-hero">Kebutuhan belajar yang terukur, keputusan talenta yang berbukti.</p>
-        <p class="lg-lead">Platform analisis dan pengembangan kompetensi untuk organisasi yang mengutamakan kepercayaan dan kepatuhan.</p>
+        <p class="lg-lead">Platform analisis dan pengembangan kompetensi untuk perusahaan yang mengutamakan kepercayaan dan kepatuhan.</p>
       </div>
       <ul class="lg-trust">
         <li><UiIcon name="verified_user" /><span>Akses berbasis peran dan log audit di setiap sesi</span></li>
-        <li><UiIcon name="lock" /><span>Data tiap perusahaan terisolasi; persetujuan karyawan tercatat</span></li>
+        <li><UiIcon name="lock" /><span>Data karyawan terlindungi; persetujuan karyawan tercatat</span></li>
         <!-- K3: klaim kepatuhan hanya UU PDP; tidak ada klaim OJK -->
         <li><UiIcon name="policy" /><span>Dirancang mengikuti UU PDP No. 27/2022</span></li>
       </ul>
@@ -27,7 +27,7 @@ import { UiAuditLine, UiIcon } from '@/ui'
     <main id="isi-login" class="lg-r">
       <div class="lg-c">
         <slot />
-        <UiAuditLine class="lg-meta">Sesi dienkripsi · percobaan masuk dicatat di log audit tenant</UiAuditLine>
+        <UiAuditLine class="lg-meta">Sesi dienkripsi · percobaan masuk dicatat di log audit</UiAuditLine>
       </div>
     </main>
   </div>

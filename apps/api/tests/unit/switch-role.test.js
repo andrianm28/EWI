@@ -109,3 +109,28 @@ describe('review diff egm: ganti tampilan bersamaan', () => {
     expect(loser.body.error.code).toBe('ROLE_VIEW_CHANGED');
   });
 });
+
+describe('A1 poc30: akun Atasan + Pimpinan pindah Karyawan → Atasan (docs/designs/poc30-pa.md)', () => {
+  // Urutan user_roles dari database: ORDER BY role (learner, pimpinan, supervisor)
+  const accounts = { 'u-l': { primaryRole: 'learner', roles: ['learner', 'pimpinan', 'supervisor'] } };
+  it('/me/access mengurutkan peran dan menandai supervisor sebagai peran bawaan tampilan Atasan', async () => {
+    const { app } = build({ accounts });
+    const asLearner = await login(app, 'agent@elgos.test');
+    const { roles } = await access(app, asLearner);
+    expect(roles).toEqual([
+      { role: 'supervisor', view: 'atasan', label: 'Atasan', viewDefault: true },
+      { role: 'pimpinan', view: 'atasan', label: 'Atasan' },
+      { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
+    ]);
+    // peran lain tetap bisa dipilih langsung: akses tidak berubah, hanya pilihan bawaan
+    expect((await switchTo(app, asLearner, 'supervisor')).status).toBe(200);
+  });
+  it('tampilan dengan satu peran tidak diberi tanda (bentuk lama tetap)', async () => {
+    const { app } = build();
+    const hr = await login(app);
+    expect((await access(app, hr)).roles).toEqual([
+      { role: 'hr_admin', view: 'hr', label: 'HR / L&D' },
+      { role: 'learner', view: 'karyawan', label: 'Karyawan (saya)' },
+    ]);
+  });
+});

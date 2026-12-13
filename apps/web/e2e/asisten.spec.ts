@@ -311,7 +311,7 @@ test('keluar lalu masuk lagi: panel tertutup dan percakapan lama hilang', async 
   await expect(page.getByRole('heading', { name: 'Masuk ke ELGOS' })).toBeVisible()
   await expect(fab(page)).toHaveCount(0)
 
-  await page.getByLabel('Organisasi').fill('contoh')
+  await page.getByLabel('Kode perusahaan').fill('contoh')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill('x')
   await page.getByRole('button', { name: 'Masuk', exact: true }).click()

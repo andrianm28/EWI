@@ -9,7 +9,7 @@ Lingkup: `apps/web` saja. API tidak diubah, tidak ada migrasi, flag tetap sepert
 | Jenis | Butir |
 | --- | --- |
 | Diputuskan saja (pertahankan) | R1, R6, R9, R10, R19, R21, R22 |
-| Sudah sesuai, tanpa ubah kode | R7, R11, R12, R14, R16 |
+| Sudah sesuai, tanpa ubah kode | R7, R11, R12, R14, R16 (dibalik 30 Nov, lihat R16) |
 | Mengubah kode | R2, R3, R4, R5, R8, R13, R15 (sisa karyawan), R17, R18, R20 |
 
 ## Keputusan per butir
@@ -109,7 +109,9 @@ Keputusan: ikuti mockup, tanpa tautan bila menu tidak ada. Sesi IV sudah (P3). S
 e2e: karyawan `/aiv` h1 "Wawancara AI" dan breadcrumb tanpa tautan; `/iv` breadcrumb "Training Needs › Wawancara akar masalah" tanpa tautan.
 
 ### R16 · "Lihat contoh rekomendasi" (K-6, MY-5)
-Hilangkan sampai ada halaman contoh. Sudah sesuai (tombol tidak pernah dibuat). Tanpa kode; e2e penjaga: kartu Rencana belajar kosong tanpa tombol itu.
+~~Hilangkan sampai ada halaman contoh. Sudah sesuai (tombol tidak pernah dibuat). Tanpa kode; e2e penjaga: kartu Rencana belajar kosong tanpa tombol itu.~~
+
+**Dibalik 30 Nov 2026** (keputusan user "Tutup sisa + R16 saja", UAT E-04/KY-01): tombol outlined "Lihat contoh rekomendasi" tampil di kartu Rencana belajar kosong dan membuka halaman statis `/my/contoh-rekomendasi` berlabel jelas "Contoh" (tanpa data karyawan). Spek: [poc30-pc.md](../poc30-pc.md) bagian 6.5. e2e penjaga: `b8-karyawan.spec.ts` "P8 R3/R17 + R16 dibalik 30 Nov" dan "R16: kartu Rencana belajar berisi …".
 
 ### R17 · Teks undangan Hasil saya (K-7, MY-2)
 Keputusan: ikuti fokus wawancara (KPI belum tercapai). `MyResultsView.vue`: "**Undangan wawancara:** ada 1 wawancara singkat tentang target kerja (KPI) Anda yang belum tercapai. Hasilnya dipakai untuk menyusun rencana belajar, bukan untuk penilaian kinerja." + tenggat bila ada. Satu catatan per undangan (data per sesi), jadi "ada 1". Durasi tidak dikirim API untuk undangan, jadi "(±10 menit)" tidak ditulis.

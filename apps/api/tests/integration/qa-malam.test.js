@@ -100,7 +100,7 @@ run('QA malam dengan penyedia stub (Postgres)', () => {
     // Batas dilempar perekam di dalam handler Express (menjadi HTTP 500), jadi pelaksana harus membacanya dari perekam.
     const mahal = createStubProvider();
     const asli = mahal.nextQuestion;
-    mahal.nextQuestion = async (args) => ({ ...(await asli(args)), usage: [{ inputTokens: 60, outputTokens: 40 }] });
+    mahal.nextQuestion = async (args) => ({ ...(await asli(args)), usage: [{ operation: 'next_question', provider: 'stub', model: 'stub', inputTokens: 60, outputTokens: 40, latencyMs: 0 }] });
     const laporan = await jalankanQaMalam({ db, config: makeConfig(), ai: mahal, persona: [personaUji(), personaUji({ id: 'uji-kedua' })], env, maksToken: 150 });
     expect(laporan.kode).toBe(2);
     expect(laporan.persona).toHaveLength(1);

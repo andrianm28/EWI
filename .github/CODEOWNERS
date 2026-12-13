@@ -8,3 +8,5 @@
 /infra/               @andrianm28
 /docs/infra/          @andrianm28
 /apps/api/migrations/ @andrianm28
+# gerbang rilis staging/prod (keputusan user 10 Des)
+/tests/regresi/       @andrianm28

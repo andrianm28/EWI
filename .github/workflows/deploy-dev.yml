@@ -26,6 +26,9 @@ env:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # gerbang regresi penuh hanya untuk staging/prod (keputusan user 10 Des); PR sudah menjalankannya
+    with:
+      regresi: false
 
   images:
     needs: ci

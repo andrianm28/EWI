@@ -153,7 +153,7 @@ test('demo HR: Library ke Program & Course, Permintaan, draf modul, lalu Learnin
   await test.step('Permintaan & pengembangan: buka draf modul', async () => {
     await bukaMenu(page, 'Permintaan & pengembangan', page.getByRole('link', { name: 'Buka' }), 'Permintaan & pengembangan modul')
     await page.getByRole('link', { name: 'Buka' }).first().click()
-    await mendarat(page, 'Root Cause Analysis', page.getByRole('textbox', { name: 'Tujuan terukur 1' }))
+    await mendarat(page, 'Root Cause Analysis', page.getByRole('table', { name: 'Tujuan pembelajaran terukur' }))
   })
   await test.step('Learning Delivery: empat tab', async () => {
     await bukaMenu(page, 'Learning Delivery', page.getByText('ITIL Foundation'))
@@ -299,6 +299,7 @@ test('demo Super Admin: Tenant dengan panel modul, lalu Konfigurasi platform', a
   await masukDemo(page, 'super')
   await mendarat(page, 'Tenant', page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row').filter({ hasText: 'PT Elitery' }))
   await page.getByRole('table', { name: 'Daftar tenant' }).getByRole('row').filter({ hasText: 'PT Elitery' }).getByRole('button', { name: 'Modul' }).click()
-  await expect(page.getByRole('region', { name: 'Modul PT Elitery' }).getByRole('row').filter({ hasText: 'Training Needs' })).toContainText('Aktif')
+  // POC30 TEN-3/TEN-4: kartu modul di bawah tabel, satu butir daftar per modul
+  await expect(page.getByRole('region', { name: 'Modul untuk PT Elitery' }).getByRole('listitem').filter({ hasText: 'Training Needs' })).toContainText('Aktif')
   await bukaMenu(page, 'Konfigurasi platform', page.getByText('PT Elitery'))
 })

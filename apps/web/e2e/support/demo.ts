@@ -29,7 +29,7 @@ export const DASHBOARD_DEMO = {
 
 export const penanganDashboardDemo: Penangan = (req) => (cocok(req, 'GET /dashboard') ? data(DASHBOARD_DEMO) : undefined)
 
-const LABEL_PERAN: Record<string, string> = { karyawan: 'Karyawan', atasan: 'Atasan', hr: 'HR / L&D', admin: 'Admin Tenant' }
+const LABEL_PERAN: Record<string, string> = { karyawan: 'Karyawan', atasan: 'Atasan', hr: 'HR / L&D', admin: 'Admin' }
 
 /**
  * Permintaan yang dikirim shell di setiap layar: Asisten ELGOS (B17) dan pengingat verifikasi INA.

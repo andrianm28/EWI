@@ -152,14 +152,14 @@ module.exports = {
       if (has(body, 'ownerUserId')) {
         const owner = normId(body.ownerUserId);
         if (owner !== null && !sameRef('ownerUserId', owner) && !(isUuid(owner) && (await db.activeUser(req.tenantId, owner)))) {
-          throw badRequest('Pemilik tidak ditemukan di organisasi ini');
+          throw badRequest('Pemilik tidak ditemukan');
         }
         out.ownerUserId = owner;
       }
       for (const [key, label, lookup] of [['competencyId', 'Kompetensi', db.competencyName], ['performanceRecordId', 'Data kinerja', db.metricName]]) {
         if (!has(body, key)) continue;
         const ref = normId(body[key]);
-        if (ref !== null && !sameRef(key, ref) && !(isUuid(ref) && (await lookup(req.tenantId, ref)))) throw badRequest(`${label} tidak ditemukan di organisasi ini`);
+        if (ref !== null && !sameRef(key, ref) && !(isUuid(ref) && (await lookup(req.tenantId, ref)))) throw badRequest(`${label} tidak ditemukan`);
         out[key] = ref;
       }
       return out;
@@ -184,7 +184,7 @@ module.exports = {
       let finding = null;
       if (has(body, 'findingId') && body.findingId !== null) {
         finding = isUuid(body.findingId) ? await db.finding(req.tenantId, body.findingId) : null;
-        if (!finding) throw badRequest('Temuan tidak ditemukan di organisasi ini');
+        if (!finding) throw badRequest('Temuan tidak ditemukan');
         // keputusan user 19 Nov: temuan dari wawancara yang persetujuannya ditarik dibekukan
         if (finding.frozen) throw conflict('CONSENT_WITHDRAWN', 'Karyawan menarik persetujuan wawancara ini. Temuan dan rencananya dibekukan.');
         if (finding.category !== 'non_training') throw badRequest('Hanya temuan di luar pelatihan yang bisa dijadikan tindakan perbaikan');

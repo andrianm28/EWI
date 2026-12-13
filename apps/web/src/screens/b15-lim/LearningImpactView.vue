@@ -5,7 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
-import { EMPTY, UiAgentCard, UiButton, UiCard, UiDataTable, UiNote, UiStatus, UiTabs, type UiColumn } from '@/ui'
+import { EMPTY, UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiField, UiNote, UiTabs, type UiColumn } from '@/ui'
 import { lim, type CompetencyRow, type Indicator, type Overview, type PlanSummary, type QueueRow } from './api'
 import { COVERAGE, PITFALLS, PRINCIPLE, QUESTIONS, QUEUE_STATUS, STRENGTH, VERDICT, WINDOW, score, tanggal, targetText, todayJakarta, withUnit } from './labels'
 import ImportPanel from '@/components/ImportPanel.vue'
@@ -128,6 +128,8 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
 
 <template>
   <AppShell>
+    <!-- POC30 B1 (X-3, mockup 1014) -->
+    <UiBreadcrumb :items="[{ label: 'Learning Impact Measurement' }]" />
     <h1 class="el-h1">Learning Impact Measurement</h1>
     <p class="el-muted">Dari aktivitas belajar sampai hasil bisnis, sebagai satu rantai bukti: mulai dari masalah bisnis, pilih metrik sesuai tujuan, dan jangan berhenti di data kehadiran.</p>
     <UiNote v-if="error" tone="critical" data-testid="galat">{{ error }}</UiNote>
@@ -147,9 +149,10 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
     <div v-if="!creating && (data || plans?.length)" class="lim-tabbar" data-testid="lim-tabbar">
       <UiTabs v-if="data" id="lim" v-model="tab" :tabs="TABS" label="Bagian Learning Impact Measurement" />
       <div v-if="plans?.length" class="lim-plan">
-        <label v-if="plans.length > 1" class="el-label lim-small">Rencana
-          <select v-model="planId" class="el-input"><option v-for="p in plans" :key="p.id" :value="p.id">{{ p.title }} · {{ p.participantCount }} peserta</option></select>
-        </label>
+        <!-- POC30 B3 (X-4): label blok UiField -->
+        <UiField v-if="plans.length > 1" id="lim-rencana" v-slot="{ attrs }" label="Rencana" class="lim-small">
+          <select v-bind="attrs" v-model="planId" class="el-input"><option v-for="p in plans" :key="p.id" :value="p.id">{{ p.title }} · {{ p.participantCount }} peserta</option></select>
+        </UiField>
         <p v-else class="el-muted lim-small">Rencana: <b>{{ plans[0]!.title }}</b> · {{ plans[0]!.participantCount }} peserta</p>
         <UiButton v-if="isHr" variant="tonal" size="sm" @click="creating = true">Rencana baru</UiButton>
       </div>
@@ -172,7 +175,7 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
           <p class="el-muted lim-small">Makin dekat ke hasil bisnis, makin kuat buktinya. Tingkat yang kosong menunjukkan tempat rantai putus.</p>
           <UiDataTable :columns="CHAIN_COLS" :rows="data.chain.map(asRow)" row-key="key" caption="Rantai dampak enam tingkat" caption-hidden>
             <template #cell-label="{ row }"><b>{{ chainLabel(row) }}</b></template>
-            <template #cell-coverage="{ row }"><UiStatus :tone="COVERAGE[data.chain[Number(row.level) - 1]!.coverage].tone">{{ COVERAGE[data.chain[Number(row.level) - 1]!.coverage].text }}</UiStatus></template>
+            <template #cell-coverage="{ row }"><UiChip :tone="COVERAGE[data.chain[Number(row.level) - 1]!.coverage].tone">{{ COVERAGE[data.chain[Number(row.level) - 1]!.coverage].text }}</UiChip></template>
           </UiDataTable>
           <UiNote tone="warning" class="lim-gap" data-testid="insight"><b>Insight dari data pengukuran:</b> {{ data.insight.text }}</UiNote>
         </UiCard>
@@ -194,7 +197,7 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
           </template>
           <template #cell-reinterview="{ row }"><span class="el-mono" tabindex="0" :title="nTitle(C(row).reinterviewN)">{{ score(C(row).reinterview) }}</span><span class="el-sr-only"> ({{ C(row).reinterviewN }} orang)</span></template>
           <template #cell-performance="{ row }"><span class="el-mono" tabindex="0" :title="nTitle(C(row).performanceN)">{{ score(C(row).performance) }}</span><span class="el-sr-only"> ({{ C(row).performanceN }} orang)</span></template>
-          <template #cell-verdict="{ row }"><UiStatus :tone="VERDICT[C(row).verdict].tone">{{ VERDICT[C(row).verdict].text }}</UiStatus></template>
+          <template #cell-verdict="{ row }"><UiChip :tone="VERDICT[C(row).verdict].tone">{{ VERDICT[C(row).verdict].text }}</UiChip></template>
         </UiDataTable>
         <p class="el-muted lim-small lim-gap">"Skor modul" berarti skor post satu modul dipakai untuk beberapa kompetensi. Kesimpulan memakai rata-rata wawancara ulang (ambang 70); yang belum diwawancara ulang ditandai "Belum diukur".</p>
         <details v-if="isHr" class="lim-gap lim-fold" :open="foldOpen" @toggle="foldOpen = ($event.target as HTMLDetailsElement).open">
@@ -215,7 +218,7 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
           <template #cell-current="{ row }"><span class="el-mono">{{ withUnit(I(row).current, I(row).unit) }}</span></template>
           <template #cell-target="{ row }"><span class="el-mono">{{ targetText(I(row)) }}</span></template>
           <template #cell-strength="{ row }">
-            <span tabindex="0" :title="`Kekuatan bukti ${sourceText(I(row))}`"><UiStatus :tone="STRENGTH[I(row).strength].tone">{{ STRENGTH[I(row).strength].text }}</UiStatus></span><span class="el-sr-only">, kekuatan bukti {{ sourceText(I(row)) }}</span>
+            <span tabindex="0" :title="`Kekuatan bukti ${sourceText(I(row))}`"><UiChip :tone="STRENGTH[I(row).strength].tone">{{ STRENGTH[I(row).strength].text }}</UiChip></span><span class="el-sr-only">, kekuatan bukti {{ sourceText(I(row)) }}</span>
           </template>
         </UiDataTable>
         <div class="el-grid el-grid-2 lim-gap">
@@ -243,14 +246,16 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
         <ReinterviewResult v-else-if="viewing" class="lim-gap" :plan-id="planId" :user-id="viewing.userId" :name="viewing.name" @back="viewing = null" @saved="saved(viewing.name)" />
         <template v-else-if="queue">
           <div class="lim-row lim-gap">
-            <label class="el-label">Tanggal wawancara ulang<input v-model="date" class="el-input" type="date"></label>
+            <UiField id="lim-tanggal" v-slot="{ attrs }" label="Tanggal wawancara ulang">
+              <input v-bind="attrs" v-model="date" class="el-input" type="date">
+            </UiField>
             <UiButton v-if="pending.length" variant="tonal" size="sm" :disabled="busy" @click="schedule(pending.map((r) => r.userId), date)">Jadwalkan {{ pending.length }} yang sudah waktunya</UiButton>
           </div>
           <UiDataTable class="lim-gap" :columns="QUEUE_COLS" :rows="queue.map(asRow)" row-key="userId" caption="Antrean wawancara ulang" caption-hidden empty-text="Belum ada karyawan dengan skor post dari Learning Delivery.">
             <template #cell-name="{ row }"><b>{{ Q(row).name }}</b></template>
             <template #cell-competencies="{ row }">{{ Q(row).competencies.map((c) => c.name).join(', ') }}</template>
             <template #cell-status="{ row }">
-              <UiStatus :tone="QUEUE_STATUS[Q(row).status].tone">{{ QUEUE_STATUS[Q(row).status].text }}</UiStatus>
+              <UiChip :tone="QUEUE_STATUS[Q(row).status].tone">{{ QUEUE_STATUS[Q(row).status].text }}</UiChip>
               <div v-if="Q(row).window" class="el-muted lim-small">{{ WINDOW[Q(row).window!] }}</div>
               <div v-if="Q(row).score !== null" class="el-muted lim-small">Skor {{ Q(row).score }}</div>
             </template>

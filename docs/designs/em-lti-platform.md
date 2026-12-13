@@ -168,3 +168,21 @@ Semua selesai di PR EM-LTI. Smoke lokal ujung ke ujung (API + em-sim + proxy) lu
 | S1 | Launch dan efek rencana tanpa gate TNA; exp assertion 10 menit | Diperbaiki: gate `tna` pada launch dan efek rencana; exp ≤ 5 menit |
 | S2 | Rename `userId` → `actorId` di adapter penugasan; `require` di dalam handler | Diperbaiki |
 | S3 | Kunci HMAC context memakai `EWI_JWT_SECRET`; prefix env `ELGOS_`/`LTI_` | Ditunda: perlu keputusan Andrian (rotasi kunci, penamaan env) |
+
+## 13. Aktivasi EliteMentor sungguhan (regresi 8 Des T-03)
+
+Keputusan user 8 Des: UAT 11 Des dan pilot 16–31 Des memakai integrasi EliteMentor, bukan jalur "Buat rencana" + unduh daftar gap. Semua langkah di etavm2 (staging lalu prod); etavm1 tidak dipakai.
+
+Endpoint platform ELGOS dilayani dari `APP_BASE_URL` (`modules/lti/index.js`); `LTI_ISSUER` bawaannya sama dengan `APP_BASE_URL` dan harus persis sama dengan issuer yang disimpan EliteMentor.
+
+| # | Pemilik | Langkah | Cek selesai |
+| --- | --- | --- | --- |
+| 1 | infra (etavm2) | Isi `.env` staging dan prod: `ELGOS_LTI_PRIVATE_KEY` (RSA 2048, satu per lingkungan, disimpan sebagai satu baris base64: `openssl genrsa 2048 \| base64 -w0`; `keys.js` menerima base64 atau PEM dengan `\n`) dan `LTI_ISSUER` = `APP_BASE_URL` lingkungan itu. Lalu buat ulang kontainer (`docker compose -p <proyek> up -d api`), karena `env_file` hanya dibaca saat kontainer dibuat. Tanpa kunci, rute LTI menjawab 503 `LTI_NOT_CONFIGURED`. Mengganti kunci memutus peluncuran sampai cache JWKS EliteMentor diperbarui. | `curl -s <APP_BASE_URL>/api/lti/jwks` berisi satu kunci RSA ber-`kid`, bukan 503. |
+| 2 | infra bersama Admin ETA (butuh shell etavm2) | Tentukan client_id dan deployment_id baru per lingkungan (ELGOS sebagai platform yang menerbitkannya), lalu `docker compose -p <elgos-staging\|elgos-prod> exec api docker-entrypoint.sh node scripts/register-lti-tool.js --tenant <slug> --client-id <id> --deployment-id <id> --login-url <APP_URL EM>/lti/login --launch-url <APP_URL EM>/lti/launch --jwks-url <APP_URL EM>/lti/keys --aktifkan-flag`. Entrypoint merakit `DATABASE_URL`. Skrip berjalan dalam satu transaksi, idempoten, wajib https di luar development/test, menolak client_id milik tenant lain, menonaktifkan tool aktif lain di tenant (mis. simulator dari `seed:lti-demo`), dan mencatat audit `lti_tool` + `feature_flag`. Resource link lama yang menunjuk tool simulator tidak dipindah: tugaskan ulang dari Rencana belajar. Kirim ke tim EliteMentor: client_id, deployment_id, `LTI_ISSUER`, `APP_BASE_URL`. | `SELECT name, client_id, status FROM lti_tools WHERE tenant_id = …` tepat satu baris `active`; `SELECT enabled FROM feature_flags WHERE key = 'em.lti' AND tenant_id = …` = true. |
+| 3 | tim EliteMentor | Jalankan `scripts/register-elgos-platform.js` EliteMentor (runbook `docs/elgos-lti-runbook.md` di `elitery/lti-dashboard-backend`) dengan nilai langkah 2; `--elgos-base` harus persis `APP_BASE_URL` ELGOS (aud token = `<APP_BASE_URL>/api/lti/token`). Skrip itu juga membuat Program per tenant; kursus dibaca dari klaim custom `course_code`. Uji dengan `--apply --check-token`. | `--check-token` berhasil mengambil token AGS ber-scope score. |
+| 4 | tim EliteMentor | Deploy EliteMentor dengan pengiriman AGS (`elitery/lti-dashboard-backend` PR #3, `lti-dashboard-vue` PR #3): online = Started/InProgress + `progressPct`, semua modul selesai = Completed/FullyGraded; offline = check-in Started, kuis pertama = Completed/FullyGraded. Sesuai kontrak §3 dan `modules/lti/domain.js`. | Satu skor AGS dari EliteMentor muncul di ELGOS. |
+| 5 | QA | Uji INT-06 (Tugaskan di EliteMentor), KY-04..06 (belajar, ujian offline) di staging dengan EliteMentor sungguhan. | Peluncuran karyawan dari Rencana belajar membuka course EliteMentor. |
+
+**Go/no-go:** langkah 1–5 lulus di staging paling lambat 10 Des 17.00 WIB untuk UAT 11 Des. **Jalur mundur** bila belum lulus: matikan `em.lti` di konsol platform, set tool ke `disabled` (`UPDATE lti_tools SET status = 'disabled', updated_at = now() WHERE tenant_id = (SELECT id FROM tenants WHERE slug = '<slug>');` lewat `docker compose -p <proyek> exec db psql`), dan UAT/pilot memakai jalur "Buat rencana" + unduh daftar gap (perilaku tanpa flag).
+
+Langkah 3 dan 4 ada di repo EliteMentor (basis dev-2.3.1), dikerjakan thread terpisah.

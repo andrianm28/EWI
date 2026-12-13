@@ -6,7 +6,7 @@ export const VIEW_LABEL: Record<ViewKey, string> = {
   hr: 'HR / L&D',
   atasan: 'Atasan',
   karyawan: 'Karyawan',
-  admin: 'Admin Tenant',
+  admin: 'Admin',
   super: 'Super Admin',
 }
 

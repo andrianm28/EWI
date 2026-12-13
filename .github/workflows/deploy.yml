@@ -7,6 +7,13 @@ name: Deploy staging/prod
 #                       sama dengan staging). Prod lewat GitHub environment `prod` (penyetuju wajib).
 # Pengaman (PK-10, PD-6/PD-11 opsi A): deploy hanya dari branch main; SHA yang dipromosikan harus
 # commit di main; environment prod hanya menerima main + penyetuju. Alur: docs/infra/alur-rilis.md.
+# Gerbang rilis (keputusan user 10 Des, tests/regresi/README.md):
+#   staging = CI penuh termasuk suite regresi (job ci / regresi) lulus untuk SHA ini, lalu cek baca-saja ke staging;
+#   staging lewat Run workflow + image_tag = SHA itu pernah lulus ci / regresi di run push ke main;
+#   prod    = SHA yang sama sudah lulus deploy staging lewat push ke main (ci / regresi + deploy + cek-lingkungan),
+#             ditambah bukti UAT (input uat_bukti) yang diperiksa penyetuju environment prod;
+#   rollback prod = promosi SHA lama yang dulu sudah lulus gerbang yang sama (run lamanya tetap tercatat).
+# Gerbang memeriksa SHA, belum digest image: workflow lain ber-packages:write bisa menimpa tag (tindak lanjut).
 # Deploy jalan di runner self-hosted etavm2 (label etavm2,elgos; koneksi keluar saja) lewat
 # deploy/vps/deploy.sh: backup DB -> migrasi -> ganti container -> health check, gagal = rollback.
 # Detail dan setup VM: docs/infra/vps-etavm2.md.
@@ -28,6 +35,10 @@ on:
         description: Seed data demo (hanya staging; mereset data demo)
         type: boolean
         default: false
+      uat_bukti:
+        description: Tautan https bukti UAT di staging untuk SHA ini, dokumen menyebut SHA (wajib untuk prod)
+        required: false
+        default: ''
 
 concurrency:
   group: deploy-${{ inputs.environment || 'staging' }}
@@ -36,6 +47,7 @@ concurrency:
 permissions:
   contents: read
   packages: write
+  actions: read   # guard prod membaca hasil run staging untuk SHA yang sama
 
 env:
   REGISTRY: ghcr.io
@@ -66,6 +78,26 @@ jobs:
           [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::image_tag harus SHA commit lengkap (40 karakter)"; exit 1; }
           git merge-base --is-ancestor "$TAG" origin/main \
             || { echo "::error::$TAG bukan commit di main; image dari branch lain tidak boleh dipromosikan."; exit 1; }
+      - name: "Gerbang staging: SHA yang dipilih sudah lulus suite regresi"
+        if: inputs.image_tag != '' && inputs.environment != 'prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.image_tag }}
+        run: tests/regresi/gerbang-sha.sh staging "$TAG"
+      - name: "Gerbang prod: regresi + deploy staging + cek baca-saja lulus untuk SHA yang sama"
+        if: inputs.environment == 'prod'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.image_tag }}
+        run: tests/regresi/gerbang-sha.sh prod "$TAG"
+      - name: "Gerbang prod: bukti UAT"
+        if: inputs.environment == 'prod'
+        env:
+          BUKTI: ${{ inputs.uat_bukti }}
+          TAG: ${{ inputs.image_tag }}
+        run: |
+          [[ "$BUKTI" =~ ^https://[^[:space:]]+$ ]] || { echo "::error::Deploy prod wajib mengisi uat_bukti (tautan https bukti UAT di staging untuk $TAG)."; exit 1; }
+          { echo "### Gerbang UAT prod"; echo ""; echo "- SHA: \`$TAG\`"; echo "- Bukti UAT: $BUKTI"; echo "- Penyetuju environment \`prod\` memeriksa bukti ini sebelum menyetujui deploy."; } >> "$GITHUB_STEP_SUMMARY"
 
   ci:
     needs: guard
@@ -130,3 +162,20 @@ jobs:
       - name: Logout GHCR
         if: always()
         run: docker logout "$REGISTRY"
+
+  cek-lingkungan:
+    # Cek baca-saja setelah deploy (GET publik, tanpa login, tanpa menulis data asli). Gagal = run merah, dan SHA ini
+    # tidak bisa dipromosikan ke prod (gerbang-sha.sh prod mensyaratkan job ini lulus di run staging).
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.image_tag || github.sha }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Cek baca-saja
+        env:
+          LTI_WAJIB: ${{ vars.LTI_WAJIB || 'false' }}
+        run: node tests/regresi/cek-lingkungan.mjs "${{ (inputs.environment == 'prod' && 'https://elgos.eliteacademy.id') || 'https://stg-elgos.eliteacademy.id' }}"

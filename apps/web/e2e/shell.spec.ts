@@ -21,7 +21,7 @@ async function loginAs(page: Page, o: Opts = {}) {
   await page.route('**/api/me/access', (r) => r.fulfill({ json: { submodules: SUBMODULES, ...(o.products === null ? {} : { products: o.products ?? ['full_suite'] }), flags: { ...FLAGS, ...o.flags } } }))
   await page.route(/\/api\/(dna|tna)\//, (r) => r.fulfill({ json: { data: [] } }))
   await page.goto('/login')
-  await page.getByLabel('Organisasi').fill('demo')
+  await page.getByLabel('Kode perusahaan').fill('demo')
   await page.getByLabel('Email').fill(user.email)
   await page.getByLabel('Kata sandi').fill(`pw-${Date.now()}`)
   await page.getByRole('button', { name: 'Masuk' }).click()
@@ -182,7 +182,7 @@ test('meta.entitlement: gagal-tertutup bila /me/access tidak mengirim products',
 
 test('Admin Tenant yang juga HR: tetap melihat DNA/TNA lama selama layar Pengguna (B11) belum ada', async ({ page }) => {
   await loginAs(page, { role: 'tenant_admin', roles: ['tenant_admin', 'hr_admin'] })
-  await expect(page.getByTestId('identitas')).toContainText('Admin Tenant')
+  await expect(page.getByTestId('identitas')).toContainText('Admin')
   await expect(nav(page).getByRole('link')).toHaveText(['Beranda', 'Developmental Needs', 'Training Needs'])
 })
 

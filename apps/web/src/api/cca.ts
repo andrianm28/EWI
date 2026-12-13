@@ -80,10 +80,12 @@ export type LeaderRow = {
   status: AssignmentStatus; dueDate: string | null; teamTotal: number; teamAssigned: number; teamDone: number
 }
 export type TeamRow = { userId: string; name: string; jobRoleName: string | null; status: AssignmentStatus }
-export type Assignments =
+// questionCount: jumlah pertanyaan inti wawancara (P-C AIV-5), sama untuk ketiga peran
+export type Assignments = { questionCount?: number } & (
   | { role: 'hr'; mine: Mine; kpis: { leadersEligible: number; leadersAssigned: number; leadersCompleted: number; employeesAssigned: number; employeesCompleted: number }; leaders: LeaderRow[] }
   | { role: 'leader'; mine: Mine; canAssign: boolean; team: TeamRow[] }
   | { role: 'employee'; mine: Mine }
+)
 export interface AssignResult { tier: string; assigned: (Assignment & { assigneeId: string })[]; skipped: string[]; rejected: string[] }
 
 // --- B10 tahap 2: sesi wawancara peserta dan sintesis HR (spek bagian 11.4) ---
@@ -150,11 +152,16 @@ export const THEME_LABEL: Record<ThemeKey, string> = {
   support: 'Dukungan',
 }
 
+/** Gap persyaratan bernada merah (bar tabel CC-5 dan KPI Detail gap): gap 20 atau lebih. */
+export const GAP_CRITICAL = 20
+
 export const CLASS_LABEL: Record<Classification, string> = {
   dalam_batas: 'Dalam batas',
   perlu_ditinjau: 'Perlu ditinjau HR',
   belum_diukur: 'Belum diukur',
 }
+/** Nada chip klasifikasi (tabel CC dan Detail gap persyaratan). */
+export const CLASS_TONE: Record<Classification, 'review' | 'success' | 'neutral'> = { perlu_ditinjau: 'review', dalam_batas: 'success', belum_diukur: 'neutral' }
 export const STATUS_LABEL: Record<AssignmentStatus, string> = {
   none: 'Belum ditugaskan',
   assigned: 'Ditugaskan',
