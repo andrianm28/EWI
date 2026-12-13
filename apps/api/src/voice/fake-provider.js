@@ -12,7 +12,7 @@ function createFakeVoiceProvider({ config = {} } = {}) {
   return {
     name: 'fake',
     model: config.model || 'fake-live',
-    location: config.location || 'lokal',
+    locations: config.locations || ['lokal'],
     async openSession() {
       const s = new EventEmitter();
       let closed = false;
@@ -61,7 +61,8 @@ function createFakeVoiceProvider({ config = {} } = {}) {
         },
       });
       s.on('error', () => {});
-      later(() => s.emit('ready'));
+      const location = (config.locations || ['lokal'])[0];
+      later(() => { s.emit('attempt', { location }); s.emit('ready', { location }); });
       return s;
     },
   };

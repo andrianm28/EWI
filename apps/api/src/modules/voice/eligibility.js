@@ -3,6 +3,7 @@
 const { ROLES } = require('../../core/rbac');
 const { FLAGS } = require('../../core/flags');
 const { submoduleActive } = require('../../core/entitlement/guard');
+const { hasValidVoiceConsent } = require('../../core/consent');
 
 class VoiceError extends Error {
   constructor(code, message, status, closeCode) { super(message); Object.assign(this, { code, status, closeCode }); }
@@ -34,6 +35,8 @@ function createVoiceEligibility({ stores, flags, entitlements, sessions, policy,
     if (!s || s.submodule !== 'tna' || s.intervieweeId !== claims.id) throw invalid('Sesi wawancara tidak ditemukan');
     if (s.status !== 'in_progress' || s.consentWithdrawnAt || s.summaryAt || s.aiDoneAt) throw invalid();
     if (!s.voiceConsentAt || s.mode !== 'voice') throw invalid('Persetujuan suara belum diberikan atau sesi di mode ketik');
+    // B19b: teks persetujuan berubah (mis. v0.2 hanya Mumbai, kini ada cadangan AS): sesi lama berhenti di pemeriksaan berikutnya
+    if (!hasValidVoiceConsent('tna', s)) throw invalid('Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.');
     if (epoch !== undefined && s.voiceEpoch !== epoch) throw invalid('Wawancara suara dibuka di tab atau perangkat lain');
     if (voiceTimeOver(s, timeLimitMs(s))) throw invalid('Batas waktu wawancara suara sudah habis. Lanjutkan dengan mengetik.');
     return s;

@@ -10,7 +10,7 @@ const settle = async () => { await flush(); await new Promise((r) => setTimeout(
 function scriptedProvider({ failOpen = false } = {}) {
   const ups = [];
   return {
-    name: 'tiruan', model: 'm', location: 'loc', ups,
+    name: 'tiruan', model: 'm', locations: ['loc'], ups,
     async openSession(opts) {
       if (failOpen) throw Object.assign(new Error('x'), { code: 'VOICE_AUTH_FAILED' });
       const up = new EventEmitter();
@@ -416,5 +416,56 @@ describe('VoiceSession (B19)', () => {
     await flush();
     expect(out.find((m) => m.type === 'error')).toMatchObject({ code: 'FEATURE_DISABLED' });
     expect(closes).toEqual([4403]);
+  });
+
+  describe('B19b: lokasi', () => {
+    test('handle disimpan bersama lokasi penerbitnya dan dipakai saat sambung ulang', async () => {
+      const { vs, provider } = setup();
+      await vs.start();
+      provider.ups[0].emit('attempt', { location: 'us-central1' });
+      provider.ups[0].emit('ready', { location: 'us-central1' });
+      provider.ups[0].emit('resumption', { handle: 'H1', location: 'us-central1' });
+      provider.ups[0].emit('goAway', { timeLeft: '60s' });
+      await flush();
+      expect(provider.ups[1].opts).toMatchObject({ resumptionHandle: 'H1', location: 'us-central1' });
+    });
+
+    test('sambungan baru tanpa handle tidak membawa lokasi (penyedia memakai daftar penuh)', async () => {
+      const { vs, provider } = setup();
+      await vs.start();
+      expect(provider.ups[0].opts.location).toBeUndefined();
+    });
+
+    test('ringkasan memuat lokasi yang menerima setup dan yang melayani, berurutan tanpa duplikat', async () => {
+      const { vs, provider } = setup();
+      await vs.start();
+      const up = provider.ups[0];
+      up.emit('attempt', { location: 'asia-south1' });
+      up.emit('attempt', { location: 'us-central1' });
+      up.emit('ready', { location: 'us-central1' });
+      up.emit('resumption', { handle: 'H1', location: 'us-central1' });
+      up.emit('goAway', { timeLeft: '60s' });
+      await flush();
+      provider.ups[1].emit('attempt', { location: 'us-central1' });
+      provider.ups[1].emit('ready', { location: 'us-central1' });
+      await flush();
+      expect(vs.summary()).toMatchObject({ locationsContacted: ['asia-south1', 'us-central1'], locationsServed: ['us-central1'] });
+    });
+ 
+    test('sambung ulang dengan handle ditolak (mis. 429 di lokasi handle): handle dibuang, satu sambungan baru dengan transkrip', async () => {
+      const { vs, out, provider } = setup();
+      await vs.start();
+      provider.ups[0].emit('ready', { location: 'asia-south1' });
+      provider.ups[0].emit('resumption', { handle: 'H1', location: 'asia-south1' });
+      provider.ups[0].emit('goAway', { timeLeft: '1s' });
+      await flush();
+      expect(provider.ups[1].opts).toMatchObject({ resumptionHandle: 'H1', location: 'asia-south1' });
+      provider.ups[1].emit('error', { code: 'VOICE_UPSTREAM_REJECTED', status: 429 });
+      await settle();
+      expect(provider.ups).toHaveLength(3);
+      expect(provider.ups[2].opts.resumptionHandle).toBeFalsy();
+      expect(provider.ups[2].opts.location).toBeUndefined();
+      expect(out.find((m) => m.type === 'error')).toBeUndefined();
+    });
   });
 });

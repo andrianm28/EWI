@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Persetujuan wawancara TNA (PM-9, teks legal v1.0) dengan perilaku mockup: tombol selalu aktif, tanpa centang muncul ringkasan galat.
-// B19: bila suara tersedia, fieldset "Cara menjawab" (Ketik bawaan / Suara) dengan persetujuan suara terpisah (v0.2, draf).
+// B19: bila suara tersedia, fieldset "Cara menjawab" (Ketik bawaan / Suara) dengan persetujuan suara terpisah (v0.3 draf, B19b: Mumbai atau cadangan AS).
 import { ref } from 'vue'
 import { UiButton, UiErrorSummary } from '@/ui'
 import type { AgreePayload, Mode } from './api'
@@ -77,14 +77,14 @@ async function next() {
           <label class="el-check"><input id="iv-mode-voice" v-model="mode" type="radio" name="iv-mode" value="voice"><span>Suara</span></label>
         </div>
         <template v-if="mode === 'voice'">
-          <p>
+          <p id="iv-voice-consent-text">
             Dengan suara, AI bertanya dengan suara dan Anda menjawab lewat mikrofon. Selama wawancara suara, suara dan percakapan
-            Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India, bukan oleh Claude di Singapura seperti
-            wawancara ketik. <strong>ELGOS tidak menyimpan rekaman suara</strong>, hanya teks percakapannya, yang disimpan
+            Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India, atau, bila wilayah itu sedang tidak
+            tersedia, wilayah Amerika Serikat, bukan oleh Claude di Singapura seperti wawancara ketik. <strong>ELGOS tidak menyimpan rekaman suara</strong>, hanya teks percakapannya, yang disimpan
             terenkripsi. Anda bisa pindah ke mengetik kapan saja.
           </p>
           <label class="el-check">
-            <input id="iv-voice-consent" v-model="voiceAgreed" type="checkbox" data-testid="voice-consent-check">
+            <input id="iv-voice-consent" v-model="voiceAgreed" type="checkbox" aria-describedby="iv-voice-consent-text" data-testid="voice-consent-check">
             <span>Saya setuju suara saya diproses seperti dijelaskan di atas.</span>
           </label>
           <p class="el-muted iv-small">{{ voiceVersion }}</p>

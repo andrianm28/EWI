@@ -32,7 +32,7 @@ async function main() {
   const server = app.listen(config.port, () => console.log(`ewi-api listening on :${config.port}`));
   // B19: upgrade WS /api/voice/sessions/:id/stream (gateway suara). Penyedia suara tanpa kunci di log.
   app.locals.voice.attach(server);
-  console.log(`Suara: ${app.locals.voice.provider.name}${app.locals.voice.provider.location ? ` (${app.locals.voice.provider.model}, ${app.locals.voice.provider.location})` : ''}`);
+  console.log(`Suara: ${app.locals.voice.provider.name}${app.locals.voice.provider.locations.length ? ` (${app.locals.voice.provider.model}, ${app.locals.voice.provider.locations.join(' lalu ')})` : ''}`);
   // B19 4.3: SIGTERM menyimpan giliran suara yang terbuka dan mencatat biaya sebelum proses berhenti.
   process.once('SIGTERM', () => {
     app.locals.voice.shutdown().catch(() => {}).finally(() => server.close(() => process.exit(0)));
