@@ -233,4 +233,41 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       expect((await request(app()).get(`/api/tna/review/catalog?${gapQuery('asing')}`).set(as('hr'))).status).toBe(404);
     });
   });
+
+  describe('PATCH rencana dengan catalogItemId', () => {
+    const plan = async (key) => (await request(app()).post(`/api/tna/findings/${await finding(key)}/plan`).set(as('hr')).send({})).body.data.id;
+    const patch = (id, body, who = 'hr') => request(app()).patch(`/api/tna/plan-items/${id}`).set(as(who)).send(body);
+
+    it('course diambil dari katalog di server, bukan dari isian klien', async () => {
+      await setFlag('tna.catalog_fallback', true);
+      const id = await plan('tanpaModul');
+      const res = await patch(id, { catalogItemId: ci.alpha });
+      expect(res.status).toBe(200);
+      const saved = await stores.tna.getPlanItem(tenant.id, id);
+      expect(saved).toMatchObject({ catalogSource: 'elitementor', catalogItemRef: 'ALP-1', catalogItemTitle: 'Alpha umum' });
+      const audit = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.plan_item' ORDER BY id DESC LIMIT 1`, { replacements: { t: tenant.id }, type: 'SELECT' });
+      expect(audit[0].meta.changed).toMatchObject({ catalogItemId: ci.alpha });
+    });
+
+    it('course tenant lain, nonaktif, atau sumber yang tidak bisa ditugaskan -> 400 COURSE_NOT_FOUND', async () => {
+      const id = await plan('tanpaModul');
+      for (const bad of [ci.asing, ci.mati, ci.moodle, '00000000-0000-4000-8000-000000000000']) {
+        const res = await patch(id, { catalogItemId: bad });
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('COURSE_NOT_FOUND');
+      }
+      expect((await patch(id, { catalogItemId: 'bukan-uuid' })).status).toBe(400);
+      expect((await patch(id, { catalogItemId: ci.alpha, catalogItemRef: 'LAIN' })).status).toBe(400);
+      expect((await stores.tna.getPlanItem(tenant.id, id)).catalogItemRef).toBeNull();
+    });
+
+    it('rencana yang sudah punya course tidak ditimpa -> 409 COURSE_ALREADY_SET', async () => {
+      const id = await plan('tanpaModul');
+      expect((await patch(id, { catalogItemId: ci.alpha })).status).toBe(200);
+      const res = await patch(id, { catalogItemId: ci.sdBasic });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('COURSE_ALREADY_SET');
+      expect((await stores.tna.getPlanItem(tenant.id, id)).catalogItemRef).toBe('ALP-1');
+    });
+  });
 });
