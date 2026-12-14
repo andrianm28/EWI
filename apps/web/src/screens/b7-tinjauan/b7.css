@@ -20,3 +20,6 @@
 .b7-explain { margin: 8px 0 12px; }
 .b7-queue { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
 .b7-form { display: grid; gap: 8px; max-width: 560px; margin-top: 12px; }
+/* PK-U6: baris pemilih karyawan */
+.b7-person { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; }
+.b7-person__field { min-width: 240px; max-width: 420px; flex: 1 1 280px; }

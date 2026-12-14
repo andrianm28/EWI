@@ -47,6 +47,9 @@ const FLAGS = Object.freeze({
   // B7 (19 Nov): tinjauan HR versi mockup Pak Eji: klasifikasi tiga tombol, solusi pelatihan, penugasan, ekspor gap,
   // dan serah temuan ke Improvement Needs
   TNA_REVIEW_WORKSPACE: 'tna.review_workspace',
+  // PK-U6 (UAT 11 Des U-17): layar tinjauan HR dipecah per karyawan (pemilih karyawan, solusi per orang). Hanya web;
+  // butuh tna.review_workspace (docs/designs/pk-u6-tinjauan-per-karyawan.md)
+  TNA_REVIEW_PER_EMPLOYEE: 'tna.review_per_employee',
   // B8 (19 Nov): beranda karyawan (Hasil saya, Rencana belajar)
   LEARNER_HOME: 'learner.home',
   // B17 (19 Nov): Asisten ELGOS, jawaban dari data yang boleh dilihat peran penanya

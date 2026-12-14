@@ -118,7 +118,7 @@ Web tidak punya vitest; semua lewat e2e `apps/web/e2e/b7-tinjauan-per-karyawan.s
 Tahap 1 (flag dan logika murni)
 - [ ] `apps/api/src/core/flags/index.js`: `TNA_REVIEW_PER_EMPLOYEE: 'tna.review_per_employee'`.
 - [ ] `apps/web/src/screens/b7-tinjauan/per-karyawan.ts` (fungsi murni, tanpa Vue):
-  - `scope(items, solutions, userId | null)` → temuan dan solusi orang itu (`null` = semua);
+  - `scope(items, solutions, userId)` → temuan dan solusi orang itu (`semua` = seluruh gap, '' = tidak ada);
   - `cardState(scoped, delivery, inaEnabled)` → `{ trainingPending, improvementPending }` (dipakai kartu dan status);
   - `people(items, solutions)` → `[{ userId, label }]` urut, nama kembar berakhiran;
   - `statusOf(...)`, `statusLabel(...)`, `initialPerson(...)`, `nextPerson(...)`.

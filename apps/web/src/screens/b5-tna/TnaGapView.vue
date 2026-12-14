@@ -30,6 +30,9 @@ const assignOn = computed(() => session.hasFlag('tna.interview_assignment'))
 const reviewTo = computed(() => (routeOpen('review', session.activeView)
   ? { name: 'review', query: { ...(ref_.value as unknown as Record<string, string>), tab: backTab.value } }
   : { name: 'tna-review' }))
+// PK-U6: tautan "Tinjau" per karyawan (wawancara selesai) bila tinjauan per gap terbuka dan flag per karyawan menyala
+const perEmployeeOn = computed(() => routeOpen('review', session.activeView) && session.hasFlag('tna.review_per_employee'))
+const reviewPersonTo = (e: DetailEmployee) => ({ name: 'review', query: { ...(ref_.value as unknown as Record<string, string>), tab: backTab.value, userId: e.id } })
 
 const d = ref<GapDetail | null>(null)
 const error = ref('')
@@ -203,6 +206,7 @@ const cols: UiColumn[] = [
         <template #cell-value="{ row }">{{ valueText(row) }}</template>
         <template #cell-session="{ row }">{{ sessionText(row) }}</template>
         <template #cell-aksi="{ row }">
+          <RouterLink v-if="isHr && perEmployeeOn && row.session?.status === 'completed'" :to="reviewPersonTo(row)" class="tna-link" :aria-label="`Tinjau ${row.name ?? ''}`">Tinjau</RouterLink>
           <UiButton v-if="assignOn && canCancel(row)" variant="text" size="sm" :disabled="busy" :aria-label="`Batalkan penugasan ${row.name ?? ''}`" @click="cancel(row)">Batalkan</UiButton>
         </template>
       </UiDataTable>
