@@ -2,7 +2,7 @@
 // Tinjauan temuan AI per gap (mockup Pak Eji, layar `review`). HR mengklasifikasi temuan AI satu gap lalu menjalankan
 // solusinya. Spek: docs/designs/paritas-mockup/b7-tinjauan-web.md; kontrak API: docs/designs/b7-tinjauan-hr.md.
 // Tanpa transkrip dan tanpa rincian temuan (PO-6 A); hanya HR (spek B7, RV-3 menunggu keputusan).
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
@@ -33,7 +33,7 @@ const handedCount = ref<number | null>(null)
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback)
 
-// P9 CD-12: pindah gap (watch fullPath) saat respons gap sebelumnya belum tiba; respons lama dibuang (pola listSeq LibraryView)
+// P9 CD-12: pindah gap (watch kunci gap) saat respons gap sebelumnya belum tiba; respons lama dibuang (pola listSeq LibraryView)
 let loadSeq = 0
 /** Muat ulang temuan dan solusi gap ini. Temuan yang ditolak tidak diklasifikasi lagi (menolak dan riwayatnya di antrean lama). */
 async function refresh(query: ReviewGapQuery, seq = loadSeq) {
@@ -55,6 +55,8 @@ async function load() {
 /** Tulis sudah berhasil, hanya muat ulang yang gagal: jangan laporkan sebagai gagal menyimpan. */
 const savedButStale = (what: string) => ({ message: `${what}, tetapi data tidak bisa dimuat ulang.` })
 onMounted(load)
+// review diff PK-U6: respons yang tiba setelah HR meninggalkan layar dibuang (tidak menulis userId ke URL halaman lain)
+onUnmounted(() => { loadSeq += 1 })
 // PK-U6: hanya kunci gap yang memuat ulang; `userId` (pemilih karyawan) dan `tab` tidak (spek 4.2)
 const gapKey = computed(() => JSON.stringify(gapRef.value))
 watch(gapKey, () => { errors.value = []; handedCount.value = null; selected.value = null; load() })
@@ -70,7 +72,7 @@ const activeUser = computed(() => (perEmployee.value ? (selected.value ?? '') : 
 const scoped = computed(() => scope(items.value, solutions.value, activeUser.value))
 const next = computed(() => nextPerson(personList.value, statuses.value, selected.value))
 const personLabel = (id: string | null) => personList.value.find((p) => p.userId === id)?.label ?? ''
-const optionText = (id: string) => `${personLabel(id)} · ${statusLabel(statuses.value.get(id)!)}`
+const optionText = (id: string) => `${personLabel(id)} · ${statusLabel(statuses.value.get(id) ?? { kind: 'done' })}`
 const announce = ref('')
 const selectEl = ref<HTMLSelectElement | null>(null)
 const nextBtn = ref<{ $el: HTMLElement } | null>(null)
@@ -81,7 +83,7 @@ function resolveSelection() {
   const keep = selected.value && (selected.value === ALL || personList.value.some((p) => p.userId === selected.value)) ? selected.value : null
   const pick = keep ?? initialPerson(personList.value, statuses.value, q)
   selected.value = pick
-  if (pick && pick !== q) router.replace({ query: { ...route.query, userId: pick } })
+  if (pick && pick !== q && route.name === 'review') router.replace({ query: { ...route.query, userId: pick } })
 }
 function choose(id: string) {
   if (solutionBlocked.value || id === selected.value) return
@@ -98,8 +100,9 @@ async function goNext() {
 }
 /** Solusi selesai tanpa galat: umumkan status orang itu dan pindahkan fokus (tombol solusi diganti catatan). */
 async function afterSolution(uid: string) {
-  if (!perEmployee.value || !uid || uid === ALL || errors.value.length) return
-  announce.value = `${personLabel(uid)} · ${statusLabel(statuses.value.get(uid) ?? { kind: 'done' })}. ${doneCount.value}/${personList.value.length} selesai.`
+  if (!perEmployee.value || !uid || errors.value.length) return
+  const who = uid === ALL ? 'Semua karyawan' : `${personLabel(uid)} · ${statusLabel(statuses.value.get(uid) ?? { kind: 'done' })}`
+  announce.value = `${who}. ${doneCount.value}/${personList.value.length} selesai.`
   await nextTick()
   if (next.value) nextBtn.value?.$el.focus(); else selectEl.value?.focus()
 }
@@ -298,7 +301,7 @@ async function handoff() {
     <p class="b7-sub">{{ gapLabel ? `${gapLabel}. ` : '' }}HR memastikan klasifikasi sebelum solusi dijalankan; AI tidak memutuskan sendiri.</p>
     <UiErrorSummary :errors="errors" />
     <!-- PK-U6: pemilih karyawan (spek 4.2); hanya status (polite), bukan galat -->
-    <p class="el-sr-only" role="status" data-testid="b7-pengumuman">{{ announce }}</p>
+    <p v-if="perEmployee" class="el-sr-only" role="status" data-testid="b7-pengumuman">{{ announce }}</p>
     <div v-if="perEmployee && personList.length && solutions" class="b7-person">
       <UiField id="b7-karyawan" label="Karyawan" v-slot="{ attrs }" class="b7-person__field">
         <select

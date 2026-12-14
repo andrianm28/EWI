@@ -28,7 +28,7 @@ Di luar cakupan:
 
 ## 3. Flag
 
-Flag baru `tna.review_per_employee` (`FLAGS.TNA_REVIEW_PER_EMPLOYEE`), default mati (CLAUDE.md aturan 3). Hanya berlaku di layar yang sudah di balik `tna.review_workspace` (B7). Mati = layar `review` persis seperti sekarang (`b7-tinjauan.spec.ts` tetap lulus tanpa diubah). Flag hanya dibaca web (`session.hasFlag`); API tidak berubah, jadi tidak ada `requireFlag` baru.
+Flag baru `tna.review_per_employee` (`FLAGS.TNA_REVIEW_PER_EMPLOYEE`), default mati (CLAUDE.md aturan 3). Hanya berlaku di layar yang sudah di balik `tna.review_workspace` (B7). Mati = layar `review` persis seperti sekarang (`b7-tinjauan.spec.ts` tetap lulus tanpa diubah). Flag hanya dibaca web (`session.hasFlag`); API tidak berubah, jadi tidak ada `requireFlag` baru. Dua perubahan kecil berlaku juga saat flag mati dan sengaja diterima: pengamat rute bereaksi pada kunci gap, bukan seluruh URL (ganti `tab` tidak memuat ulang, data sama), dan respons yang tiba setelah layar ditinggalkan dibuang.
 
 Flag **tidak** dimasukkan ke `scripts/demo-flags.js`: seed itu dijalankan ulang setiap deploy staging dan oleh `seed-uat-kosong.js`, jadi flag akan menyala tanpa keputusan (preseden `b5b-gap-per-tahap.md`). E2E menyalakannya per test. Menyalakan di tenant mana pun = keputusan user (bagian 9).
 
@@ -61,9 +61,9 @@ Daftar karyawan = gabungan `userId` dari temuan bukan-ditolak dan dari daftar so
 
 **"Berikutnya"** = karyawan pertama yang belum "Selesai" sesudah karyawan terpilih menurut urutan, berputar ke awal, tidak termasuk karyawan terpilih. Dari "Semua karyawan" atau "Pilih karyawan": karyawan pertama yang belum "Selesai". Tidak ada → tombol tidak tampil.
 
-**Selama solusi atau klasifikasi berjalan**, select dan "Berikutnya" `disabled` (select native dengan `aria-disabled` tetap bisa diganti lewat keyboard; fokus saat itu ada di tombol solusi/klasifikasi, bukan di pemilih). Selain itu, saat tombol solusi diklik, aksi mengambil **salinan** daftar temuan pelatihan, temuan perbaikan, saran AI yang belum dikonfirmasi, dan modul yang tampil untuk orang terpilih, lalu hanya memproses salinan itu walau data berubah sesudah `await`.
+**Selama solusi atau klasifikasi berjalan**, select dan "Berikutnya" `disabled` (select native dengan `aria-disabled` tetap bisa diganti lewat keyboard; fokus saat itu ada di tombol solusi/klasifikasi, bukan di pemilih). Selain itu, saat tombol solusi diklik, aksi mencatat **`userId` orang terpilih** dan menurunkan semua daftarnya (saran AI yang dikonfirmasi, temuan pelatihan, temuan perbaikan, modul) dari `userId` itu, juga setelah `await`, bukan dari pemilih. Daftar diturunkan ulang (bukan disalin) karena saran AI yang baru dikonfirmasi pada klik yang sama harus ikut diproses.
 
-**Setelah solusi berhasil**: fokus pindah ke "Berikutnya" (atau ke select bila tidak ada), dan status terumumkan "{nama} · {status}. {s}/{n} selesai." Tombol solusi yang diklik diganti catatan sukses, jadi tanpa ini fokus hilang ke `<body>` sekali per karyawan.
+**Setelah solusi berhasil** (juga dengan "Semua karyawan"): fokus pindah ke "Berikutnya" (atau ke select bila tidak ada), dan status terumumkan "{nama} · {status}. {s}/{n} selesai." ("Semua karyawan. {s}/{n} selesai.") Tombol solusi yang diklik diganti catatan sukses, jadi tanpa ini fokus hilang ke `<body>` sekali per karyawan.
 
 ### 4.3 Kartu
 Ketiga kartu mockup tidak berubah bentuk, hanya isinya disaring ke karyawan terpilih (dengan "Semua karyawan": tidak disaring):
@@ -77,7 +77,7 @@ Teks baru dibatasi (riset UI ringkas 13 Des): label "Karyawan", "Semua karyawan"
 
 ### 4.4 Aksesibilitas (modern-web-guidance `accessibility`)
 - `<select>` native dengan `<label for>` lewat `UiField`.
-- Satu `role="status"` tersembunyi (polite) untuk dua pengumuman: pindah karyawan oleh HR ("Menampilkan {nama}") dan selesai solusi (4.2). Tidak diumumkan saat muat pertama.
+- Satu `role="status"` tersembunyi (polite, hanya saat flag menyala) untuk dua pengumuman: pindah karyawan oleh HR ("Menampilkan {nama}" / "Menampilkan semua karyawan") dan selesai solusi (4.2). Tidak diumumkan saat muat pertama.
 - Aturan fokus di 4.2.
 
 ### 4.5 Masuk dari detail gap
@@ -116,18 +116,19 @@ Web tidak punya vitest; semua lewat e2e `apps/web/e2e/b7-tinjauan-per-karyawan.s
 ## 8. Rencana kerja
 
 Tahap 1 (flag dan logika murni)
-- [ ] `apps/api/src/core/flags/index.js`: `TNA_REVIEW_PER_EMPLOYEE: 'tna.review_per_employee'`.
-- [ ] `apps/web/src/screens/b7-tinjauan/per-karyawan.ts` (fungsi murni, tanpa Vue):
+- [x] `apps/api/src/core/flags/index.js`: `TNA_REVIEW_PER_EMPLOYEE: 'tna.review_per_employee'`.
+- [x] `apps/web/src/screens/b7-tinjauan/per-karyawan.ts` (fungsi murni, tanpa Vue):
   - `scope(items, solutions, userId)` → temuan dan solusi orang itu (`semua` = seluruh gap, '' = tidak ada);
-  - `cardState(scoped, delivery, inaEnabled)` → `{ trainingPending, improvementPending }` (dipakai kartu dan status);
+  - `cardState(scoped, solutions)` → `{ trainingPending, improvementPending }` (dipakai status dan tombol kartu Solusi pelatihan; kartu Tindakan perbaikan memakai `pendingHandoff`/`inaEnabled` yang setara);
+  - `unconfirmedOf(items, key)` → saran AI yang belum dikonfirmasi (dipakai kartu dan `cardState`);
   - `people(items, solutions)` → `[{ userId, label }]` urut, nama kembar berakhiran;
   - `statusOf(...)`, `statusLabel(...)`, `initialPerson(...)`, `nextPerson(...)`.
 
 Tahap 2 (test merah, lalu layar)
-- [ ] `apps/web/e2e/b7-tinjauan-per-karyawan.spec.ts`: test bagian 7, dijalankan merah sebelum layar.
-- [ ] `TinjauanView.vue`: pemilih, `scope`, pengamat kunci gap, kunci saat sibuk, salinan di aksi, reset galat/catatan, fokus + pengumuman, modul fallback.
-- [ ] `b7.css`: baris pemilih.
-- [ ] `TnaGapView.vue`: tautan "Tinjau".
+- [x] `apps/web/e2e/b7-tinjauan-per-karyawan.spec.ts`: test bagian 7, dijalankan merah sebelum layar.
+- [x] `TinjauanView.vue`: pemilih, `scope`, pengamat kunci gap, kunci saat sibuk, salinan di aksi, reset galat/catatan, fokus + pengumuman, modul fallback.
+- [x] `b7.css`: baris pemilih.
+- [x] `TnaGapView.vue`: tautan "Tinjau".
 
 Titik cek: gate penuh (`npm run lint`, `npm test`, `npm run build`, `npm run e2e`).
 
@@ -177,3 +178,18 @@ Putaran 2 (persona langsung):
 | vitest tidak ada (design N4) | Perbaiki: 7 |
 | Kutipan UAT dipotong (zoom-out tahap 5 + 8) | Perbaiki: 1 dan 4.6 kutipan penuh |
 | Spek ditulis setingkat kode (zoom-out 🟢6), kunci + salinan redundan (🟢7) | Dipertahankan: spek dipakai langsung untuk implementasi; keduanya murah |
+
+Review diff (langkah 5): `mattpocock-skills:code-review` dua sumbu (Standards, Spec) + ikan mas `egm-codebase-details` (lensa implementation-readiness).
+
+| Temuan | Keputusan |
+| --- | --- |
+| `resolveSelection` yang terlambat menulis `userId` ke URL halaman lain (egm 🟡1) | Perbaiki: `onUnmounted` membuang respons, `router.replace` hanya di rute `review` |
+| Fokus hilang setelah solusi di "Semua karyawan" (egm 🟡2, Spec a2) | Perbaiki: fokus + pengumuman juga untuk semua (4.2) |
+| Spek "salinan" vs kode "catat userId" (Spec c1, egm 🟢7) | Spek diperbarui (4.2): turunkan ulang dari `userId` |
+| `cardState` beda tanda tangan; kartu perbaikan tidak memakai `cardState` (Spec a1, a3) | Spek diperbarui (8); kartu perbaikan memakai logika setara, dicek test "Improvement Needs tidak aktif" |
+| Celah test: ditahan, nama kembar, INA mati, fokus ke select, tanpa pengumuman awal, "Berikutnya" nonaktif, test 3 rapuh (egm 🟡3–6) | Perbaiki: 3 test baru + penguatan test 2, 3, 10. 409/hilang/ganti gap tetap tanpa e2e `[⏳ DITERIMA]` |
+| Perubahan saat flag mati (Spec b1, egm 🟢13) | Status tersembunyi hanya saat flag menyala; pengamat kunci gap diterima (bagian 3) |
+| `aria-label` "Tinjau " tanpa nama (egm 🟢12), komentar usang (🟢11), duplikasi query `reviewTo` (Standards 2), fixture test kembar (Standards 9), `!` vs fallback (Standards 7) | Perbaiki |
+| Bentuk pilihan `string` dengan `semua`/''/null (Standards 4), `(items, sol)` berpasangan (Standards 3), `$el.focus()` (Standards 6), nama pendek | Dipertahankan: lingkup satu layar; tipe khusus menambah kode tanpa mencegah bug yang tercatat |
+| Pemilih sebentar menampilkan orang gap lama saat ganti gap; muat ulang solusi tanpa `seq` (egm 🟢9–10, sudah ada sebelumnya) | Diterima `[⏳ DITERIMA]`: kartu kosong (`''`), tidak ada solusi yang salah orang |
+| Branch bukan `feat/ewi-ELITMEN-xxx` (Standards) | Aturan sesi: branch `claude/project-thread-b5h6wa` |
