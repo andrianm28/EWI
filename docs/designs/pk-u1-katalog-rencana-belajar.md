@@ -1,6 +1,6 @@
 # PK-U1 Katalog EliteMentor ke rencana belajar
 
-Status: draf spek (13 Des 2026). Paket PK-U1 dari rencana perbaikan UAT 11 Des
+Status: dibangun (14 Des 2026), spek disamakan dengan kode setelah review diff. Paket PK-U1 dari rencana perbaikan UAT 11 Des
 (`/mnt/project-files/elgos-eksekusi/uat-11des/rencana-perbaikan-uat-11des.html`, butir aksi #2, temuan U-18 dan AI-2).
 Flag baru: `tna.catalog_fallback` (default mati). Tanpa migrasi.
 
@@ -69,6 +69,7 @@ kompetensi gap ini paling atas, jadi modul prioritas Pareto yang sudah punya cou
 | tidak | ada / tidak | Persis seperti sekarang (regresi). |
 | ya | ada, dari rencana atau server | Seperti sekarang (blok modul + tombol utama). |
 | ya | ada, dari `chosen` | Blok modul + chip "Dipilih HR" + tombol teks "Ganti course" + tombol utama. |
+| ya | ada, tetapi ada rencana tanpa course (`needsAttach`) | Tombol utama "Buat rencana" tetap tampil walau semua temuan sudah punya rencana, supaya course terpasang (mode LMS sendiri / tanpa penugasan langsung). |
 | ya | tidak ada, belum semua temuan punya rencana | Pilihan 3.2. Tombol utama disembunyikan. |
 | ya | tidak ada, semua temuan sudah punya rencana tanpa course | Catatan "Rencana dibuat sebagai kebutuhan modul baru." + pilihan 3.2. |
 | ya | sudah terkirim semua (`allSent`) | Catatan sukses seperti sekarang. |
@@ -102,14 +103,17 @@ Teks "Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:" lalu gru
 - `<search>` + `input type="search"` berlabel "Cari course" (`autocorrect="off"`, `spellcheck="false"`), menyaring
   judul dan kode di klien.
 - `<fieldset>` + `<legend>` "Course di katalog" berisi radio. Tiap baris: judul, kode (mono), sumber (EliteMentor /
-  LMS perusahaan), dan chip kode modul Library yang tertaut. Urutan dari server (4.3).
+  Moodle; label sama dengan Konfigurasi organisasi), dan chip "Modul <kode>" untuk modul Library yang tertaut. Urutan
+  dari server (4.3). Pilihan yang tersembunyi oleh pencarian tidak bisa dipakai; membuka lagi lewat "Ganti course"
+  mencentang pilihan saat ini. Setelah "Pakai course ini", fokus pindah ke "Ganti course".
 - Gap OKR: teks bantu "Course ini dipasang ke semua rencana di gap ini yang belum punya course."
 - "Pakai course ini" (nonaktif sampai satu radio dipilih) dan "Batal". Memilih radio tidak menyimpan (guide `forms`).
 - Setelah dipakai, kartu masuk baris "dari `chosen`" di 3.1. Pilihan hanya ada di layar sampai tombol utama ditekan;
   teks bantu dialog: "Course dipasang saat Anda menekan tombol berikutnya." `[⏳ DITERIMA]`
 - Tombol utama memasang course lewat `PATCH /api/tna/plan-items/:id` dengan `catalogItemId` (4.4) untuk tiap rencana
-  tanpa course. `409 COURSE_ALREADY_SET` (diisi orang lain sementara itu) tidak dihitung galat; solusi dimuat ulang.
-  Rencana dengan `assignmentStatus` `sending` dilewati.
+  tanpa course. `409 COURSE_ALREADY_SET` (diisi orang lain sementara itu) tidak dihitung galat; rencana itu tidak
+  ditugaskan di putaran ini (course itu belum dilihat HR) dan solusi dimuat ulang. Rencana dengan `assignmentStatus`
+  `sending` dilewati. Tautan "Pesan ke vendor" nonaktif selama solusi berjalan.
 
 ## 4. API
 
@@ -124,9 +128,11 @@ EliteMentor (`409 COURSE_NOT_IN_TARGET`).
 
 ### 4.1 Pencocokan lewat modul
 
-Kontrak adapter katalog: `findForCompetency({ tenantId, competency, tier, viaModules, sources })` mengembalikan
-`[{ id, ref, title, url }]`. `memoryAdapter` mengabaikan `viaModules`. `createCatalogService.match` meneruskan
-`viaModules` dan menambah `catalogItemId` (= `id`) ke hasil bila ada.
+Kontrak: `createCatalogService.match({ tenantId, targets, competency, tier, moduleSources })`. Untuk tiap sumber,
+adapter dipanggil `findForCompetency({ tenantId, competency, tier, viaModules: moduleSources.includes(source) })` dan
+mengembalikan `[{ id?, ref, title, url }]`; `match` menambah `catalogItemId` (= `id`) bila ada. `memoryAdapter`
+mengabaikan `viaModules`. Kunci nama kompetensi satu definisi di `apps/api/src/db/competency-key.js`
+(`competencyKeySql`), dipakai juga oleh Library.
 
 Untuk tiap sumber di `targets` berurutan:
 
@@ -138,7 +144,7 @@ Untuk tiap sumber di `targets` berurutan:
    sedangkan temuan membawa kompetensi jabatan karyawannya. Urut judul course, `DISTINCT` per course. Kompetensi
    pensiun ikut dicocokkan (gapnya tetap nyata).
 
-`viaModules = flags.isEnabled(tenant, 'tna.catalog_fallback')`, dihitung di `GET /tna/review/solutions` dan
+`moduleSources = flag tna.catalog_fallback menyala ? allowedSources(conf) : []`, dihitung di `GET /tna/review/solutions` dan
 `POST /tna/findings/:id/plan`.
 
 `[⏳ DITERIMA]` `rematchNeedsModule` (impor katalog) tidak memakai jalur modul, dan menautkan modul di Library tidak
@@ -153,7 +159,8 @@ Flag menyala:
 
 - Rekomendasi juga dihitung untuk temuan yang punya rencana tanpa course (`planItem.catalogItemRef` kosong), bukan
   hanya temuan tanpa rencana. `getCompetency` dan `match` di-memo per `competencyId` dalam satu permintaan.
-- `recommendation` mendapat `catalogItemId` bila dari katalog statis.
+- `recommendation` mendapat `catalogItemId` bila dari katalog statis dan sumbernya di `allowedSources(conf)`. Course
+  Moodle yang dipetakan langsung tetap direkomendasikan (perilaku lama) tanpa `catalogItemId`.
 - Kunci baru:
 
 ```json
@@ -176,15 +183,18 @@ belum diaktifkan untuk organisasi Anda')` (403 `FEATURE_DISABLED`). Query opsion
 `/review/solutions`) untuk urutan.
 
 Respons `{ data: [{ id, source, ref, title, url, modules: [{ code, name }], related }] }`: course aktif tenant di
-`allowedSources(conf)`. `related` = tertaut ke modul yang terhubung ke kompetensi gap. Urutan: `related` dulu, lalu
+`allowedSources(conf)`. `related` = tertaut ke modul yang terhubung ke kompetensi gap (gap kompetensi: kompetensinya;
+gap OKR: kompetensi temuan pelatihannya). Urutan: `related` dulu, lalu
 course yang punya modul, lalu judul. Batas 500. Tanpa data individu, tanpa `audit.readIndividual`. Store:
-`catalog.listForReview(tenantId, { sources, competencyKeys })` di `lna-stores.js`, memakai pola query yang sama dengan
+`catalog.listForReview(tenantId, { sources, competencyIds, limit })` di `lna-stores.js`, memakai pola query yang sama dengan
 `li.listCatalogItems` ditambah join modul. `/api/li/catalog` tetap ada karena Learning Intervention bisa mati saat TNA
 menyala.
 
 ### 4.4 `PATCH /api/tna/plan-items/:id` (tambahan `catalogItemId`)
 
-Body boleh berisi `catalogItemId` (UUID). Bila ada, field course lain di body ditolak (400). Server:
+Body boleh berisi `catalogItemId` (UUID). Bila ada: flag `tna.catalog_fallback` wajib (403 `FEATURE_DISABLED`; sebelum
+paket ini kunci itu tidak dikirim klien mana pun), dan field lain di body (`status` maupun field course) ditolak (400)
+karena dua kontrak tidak dicampur. Server:
 
 1. Mengambil course `lna_catalog_items WHERE tenant_id AND id AND active AND source IN allowedSources(conf)`; tidak ada
    → 400 `COURSE_NOT_FOUND` "Course tidak ditemukan di katalog".
@@ -219,9 +229,9 @@ tidak membawa `catalogItemId` (adapter memori di test).
 
 ## 7. Test (ditulis lebih dulu)
 
-API (`apps/api/tests/integration/tinjauan-hr.test.js`, blok baru "PK-U1 katalog fallback"). Blok ini memakai katalog
-sungguhan: `createApp` tanpa `catalog` (bawaan `createCatalogService` + store). Data Library diisi langsung ke
-`li_modules` dan `li_module_competencies`.
+API (`apps/api/tests/integration/tinjauan-katalog-fallback.test.js`, berkas sendiri dengan tenant sendiri supaya tidak
+bergantung pada urutan test `tinjauan-hr.test.js`). Berkas ini memakai katalog sungguhan: `createApp` tanpa `catalog`
+(bawaan `createCatalogService` + store). Data Library diisi langsung ke `li_modules` dan `li_module_competencies`.
 
 1. Flag mati: `/review/solutions` tanpa `fallback`; `/review/catalog` 403 `FEATURE_DISABLED`; modul tertaut tidak
    menghasilkan rekomendasi; `POST /findings/:id/plan` tidak memakai jalur modul.
@@ -236,7 +246,7 @@ sungguhan: `createApp` tanpa `catalog` (bawaan `createCatalogService` + store). 
 7. `PATCH` dengan `catalogItemId`: mengisi dari database; course tenant lain / nonaktif / sumber tidak diizinkan → 400
    `COURSE_NOT_FOUND`; rencana yang sudah punya course → 409 `COURSE_ALREADY_SET`; campuran field → 400.
 
-Unit (`apps/api/tests/unit/catalog-service.test.js` atau berkas yang ada): `match` meneruskan `viaModules` dan
+Unit (`apps/api/tests/unit/tna-domain.test.js`): `match` meneruskan `viaModules` dan
 `catalogItemId`.
 
 Web e2e (`apps/web/e2e/b7-tinjauan.spec.ts`, API di-mock):
@@ -256,18 +266,19 @@ Regresi penuh (`tests/regresi/jalankan.sh`) dan validasi panduan UAT uji ulang 1
 
 ## 8. Daftar perubahan
 
-- [ ] `apps/api/src/core/flags/index.js`: `TNA_CATALOG_FALLBACK`
-- [ ] `apps/api/src/core/settings/index.js`: `allowedSources`
-- [ ] `apps/api/src/db/lna-stores.js`: `catalog.findForCompetency` jalur modul, `catalog.listForReview`,
-      `catalog.modulesForCompetencyNames`, `catalog.getActiveItem`, `tna.setPlanCourseIfEmpty`
-- [ ] `apps/api/src/integrations/catalog/index.js`: `viaModules` diteruskan
-- [ ] `apps/api/src/modules/tna/review-workspace.js`: `fallback`, `GET /review/catalog`
-- [ ] `apps/api/src/modules/tna/index.js`: `viaModules` di `POST /findings/:id/plan`, `catalogItemId` di `PATCH`,
+- [x] `apps/api/src/core/flags/index.js`: `TNA_CATALOG_FALLBACK`
+- [x] `apps/api/src/core/settings/index.js`: `allowedSources`
+- [x] `apps/api/src/db/competency-key.js` (baru): `competencyKeySql`, dipakai `lna-stores.js` dan `li-stores.js`
+- [x] `apps/api/src/db/lna-stores.js`: `catalog.findForCompetency` jalur modul, `catalog.listForReview`,
+      `catalog.countForReview`, `catalog.modulesForCompetencies`, `catalog.getActiveItem`, `tna.setPlanCourseIfEmpty`
+- [x] `apps/api/src/integrations/catalog/index.js`: `moduleSources` / `viaModules`, `catalogItemId`
+- [x] `apps/api/src/modules/tna/review-workspace.js`: `fallback`, memo per kompetensi, `GET /review/catalog`
+- [x] `apps/api/src/modules/tna/index.js`: jalur modul di `POST /findings/:id/plan`, `catalogItemId` di `PATCH`,
       `entitlements` ke router tinjauan
-- [ ] `apps/api/tests/integration/tinjauan-hr.test.js`
-- [ ] `apps/web/src/api/lna.ts`, `CourseChooser.vue`, `TinjauanView.vue`
-- [ ] `apps/web/e2e/b7-tinjauan.spec.ts`, `apps/web/e2e/support/tinjauan.ts`
-- [ ] `CONTEXT.md`: istilah "Modul Pareto" (beda dengan "prioritas Pareto")
+- [x] `apps/api/tests/integration/tinjauan-katalog-fallback.test.js`, `apps/api/tests/unit/tna-domain.test.js`
+- [x] `apps/web/src/api/lna.ts`, `CourseChooser.vue`, `TinjauanView.vue`, `b7.css`
+- [x] `apps/web/e2e/b7-tinjauan.spec.ts`, `apps/web/e2e/support/tinjauan.ts`
+- [x] `CONTEXT.md`: istilah "Modul Pareto" (beda dengan "prioritas Pareto")
 
 ## 9. Deploy
 
@@ -307,6 +318,31 @@ Laporan: `docs/designs/egm/pk-u1/review-spek.md`. Triase (`egm-resolve`):
 | IR14 | Rencana test kurang | Perbaiki: bagian 7 |
 | IR15 | Audit `/review/catalog` | Tetap: tanpa data individu |
 
-### 10.2 Review diff
+### 10.2 Review diff (14 Des)
 
-(diisi setelah kode)
+Tiga subagent baru: `mattpocock-skills:code-review` sumbu Standards dan Spec (titik tetap
+`origin/claude/project-thread-scbrmb`), plus persona `egm:egm-codebase-details` sebagai pemburu bug. Laporan ringkas:
+`docs/designs/egm/pk-u1/review-diff.md`. Triase:
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| B1 (berat) | Course pilihan HR tidak pernah terpasang bila tanpa penugasan langsung dan semua rencana sudah ada | Perbaiki: `needsAttach` (3.1), e2e "LMS sendiri" |
+| B2 | Fokus jatuh ke body setelah "Pakai course ini" | Perbaiki: fokus ke "Ganti course" setelah dialog tertutup, e2e |
+| B3, Spec c2 | Rekomendasi Moodle membawa `catalogItemId` lalu ditolak 400 | Perbaiki: `catalogItemId` hanya untuk `allowedSources`, test API |
+| B4, Spec a1 | `related` tidak dihitung untuk gap OKR | Perbaiki: kompetensi temuan pelatihan gap OKR. Test API gap OKR tidak ditambah (butuh data kinerja); query sama dengan gap kompetensi `[⏳ DITERIMA]` |
+| B5 | Pilihan tersembunyi pencarian tetap terkirim | Perbaiki, e2e |
+| B6 | Galat katalog tampil seperti hasil kosong | Perbaiki |
+| B7 | "Ganti course" membuka dialog tanpa pilihan tercentang | Perbaiki, e2e |
+| B8, Spec c1 | 409 `COURSE_ALREADY_SET` lalu tetap ditugaskan | Perbaiki: rencana itu dilewati, e2e |
+| B9, Spec b1/b2 | PATCH `catalogItemId` saat flag mati 403, `status` ikut ditolak | Tetap, dicatat di 4.4 (kunci baru, tidak ada klien lama) |
+| S1, Spec b3 | Chip "Modul Pareto <kode>" bertentangan dengan glosarium | Perbaiki: "Modul <kode>" |
+| S2 | Regex UUID dan kunci nama kompetensi diduplikasi | Perbaiki: `isUuid` dari `assignment.js`, `competency-key.js` |
+| S3 | Label sumber beda dengan Konfigurasi organisasi | Perbaiki: "Moodle" |
+| S4 | `<template v-if="noModule" />` kosong | Perbaiki: kondisi langsung di cabang |
+| S5 | Tautan vendor bisa diklik saat solusi berjalan | Perbaiki: nonaktif selama solusi berjalan |
+| S6 | Cek flag + `allowedSources` di dua rute; tiga nama untuk triple course; PATCH dua kontrak | Tolak untuk paket ini: dua pemanggil saja; diusulkan untuk `/mattpocock-skills:improve-codebase-architecture` |
+| Spec a2/a3 | Letak test dan kontrak adapter beda dengan teks spek | Spek disamakan (4.1, 7, 8) |
+
+### 10.3 Cek drift
+
+`egm-drift-report` atas spek ini setelah perbaikan: `docs/designs/egm/pk-u1/2026-12-14_DRIFT_REPORT.md`.
