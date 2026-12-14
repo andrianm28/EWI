@@ -51,13 +51,26 @@ export interface SolutionPlanItem {
 }
 export interface TrainingSolution {
   findingId: string; userId: string; userName: string | null; title: string; competencyName: string | null
-  recommendation: { source: string; ref: string; title: string; url: string | null; programTier: string | null } | null
+  // PK-U1: catalogItemId ada bila course dari katalog tenant (flag tna.catalog_fallback); dipasang lewat PATCH catalogItemId
+  recommendation: { source: string; ref: string; title: string; url: string | null; programTier: string | null; catalogItemId?: string } | null
   planItem: SolutionPlanItem | null
 }
 export interface ImprovementSolution { findingId: string; userId: string; userName: string | null; title: string; handedOffAt: string | null }
 export interface ReviewSolutions {
   training: TrainingSolution[]; improvement: ImprovementSolution[]
   delivery: { target: 'elitementor' | 'lms'; label: string; assignAvailable: boolean }; inaEnabled: boolean
+  /** PK-U1 (flag tna.catalog_fallback): bahan pilihan saat tidak ada modul yang cocok. Tidak ada = flag mati. */
+  fallback?: ReviewFallback
+}
+export interface ReviewFallback {
+  /** Jumlah course di dialog "Ambil dari modul Pareto". */
+  catalogCount: number
+  /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor"; enabled = Learning Intervention aktif. */
+  vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }
+}
+/** PK-U1: satu course di katalog modul Pareto. related = tertaut ke modul Library untuk kompetensi gap ini. */
+export interface ReviewCatalogItem {
+  id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean
 }
 /** Paritas B7 web: rujukan gap untuk tinjauan per gap (bentuk sama dengan `GapRef` B5 dan query /tna/gaps/detail). */
 export type ReviewGapQuery = { kind: 'competency'; competencyId: string } | { kind: 'okr'; metricType: string; name: string; period: string }
@@ -114,6 +127,7 @@ export const lna = {
     call<{ data: ReviewItem[]; counts: ReviewCounts; targetDays: number; gap?: { key: string; label: string } }>(`/tna/review?${new URLSearchParams({ status, ...gap })}`),
   classifyFinding: (id: string, classification: ReviewClassification, note?: string) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, note }),
   reviewSolutions: (gap?: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions${gap ? `?${new URLSearchParams(gap)}` : ''}`),
+  reviewCatalog: (gap?: ReviewGapQuery) => call<{ data: ReviewCatalogItem[] }>(`/tna/review/catalog${gap ? `?${new URLSearchParams(gap)}` : ''}`),
   assignPlanItem: (id: string) => post<{ data: PlanItem }>(`/tna/plan-items/${id}/assign`, {}),
   /** B7: ekspor daftar gap (CSV) untuk LMS klien; diunduh lewat fetch karena butuh token. `gap`: hanya rencana gap itu (P9 IR-5). */
   async downloadGapCsv(gap?: ReviewGapQuery) {
@@ -149,6 +163,8 @@ export const lna = {
   setPlanStatus: (id: string, status: string) => call<{ data: PlanItem }>(`/tna/plan-items/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   setPlanCourse: (id: string, course: { catalogSource: string; catalogItemRef: string; catalogItemTitle: string }) =>
     call<{ data: PlanItem }>(`/tna/plan-items/${id}`, { method: 'PATCH', body: JSON.stringify(course) }),
+  /** PK-U1: pasang course katalog; server mengambil sumber/kode/judul dan menolak (409) bila rencana sudah punya course. */
+  setPlanCourseById: (id: string, catalogItemId: string) => call<{ data: PlanItem }>(`/tna/plan-items/${id}`, { method: 'PATCH', body: JSON.stringify({ catalogItemId }) }),
   // Cakupan sesuai kebutuhan perusahaan: hanya target merah (default) atau semua karyawan di job role tertentu
   tnaJobRoles: () => call<{
     data: { id: string; name: string; division: string | null }[]
