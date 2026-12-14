@@ -159,4 +159,75 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       expect(row.recommendation).toMatchObject({ ref: 'SLA-01', catalogItemId: ci.sla });
     });
   });
+
+  describe('pilihan saat tidak ada modul', () => {
+    beforeAll(async () => {
+      await setFlag('tna.catalog_fallback', true);
+      await competency('kosong', 'Negosiasi Klien');
+      await competency('kosongLain', 'negosiasi klien');
+      await libModule('neg2', { code: 'SD-B2-09', name: 'Negosiasi lanjut', competencyKeys: ['kosongLain'] });
+      await libModule('neg1', { code: 'SD-B2-01', name: 'Negosiasi dasar', competencyKeys: ['kosong'] });
+    });
+
+    it('fallback: jumlah course yang bisa dipilih dan modul Library terkait untuk Pesan ke vendor', async () => {
+      await setFlag('module.li', true);
+      const id = await finding('kosong');
+      const res = await solutions('kosong');
+      expect(res.status).toBe(200);
+      expect(res.body.data.training.find((t) => t.findingId === id).recommendation).toBeNull();
+      const { fallback } = res.body.data;
+      // course EliteMentor aktif tenant ini (Moodle dan nonaktif tidak dihitung karena tenant belajar di EliteMentor)
+      const [[{ n }]] = await q(`SELECT count(*)::int AS n FROM lna_catalog_items WHERE tenant_id = :t AND active AND source = 'elitementor'`, { t: tenant.id });
+      expect(fallback.catalogCount).toBe(n);
+      expect(fallback.vendor).toEqual({
+        enabled: true,
+        modules: [{ id: m.neg1, code: 'SD-B2-01', name: 'Negosiasi dasar' }, { id: m.neg2, code: 'SD-B2-09', name: 'Negosiasi lanjut' }],
+      });
+    });
+
+    it('vendor.enabled mengikuti modul Learning Intervention (flag dan entitlement)', async () => {
+      await setFlag('module.li', false);
+      expect((await solutions('kosong')).body.data.fallback.vendor.enabled).toBe(false);
+      await setFlag('module.li', true);
+      await q(`DELETE FROM entitlements WHERE tenant_id = :t`, { t: tenant.id });
+      try {
+        expect((await solutions('kosong')).body.data.fallback.vendor.enabled).toBe(false);
+      } finally {
+        await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { t: tenant.id });
+      }
+    });
+
+    it('/review/catalog: course yang bisa ditugaskan, terkait gap dulu, tanpa tenant lain', async () => {
+      await course('alpha', { ref: 'ALP-1', title: 'Alpha umum' });
+      const res = await request(app()).get(`/api/tna/review/catalog?${gapQuery('jabatanB')}`).set(as('hr'));
+      expect(res.status).toBe(200);
+      const refs = res.body.data.map((x) => x.ref);
+      expect(refs[0]).toBe('SD-BASIC');
+      expect(res.body.data[0]).toMatchObject({ id: ci.sdBasic, source: 'elitementor', title: 'Service Delivery - Basic', related: true, modules: [{ code: 'SD-B1-01', name: 'Fondasi layanan' }] });
+      expect(refs).toContain('ALP-1');
+      expect(refs).not.toContain('MDL-7');
+      expect(refs).not.toContain('ESK-01');
+      expect(refs).not.toContain('KOM-X');
+      // course bermodul mendahului course tanpa modul, lalu judul
+      const withModules = res.body.data.filter((x) => !x.related && x.modules.length);
+      const lastWith = res.body.data.lastIndexOf(withModules[withModules.length - 1]);
+      expect(res.body.data.slice(lastWith + 1).every((x) => !x.modules.length)).toBe(true);
+      expect(res.body.data.find((x) => x.ref === 'ALP-1')).toMatchObject({ related: false, modules: [] });
+
+      await setSettings({ lms: { delivery: 'lms_export', lmsName: 'Moodle perusahaan' } });
+      try {
+        const all = (await request(app()).get('/api/tna/review/catalog').set(as('hr'))).body.data.map((x) => x.ref);
+        expect(all).toContain('MDL-7');
+      } finally { await setSettings({}); }
+    });
+
+    it('/review/catalog: hanya HR, dan butuh tinjauan HR versi baru', async () => {
+      expect((await request(app()).get('/api/tna/review/catalog').set(as('spv'))).status).toBe(403);
+      await setFlag('tna.review_workspace', false);
+      try {
+        expect((await request(app()).get('/api/tna/review/catalog').set(as('hr'))).status).toBe(403);
+      } finally { await setFlag('tna.review_workspace', true); }
+      expect((await request(app()).get(`/api/tna/review/catalog?${gapQuery('asing')}`).set(as('hr'))).status).toBe(404);
+    });
+  });
 });
