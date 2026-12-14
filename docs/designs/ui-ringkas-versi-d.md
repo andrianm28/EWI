@@ -54,6 +54,8 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 - Tombol "Lihat analitik modul" / "Tutup analitik" (`aria-expanded`, `aria-controls`) membuka bagian analitik di
   halaman yang sama: kartu KPI dan Pareto seperti sekarang; kartu Status modul tanpa chip "Aktif", tanpa "Modul n", dan tanpa kalimat "Metrik modul belum tersedia" (hanya chip "Belum aktif" untuk pengecualian, aturan "sembunyikan yang sama"). Tertutup saat halaman dibuka,
   kecuali tampilan tim: kartu KPI tim (2 kartu) tetap tampil di atas daftar, karena daftar atasan sering kosong.
+  Tampilan tim juga punya tombol analitik (Status modul dan Pareto, tanpa mengulang KPI). Pareto kosong atau modul
+  mati memakai pesan yang sama seperti sekarang.
 - Galat dan memuat: sama seperti sekarang.
 
 
@@ -87,8 +89,10 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 - Kolom tabel: Temuan, Kategori, Pemilik (jabatan di baris kedua, kecil), Tenggat, Status. Kolom "Jabatan
   pemilik" dan "Asal gap" disembunyikan (asal tetap di formulir).
 - Formulir tambah/ubah/setujui dan panel Tindak lanjut tampil sebagai panel samping kanan tabel bila lebar konten
-  ≥ 880 px (container query pada pembungkus, bukan viewport; panel 340–420 px; muat di laptop 1280 px dengan menu samping), bertumpuk di bawah tabel bila
-  lebih sempit. Bila keduanya terbuka, keduanya bertumpuk di kolom panel. Isian formulir satu
+  ≥ 880 px (container query pada pembungkus, bukan viewport; panel 340–420 px; muat di laptop 1280 px dengan menu samping), bertumpuk seperti sekarang bila
+  lebih sempit. Urutan DOM tetap sama dengan tampilan lama (formulir, tabel, Tindak lanjut); posisi kolom hanya
+  diatur grid, tanpa `display: contents` atau `order`, supaya urutan baca dan fokus tidak berubah saat flag mati.
+  Saringan tanpa baris memakai teks kosong tabel "Tidak ada tindakan untuk saringan ini." (satu pesan saja). Bila keduanya terbuka, keduanya bertumpuk di kolom panel. Isian formulir satu
   kolom di panel. Perilaku, validasi, fokus, dan `?ubah`/`?tindak` tidak berubah.
 - Kartu "Verifikasi AI" → `<details>` dengan `<summary id="ina-verifikasi-ai">Verifikasi AI (n)</summary>`,
   tanpa paragraf penjelas. Isi tabel dan empty state sama. `toVerification`: set `details.open = true`, gulir,
@@ -143,7 +147,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 ## 4. Komponen baru
 
 - `UiToggletip` props `label` (nama aksesibel tombol), `icon` (`info` bawaan, `group` untuk INA), slot isi.
-  Tombol ikon `aria-expanded`; isi `role="status"` dirender saat terbuka; Esc dan klik di luar menutup.
+  Tombol ikon `aria-expanded`; isi `role="tooltip"` tepat setelah tombol, dirender saat terbuka, tanpa live region; Esc dan klik di luar menutup.
 - `UiFilterTags` props `items: { key: string; label: string; count: number }[]`, `label` (nama grup), `v-model`
   (kunci aktif). Angka selalu tampil.
 - Struktur kode: cabang `v-if` di SFC yang sama memakai logika yang sudah ada (bukan komponen terpisah), supaya
@@ -151,7 +155,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 
 ## 5. Aksesibilitas (modern-web-guidance)
 
-- Toggletip: `<button aria-expanded>` dengan label teks; isi di elemen `role="status"` yang dirender saat terbuka;
+- Toggletip: `<button aria-expanded>` dengan label teks; isi `role="tooltip"` tepat setelah tombol, dirender saat terbuka, tanpa live region;
   Esc menutup dan fokus tetap di tombol (`tooltip`).
 - Tag saring: `<button aria-pressed>` dalam `role="group"` berlabel.
 - Bagian tersembunyi: `<details>`/`<summary>` bawaan (`search-hidden-content`); toggle analitik dashboard memakai
@@ -162,7 +166,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 
 E2E baru `apps/web/e2e/ui-ringkas.spec.ts` dengan flag `ui.ringkas` menyala (API mock seperti spec yang ada):
 
-1. Dashboard: H1 Perlu tindakan, tag jenis menyaring baris, analitik tertutup lalu terbuka, kosong "Semua beres".
+1. Dashboard: H1 Perlu tindakan, chip jenis per baris, analitik tertutup lalu terbuka, kosong "Semua beres".
    Tampilan atasan: KPI tim tampil di atas daftar.
 2. Improvement Needs (HR): tanpa kartu KPI dan tanpa kotak Akses; toggletip; tag Terlambat menyaring; `?ubah` ke baris tersaring kembali ke Semua; klik baris membuka formulir di panel samping; Verifikasi AI
    dan Akses atasan dalam `<details>`; level `summary` tetap kartu KPI.
@@ -191,6 +195,23 @@ Desain (11 temuan) dan kesiapan implementasi (11 temuan), 14 Des. Semua diperbai
 - Tolak: komponen template terpisah per layar (desain #8). Alasan: dua salinan logika `?ubah`/fokus lebih berisiko
   daripada cabang `v-if` pada logika yang sama; risiko ditutup oleh e2e flag menyala dan spec lama (flag mati).
 - Tunda: panel flag di web (kesiapan #1), daftar kerja per objek di Dashboard (desain #1). Keduanya butuh API baru.
+
+## Triase code review (mattpocock-skills:code-review, 14 Des)
+
+Standards (CLAUDE.md + baseline smell) dan Spec, diff `origin/claude/project-thread-scbrmb...HEAD`.
+- Diperbaiki test-first atau dengan test tambahan:
+  - INA flag mati: urutan DOM formulir, tabel, Tindak lanjut dipulihkan (sebelumnya hanya urutan visual lewat `order`).
+  - INA: dua pesan kosong saat saringan kosong, kini satu (`empty-text`).
+  - Tinjau: setelah butir terakhir diputuskan, fokus ke H1 (sebelumnya jatuh ke `<body>`).
+  - Career & Promotion: saringan tanpa orang mengosongkan pilihan (sebelumnya bukti orang tersaring tetap tampil).
+  - Dashboard: tim kehilangan akses Status modul dan Pareto; pesan Pareto kosong hilang; dua cara menyembunyikan analitik.
+  - e2e: klik baris INA membuka formulir di kolom kanan (cek posisi), Atasan membuka analitik, fokus butir terakhir.
+- Tolak: konvensi branch/tiket `feat/ewi-ELITMEN-xxx` (branch thread ditetapkan harness; dicatat di §7);
+  salinan markup analitik/formulir lama (keputusan triase egm: cabang `v-if`, bukan template terpisah).
+- Tunda (setelah uji ulang 15 Des): `UiFilterTags` generik (`generic="K extends string"`) untuk membuang cast;
+  satu peta teks per layar; `confidenceLevel` menyatu dengan `confidenceLabel`; ganti nama `decideD`/`.b7-d-*`;
+  `STATUS_RULE.awaiting` duplikasi rumus API; `pick()` menutup formulir tanpa konfirmasi isian.
+- Reviewer Andrian wajib: `core/flags` dan komponen bersama `ui/` (CLAUDE.md aturan 7).
 
 ## 8. Daftar perubahan
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Toggletip (UI ringkas versi D, docs/designs/ui-ringkas-versi-d.md bagian 4): penjelasan singkat yang dibuka dengan klik.
-// modern-web-guidance `tooltip`: isi penjelasan memakai toggletip (tombol + wilayah status), bukan tooltip hover.
-// Esc dan klik di luar menutup; fokus tetap di tombol.
+// modern-web-guidance `tooltip` (bagian Toggletips + Accessibility): tombol bernama dengan aria-expanded,
+// penjelasan role="tooltip" tepat setelah tombol di DOM, tanpa live region. Dibuka dengan klik/Enter (bukan hover:
+// interestfor/popover="hint" belum Baseline). Esc dan klik di luar menutup; fokus tetap di tombol.
 import { onBeforeUnmount, ref, useId, watch } from 'vue'
 import UiIcon from './UiIcon.vue'
 import type { IconName } from './icons'
@@ -22,10 +23,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDoc, true))
 
 <template>
   <span ref="root" class="el-tt" @keydown="onKey">
-    <button type="button" class="el-tt__btn" :aria-label="label" :aria-expanded="open" :aria-controls="id" @click="open = !open">
+    <button type="button" class="el-tt__btn" :aria-label="label" :aria-expanded="open" :aria-controls="open ? id : undefined" @click="open = !open">
       <UiIcon :name="icon" :size="20" />
     </button>
-    <span :id="id" role="status" class="el-tt__live"><span v-if="open" class="el-tt__pop"><slot /></span></span>
+    <span v-if="open" :id="id" role="tooltip" class="el-tt__pop"><slot /></span>
   </span>
 </template>
 

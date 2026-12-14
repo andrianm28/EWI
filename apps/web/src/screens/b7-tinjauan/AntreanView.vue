@@ -17,6 +17,7 @@ const ringkas = computed(() => session.hasFlag('ui.ringkas'))
 const selectedId = ref<string | null>(null)
 const settling = ref(false)
 const detailTitle = ref<HTMLElement | null>(null)
+const pageTitle = ref<HTMLElement | null>(null)
 const tab = ref<'draft' | 'reviewed'>('draft')
 const items = ref<ReviewItem[]>([])
 const counts = ref<ReviewCounts | null>(null)
@@ -86,7 +87,8 @@ async function decideD(f: ReviewItem, decision: 'approve' | 'edit' | 'reject') {
     const next = items.value[Math.min(index, items.value.length - 1)]
     selectedId.value = next?.id ?? null
     await nextTick()
-    detailTitle.value?.focus()
+    // Daftar habis: fokus ke judul halaman supaya tidak jatuh ke <body>
+    ;(detailTitle.value ?? pageTitle.value)?.focus()
   } finally { settling.value = false }
 }
 function pick(f: ReviewItem) { selectedId.value = f.id; closeForm() }
@@ -98,7 +100,7 @@ const target = (f: ReviewItem) => (f.metricName ? `${f.metricName}: target ${f.t
 <template>
   <AppShell v-if="ringkas">
     <UiBreadcrumb :items="[{ label: 'Training Needs', to: { name: 'tna' } }, { label: 'Tinjau hasil AI' }]" />
-    <h1 class="el-h1 b7-h1">Tinjau hasil AI</h1>
+    <h1 ref="pageTitle" class="el-h1 b7-h1" tabindex="-1">Tinjau hasil AI</h1>
     <p class="b7-sub">Temuan tampil ke atasan dan karyawan setelah Anda setujui.</p>
     <UiErrorSummary :errors="error ? [{ message: error }] : []" />
     <p class="b7-notice" role="status">{{ notice }}</p>

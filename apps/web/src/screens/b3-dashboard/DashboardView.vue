@@ -153,17 +153,15 @@ const modules = computed(() => {
           <UiButton v-if="a.to" size="sm" :to="{ name: a.to }">{{ a.cta }}</UiButton>
         </li>
       </ul>
-      <template v-if="!isTeam">
         <p class="dash-gap">
           <UiButton variant="text" size="sm" :aria-expanded="analyticsOpen" aria-controls="dash-analitik" @click="analyticsOpen = !analyticsOpen">
             {{ analyticsOpen ? 'Tutup analitik' : 'Lihat analitik modul' }}
           </UiButton>
         </p>
-        <div id="dash-analitik" :hidden="!analyticsOpen">
-          <div v-if="analyticsOpen" class="el-grid el-grid-4">
+        <div v-if="analyticsOpen" id="dash-analitik">
+          <div v-if="!isTeam" class="el-grid el-grid-4">
             <UiKpiCard v-for="k in kpis" :key="k.label" data-testid="kpi" :label="k.label" :value="k.value" :note="k.note" />
           </div>
-          <template v-if="analyticsOpen">
             <h2 class="el-h2 dash-section">Status modul</h2>
             <div class="el-grid el-grid-3 dash-mods">
               <UiCard v-for="m in modules" :key="m.key" data-testid="modul" class="dash-mod">
@@ -178,11 +176,13 @@ const modules = computed(() => {
                 </div>
               </UiCard>
             </div>
-            <UiCard v-if="data.pareto && data.pareto.rows.length" data-testid="pareto" class="dash-section">
+            <UiCard data-testid="pareto" class="dash-section">
               <h2 class="el-h2">Pareto 20/80</h2>
-              <p class="el-muted dash-note">{{ paretoNote }}</p>
+              <p v-if="!data.pareto" class="el-muted">Modul Training Needs belum aktif.</p>
+              <p v-else-if="!data.pareto.rows.length" class="el-muted">Belum ada temuan pelatihan yang disetujui HR.</p>
+              <p v-else class="el-muted dash-note">{{ paretoNote }}</p>
               <component
-                :is="paretoTo(r) ? RouterLink : 'div'" v-for="r in data.pareto.rows" :key="r.key" :to="paretoTo(r)" data-testid="pareto-baris"
+                :is="paretoTo(r) ? RouterLink : 'div'" v-for="r in data.pareto?.rows ?? []" :key="r.key" :to="paretoTo(r)" data-testid="pareto-baris"
                 :class="['dash-pareto', { 'dash-pareto--link': paretoTo(r) }]"
               >
                 <div class="dash-row">
@@ -192,9 +192,7 @@ const modules = computed(() => {
                 <UiProgressBar :value="pct(r.cumulativeShare)" :tone="r.hot ? 'critical' : 'primary'" :label="`Kumulatif ${r.label}`" />
               </component>
             </UiCard>
-          </template>
         </div>
-      </template>
     </template>
   </AppShell>
   <AppShell v-else>

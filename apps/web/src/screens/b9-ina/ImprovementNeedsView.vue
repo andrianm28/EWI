@@ -463,6 +463,7 @@ watch([actions, () => route.query.ubah, () => route.query.tindak], () => {
 })
 const shown = computed(() => (ringkas.value ? actions.value.filter(FILTER_RULE[filter.value]) : actions.value))
 const rows = computed(() => shown.value as unknown as Record<string, unknown>[])
+const filterEmpty = computed(() => ringkas.value && filter.value !== 'all' && actions.value.length > 0 && !shown.value.length)
 const panelOpen = computed(() => ringkas.value && (formOpen.value || !!following.value))
 
 const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical' } as const
@@ -531,7 +532,6 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
         <UiFilterTags v-if="ringkas" v-model="filterModel" :items="filterItems" label="Saring tindakan" class="ina__section" />
         <div :class="['ina__wrap', { 'ina__wrap--d': ringkas }]">
         <div :class="['ina__split', { 'ina__split--open': panelOpen }]">
-        <component :is="panelOpen ? 'aside' : 'div'" class="ina__panel" :data-testid="panelOpen ? 'ina-panel' : undefined" :aria-label="panelOpen ? 'Detail tindakan' : undefined">
         <UiCard v-if="formOpen" ref="formEl" class="ina__section ina__form-card" data-testid="ina-form">
           <h2 ref="formTitle" class="el-h3" tabindex="-1">{{ formTitleText }}</h2>
           <form novalidate @submit.prevent="submit" @input="formDirty = true" @change="formDirty = true">
@@ -603,6 +603,37 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
           </form>
         </UiCard>
 
+        <div class="ina__main">
+        <UiDataTable
+          v-model:sort="sort" :columns="columns" :rows="rows" row-key="id" class="ina__section ina__table"
+          :caption="showHidden ? 'Tindakan yang menyangkut individu' : 'Tindakan perbaikan'" caption-hidden
+          :empty-text="filterEmpty ? 'Tidak ada tindakan untuk saringan ini.' : showHidden ? 'Tidak ada tindakan yang menyangkut individu.' : 'Belum ada tindakan perbaikan.'"
+          :row-to="editTo" row-link-key="title"
+        >
+          <template #cell-title="{ row }"><span class="ina__title">{{ row.title }}</span></template>
+          <template #cell-category="{ row }">
+            <UiChip tone="improvement" class="ina__nowrap">{{ CATEGORY_LABEL[asAction(row).category] }}{{ asAction(row).subLabel ? ` · ${asAction(row).subLabel}` : '' }}</UiChip>
+          </template>
+          <template #cell-ownerName="{ row }">{{ asAction(row).ownerName ?? 'Belum ditentukan' }}<div v-if="ringkas && asAction(row).ownerJobRoleName" class="el-muted ina__small">{{ asAction(row).ownerJobRoleName }}</div></template>
+          <template #cell-ownerJobRoleName="{ row }">{{ asAction(row).ownerJobRoleName ?? '' }}</template>
+          <template #cell-sourceRef="{ row }"><span class="ina__nowrap">{{ asAction(row).sourceRef ?? '' }}</span></template>
+          <template #cell-dueDate="{ row }">
+            {{ formatDate(asAction(row).dueDate) }}
+            <UiChip v-if="asAction(row).overdue" tone="critical" class="ina__overdue">Lewat tenggat</UiChip>
+          </template>
+          <template #cell-status="{ row }">
+            <UiMenu
+              v-if="manage && !isPending(asAction(row)) && statusItems(asAction(row)).length" :items="statusItems(asAction(row))"
+              :label="`Status ${asAction(row).title}: ${STATUS_LABEL[asAction(row).status]}. Ubah status`"
+              :chip="STATUS_TONE[asAction(row).status]" :pending="statusSaving !== null"
+              @select="(s) => changeStatus(asAction(row), s as ActionStatus)"
+            >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
+            <UiChip v-else-if="isPending(asAction(row))" tone="review">Perlu persetujuan</UiChip>
+            <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
+          </template>
+        </UiDataTable>
+        </div>
+
         <!-- PK-U5 (U-16): panel tindak lanjut pemilik -->
         <UiCard v-if="following" class="ina__section ina__follow-card" data-testid="ina-tindak">
           <h2 ref="followTitle" class="el-h3" tabindex="-1">Tindak lanjut</h2>
@@ -632,39 +663,6 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiButton variant="text" @click="closeFollow(following?.id)">Tutup</UiButton>
           </div>
         </UiCard>
-
-        </component>
-        <div class="ina__main">
-        <UiDataTable
-          v-model:sort="sort" :columns="columns" :rows="rows" row-key="id" class="ina__section ina__table"
-          :caption="showHidden ? 'Tindakan yang menyangkut individu' : 'Tindakan perbaikan'" caption-hidden
-          :empty-text="showHidden ? 'Tidak ada tindakan yang menyangkut individu.' : 'Belum ada tindakan perbaikan.'"
-          :row-to="editTo" row-link-key="title"
-        >
-          <template #cell-title="{ row }"><span class="ina__title">{{ row.title }}</span></template>
-          <template #cell-category="{ row }">
-            <UiChip tone="improvement" class="ina__nowrap">{{ CATEGORY_LABEL[asAction(row).category] }}{{ asAction(row).subLabel ? ` · ${asAction(row).subLabel}` : '' }}</UiChip>
-          </template>
-          <template #cell-ownerName="{ row }">{{ asAction(row).ownerName ?? 'Belum ditentukan' }}<div v-if="ringkas && asAction(row).ownerJobRoleName" class="el-muted ina__small">{{ asAction(row).ownerJobRoleName }}</div></template>
-          <template #cell-ownerJobRoleName="{ row }">{{ asAction(row).ownerJobRoleName ?? '' }}</template>
-          <template #cell-sourceRef="{ row }"><span class="ina__nowrap">{{ asAction(row).sourceRef ?? '' }}</span></template>
-          <template #cell-dueDate="{ row }">
-            {{ formatDate(asAction(row).dueDate) }}
-            <UiChip v-if="asAction(row).overdue" tone="critical" class="ina__overdue">Lewat tenggat</UiChip>
-          </template>
-          <template #cell-status="{ row }">
-            <UiMenu
-              v-if="manage && !isPending(asAction(row)) && statusItems(asAction(row)).length" :items="statusItems(asAction(row))"
-              :label="`Status ${asAction(row).title}: ${STATUS_LABEL[asAction(row).status]}. Ubah status`"
-              :chip="STATUS_TONE[asAction(row).status]" :pending="statusSaving !== null"
-              @select="(s) => changeStatus(asAction(row), s as ActionStatus)"
-            >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
-            <UiChip v-else-if="isPending(asAction(row))" tone="review">Perlu persetujuan</UiChip>
-            <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
-          </template>
-        </UiDataTable>
-        <p v-if="ringkas && actions.length && !shown.length" class="el-muted ina__sub">Tidak ada tindakan untuk saringan ini.</p>
-        </div>
         </div>
         </div>
 
@@ -718,20 +716,14 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
 .ina__flat { margin: 0; }
 .ina__grow { flex: 1; }
 .ina__small { font-size: 12px; }
-/* Tampilan lama: panel = display contents; urutan formulir, tabel, tindak lanjut tetap seperti sebelumnya */
-.ina__split { display: flex; flex-direction: column; }
-.ina__panel { display: contents; }
-.ina__form-card { order: 0; }
-.ina__main { order: 1; min-width: 0; }
-.ina__follow-card { order: 2; }
-/* Versi D: panel samping kanan bila lebar konten cukup (container query, bukan viewport) */
+/* Versi D: formulir/tindak lanjut di kolom kanan bila lebar konten cukup (container query, bukan viewport).
+   Urutan DOM sama dengan tampilan lama: formulir, tabel, tindak lanjut. */
 .ina__wrap--d { container-type: inline-size; }
-.ina__wrap--d .ina__panel { display: flex; flex-direction: column; order: 2; }
-.ina__wrap--d .ina__panel :deep(.el-grid-2) { grid-template-columns: 1fr; }
+.ina__wrap--d :is(.ina__form-card, .ina__follow-card) :deep(.el-grid-2) { grid-template-columns: 1fr; }
 @container (min-width: 880px) {
-  .ina__split--open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 16px; align-items: start; }
-  .ina__split--open .ina__main { grid-column: 1; grid-row: 1; }
-  .ina__split--open .ina__panel { grid-column: 2; grid-row: 1; position: sticky; top: 16px; }
+  .ina__split--open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); grid-template-rows: auto 1fr; gap: 0 16px; align-items: start; }
+  .ina__split--open .ina__main { grid-column: 1; grid-row: 1 / span 2; min-width: 0; }
+  .ina__split--open .ina__form-card, .ina__split--open .ina__follow-card { grid-column: 2; }
 }
 .ina__fold { padding: 16px 20px; border: 1px solid var(--el-outline-variant); border-radius: 16px; background: var(--el-surface-card, var(--el-surface)); }
 .ina__fold > summary { cursor: pointer; margin: 0; }

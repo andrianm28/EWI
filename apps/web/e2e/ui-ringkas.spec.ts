@@ -49,6 +49,10 @@ test.describe('Dashboard D', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Perlu tindakan' })).toBeVisible()
     await expect(page.getByText('Hanya bawahan langsung yang dihitung.')).toBeVisible()
     await expect(page.getByTestId('kpi')).toHaveCount(2)
+    await page.getByRole('button', { name: 'Lihat analitik modul' }).click()
+    await expect(page.getByTestId('kpi')).toHaveCount(2)
+    await expect(page.getByRole('heading', { name: 'Status modul' })).toBeVisible()
+    await expect(page.getByTestId('pareto')).toContainText('Modul Training Needs belum aktif.')
   })
 })
 
@@ -87,7 +91,7 @@ test.describe('Improvement Needs D', () => {
     const tip = page.getByRole('button', { name: 'Siapa yang bisa melihat?' })
     await tip.click()
     await expect(tip).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('status').getByText('Temuan yang menyangkut individu tidak tampil di sini.')).toBeVisible()
+    await expect(page.getByRole('tooltip').getByText('Temuan yang menyangkut individu tidak tampil di sini.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(tip).toHaveAttribute('aria-expanded', 'false')
 
@@ -102,16 +106,22 @@ test.describe('Improvement Needs D', () => {
     await expect(tabel.getByRole('columnheader', { name: 'Asal gap' })).toHaveCount(0)
   })
 
-  test('HR: ?ubah ke baris tersaring kembali ke Semua; formulir di panel samping; details', async ({ page }) => {
+  test('HR: klik baris membuka formulir di kolom kanan, sebelah tabel; ?ubah membuka di Semua; details', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     await mockIna(page)
     await masuk(page, 'hr', FLAGS_INA)
     await page.goto('/ina')
-    const tags = page.getByRole('group', { name: 'Saring tindakan' })
-    await tags.getByRole('button', { name: /Selesai 1/ }).click()
+    const tabel = page.getByRole('table', { name: 'Tindakan perbaikan' })
+    await tabel.getByText('Perbarui SOP eskalasi insiden').click()
+    const form = page.getByTestId('ina-form')
+    await expect(form).toBeVisible()
+    const [kotakForm, kotakTabel] = [await form.boundingBox(), await tabel.boundingBox()]
+    expect(kotakForm!.x).toBeGreaterThan(kotakTabel!.x + kotakTabel!.width - 1)
+
     await page.goto('/ina?ubah=a-1')
-    await expect(page.getByTestId('ina-form')).toBeVisible()
+    await expect(form).toBeVisible()
+    const tags = page.getByRole('group', { name: 'Saring tindakan' })
     await expect(tags.getByRole('button', { name: /Semua 3/ })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('ina-panel')).toBeVisible()
 
     const verif = page.locator('details', { has: page.locator('summary', { hasText: 'Verifikasi AI (0)' }) })
     await expect(verif).not.toHaveAttribute('open', '')
@@ -172,6 +182,12 @@ test.describe('Tinjau hasil AI D', () => {
     expect(kirim).toHaveLength(1)
     await expect(detail.getByRole('heading', { name: 'Temuan 3' })).toBeFocused()
     await expect(page.getByRole('tab', { name: 'Menunggu (2)' })).toBeVisible()
+
+    // Butir terakhir: daftar habis, fokus ke judul halaman (bukan <body>)
+    await detail.getByRole('button', { name: 'Setujui' }).click()
+    await expect(detail.getByRole('heading', { name: 'Temuan 1' })).toBeFocused()
+    await detail.getByRole('button', { name: 'Setujui' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Tinjau hasil AI' })).toBeFocused()
   })
 })
 
@@ -222,7 +238,7 @@ test.describe('Career & Promotion D', () => {
     await expect(page.getByText('Kesiapan naik jenjang tim Anda.')).toBeVisible()
     await expect(page.getByText('Lulus program bukan berarti otomatis naik jabatan.')).toHaveCount(0)
     await page.getByRole('button', { name: 'Syarat promosi' }).click()
-    await expect(page.getByRole('status').getByText(/kinerja minimal 80%/)).toBeVisible()
+    await expect(page.getByRole('tooltip').getByText(/kinerja minimal 80%/)).toBeVisible()
 
     const tags = page.getByRole('group', { name: 'Saring status' })
     await tags.getByRole('button', { name: /Memenuhi syarat 1/ }).click()

@@ -56,7 +56,7 @@ const statusItems = computed(() => ([['all', 'Semua'], ['eligible', 'Memenuhi sy
 const statusModel = computed({ get: () => statusFilter.value, set: (k: string) => { statusFilter.value = k as StatusFilter } })
 const people = computed(() => (ringkas.value ? inDivision.value.filter(STATUS_RULE[statusFilter.value]) : inDivision.value))
 // karyawan terpilih yang tersaring keluar diganti karyawan pertama yang tampil
-watch(people, (list) => { if (ringkas.value && list.length && !list.some((p) => p.id === selected.value)) selected.value = list[0]!.id })
+watch(people, (list) => { if (ringkas.value && !list.some((p) => p.id === selected.value)) selected.value = list[0]?.id ?? null })
 
 function statusText(s: CareerStatus, next: { name: string } | null): string {
   switch (s) {
