@@ -1400,6 +1400,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
   };
 
+  /** PK-U1: kunci kompetensi lintas jabatan, sama dengan competencyKeys Library (li-stores listModules). */
+  const COMPETENCY_KEY = (alias) => `lower(regexp_replace(btrim(${alias}.name), '\\s+', ' ', 'g'))`;
+
   // PK-18: katalog course statis (impor daftar course Moodle), pemetaan ke kompetensi, dan status lulus per course.
   const ITEM_COLS = `ci.id, ci.source, ci.external_ref AS ref, ci.title, ci.url, ci.category, ci.program_tier AS "programTier", ci.active`;
   const catalog = {
@@ -1425,14 +1428,29 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               JOIN lna_catalog_items ci ON ci.id = m.catalog_item_id AND ci.tenant_id = m.tenant_id
                              WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
     },
-    /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
-    async findForCompetency(tenantId, { source, competencyId, tier }) {
+    /**
+     * Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan.
+     * PK-U1 viaModules: bila pemetaan langsung kosong, course yang ditautkan ke modul Library yang terhubung ke
+     * kompetensi bernama sama (dinormalisasi seperti competencyKeys Library; Paket DACUM menautkan modul ke kompetensi
+     * satu jabatan, temuan membawa kompetensi jabatan karyawannya).
+     */
+    async findForCompetency(tenantId, { source, competencyId, tier, viaModules = false }) {
       if (!competencyId) return [];
-      return select(`SELECT ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+      const direct = await select(`SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
                        FROM lna_catalog_items ci JOIN lna_catalog_item_competencies m ON m.catalog_item_id = ci.id
                       WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.active AND m.competency_id = :competencyId
                       ORDER BY (ci.program_tier IS NOT DISTINCT FROM :tier) DESC, ci.title`,
       { tenantId, source, competencyId, tier: tier ?? null });
+      if (direct.length || !viaModules) return direct;
+      return select(`SELECT DISTINCT ON (ci.title, ci.id) ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+                       FROM lna_competencies f
+                       JOIN lna_competencies c ON c.tenant_id = f.tenant_id AND ${COMPETENCY_KEY('c')} = ${COMPETENCY_KEY('f')}
+                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                       JOIN lna_catalog_items ci ON ci.tenant_id = lm.tenant_id AND ci.id = lm.catalog_item_id
+                      WHERE f.tenant_id = :tenantId AND f.id = :competencyId AND ci.source = :source AND ci.active
+                      ORDER BY ci.title, ci.id`,
+      { tenantId, source, competencyId });
     },
     /** Upsert course berdasarkan kode; pemetaan kompetensi course yang diimpor diganti dengan isi file. */
     async upsertItems(tenantId, items, { source = 'moodle', batchId = null } = {}) {

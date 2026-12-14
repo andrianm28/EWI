@@ -6,7 +6,7 @@
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
-const { deliveryFor } = require('../../core/settings');
+const { deliveryFor, allowedSources } = require('../../core/settings');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
 const { reviewDue, suggestedClassification, CLASSIFICATIONS, categoryFor } = require('./review-sla');
 const { PLAN_STATUS_LABEL } = require('./plan-status');
@@ -149,13 +149,28 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
       flags.isEnabled(req.tenantId, FLAGS.MODULE_INA),
     ]);
     const rows = gap ? gap.keep(all) : all;
+    const fallbackOn = await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK);
+    const moduleSources = fallbackOn ? allowedSources(conf) : [];
+    // PK-U1: satu gap biasanya satu kompetensi; cocokkan sekali per kompetensi dalam permintaan ini
+    const matched = new Map();
+    const matchFor = (competencyId) => {
+      if (!matched.has(competencyId)) {
+        matched.set(competencyId, stores.dna.getCompetency(req.tenantId, competencyId)
+          .then((competency) => catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, moduleSources })));
+      }
+      return matched.get(competencyId);
+    };
     const training = [];
     for (const f of rows.filter((x) => x.category === 'training')) {
       let recommendation = null;
-      if (!f.planItem && f.competencyId) {
-        const competency = await stores.dna.getCompetency(req.tenantId, f.competencyId);
-        const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency });
-        if (hit) recommendation = { source: hit.source, ref: hit.ref, title: hit.title, url: hit.url || null, programTier: hit.programTier || null };
+      // PK-U1: dengan flag menyala, rencana yang belum punya course juga diberi rekomendasi (dipasang tombol utama)
+      const needsCourse = !f.planItem || (fallbackOn && !f.planItem.catalogItemRef);
+      if (needsCourse && f.competencyId) {
+        const hit = await matchFor(f.competencyId);
+        if (hit) {
+          recommendation = { source: hit.source, ref: hit.ref, title: hit.title, url: hit.url || null, programTier: hit.programTier || null };
+          if (fallbackOn && hit.catalogItemId) recommendation.catalogItemId = hit.catalogItemId;
+        }
       }
       training.push({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, competencyName: f.competencyName, recommendation, planItem: f.planItem });
     }
@@ -164,6 +179,12 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     const delivery = { ...deliveryFor(conf, null), assignAvailable: !(await assignGate(req.tenantId, conf)).blocked };
     await audit.readIndividual(req, 'tna.review_solutions', { employeeIds: rows.map((f) => f.userId), objectType: 'tna_finding', objectIds: rows.map((f) => f.findingId) });
     res.json({ data: { training, improvement, delivery, inaEnabled } });
+  }));
+
+  // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari modul Pareto" (tanpa data individu) ---
+  const fallbackFlag = requireFlag(flags, FLAGS.TNA_CATALOG_FALLBACK, 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
+  r.get('/review/catalog', hr, flag, fallbackFlag, wrap(async (req, res) => {
+    res.json({ data: [] });
   }));
 
   // --- Penugasan satu rencana ke EliteMentor. Urutan cek mengikuti tabel keputusan di spek ---

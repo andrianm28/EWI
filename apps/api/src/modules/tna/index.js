@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
-const { INTERVIEW_SCOPES } = require('../../core/settings');
+const { INTERVIEW_SCOPES, allowedSources } = require('../../core/settings');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { interviewRouter, wrap } = require('../interviews');
@@ -326,7 +326,9 @@ module.exports = {
       if (!REVIEWED.includes(f.reviewStatus)) throw new HttpError(409, 'REVIEW_PENDING', 'Setujui temuan ini di antrean review sebelum membuat training plan');
       const conf = await settings.get(req.tenantId);
       const competency = f.competencyId ? await stores.dna.getCompetency(req.tenantId, f.competencyId) : null;
-      const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, tier: req.body?.programTier });
+      // PK-U1: flag menyala -> course juga dicari lewat modul Library (sumber yang bisa ditugaskan saja)
+      const moduleSources = (await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK)) ? allowedSources(conf) : [];
+      const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, tier: req.body?.programTier, moduleSources });
       // B7: temuan dikunci dan diperiksa ulang saat rencana disimpan (klasifikasi bisa berubah sejak dibaca di atas)
       const item = await stores.tna.planFromFinding(req.tenantId, f.id, {
         userId: f.userId, origin: 'hr', status: initialStatus('hr'),
