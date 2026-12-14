@@ -613,8 +613,10 @@ test('PK-U1 course sudah diisi orang lain (409 COURSE_ALREADY_SET): tidak diangg
   await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
   await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
   await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Buat rencana' }).click()
+  await expect.poll(() => sent.filter((x) => x.path === 'course plan-3').length).toBe(1)
+  // solusi dimuat ulang setelah 409, tanpa galat dan tanpa penugasan (delivery tanpa penugasan langsung)
+  await expect.poll(() => sent.filter((x) => x.path === 'GET /tna/review/solutions').length).toBeGreaterThan(1)
   await expect(galatTeks(page)).toHaveCount(0)
-  expect(sent.filter((x) => x.path === 'course plan-3')).toHaveLength(1)
   expect(sent.filter((x) => x.path.startsWith('assign'))).toEqual([])
 })
 
@@ -631,6 +633,6 @@ test('PK-U1 Unduh daftar gap: rencana dibuat tanpa course lalu CSV gap diunduh, 
   expect(sent.map((s) => s.path).filter((p) => /^(plan|assign|course|export)/.test(p))).toEqual([`plan ${T_DRAF}`, `plan ${T_PELATIHAN}`, 'export.csv'])
   expect(sent.find((s) => s.path === 'export.csv')?.body).toEqual({ kind: 'competency', competencyId: ID_KOMPETENSI })
   await expect(galatTeks(page)).toContainText('Praktik dan umpan balik sangat minim: Klasifikasi temuan ini baru saja berubah.')
-  // rencana tanpa course: pilihan tetap tersedia, dengan catatan rencana sudah dibuat
-  await expect(solusi).toContainText('Rencana dibuat sebagai kebutuhan modul baru.')
+  // rencana tanpa course: pilihan tetap tersedia untuk melengkapi modulnya
+  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
 })
