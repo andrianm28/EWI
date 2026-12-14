@@ -52,7 +52,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
   Keterangan `desc` tidak ditampilkan.
 - Kosong: "Semua beres." tanpa tombol.
 - Tombol "Lihat analitik modul" / "Tutup analitik" (`aria-expanded`, `aria-controls`) membuka bagian analitik di
-  halaman yang sama: kartu KPI, Status modul, dan Pareto persis seperti sekarang. Tertutup saat halaman dibuka,
+  halaman yang sama: kartu KPI dan Pareto seperti sekarang; kartu Status modul tanpa chip "Aktif", tanpa "Modul n", dan tanpa kalimat "Metrik modul belum tersedia" (hanya chip "Belum aktif" untuk pengecualian, aturan "sembunyikan yang sama"). Tertutup saat halaman dibuka,
   kecuali tampilan tim: kartu KPI tim (2 kartu) tetap tampil di atas daftar, karena daftar atasan sering kosong.
 - Galat dan memuat: sama seperti sekarang.
 
@@ -63,7 +63,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 - `UiAgentCard` diganti chip "Dipantau Agen AI" di samping H1 (bila `aiOn`). Aksi "Buka wawancara AI" tetap:
   tautan teks di kepala halaman (pemilik: ke `ina-verifikasi`; HR: membuka bagian Verifikasi AI lalu fokus ke
   judulnya).
-- Kotak "Akses" (`ina__access`) diganti toggletip ikon mata di samping H1, label "Siapa yang bisa melihat?",
+- Kotak "Akses" (`ina__access`) diganti toggletip ikon orang (`group`, ikon yang sudah ada) di samping H1, label "Siapa yang bisa melihat?",
   hanya bila daftar tampil (bukan `summary`, bukan galat). Isi final:
   - `workflowOn`: "HR melihat semua tindakan. Atasan melihat tindakan miliknya, dan tindakan timnya bila diberi
     akses. Temuan yang menyangkut individu tidak tampil di sini."
@@ -87,7 +87,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 - Kolom tabel: Temuan, Kategori, Pemilik (jabatan di baris kedua, kecil), Tenggat, Status. Kolom "Jabatan
   pemilik" dan "Asal gap" disembunyikan (asal tetap di formulir).
 - Formulir tambah/ubah/setujui dan panel Tindak lanjut tampil sebagai panel samping kanan tabel bila lebar konten
-  ≥ 1000 px (container query pada pembungkus, bukan viewport; panel 360–440 px), bertumpuk di bawah tabel bila
+  ≥ 880 px (container query pada pembungkus, bukan viewport; panel 340–420 px; muat di laptop 1280 px dengan menu samping), bertumpuk di bawah tabel bila
   lebih sempit. Bila keduanya terbuka, keduanya bertumpuk di kolom panel. Isian formulir satu
   kolom di panel. Perilaku, validasi, fokus, dan `?ubah`/`?tindak` tidak berubah.
 - Kartu "Verifikasi AI" → `<details>` dengan `<summary id="ina-verifikasi-ai">Verifikasi AI (n)</summary>`,
@@ -142,7 +142,7 @@ Anggaran kata (Claude Doc, bagian Aturan ringkas): tombol 2–4 kata, H1 1–4 k
 
 ## 4. Komponen baru
 
-- `UiToggletip` props `label` (nama aksesibel tombol), `icon` (`info` bawaan, `visibility` untuk INA), slot isi.
+- `UiToggletip` props `label` (nama aksesibel tombol), `icon` (`info` bawaan, `group` untuk INA), slot isi.
   Tombol ikon `aria-expanded`; isi `role="status"` dirender saat terbuka; Esc dan klik di luar menutup.
 - `UiFilterTags` props `items: { key: string; label: string; count: number }[]`, `label` (nama grup), `v-model`
   (kunci aktif). Angka selalu tampil.
@@ -164,8 +164,7 @@ E2E baru `apps/web/e2e/ui-ringkas.spec.ts` dengan flag `ui.ringkas` menyala (API
 
 1. Dashboard: H1 Perlu tindakan, tag jenis menyaring baris, analitik tertutup lalu terbuka, kosong "Semua beres".
    Tampilan atasan: KPI tim tampil di atas daftar.
-2. Improvement Needs (HR): tanpa kartu KPI dan tanpa kotak Akses; toggletip; tag Terlambat menyaring; saringan
-   kosong; `?ubah` ke baris tersaring kembali ke Semua; klik baris membuka formulir di panel samping; Verifikasi AI
+2. Improvement Needs (HR): tanpa kartu KPI dan tanpa kotak Akses; toggletip; tag Terlambat menyaring; `?ubah` ke baris tersaring kembali ke Semua; klik baris membuka formulir di panel samping; Verifikasi AI
    dan Akses atasan dalam `<details>`; level `summary` tetap kartu KPI.
 3. Tinjau hasil AI: daftar–detail, pilih butir kedua, Setujui memanggil API, butir berikutnya terpilih dan fokus di
    judul detail; bukti terbuka otomatis untuk keyakinan rendah.
@@ -195,10 +194,10 @@ Desain (11 temuan) dan kesiapan implementasi (11 temuan), 14 Des. Semua diperbai
 
 ## 8. Daftar perubahan
 
-- [ ] `apps/api/src/core/flags/index.js`: `UI_RINGKAS`
-- [ ] `apps/web/src/ui/UiToggletip.vue` + ekspor `ui/index.ts`
-- [ ] `apps/web/src/ui/UiFilterTags.vue` + ekspor
-- [ ] `apps/web/src/api/lna.ts`: `confidenceLevel()`
-- [ ] `apps/api/tests/unit/ui-ringkas-flag.test.js`
-- [ ] DashboardView, ImprovementNeedsView, AntreanView, CareerPromotionView
-- [ ] `apps/web/e2e/ui-ringkas.spec.ts`
+- [x] `apps/api/src/core/flags/index.js`: `UI_RINGKAS`
+- [x] `apps/web/src/ui/UiToggletip.vue` + ekspor `ui/index.ts`
+- [x] `apps/web/src/ui/UiFilterTags.vue` + ekspor
+- [x] `apps/web/src/api/lna.ts`: `confidenceLevel()`
+- [x] `apps/api/tests/unit/ui-ringkas-flag.test.js`
+- [x] DashboardView, ImprovementNeedsView, AntreanView, CareerPromotionView
+- [x] `apps/web/e2e/ui-ringkas.spec.ts`

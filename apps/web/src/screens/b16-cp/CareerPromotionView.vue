@@ -1,15 +1,17 @@
 <script setup lang="ts">
 // B16 Career & Promotion: peta karyawan per divisi, bukti, jalur jenjang, dan keputusan promosi dua tahap.
 // Mengikuti layar "Career & Promotion" mockup final. Sistem hanya menandai yang memenuhi syarat; promosi tetap keputusan atasan dan HR.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
-import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiSegmented, UiTabs, type ChipTone, type UiColumn } from '@/ui'
+import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiDialog, UiErrorSummary, UiField, UiFilterTags, UiKpiCard, UiNote, UiSegmented, UiTabs, UiToggletip, type ChipTone, type UiColumn } from '@/ui'
 import { cpApi, TIER_LABEL, type Action, type CareerMap, type CareerStatus, type DecisionRow, type Evidence, type MapRow, type Paths, type ReinterviewVerdict } from './api'
 
 type Tone = ChipTone
 const session = useSessionStore()
 const role = computed(() => session.user?.role ?? '')
+// UI ringkas versi D (flag ui.ringkas, docs/designs/ui-ringkas-versi-d.md 3.4)
+const ringkas = computed(() => session.hasFlag('ui.ringkas'))
 
 const TABS = [{ key: 'map', label: 'Karyawan per divisi' }, { key: 'path', label: 'Jalur jenjang' }, { key: 'dec', label: 'Keputusan promosi' }]
 const tab = ref('map')
@@ -38,7 +40,23 @@ const divisionOptions = computed(() => [
   { key: 'all', label: 'Semua' }, ...(map.value?.divisions ?? []).map((d) => ({ key: d, label: d })),
   ...((map.value?.employees ?? []).some((p) => !p.division) ? [{ key: NO_DIVISION, label: 'Tanpa divisi' }] : []),
 ])
-const people = computed(() => (map.value?.employees ?? []).filter((p) => division.value === 'all' || (division.value === NO_DIVISION ? !p.division : p.division === division.value)))
+const inDivision = computed(() => (map.value?.employees ?? []).filter((p) => division.value === 'all' || (division.value === NO_DIVISION ? !p.division : p.division === division.value)))
+// Versi D: tag status pilih-satu bersama pilihan divisi; angka dihitung setelah saringan divisi.
+// "Menunggu keputusan" = rumus API awaitingDecision (career-routes.js): memenuhi syarat dan belum disetujui/ditunda HR.
+type StatusFilter = 'all' | 'eligible' | 'awaiting' | 'below'
+const statusFilter = ref<StatusFilter>('all')
+const STATUS_RULE: Record<StatusFilter, (p: MapRow) => boolean> = {
+  all: () => true,
+  eligible: (p) => p.status === 'eligible',
+  awaiting: (p) => p.status === 'eligible' && !['approved', 'hold'].includes(p.decisionState),
+  below: (p) => p.status === 'below_current',
+}
+const statusItems = computed(() => ([['all', 'Semua'], ['eligible', 'Memenuhi syarat'], ['awaiting', 'Menunggu keputusan'], ['below', 'Belum memenuhi kompetensi jabatan']] as const)
+  .map(([key, label]) => ({ key, label, count: inDivision.value.filter(STATUS_RULE[key]).length })))
+const statusModel = computed({ get: () => statusFilter.value, set: (k: string) => { statusFilter.value = k as StatusFilter } })
+const people = computed(() => (ringkas.value ? inDivision.value.filter(STATUS_RULE[statusFilter.value]) : inDivision.value))
+// karyawan terpilih yang tersaring keluar diganti karyawan pertama yang tampil
+watch(people, (list) => { if (ringkas.value && list.length && !list.some((p) => p.id === selected.value)) selected.value = list[0]!.id })
 
 function statusText(s: CareerStatus, next: { name: string } | null): string {
   switch (s) {
@@ -93,6 +111,42 @@ async function loadTab() {
   else if (tab.value === 'dec') { const data = await guard(() => cpApi.decisions()); if (data) decisions.value = data }
   else await loadMap()
 }
+// ---------- versi D: dialog konfirmasi keputusan ----------
+const confirm = ref<{ row: DecisionRow; action: Action } | null>(null)
+const confirmNote = ref('')
+const confirmError = ref('')
+const doneEl = ref<HTMLElement | null>(null)
+const stageOf = (action: Action) => (action === 'approve' || role.value === 'hr_admin' ? 'hr' : 'supervisor')
+const confirmTitle = computed(() => {
+  const c = confirm.value
+  if (!c) return ''
+  const name = c.row.employee.name ?? 'karyawan'
+  return c.action === 'recommend' ? `Rekomendasikan ${name} ke HR?` : c.action === 'hold' ? `Tunda ${name}?` : `Setujui promosi ${name}?`
+})
+function openConfirm(row: DecisionRow, action: Action) { confirm.value = { row, action }; confirmNote.value = ''; confirmError.value = '' }
+function closeConfirm() { confirm.value = null; confirmNote.value = ''; confirmError.value = '' }
+async function submitConfirm() {
+  const c = confirm.value
+  if (!c || busy.value) return
+  busy.value = `${c.row.employee.id}:${c.action}`
+  confirmError.value = ''
+  try {
+    await cpApi.decide(c.row.employee.id, stageOf(c.action), c.action, confirmNote.value.trim() || undefined)
+  } catch (e) {
+    confirmError.value = e instanceof Error ? e.message : 'Terjadi kesalahan'
+    busy.value = null
+    return
+  }
+  busy.value = null
+  done.value = `${ACTION_LABEL[c.action]}: ${c.row.employee.name ?? 'karyawan'} tercatat.`
+  closeConfirm()
+  const fresh = await guard(() => cpApi.decisions())
+  if (fresh) decisions.value = fresh
+  // tombol pembuka bisa hilang setelah muat ulang: fokus ke pesan hasil
+  await nextTick()
+  doneEl.value?.focus()
+}
+
 async function act(row: DecisionRow, action: Action) {
   const stage = action === 'approve' || role.value === 'hr_admin' ? 'hr' : 'supervisor'
   busy.value = `${row.employee.id}:${action}`
@@ -153,9 +207,14 @@ function ruleFor(i: number): string {
 <template>
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Career & Promotion' }]" />
-    <h1 class="el-h1">Career &amp; Promotion</h1>
-    <p class="el-muted" style="margin:0 0 4px">Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA). {{ scopeText }}</p>
-    <UiNote tone="warning" style="margin:12px 0">
+    <div v-if="ringkas" class="cp-row" style="gap:8px">
+      <h1 class="el-h1" style="margin:0">Career &amp; Promotion</h1>
+      <UiToggletip label="Syarat promosi">Lulus program jenjang berikutnya dan kinerja minimal {{ okrMin }}%. Keputusan akhir di HR.</UiToggletip>
+    </div>
+    <p v-if="ringkas" class="el-muted" style="margin:4px 0 16px">{{ role === 'supervisor' ? 'Kesiapan naik jenjang tim Anda.' : 'Kesiapan naik jenjang seluruh divisi.' }}</p>
+    <h1 v-if="!ringkas" class="el-h1">Career &amp; Promotion</h1>
+    <p v-if="!ringkas" class="el-muted" style="margin:0 0 4px">Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA). {{ scopeText }}</p>
+    <UiNote v-if="!ringkas" tone="warning" style="margin:12px 0">
       <b>Lulus program bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: lulus program jenjang berikutnya dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
       Itu pun baru syarat; kenaikan jabatan tetap keputusan atasan dan HR.
     </UiNote>
@@ -167,7 +226,8 @@ function ruleFor(i: number): string {
 
       <div v-if="tab === 'map'" id="cp-panel-map" role="tabpanel" aria-labelledby="cp-tab-map" data-testid="cp-map">
         <template v-if="map">
-          <div class="el-grid el-grid-4">
+          <UiFilterTags v-if="ringkas" v-model="statusModel" :items="statusItems" label="Saring status" />
+          <div v-else class="el-grid el-grid-4">
             <UiKpiCard label="Karyawan" :value="map.kpi.employees" :note="`${map.kpi.divisions} divisi`" />
             <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`program dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
             <UiKpiCard label="Menunggu keputusan" :value="map.kpi.awaitingDecision" note="atasan atau HR" />
@@ -206,7 +266,8 @@ function ruleFor(i: number): string {
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Review atasan</span><b>{{ evidence.supervisorRecommendation ? `${decisionText[evidence.supervisorRecommendation.decision]} oleh ${evidence.supervisorRecommendation.byName ?? 'atasan'}` : 'Belum ada' }}</b></div>
             </div>
-            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
+            <p v-if="ringkas" class="el-muted" style="font-size:12px;margin-top:8px">AI tidak merekomendasikan keputusan.</p>
+            <p v-else class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
           </UiCard>
         </template>
       </div>
@@ -215,7 +276,8 @@ function ruleFor(i: number): string {
         <template v-if="paths">
           <UiNote v-if="!paths.jobRole" tone="info">Belum ada jabatan dengan jenjang karier.</UiNote>
           <template v-else>
-            <UiNote tone="info" style="margin-bottom:12px">Jalur untuk jabatan <b>{{ paths.jobRole.name }}</b>. Jenjang jabatan lain mengikuti setelah kamus kompetensinya dibuat lewat DACUM.</UiNote>
+            <p v-if="ringkas" class="el-muted" style="margin:0 0 12px">Jalur jabatan {{ paths.jobRole.name }}.</p>
+            <UiNote v-else tone="info" style="margin-bottom:12px">Jalur untuk jabatan <b>{{ paths.jobRole.name }}</b>. Jenjang jabatan lain mengikuti setelah kamus kompetensinya dibuat lewat DACUM.</UiNote>
             <div class="el-grid el-grid-3" style="align-items:stretch">
               <UiCard v-for="(l, i) in paths.levels" :key="l.id">
                 <UiChip tone="training">Jenjang {{ i + 1 }}</UiChip>
@@ -228,7 +290,11 @@ function ruleFor(i: number): string {
                 <p class="el-muted" style="font-size:13px;margin-top:12px">{{ ruleFor(i) }}</p>
               </UiCard>
             </div>
-            <UiCard style="margin-top:16px">
+            <details v-if="ringkas" class="cp-fold">
+              <summary class="el-h3">Cara kerja kenaikan jabatan</summary>
+              <div v-for="(f, i) in FLOW" :key="i" class="cp-flow"><UiChip :tone="f.tone">{{ f.who }}</UiChip><span>{{ f.t }}</span></div>
+            </details>
+            <UiCard v-else style="margin-top:16px">
               <h2 class="el-h3">Cara kerja kenaikan jabatan</h2>
               <div v-for="(f, i) in FLOW" :key="i" class="cp-flow"><UiChip :tone="f.tone">{{ f.who }}</UiChip><span>{{ f.t }}</span></div>
             </UiCard>
@@ -238,8 +304,8 @@ function ruleFor(i: number): string {
 
       <div v-else id="cp-panel-dec" role="tabpanel" aria-labelledby="cp-tab-dec" data-testid="cp-dec">
         <template v-if="decisions">
-          <UiNote tone="info" style="margin-bottom:12px">{{ decNote }}</UiNote>
-          <p v-if="done" role="status" class="el-muted">{{ done }}</p>
+          <UiNote v-if="!ringkas" tone="info" style="margin-bottom:12px">{{ decNote }}</UiNote>
+          <p v-if="done" ref="doneEl" role="status" class="el-muted" data-testid="cp-done" tabindex="-1">{{ done }}</p>
           <UiDataTable :columns="DEC_COLUMNS" :rows="decisionRows" row-key="id" caption="Keputusan promosi" caption-hidden empty-text="Belum ada karyawan yang memenuhi syarat kompetensi.">
             <template #cell-employee="{ row }"><span style="font-weight:500">{{ row.employee.name ?? '(tanpa nama)' }}</span><div class="el-muted" style="font-size:12px">{{ [row.employee.division ?? 'Tanpa divisi', row.employee.department].filter(Boolean).join(' · ') }}</div></template>
             <template #cell-move="{ row }">{{ row.fromLevel?.name }} → {{ row.toLevel?.name }}</template>
@@ -257,7 +323,11 @@ function ruleFor(i: number): string {
               <div v-if="row.hr?.note" class="el-muted" style="font-size:12px">{{ row.hr.note }}</div>
             </template>
             <template #cell-actions="{ row }">
-              <div v-if="row.actions.length" class="cp-actions">
+              <span v-if="ringkas && row.actions.length" class="cp-row">
+                <UiButton v-for="a in row.actions" :key="a" :variant="a === 'hold' ? 'outlined' : 'filled'" size="sm" :disabled="busy !== null"
+                  :aria-label="`${ACTION_LABEL[a]} ${row.employee.name ?? ''}`" @click="openConfirm(row as unknown as DecisionRow, a)">{{ ACTION_LABEL[a] }}</UiButton>
+              </span>
+              <div v-else-if="row.actions.length" class="cp-actions">
                 <span class="cp-row">
                   <UiButton v-for="a in row.actions" :key="a" :variant="a === 'hold' ? 'outlined' : 'tonal'" size="sm" :disabled="busy !== null"
                     :aria-label="`${ACTION_LABEL[a]} ${row.employee.name ?? ''}`" @click="act(row, a)">{{ ACTION_LABEL[a] }}</UiButton>
@@ -272,10 +342,23 @@ function ruleFor(i: number): string {
               <span v-else class="el-muted" style="font-size:13px">{{ BLOCKED[row.blockedReason ?? ''] ?? '–' }}</span>
             </template>
           </UiDataTable>
-          <p class="el-muted" style="font-size:12px;margin-top:8px">Keputusan dicatat dengan nama pengambil keputusan dan waktunya untuk keperluan audit.</p>
+          <p class="el-muted" style="font-size:12px;margin-top:8px">{{ ringkas ? 'Setiap keputusan tercatat di log audit.' : 'Keputusan dicatat dengan nama pengambil keputusan dan waktunya untuk keperluan audit.' }}</p>
         </template>
       </div>
     </template>
+    <UiDialog :open="!!confirm" :title="confirmTitle" @close="closeConfirm">
+      <form novalidate @submit.prevent="submitConfirm">
+        <UiErrorSummary :errors="confirmError ? [{ message: confirmError }] : []" />
+        <p class="el-muted" style="margin:0 0 12px">{{ confirm && stageOf(confirm.action) === 'hr' ? 'Tercatat di log audit.' : 'Keputusan akhir di HR. Tercatat di log audit.' }}</p>
+        <UiField id="cp-catatan" v-slot="{ attrs }" label="Catatan (opsional)">
+          <input v-bind="attrs" v-model="confirmNote" class="el-input" maxlength="2000" />
+        </UiField>
+        <div class="cp-row" style="margin-top:16px;justify-content:flex-end">
+          <UiButton variant="text" @click="closeConfirm">Batal</UiButton>
+          <UiButton type="submit" :disabled="busy !== null">{{ confirm ? ACTION_LABEL[confirm.action] : '' }}</UiButton>
+        </div>
+      </form>
+    </UiDialog>
   </AppShell>
 </template>
 
@@ -289,6 +372,8 @@ function ruleFor(i: number): string {
 .cp-pick:hover { text-decoration: underline; }
 /* baris terpilih latar abu (mockup #ECEFF5) */
 [data-testid='cp-map'] tr:has(.cp-pick[aria-current='true']) td { background: var(--el-surface-2); }
+.cp-fold { margin-top: 16px; padding: 16px 20px; border: 1px solid var(--el-outline-variant); border-radius: 16px; background: var(--el-surface-card); }
+.cp-fold > summary { cursor: pointer; margin: 0; }
 .cp-note > summary { cursor: pointer; color: var(--el-primary); font-size: 13px; }
 .cp-note .el-input { margin-top: 6px; }
 </style>

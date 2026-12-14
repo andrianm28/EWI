@@ -75,7 +75,7 @@ async function mockIna(page: Page, level: 'manage' | 'summary' = 'manage') {
 }
 
 test.describe('Improvement Needs D', () => {
-  test('HR: tanpa KPI dan kotak Akses; toggletip; tag menyaring; saringan kosong', async ({ page }) => {
+  test('HR: tanpa KPI dan kotak Akses; toggletip; tag menyaring', async ({ page }) => {
     await mockIna(page)
     await masuk(page, 'hr', FLAGS_INA)
     await page.goto('/ina')
@@ -87,7 +87,7 @@ test.describe('Improvement Needs D', () => {
     const tip = page.getByRole('button', { name: 'Siapa yang bisa melihat?' })
     await tip.click()
     await expect(tip).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('status').filter({ hasText: 'Temuan yang menyangkut individu tidak tampil di sini.' })).toBeVisible()
+    await expect(page.getByRole('status').getByText('Temuan yang menyangkut individu tidak tampil di sini.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(tip).toHaveAttribute('aria-expanded', 'false')
 
@@ -222,7 +222,7 @@ test.describe('Career & Promotion D', () => {
     await expect(page.getByText('Kesiapan naik jenjang tim Anda.')).toBeVisible()
     await expect(page.getByText('Lulus program bukan berarti otomatis naik jabatan.')).toHaveCount(0)
     await page.getByRole('button', { name: 'Syarat promosi' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'kinerja minimal 80%' })).toBeVisible()
+    await expect(page.getByRole('status').getByText(/kinerja minimal 80%/)).toBeVisible()
 
     const tags = page.getByRole('group', { name: 'Saring status' })
     await tags.getByRole('button', { name: /Memenuhi syarat 1/ }).click()
