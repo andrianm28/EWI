@@ -595,7 +595,10 @@ test('PK-U1 dialog: Esc menutup dan fokus kembali; Ganti course membuka lagi', a
   await dialog.getByRole('radio', { name: /Ticket Life Cycle/ }).check()
   await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
   const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi.getByRole('button', { name: 'Ganti course' })).toBeFocused()
   await solusi.getByRole('button', { name: 'Ganti course' }).click()
+  // pilihan saat ini tetap tercentang saat dialog dibuka lagi
+  await expect(dialog.getByRole('radio', { name: /Ticket Life Cycle/ })).toBeChecked()
   await dialog.getByRole('radio', { name: /Komunikasi Pelanggan/ }).check()
   await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
   await expect(solusi).toContainText('Komunikasi Pelanggan')
@@ -635,4 +638,48 @@ test('PK-U1 Unduh daftar gap: rencana dibuat tanpa course lalu CSV gap diunduh, 
   await expect(galatTeks(page)).toContainText('Praktik dan umpan balik sangat minim: Klasifikasi temuan ini baru saja berubah.')
   // rencana tanpa course: pilihan tetap tersedia untuk melengkapi modulnya
   await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+})
+
+test('PK-U1 dialog: pilihan yang tersembunyi oleh pencarian tidak bisa dipakai', async ({ page }) => {
+  await setup(page, tanpaModul())
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('searchbox', { name: 'Cari course' }).fill('ticket')
+  await expect(dialog.getByRole('button', { name: 'Pakai course ini' })).toBeDisabled()
+})
+
+test('PK-U1 LMS sendiri: semua rencana sudah dibuat tanpa course, course pilihan HR tetap bisa dipasang', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({ delivery: { target: 'lms', label: 'Moodle Elitery', assignAvailable: false } }))
+  await page.goto(ALAMAT)
+  const unduh = page.waitForEvent('download')
+  await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
+  await unduh
+  await expect(kartu(page, 'Solusi pelatihan')).toContainText('Rencana dibuat sebagai kebutuhan modul baru.')
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await solusi.getByRole('button', { name: 'Buat rencana' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Rencana dibuat. Unduh daftar gap untuk Moodle Elitery.')
+  expect(sent.filter((x) => x.path.startsWith('course')).map((x) => x.body)).toEqual([
+    { catalogItemId: KATALOG_PARETO[0]!.id }, { catalogItemId: KATALOG_PARETO[0]!.id },
+  ])
+})
+
+test('PK-U1 409 COURSE_ALREADY_SET saat Tugaskan: rencana itu tidak ditugaskan di putaran ini', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({
+    galat: (path) => (path === 'course plan-1' ? galatApi(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.') : undefined),
+  }))
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => sent.filter((x) => x.path === 'assign plan-3').length).toBe(1)
+  await expect(galatTeks(page)).toHaveCount(0)
+  expect(sent.filter((x) => x.path === 'assign plan-1')).toEqual([])
 })

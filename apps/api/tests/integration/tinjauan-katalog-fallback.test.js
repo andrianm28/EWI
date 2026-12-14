@@ -143,6 +143,17 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       } finally { await setSettings({}); }
     });
 
+    it('course Moodle yang dipetakan langsung tetap direkomendasikan, tetapi tanpa catalogItemId saat belajar di EliteMentor', async () => {
+      await setFlag('tna.catalog_fallback', true);
+      await competency('moodleLangsung', 'Pelaporan Insiden');
+      await course('mdlLangsung', { source: 'moodle', ref: 'MDL-9', title: 'Pelaporan di Moodle' });
+      await q('INSERT INTO lna_catalog_item_competencies (tenant_id, catalog_item_id, competency_id) VALUES (:t, :ci, :c)', { t: tenant.id, ci: ci.mdlLangsung, c: c.moodleLangsung });
+      const id = await finding('moodleLangsung');
+      const rec = (await solutions('moodleLangsung')).body.data.training.find((t) => t.findingId === id).recommendation;
+      expect(rec).toMatchObject({ source: 'moodle', ref: 'MDL-9' });
+      expect(rec.catalogItemId).toBeUndefined();
+    });
+
     it('rencana yang belum punya course mendapat rekomendasi saat flag menyala', async () => {
       await setFlag('tna.catalog_fallback', false);
       await competency('belakangan', 'Analisis SLA');
