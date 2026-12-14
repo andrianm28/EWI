@@ -116,5 +116,47 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       expect(plan.status).toBe(201);
       expect(plan.body.data).toMatchObject({ catalogSource: 'elitementor', catalogItemRef: 'SD-BASIC', catalogItemTitle: 'Service Delivery - Basic' });
     });
+
+    it('course nonaktif, milik tenant lain, atau Moodle saat belajar di EliteMentor tidak dipakai lewat modul', async () => {
+      await setFlag('tna.catalog_fallback', true);
+      await competency('nonaktif', 'Eskalasi Insiden');
+      await course('mati', { ref: 'ESK-01', title: 'Eskalasi (lama)', active: false });
+      await libModule('esk', { code: 'SD-B1-02', name: 'Eskalasi', competencyKeys: ['nonaktif'], courseKey: 'mati' });
+      await competency('moodleSaja', 'Dokumentasi Tiket');
+      await course('moodle', { source: 'moodle', ref: 'MDL-7', title: 'Dokumentasi di Moodle' });
+      await libModule('dok', { code: 'SD-B1-03', name: 'Dokumentasi', competencyKeys: ['moodleSaja'], courseKey: 'moodle' });
+      // tenant lain: modul dan course bernama sama tidak boleh bocor
+      await competency('asing', 'Komunikasi Tertulis', other.id);
+      await course('asing', { ref: 'KOM-X', title: 'Komunikasi tenant lain', t: other.id });
+      await libModule('asing', { code: 'X-01', name: 'Komunikasi', competencyKeys: ['asing'], courseKey: 'asing', t: other.id });
+      const ids = [await finding('nonaktif'), await finding('moodleSaja'), await finding('tanpaModul')];
+      for (const [key, id] of [['nonaktif', ids[0]], ['moodleSaja', ids[1]], ['tanpaModul', ids[2]]]) {
+        const res = await solutions(key);
+        expect(res.status).toBe(200);
+        expect(res.body.data.training.find((t) => t.findingId === id).recommendation).toBeNull();
+      }
+      // LMS sendiri (lms_export): course Moodle lewat modul boleh
+      await setSettings({ lms: { delivery: 'lms_export', lmsName: 'Moodle perusahaan' } });
+      try {
+        const res = await solutions('moodleSaja');
+        expect(res.body.data.training.find((t) => t.findingId === ids[1]).recommendation).toMatchObject({ source: 'moodle', ref: 'MDL-7', catalogItemId: ci.moodle });
+      } finally { await setSettings({}); }
+    });
+
+    it('rencana yang belum punya course mendapat rekomendasi saat flag menyala', async () => {
+      await setFlag('tna.catalog_fallback', false);
+      await competency('belakangan', 'Analisis SLA');
+      const id = await finding('belakangan');
+      const plan = await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({});
+      expect(plan.body.data.catalogItemRef).toBeNull();
+      // HR menautkan modul ke course di Library setelah rencana dibuat
+      await course('sla', { ref: 'SLA-01', title: 'Dasar SLA' });
+      await libModule('sla', { code: 'SD-B1-04', name: 'SLA', competencyKeys: ['belakangan'], courseKey: 'sla' });
+      expect((await solutions('belakangan')).body.data.training.find((t) => t.findingId === id).recommendation).toBeNull();
+      await setFlag('tna.catalog_fallback', true);
+      const row = (await solutions('belakangan')).body.data.training.find((t) => t.findingId === id);
+      expect(row.planItem).toMatchObject({ id: plan.body.data.id, catalogItemRef: null });
+      expect(row.recommendation).toMatchObject({ ref: 'SLA-01', catalogItemId: ci.sla });
+    });
   });
 });
