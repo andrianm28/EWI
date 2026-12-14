@@ -58,6 +58,10 @@ _Avoid_: pending review
 Keadaan satu temuan yang HR tandai "Perlu ditinjau HR" di layar tinjauan: temuan tetap belum disetujui dan belum terlihat di luar antrean. Berbeda dari keadaan gap **Perlu ditinjau HR**.
 _Avoid_: pending, hold (di teks bebas)
 
+**Tinjauan per karyawan**:
+Layar tinjauan satu gap yang dipecah per karyawan: HR memilih satu orang, memutus temuannya, lalu menjalankan solusi hanya untuk orang itu. Status orang: belum ditinjau (ada draf, termasuk yang ditahan), solusi belum jalan, atau selesai. Pilihan "Semua karyawan" adalah tinjauan gabungan lama.
+_Avoid_: review per user, tinjauan individu
+
 **Belum diwawancarai**:
 Keadaan gap yang belum punya wawancara selesai maupun temuan apa pun.
 _Avoid_: pending, belum dianalisis
