@@ -31,6 +31,7 @@ const { gapRouter } = require('./gap-routes');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CATEGORIES = ['training', 'non_training'];
 
 module.exports = {
@@ -375,9 +376,10 @@ module.exports = {
       const item = await stores.tna.getPlanItem(req.tenantId, req.params.id);
       const scope = await scopeFor(req, stores.people);
       if (!item || !inScope(scope, item.userId)) throw notFound('Item training plan tidak ditemukan');
-      const { status, catalogItemRef, catalogItemTitle, catalogSource } = req.body || {};
+      const { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId } = req.body || {};
       if (status && !PLAN_STATUSES.includes(status)) throw badRequest(`status harus salah satu: ${PLAN_STATUSES.join(', ')}`);
       if (await stores.tna.isPlanFrozen(req.tenantId, item.id)) throw frozenError();
+      if (catalogItemId !== undefined) return setCourseFromCatalog(req, res, item, { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId });
       if (status && status !== item.status && !canTransition(item.status, status)) {
         throw new HttpError(409, 'INVALID_TRANSITION', `Status "${PLAN_STATUS_LABEL[item.status]}" tidak bisa diubah menjadi "${PLAN_STATUS_LABEL[status]}"`);
       }
@@ -388,6 +390,29 @@ module.exports = {
       await audit.record(req, 'update', 'tna.plan_item', { employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status }, changed });
       res.json({ data: saved });
     }));
+
+    /**
+     * PK-U1 (flag tna.catalog_fallback): pasang course pilihan HR dari katalog. Sumber, kode, dan judul diambil dari
+     * katalog tenant (aktif, sumber yang bisa ditugaskan), dan hanya ditulis bila rencana belum punya course dan belum
+     * ditugaskan (pilihan HR tidak menimpa course yang diisi orang lain atau impor katalog sementara itu).
+     */
+    async function setCourseFromCatalog(req, res, item, body) {
+      if (!(await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK))) throw forbidden('FEATURE_DISABLED', 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
+      if (['status', 'catalogItemRef', 'catalogItemTitle', 'catalogSource'].some((k) => body[k] !== undefined)) {
+        throw badRequest('catalogItemId tidak boleh digabung dengan isian lain');
+      }
+      if (typeof body.catalogItemId !== 'string' || !UUID_RE.test(body.catalogItemId)) throw badRequest('catalogItemId tidak valid');
+      const conf = await settings.get(req.tenantId);
+      const course = await stores.catalog.getActiveItem(req.tenantId, body.catalogItemId, allowedSources(conf));
+      if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', 'Course tidak ditemukan di katalog');
+      const saved = await stores.tna.setPlanCourseIfEmpty(req.tenantId, item.id, course);
+      if (!saved) throw new HttpError(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.');
+      await audit.record(req, 'update', 'tna.plan_item', {
+        employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status },
+        changed: { catalogItemId: course.id, catalogSource: course.source, catalogItemRef: course.ref },
+      });
+      return res.json({ data: saved });
+    }
 
     // Ringkasan dashboard sesuai peran
     r.get('/dashboard', wrap(async (req, res) => {

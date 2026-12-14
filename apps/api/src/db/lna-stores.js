@@ -1386,6 +1386,14 @@ function createLnaStores(sequelize, { cipher } = {}) {
       const row = await one(`SELECT ${planFrozen('p')} AS frozen FROM lna_training_plan_items p WHERE p.tenant_id = :tenantId AND p.id = :id`, { tenantId, id });
       return Boolean(row && row.frozen);
     },
+    /** PK-U1: pasang course hanya bila rencana belum punya course dan belum (sedang) ditugaskan. null = tidak ditulis. */
+    async setPlanCourseIfEmpty(tenantId, id, { source, ref, title }) {
+      return insert(`UPDATE lna_training_plan_items
+                        SET catalog_source = :source, catalog_item_ref = :ref, catalog_item_title = :title, updated_at = now()
+                      WHERE tenant_id = :tenantId AND id = :id AND catalog_item_ref IS NULL
+                        AND (assignment_status IS NULL OR assignment_status = 'failed')
+                      RETURNING id, status`, { tenantId, id, source, ref, title });
+    },
     async updatePlanItem(tenantId, id, { status, catalogItemRef, catalogItemTitle, catalogSource }) {
       return insert(`UPDATE lna_training_plan_items
                         SET status = COALESCE(:status, status),
@@ -1473,6 +1481,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
                  EXISTS (SELECT 1 FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id) DESC,
                  ci.title, ci.id
         LIMIT :limit`, { tenantId, sources, competencyId, limit });
+    },
+    /** PK-U1: satu course aktif tenant di `sources`, atau null. */
+    async getActiveItem(tenantId, id, sources) {
+      if (!sources.length) return null;
+      const [row] = await select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title FROM lna_catalog_items ci
+                                   WHERE ci.tenant_id = :tenantId AND ci.id = :id AND ci.active AND ci.source IN (:sources)`, { tenantId, id, sources });
+      return row || null;
     },
     /** PK-U1: jumlah course aktif di `sources` (jumlah pilihan dialog). */
     async countForReview(tenantId, sources) {
