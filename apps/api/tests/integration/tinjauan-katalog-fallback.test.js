@@ -1,0 +1,120 @@
+// PK-U1 katalog EliteMentor ke rencana belajar: pencocokan course lewat modul Library dan pilihan saat tidak ada modul
+// (flag tna.catalog_fallback). Spek: docs/designs/pk-u1-katalog-rencana-belajar.md bagian 7.
+// Katalog sungguhan (createCatalogService bawaan createApp + store), bukan katalog palsu seperti tinjauan-hr.test.js.
+const request = require('supertest');
+const { createDb } = require('../../src/db');
+const { createStores } = require('../../src/db/stores');
+const { createApp } = require('../../src/app');
+const { makeConfig, sessionSigner } = require('../helpers');
+
+const run = process.env.DATABASE_URL ? describe : describe.skip;
+
+run('PK-U1 katalog fallback (Postgres)', () => {
+  let db; let stores; let tokens; let config; let tenant; let other; let projectId;
+  const u = {}; const tok = {}; const c = {}; const ci = {}; const m = {};
+  const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
+  const app = () => createApp({ config, stores });
+  const q = (sql, replacements) => db.query(sql, { replacements });
+  const setFlag = (key, enabled, t = tenant.id) => q(
+    `INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, :enabled)
+     ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = EXCLUDED.enabled`, { t, key, enabled },
+  );
+  const setSettings = (settings) => q('UPDATE tenants SET settings = :s::jsonb WHERE id = :t', { t: tenant.id, s: JSON.stringify(settings) });
+  const competency = async (key, name, t = tenant.id) => {
+    const [[row]] = await q(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'job', :name) RETURNING id`, { t, name });
+    c[key] = row.id;
+  };
+  const course = async (key, { source = 'elitementor', ref, title, active = true, t = tenant.id }) => {
+    const [[row]] = await q(
+      `INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, url, active) VALUES (:t, :source, :ref, :title, :url, :active) RETURNING id`,
+      { t, source, ref, title, url: `https://em.test/${ref}`, active },
+    );
+    ci[key] = row.id;
+  };
+  const libModule = async (key, { code, name, competencyKeys = [], courseKey = null, t = tenant.id }) => {
+    const [[row]] = await q(
+      `INSERT INTO li_modules (tenant_id, code, name, level, catalog_item_id) VALUES (:t, :code, :name, 'basic', :ci) RETURNING id`,
+      { t, code, name, ci: courseKey ? ci[courseKey] : null },
+    );
+    m[key] = row.id;
+    for (const k of competencyKeys) {
+      await q('INSERT INTO li_module_competencies (tenant_id, module_id, competency_id) VALUES (:t, :m, :c)', { t, m: row.id, c: c[k] });
+    }
+  };
+  const finding = async (competencyKey, over = {}) => (await stores.tna.insertFinding(tenant.id, {
+    projectId, userId: u.ani, category: 'training', title: `Gap ${competencyKey}`, detail: 'Rincian', competencyId: competencyKey ? c[competencyKey] : null, reviewStatus: 'approved', ...over,
+  })).id;
+  const gapQuery = (key) => new URLSearchParams({ kind: 'competency', competencyId: c[key] }).toString();
+  const solutions = async (key) => request(app()).get(`/api/tna/review/solutions?${gapQuery(key)}`).set(as('hr'));
+
+  beforeAll(async () => {
+    config = makeConfig();
+    db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
+    stores = createStores(db);
+    tokens = sessionSigner(config, stores.authSessions);
+    const stamp = Date.now();
+    [[tenant]] = await q(`INSERT INTO tenants (slug, name) VALUES (:slug, 'PK-U1 uji') RETURNING id`, { slug: `pku1-${stamp}` });
+    [[other]] = await q(`INSERT INTO tenants (slug, name) VALUES (:slug, 'PK-U1 lain') RETURNING id`, { slug: `pku1x-${stamp}` });
+    const add = async (key, role, t = tenant.id) => {
+      const [[row]] = await q(
+        `INSERT INTO users (tenant_id, email, name, employee_id, role, status) VALUES (:t, :email, :name, :emp, :role, 'active') RETURNING id`,
+        { t, email: `${key}-${stamp}@pku1.test`, name: key, emp: `E-${key}`, role },
+      );
+      u[key] = row.id;
+      tok[key] = await tokens.sign({ id: row.id, tenantId: t, role, email: `${key}-${stamp}@pku1.test` });
+    };
+    await add('hr', 'hr_admin'); await add('spv', 'supervisor'); await add('ani', 'learner'); await add('xhr', 'hr_admin', other.id);
+    for (const t of [tenant.id, other.id]) {
+      await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { t });
+      await setFlag('module.tna', true, t);
+      await setFlag('tna.review_workspace', true, t);
+    }
+    const [[p]] = await q(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'PK-U1') RETURNING id`, { t: tenant.id });
+    projectId = p.id;
+
+    // Paket DACUM menautkan modul ke kompetensi jabatan A; temuan karyawan membawa kompetensi jabatan B dengan nama sama
+    await competency('jabatanA', 'Fondasi Layanan');
+    await competency('jabatanB', '  fondasi   layanan ');
+    await competency('tanpaModul', 'Komunikasi Tertulis');
+    await course('sdBasic', { ref: 'SD-BASIC', title: 'Service Delivery - Basic' });
+    await libModule('sd01', { code: 'SD-B1-01', name: 'Fondasi layanan', competencyKeys: ['jabatanA'], courseKey: 'sdBasic' });
+  });
+
+  afterAll(async () => {
+    await db.transaction(async (transaction) => {
+      await db.query("SET LOCAL ewi.audit_maintenance = 'on'", { transaction });
+      await db.query('DELETE FROM tenants WHERE id IN (:ids)', { replacements: { ids: [tenant.id, other.id] }, transaction });
+    });
+    await db.close();
+  });
+
+  describe('pencocokan lewat modul Library', () => {
+    it('flag mati: tanpa fallback, modul tertaut tidak dipakai, /review/catalog 403', async () => {
+      await setFlag('tna.catalog_fallback', false);
+      const f1 = await finding('jabatanB');
+      const res = await solutions('jabatanB');
+      expect(res.status).toBe(200);
+      expect(res.body.data.fallback).toBeUndefined();
+      expect(res.body.data.training.find((t) => t.findingId === f1).recommendation).toBeNull();
+      const cat = await request(app()).get('/api/tna/review/catalog').set(as('hr'));
+      expect(cat.status).toBe(403);
+      expect(cat.body.error.code).toBe('FEATURE_DISABLED');
+      const plan = await request(app()).post(`/api/tna/findings/${f1}/plan`).set(as('hr')).send({});
+      expect(plan.status).toBe(201);
+      expect(plan.body.data.catalogItemRef).toBeNull();
+    });
+
+    it('flag menyala: kompetensi jabatan lain dengan nama sama mendapat course modul, juga saat membuat rencana', async () => {
+      await setFlag('tna.catalog_fallback', true);
+      const f2 = await finding('jabatanB', { title: 'Gap kedua' });
+      const res = await solutions('jabatanB');
+      expect(res.status).toBe(200);
+      expect(res.body.data.training.find((t) => t.findingId === f2).recommendation).toMatchObject({
+        source: 'elitementor', ref: 'SD-BASIC', title: 'Service Delivery - Basic', catalogItemId: ci.sdBasic,
+      });
+      const plan = await request(app()).post(`/api/tna/findings/${f2}/plan`).set(as('hr')).send({});
+      expect(plan.status).toBe(201);
+      expect(plan.body.data).toMatchObject({ catalogSource: 'elitementor', catalogItemRef: 'SD-BASIC', catalogItemTitle: 'Service Delivery - Basic' });
+    });
+  });
+});
