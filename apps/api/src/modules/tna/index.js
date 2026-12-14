@@ -31,7 +31,7 @@ const { gapRouter } = require('./gap-routes');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const { isUuid } = require('./assignment');
 const CATEGORIES = ['training', 'non_training'];
 
 module.exports = {
@@ -401,7 +401,7 @@ module.exports = {
       if (['status', 'catalogItemRef', 'catalogItemTitle', 'catalogSource'].some((k) => body[k] !== undefined)) {
         throw badRequest('catalogItemId tidak boleh digabung dengan isian lain');
       }
-      if (typeof body.catalogItemId !== 'string' || !UUID_RE.test(body.catalogItemId)) throw badRequest('catalogItemId tidak valid');
+      if (!isUuid(body.catalogItemId)) throw badRequest('catalogItemId tidak valid');
       const conf = await settings.get(req.tenantId);
       const course = await stores.catalog.getActiveItem(req.tenantId, body.catalogItemId, allowedSources(conf));
       if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', 'Course tidak ditemukan di katalog');

@@ -184,7 +184,8 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
         const hit = await matchFor(f.competencyId);
         if (hit) {
           recommendation = { source: hit.source, ref: hit.ref, title: hit.title, url: hit.url || null, programTier: hit.programTier || null };
-          if (fallbackOn && hit.catalogItemId) recommendation.catalogItemId = hit.catalogItemId;
+          // hanya course yang bisa dipasang lewat pilihan katalog (PATCH catalogItemId memeriksa allowedSources yang sama)
+          if (fallbackOn && hit.catalogItemId && moduleSources.includes(hit.source)) recommendation.catalogItemId = hit.catalogItemId;
         }
       }
       training.push({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, competencyName: f.competencyName, recommendation, planItem: f.planItem });
@@ -202,9 +203,14 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
   r.get('/review/catalog', hr, flag, fallbackFlag, wrap(async (req, res) => {
     const gap = await gapFilterOf(req, stores);
     const conf = await settings.get(req.tenantId);
-    const items = await stores.catalog.listForReview(req.tenantId, {
-      sources: allowedSources(conf), competencyId: gap && gap.query.kind === 'competency' ? gap.query.competencyId : null,
-    });
+    // kompetensi gap: gap kompetensi = kompetensinya; gap OKR = kompetensi temuan pelatihannya (sama dengan fallbackFor)
+    let competencyIds = [];
+    if (gap && gap.query.kind === 'competency') competencyIds = [gap.query.competencyId];
+    else if (gap) {
+      const rows = gap.keep(await stores.tna.listReviewedForSolutions(req.tenantId, { projectId: projectIdOf(req), gap: gap.query }));
+      competencyIds = [...new Set(rows.filter((f) => f.category === 'training' && f.competencyId).map((f) => f.competencyId))];
+    }
+    const items = await stores.catalog.listForReview(req.tenantId, { sources: allowedSources(conf), competencyIds });
     res.json({ data: items });
   }));
 

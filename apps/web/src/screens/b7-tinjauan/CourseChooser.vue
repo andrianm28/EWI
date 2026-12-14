@@ -7,7 +7,7 @@ import { ApiError } from '@/api/client'
 import { lna, type ReviewCatalogItem, type ReviewGapQuery } from '@/api/lna'
 import { UiButton, UiChip, UiDialog, UiErrorSummary } from '@/ui'
 
-const props = defineProps<{ open: boolean; gap: ReviewGapQuery | null }>()
+const props = defineProps<{ open: boolean; gap: ReviewGapQuery | null; selectedId?: string | null }>()
 const emit = defineEmits<{ close: []; choose: [course: ReviewCatalogItem] }>()
 
 const items = ref<ReviewCatalogItem[]>([])
@@ -15,12 +15,13 @@ const loading = ref(false)
 const errors = ref<{ message: string }[]>([])
 const query = ref('')
 const selected = ref('')
-const SOURCE_LABEL: Record<string, string> = { elitementor: 'EliteMentor', moodle: 'LMS perusahaan' }
+// label sumber sama dengan Konfigurasi organisasi (ConfigView LMS_LABEL)
+const SOURCE_LABEL: Record<string, string> = { elitementor: 'EliteMentor', moodle: 'Moodle' }
 
 let seq = 0
 async function load() {
   const mine = ++seq
-  loading.value = true; errors.value = []
+  loading.value = true; errors.value = []; items.value = []
   try {
     const res = await lna.reviewCatalog(props.gap ?? undefined)
     if (mine === seq) items.value = res.data
@@ -28,14 +29,15 @@ async function load() {
     if (mine === seq) errors.value = [{ message: e instanceof ApiError ? e.message : 'Katalog tidak bisa dimuat' }]
   } finally { if (mine === seq) loading.value = false }
 }
-watch(() => props.open, (open) => { if (open) { query.value = ''; selected.value = ''; load() } }, { immediate: true })
+watch(() => props.open, (open) => { if (open) { query.value = ''; selected.value = props.selectedId ?? ''; load() } }, { immediate: true })
 
 const norm = (s: string) => s.toLocaleLowerCase('id').trim()
 const shown = computed(() => {
   const q = norm(query.value)
   return q ? items.value.filter((c) => norm(`${c.title} ${c.ref}`).includes(q)) : items.value
 })
-const chosen = computed(() => items.value.find((c) => c.id === selected.value) ?? null)
+// hanya course yang terlihat bisa dipakai: pilihan yang tersembunyi oleh pencarian tidak terkirim diam-diam
+const chosen = computed(() => shown.value.find((c) => c.id === selected.value) ?? null)
 
 function submit() {
   if (!chosen.value) return
@@ -60,14 +62,14 @@ function submit() {
       <p v-if="loading" class="el-muted" aria-busy="true">Memuat…</p>
       <fieldset v-else class="b7-chooser__list">
         <legend class="b7-chooser__label">Course di katalog</legend>
-        <p v-if="!shown.length" class="el-muted">Tidak ada course yang cocok dengan pencarian.</p>
+        <p v-if="!shown.length && !errors.length" class="el-muted">Tidak ada course yang cocok dengan pencarian.</p>
         <div v-for="c in shown" :key="c.id" class="b7-chooser__item">
           <input :id="`b7-course-${c.id}`" v-model="selected" type="radio" name="b7-course" :value="c.id">
           <label :for="`b7-course-${c.id}`" class="b7-chooser__text">
             <span class="b7-mod__name">{{ c.title }}</span>
             <span class="el-muted b7-small"><span class="el-mono">{{ c.ref }}</span> · {{ SOURCE_LABEL[c.source] ?? c.source }}</span>
             <span v-if="c.modules.length" class="b7-row b7-gap-xs">
-              <UiChip v-for="m in c.modules" :key="m.code" :tone="c.related ? 'training' : 'neutral'">Modul Pareto {{ m.code }}</UiChip>
+              <UiChip v-for="m in c.modules" :key="m.code" :tone="c.related ? 'training' : 'neutral'">Modul {{ m.code }}</UiChip>
             </span>
           </label>
         </div>

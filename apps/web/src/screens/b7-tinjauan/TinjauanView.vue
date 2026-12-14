@@ -167,6 +167,8 @@ const allPlanned = computed(() => !pendingTraining.value && training.value.lengt
 // PK-U1 (flag tna.catalog_fallback, spek 3.1): tanpa course dari rencana, server, atau pilihan HR -> tiga pilihan
 const fallback = computed(() => solutions.value?.fallback ?? null)
 const noModule = computed(() => !!fallback.value && training.value.length > 0 && !module_.value && !allSent.value)
+/** PK-U1: course tampil (pilihan HR atau rekomendasi) tetapi ada rencana tanpa course: tombol utama tetap ditawarkan untuk memasangnya. */
+const needsAttach = computed(() => !!fallback.value && !!module_.value && training.value.some((t) => t.planItem && !t.planItem.catalogItemRef && t.planItem.assignmentStatus !== 'sending' && t.planItem.assignmentStatus !== 'sent'))
 /** Tautan "Pesan ke vendor": sampai tiga modul terkait masing-masing ke detailnya, selain itu ke Library. */
 const vendorLinks = computed(() => {
   const v = fallback.value?.vendor
@@ -180,15 +182,18 @@ async function useCourse(c: ReviewCatalogItem) {
   chosen.value = c
   chooserOpen.value = false
   // tombol pembuka hilang setelah course dipilih: fokus pindah ke "Ganti course" supaya tidak jatuh ke body
+  // UiDialog menutup <dialog> di nextTick-nya sendiri; tunggu satu frame supaya latar tidak lagi inert
   await nextTick()
-  ;(changeBtn.value?.$el as HTMLElement | undefined)?.focus()
+  requestAnimationFrame(() => (changeBtn.value?.$el as HTMLElement | undefined)?.focus())
 }
 /** Pasang course yang tampil ke rencana tanpa course. true = rencana kini punya course (atau sudah diisi orang lain). */
 async function attachCourse(planId: string, shown: ShownModule) {
   if (shown.catalogItemId && fallback.value) {
     try { await lna.setPlanCourseById(planId, shown.catalogItemId) } catch (e) {
-      // diisi orang lain atau impor katalog sementara itu: bukan galat, nilai server tampil setelah muat ulang
-      if (!(e instanceof ApiError && e.status === 409 && e.code === 'COURSE_ALREADY_SET')) throw e
+      // diisi orang lain atau impor katalog sementara itu: bukan galat. Course itu belum dilihat HR, jadi rencana ini
+      // tidak ditugaskan di putaran ini; nilai server tampil setelah muat ulang
+      if (e instanceof ApiError && e.status === 409 && e.code === 'COURSE_ALREADY_SET') return false
+      throw e
     }
     return true
   }
@@ -331,7 +336,7 @@ async function handoff() {
               </div>
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
                 <UiButton v-if="fallback.catalogCount > 0" variant="outlined" :disabled="solutionBlocked" @click="chooserOpen = true">Ambil dari modul Pareto</UiButton>
-                <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to">{{ l.label }}</UiButton>
+                <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
                 <UiButton variant="outlined" icon="download" :disabled="solutionBlocked" @click="planAndDownload">Unduh daftar gap</UiButton>
               </div>
               <div v-if="fallback.catalogCount === 0" class="el-muted b7-small b7-gap-s">Katalog belum berisi course. Impor katalog di Admin › Impor data &amp; integrasi.</div>
@@ -349,16 +354,15 @@ async function handoff() {
               </template>
               <div v-else class="el-muted">Belum ada modul yang cocok di katalog. Rencana dibuat sebagai kebutuhan modul baru.</div>
             </div>
-            <template v-if="noModule" />
-            <template v-else-if="delivery?.assignAvailable">
+            <template v-if="!noModule && delivery?.assignAvailable">
               <UiNote v-if="allSent" tone="success">Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.</UiNote>
               <template v-else>
                 <UiButton icon="open_in_new" :disabled="solutionBlocked" @click="runTraining">Tugaskan di EliteMentor</UiButton>
                 <div class="el-muted b7-small b7-gap-s">Satu klik. Bila klien tidak memakai EliteMentor, gap diekspor ke LMS klien.</div>
               </template>
             </template>
-            <template v-else-if="delivery">
-              <template v-if="allPlanned">
+            <template v-else-if="!noModule && delivery">
+              <template v-if="allPlanned && !needsAttach">
                 <UiNote tone="success">Rencana dibuat. Unduh daftar gap untuk {{ delivery.label }}.</UiNote>
                 <UiButton variant="outlined" icon="download" class="b7-gap-m" @click="downloadCsv">Unduh daftar gap (CSV)</UiButton>
               </template>
@@ -385,6 +389,6 @@ async function handoff() {
         </UiCard>
       </div>
     </div>
-    <CourseChooser :open="chooserOpen" :gap="gapQuery" @close="chooserOpen = false" @choose="useCourse" />
+    <CourseChooser :open="chooserOpen" :gap="gapQuery" :selected-id="chosen?.id ?? null" @close="chooserOpen = false" @choose="useCourse" />
   </AppShell>
 </template>
