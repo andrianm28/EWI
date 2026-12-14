@@ -189,10 +189,13 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       await setFlag('module.li', false);
       expect((await solutions('kosong')).body.data.fallback.vendor.enabled).toBe(false);
       await setFlag('module.li', true);
+      // hanya produk TNA (bukan full_suite): Training Needs terbuka, Learning Intervention tidak
       await q(`DELETE FROM entitlements WHERE tenant_id = :t`, { t: tenant.id });
+      await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'tna')`, { t: tenant.id });
       try {
         expect((await solutions('kosong')).body.data.fallback.vendor.enabled).toBe(false);
       } finally {
+        await q(`DELETE FROM entitlements WHERE tenant_id = :t`, { t: tenant.id });
         await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { t: tenant.id });
       }
     });

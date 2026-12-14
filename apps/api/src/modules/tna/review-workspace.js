@@ -15,6 +15,7 @@ const { gapKeyOf, findingsInGap, GAP_MATCH_COLUMNS } = require('./gaps');
 const { metricKey } = require('./performance');
 const { parseGapQuery } = require('./assignment');
 const { inferCategory, ruleSuggestion } = require('../ina/domain');
+const { submoduleActive } = require('../../core/entitlement/guard');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_PLAN = ['new', 'in_progress'];
@@ -74,7 +75,7 @@ function toReviewItem(row, targetDays, now = new Date()) {
   };
 }
 
-function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assignments, ltiAssignments, wrap }) {
+function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements, audit, assignments, ltiAssignments, wrap }) {
   const r = express.Router();
   const hr = requireRole(ROLES.HR_ADMIN);
   const flag = requireFlag(flags, FLAGS.TNA_REVIEW_WORKSPACE, 'Tinjauan HR versi baru belum diaktifkan untuk organisasi Anda');
@@ -139,6 +140,20 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     return res.json({ data: classifiedItem(out, conf) });
   }));
 
+  /**
+   * PK-U1: bahan pilihan "tidak ada modul". catalogCount = course yang bisa dipilih di dialog; vendor = modul Library
+   * terkait kompetensi temuan pelatihan gap ini (untuk tautan "Pesan ke vendor"), hanya bila Learning Intervention aktif.
+   */
+  async function fallbackFor(tenantId, conf, rows) {
+    const competencyIds = [...new Set(rows.filter((f) => f.category === 'training' && f.competencyId).map((f) => f.competencyId))];
+    const [catalogCount, liActive] = await Promise.all([
+      stores.catalog.countForReview(tenantId, allowedSources(conf)),
+      submoduleActive({ entitlements, flags }, tenantId, 'li'),
+    ]);
+    const modules = liActive ? await stores.catalog.modulesForCompetencies(tenantId, competencyIds) : [];
+    return { catalogCount, vendor: { enabled: liActive, modules } };
+  }
+
   // --- Solusi: rekomendasi course untuk temuan pelatihan, daftar temuan perbaikan ---
   r.get('/review/solutions', hr, flag, wrap(async (req, res) => {
     const gap = await gapFilterOf(req, stores);
@@ -177,14 +192,20 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     const improvement = rows.filter((x) => x.category === 'non_training')
       .map((f) => ({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, handedOffAt: f.handedOffAt }));
     const delivery = { ...deliveryFor(conf, null), assignAvailable: !(await assignGate(req.tenantId, conf)).blocked };
+    const fallback = fallbackOn ? await fallbackFor(req.tenantId, conf, rows) : undefined;
     await audit.readIndividual(req, 'tna.review_solutions', { employeeIds: rows.map((f) => f.userId), objectType: 'tna_finding', objectIds: rows.map((f) => f.findingId) });
-    res.json({ data: { training, improvement, delivery, inaEnabled } });
+    res.json({ data: { training, improvement, delivery, inaEnabled, ...(fallback ? { fallback } : {}) } });
   }));
 
   // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari modul Pareto" (tanpa data individu) ---
   const fallbackFlag = requireFlag(flags, FLAGS.TNA_CATALOG_FALLBACK, 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
   r.get('/review/catalog', hr, flag, fallbackFlag, wrap(async (req, res) => {
-    res.json({ data: [] });
+    const gap = await gapFilterOf(req, stores);
+    const conf = await settings.get(req.tenantId);
+    const items = await stores.catalog.listForReview(req.tenantId, {
+      sources: allowedSources(conf), competencyId: gap && gap.query.kind === 'competency' ? gap.query.competencyId : null,
+    });
+    res.json({ data: items });
   }));
 
   // --- Penugasan satu rencana ke EliteMentor. Urutan cek mengikuti tabel keputusan di spek ---
