@@ -72,6 +72,8 @@ const FLAGS = Object.freeze({
   DASHBOARD_MAIN: 'dashboard.main',
   // EM-LTI (25 Nov, ADR 0003): EliteMentor sebagai Tool LTI 1.3 (peluncuran dari Rencana belajar, penugasan = resource link, nilai lewat AGS)
   ELITEMENTOR_LTI: 'em.lti',
+  // UI ringkas versi D (14 Des, docs/designs/ui-ringkas-versi-d.md): tampilan ringkas empat layar padat. Hanya tampilan web
+  UI_RINGKAS: 'ui.ringkas',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));
