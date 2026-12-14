@@ -5,8 +5,8 @@ import { ID_KOMPETENSI } from './tna-gap'
 // Data karangan tangan mengikuti kontrak docs/designs/b7-tinjauan-hr.md; alur yang sama terhadap API sungguhan:
 // apps/api/tests/integration/tinjauan-hr.test.js (blok "tinjauan per gap").
 
-const ID_DIMAS = 'e1111111-1111-4111-8111-111111111111'
-const ID_SARI = 'e2222222-2222-4222-8222-222222222222'
+export const ID_DIMAS = 'e1111111-1111-4111-8111-111111111111'
+export const ID_SARI = 'e2222222-2222-4222-8222-222222222222'
 export const T_DRAF = 'f0000000-0000-4000-8000-000000000001'
 export const T_PERBAIKAN = 'f0000000-0000-4000-8000-000000000002'
 export const T_PELATIHAN = 'f0000000-0000-4000-8000-000000000003'
