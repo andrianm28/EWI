@@ -178,6 +178,12 @@ export function confidenceLabel(c: number | null): { text: string; tone: 'ok' | 
   if (c >= 0.5) return { text: `Keyakinan sedang (${Math.round(c * 100)}%)`, tone: 'warn' }
   return { text: `Keyakinan rendah (${Math.round(c * 100)}%)`, tone: 'low' }
 }
+/** UI ringkas versi D: keyakinan sebagai kategori tanpa persen (persen di toggletip "Arti keyakinan"). */
+export function confidenceLevel(c: number | null): { text: string; tone: 'ok' | 'warn' | 'low'; low: boolean } {
+  const { tone } = confidenceLabel(c)
+  const text = c == null ? 'Keyakinan tidak diketahui' : tone === 'ok' ? 'Keyakinan tinggi' : tone === 'warn' ? 'Keyakinan sedang' : 'Keyakinan rendah'
+  return { text, tone, low: tone === 'low' }
+}
 export const PLAN_NEXT: Record<string, string[]> = {
   requested: ['new', 'rejected'], new: ['in_progress', 'rejected'], in_progress: ['completed', 'rejected'], completed: [], rejected: [],
 }
