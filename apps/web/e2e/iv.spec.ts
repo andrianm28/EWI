@@ -78,7 +78,7 @@ test('alur lengkap: persetujuan, jawaban, ringkasan, kirim ke HR', async ({ page
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
   await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
   await expect(page.getByText('Pertanyaan 1 dari 5')).toBeVisible()
-  expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-consent-id-v1.0' })
+  expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-consent-id-v1.1' })
   await page.getByLabel('Jawaban').fill('Saya belum pernah dilatih eskalasi.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()

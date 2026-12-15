@@ -107,7 +107,7 @@ test('jalur 3: karyawan membuka penugasan wawancara akar masalah, menyetujui, me
   await test.step('percakapan: pertanyaan AI dijawab', async () => {
     const percakapan = page.getByRole('log', { name: 'Percakapan wawancara' })
     await expect(percakapan).toContainText('Ceritakan analisis insiden terakhir yang Anda kerjakan.')
-    expect(terkirim.find((t) => t.path === 'consent')?.body).toEqual({ consentVersion: 'tna-consent-id-v1.0' })
+    expect(terkirim.find((t) => t.path === 'consent')?.body).toEqual({ consentVersion: 'tna-consent-id-v1.1' })
     await page.getByLabel('Jawaban').fill('Saya belum pernah dilatih eskalasi.')
     await page.getByRole('button', { name: 'Kirim' }).click()
     await expect(percakapan).toContainText('Saya belum pernah dilatih eskalasi.')

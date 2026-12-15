@@ -52,7 +52,7 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
       const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, step: stepOf(s), summaryState: summaryStateOf(s), focusKind: 'competency', focusLabel: 'Analisis insiden', durationMinutes: 15 }
       if (o.interviewee === false) return data({ ...base, transcriptVisible: false })
       return data({
-        ...base, transcriptVisible: true, turns: s.turns, consentVersionRequired: 'tna-consent-id-v1.0',
+        ...base, transcriptVisible: true, turns: s.turns, consentVersionRequired: 'tna-consent-id-v1.1',
         answerCount: s.turns.filter((t) => t.speaker === 'human').length, questionLimit: 5, restartCount: s.restartCount, restartsLeft: 2 - s.restartCount,
         summaryAt: s.summaryAt, summaryConfirmedAt: s.summaryConfirmedAt, aiLabel: 'bedrock · penyedia-model-uji', sessionCode: 'S1ABCDEF', consentWithdrawnAt: o.withdrawnAt ?? null,
       })
@@ -62,7 +62,7 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
       s.status = 'in_progress'
       const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '' }
       s.turns.push(q)
-      return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.0', question: q })
+      return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.1', question: q })
     }
     if (cocok(req, 'POST /tna/sessions/s1/turns')) {
       const body = req.body as { text: string }

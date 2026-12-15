@@ -146,7 +146,7 @@ async function dataSaya(page: Page, o: { peran?: Peran; permintaan?: unknown[]; 
     if (batal) { sent.push({ method: 'DELETE', path: req.path, body: null }); rows = []; return data({ id: batal.id, status: 'cancelled' }) }
     return undefined
   })
-  await masuk(page, o.peran ?? 'karyawan', {}, { interviews: [{ sessionId: 's0', submodule: 'tna', status: 'completed', endedAt: '2026-11-10T03:00:00.000Z', consentVersion: 'tna-consent-id-v1.0', consentWithdrawnAt: null, transcriptPath: '/api/tna/sessions/s0/transcript' }] })
+  await masuk(page, o.peran ?? 'karyawan', {}, { interviews: [{ sessionId: 's0', submodule: 'tna', status: 'completed', endedAt: '2026-11-10T03:00:00.000Z', consentVersion: 'tna-consent-id-v1.1', consentWithdrawnAt: null, transcriptPath: '/api/tna/sessions/s0/transcript' }] })
   return sent
 }
 
