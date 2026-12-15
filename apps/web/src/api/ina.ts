@@ -21,6 +21,8 @@ export interface InaAction {
   completion?: { note: string | null; evidenceUrl: string | null; completedByName: string | null; completedAt: string } | null
   suggestion?: { category: ActionCategory; subLabel: string | null; action: string; reason: string; source: 'ai' | 'aturan' } | null
   approvedAt?: string | null; notifiedAt?: string | null; ownerEligible?: boolean
+  // MoM final: laporan penyelesaian sudah dibuka HR (hanya level manage; true bila belum Selesai)
+  completionSeen?: boolean
 }
 export interface ApproveInput { category: ActionCategory; subLabel?: string | null; actionText: string; dueDate: string; ownerUserId?: string | null }
 export interface InaKpis { total: number; done: number; process: number; culture: number; overdue: number }
@@ -56,7 +58,8 @@ const call = <T>(path: string, init: RequestInit = {}) => api<T>(`/ina${path}`, 
 const send = <T>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const ina = {
-  me: () => call<{ data: { level: InaLevel | null; pendingVerifications: number; assignedActions?: number } }>('/access/me'),
+  me: () => call<{ data: { level: InaLevel | null; pendingVerifications: number; assignedActions?: number; completedForHr?: number } }>('/access/me'),
+  completionSeen: (id: string) => send<{ data: InaAction }>('POST', `/actions/${id}/completion-seen`, {}),
   actions: (hidden = false) => call<ActionList>(`/actions${hidden ? '?hidden=1' : ''}`),
   action: (id: string) => call<{ data: InaAction }>(`/actions/${id}`),
   createAction: (body: ActionInput) => send<{ data: InaAction }>('POST', '/actions', body),

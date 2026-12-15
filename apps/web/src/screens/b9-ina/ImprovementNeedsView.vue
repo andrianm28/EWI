@@ -105,7 +105,9 @@ const columns = computed<UiColumn[]>(() => [
   { key: 'dueDate', label: 'Tenggat', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
 ])
-const rows = computed(() => actions.value as unknown as Record<string, unknown>[])
+// MoM final: ?selesai=1 (dari pengingat laporan) menyaring daftar ke tindakan Selesai; KPI tetap dari daftar utuh
+const onlyDone = computed(() => route.query.selesai === '1')
+const rows = computed(() => (onlyDone.value ? actions.value.filter((a) => a.status === 'done') : actions.value) as unknown as Record<string, unknown>[])
 const asAction = (row: Record<string, unknown>) => row as unknown as InaAction
 // POC30 IN-8: status berupa chip terisi (mockup: Berjalan c-rv, Selesai c-ok); pengelola membuka menu status berikut
 const STATUS_TONE: Record<ActionStatus, ChipTone> = { new: 'training', in_progress: 'review', done: 'success', rejected: 'neutral' }
@@ -165,11 +167,20 @@ const resend = ref<{ id: string; name: string } | null>(null)
 const route = useRoute()
 const router = useRouter()
 const editTo = (row: Record<string, unknown>) => {
-  if (manage.value) return { query: { ...route.query, ubah: String(row.id) } }
+  // MoM final: tindakan yang sudah diselesaikan dibuka sebagai ringkasan baca-saja (?lihat), bukan formulir
+  if (manage.value && workflowOn.value && isReport(row as unknown as InaAction)) return { query: { ...withoutKeys(['ubah']), lihat: String(row.id) } }
+  if (manage.value) return { query: { ...withoutKeys(['lihat']), ubah: String(row.id) } }
   // PK-U5 (U-16): pemilik membuka panel Tindak lanjut untuk tindakan miliknya
   if (workflowOn.value && (row as unknown as InaAction).isMine) return { query: { ...route.query, tindak: String(row.id) } }
   return null
 }
+/** Query rute tanpa kunci tertentu (?ubah dan ?lihat tidak pernah terbuka bersamaan). */
+function withoutKeys(keys: string[]) {
+  const query = { ...route.query }
+  for (const k of keys) delete query[k]
+  return query
+}
+const isReport = (a: InaAction | null | undefined) => !!a && a.status === 'done' && !!a.completion
 const formEl = ref<{ $el: HTMLElement } | null>(null)
 const formTitle = ref<HTMLElement | null>(null)
 // id yang sudah dicari di daftar "menyangkut individu", supaya pencarian tidak berulang
@@ -330,6 +341,34 @@ async function rejectPending(a: InaAction) {
   await changeStatus(a, 'rejected')
 }
 
+// ---------- MoM final: ringkasan penyelesaian untuk HR (baca-saja) ----------
+const viewTitle = ref<HTMLElement | null>(null)
+const viewing = computed(() => {
+  const id = typeof route.query.lihat === 'string' ? route.query.lihat : ''
+  return id && manage.value && workflowOn.value ? actions.value.find((a) => a.id === id && isReport(a)) ?? null : null
+})
+watch(viewing, (a, old) => {
+  if (!a || a.id === old?.id) return
+  if (formOpen.value) formOpen.value = false
+  void nextTick(() => { viewTitle.value?.scrollIntoView?.({ block: 'nearest' }); viewTitle.value?.focus({ preventScroll: true }) })
+  // laporan dibuka: tandai sudah dilihat sekali, perbarui baris lokal tanpa memuat ulang daftar
+  if (a.completionSeen === false) {
+    ina.completionSeen(a.id).then((res) => {
+      actions.value = actions.value.map((x) => (x.id === a.id ? { ...x, completionSeen: res.data.completionSeen ?? true } : x))
+    }).catch(() => { /* penanda gagal: laporan tetap terlihat, pengingat tetap ada */ })
+  }
+})
+// ?lihat yang tidak dikenal, bukan Selesai, atau level bukan manage dibuang setelah daftar termuat
+watch([actions, () => route.query.lihat, level], () => {
+  if (!loading.value && route.query.lihat !== undefined && !viewing.value) dropQuery('lihat')
+})
+async function closeView(id?: string) {
+  dropQuery('lihat')
+  if (!id) return
+  await nextTick()
+  document.querySelector<HTMLAnchorElement>(`.ina__table a[href*="lihat=${CSS.escape(id)}"]`)?.focus()
+}
+
 // ---------- PK-U5: tindak lanjut pemilik (U-16) ----------
 const followTitle = ref<HTMLElement | null>(null)
 const following = computed(() => {
@@ -478,6 +517,11 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
           </div>
         </div>
 
+        <UiNote v-if="onlyDone" class="ina__section" data-testid="ina-saring-selesai">
+          Menampilkan tindakan berstatus Selesai.
+          <UiButton variant="text" size="sm" :to="{ query: withoutKeys(['selesai']) }">Tampilkan semua</UiButton>
+        </UiNote>
+
         <UiCard v-if="formOpen" ref="formEl" class="ina__section" data-testid="ina-form">
           <h2 ref="formTitle" class="el-h3" tabindex="-1">{{ formTitleText }}</h2>
           <form novalidate @submit.prevent="submit" @input="formDirty = true" @change="formDirty = true">
@@ -575,8 +619,33 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
             <UiChip v-else-if="isPending(asAction(row))" tone="review">Perlu persetujuan</UiChip>
             <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
+            <UiChip v-if="manage && asAction(row).completionSeen === false" tone="review" class="ina__overdue">Baru selesai</UiChip>
           </template>
         </UiDataTable>
+
+        <!-- MoM final (action item 4): HR membaca laporan penyelesaian atasan tanpa formulir ubah -->
+        <UiCard v-if="viewing" class="ina__section" data-testid="ina-ringkasan">
+          <h2 ref="viewTitle" class="el-h3" tabindex="-1">Ringkasan penyelesaian</h2>
+          <dl class="ina__dl">
+            <dt>Temuan</dt><dd>{{ viewing.title }}</dd>
+            <dt>Kategori</dt><dd>{{ CATEGORY_LABEL[viewing.category] }}{{ viewing.subLabel ? ` · ${viewing.subLabel}` : '' }}</dd>
+            <dt>Tindakan</dt><dd>{{ viewing.actionText ?? viewing.title }}</dd>
+            <dt>Pemilik</dt><dd>{{ viewing.ownerName ?? 'Belum ditentukan' }}</dd>
+            <dt>Tenggat</dt><dd>{{ formatDate(viewing.dueDate) }}</dd>
+          </dl>
+          <div v-if="viewing.completion" class="ina__sub ina__done" data-testid="ina-penyelesaian">
+            <h3 class="el-h3">Penyelesaian</h3>
+            <p>{{ viewing.completion.note ?? 'Diselesaikan HR tanpa catatan.' }}</p>
+            <p class="el-muted">Oleh {{ viewing.completion.completedByName ?? 'akun yang sudah dihapus' }}, {{ formatDateTime(viewing.completion.completedAt) }} WIB</p>
+            <p v-if="viewing.completion.evidenceUrl">
+              <a :href="viewing.completion.evidenceUrl" target="_blank" rel="noopener noreferrer">Buka tautan bukti (tab baru)</a>
+            </p>
+          </div>
+          <div class="ina__row ina__sub">
+            <UiButton @click="closeView(viewing?.id)">Tutup</UiButton>
+            <UiButton variant="text" :to="{ query: { ...withoutKeys(['lihat']), ubah: viewing.id } }">Ubah tindakan</UiButton>
+          </div>
+        </UiCard>
 
         <!-- PK-U5 (U-16): panel tindak lanjut pemilik -->
         <UiCard v-if="following" class="ina__section" data-testid="ina-tindak">
