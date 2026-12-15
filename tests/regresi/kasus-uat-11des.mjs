@@ -330,9 +330,9 @@ const UAT_6A = { ...dasar, id: 'UAT-6a', peran: HR, akun: 'uat-hr', modul: 'Impr
   } }
 
 const UAT_6B = { ...dasar, id: 'UAT-6b', peran: AT, akun: 'uat-atasan', modul: 'Improvement Needs', layar: 'atasan--ina',
-  judul: 'Fungsi 6 (atasan): menerima tindakan, Mulai kerjakan, Tandai selesai dengan catatan + tautan bukti',
-  prasyarat: 'UAT-6a', langkah: ['Pengingat "tindakan perbaikan baru untuk Anda": Buka tindakan', 'Klik tindakan: Mulai kerjakan', 'Klik lagi: Tandai selesai, isi catatan + tautan bukti, Simpan penyelesaian'],
-  harapan: 'Tindakan tampil tanpa "Beri akses" (U-14) dan bisa diklik (U-16); status menjadi Berjalan lalu Selesai.',
+  judul: 'Fungsi 6 (atasan): menerima tindakan, Mulai kerjakan, Tandai selesai dengan catatan + berkas bukti (SOP baru)',
+  prasyarat: 'UAT-6a', langkah: ['Pengingat "tindakan perbaikan baru untuk Anda": Buka tindakan', 'Klik tindakan: Mulai kerjakan', 'Klik lagi: Tandai selesai, isi catatan, lampirkan berkas bukti PDF (tautan dikosongkan), Simpan penyelesaian'],
+  harapan: 'Tindakan tampil tanpa "Beri akses" (U-14) dan bisa diklik (U-16); isian "Berkas bukti (PDF atau gambar)" tampil (MoM 3.4); status menjadi Berjalan lalu Selesai.',
   async jalan(U) {
     const p = U.page
     await U.ke('/dashboard')
@@ -346,8 +346,10 @@ const UAT_6B = { ...dasar, id: 'UAT-6b', peran: AT, akun: 'uat-atasan', modul: '
     await U.ada(/menjadi Berjalan/, 'status Berjalan')
     await U.klik(tautan())
     await U.klik(panel.getByRole('button', { name: 'Tandai selesai' }))
-    await panel.getByLabel('Catatan penyelesaian').fill('Sesi kesepakatan tim sudah dilakukan; notulen di tautan.')
-    await panel.getByLabel('Tautan bukti').fill('https://drive.google.com/uat-notulen')
+    await panel.getByLabel('Catatan penyelesaian').fill('Sesi kesepakatan tim sudah dilakukan; SOP baru terlampir.')
+    const berkas = panel.getByLabel('Berkas bukti (PDF atau gambar)')
+    await U.ada(berkas, 'isian berkas bukti (MoM 3.4)')
+    await berkas.setInputFiles({ name: 'SOP serah terima shift.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% SOP serah terima shift (UAT)\n%%EOF\n') })
     await U.klik(panel.getByRole('button', { name: 'Simpan penyelesaian' }))
     await U.ada(/menjadi Selesai/, 'status Selesai')
   } }
@@ -355,8 +357,8 @@ const UAT_6B = { ...dasar, id: 'UAT-6b', peran: AT, akun: 'uat-atasan', modul: '
 // MoM UAT final (a): laporan Selesai ke HR. Pengingat "N tindakan perbaikan diselesaikan atasan." lalu ringkasan baca-saja.
 const UAT_6C = { ...dasar, id: 'UAT-6c', peran: HR, akun: 'uat-hr', modul: 'Improvement Needs', layar: 'hr--ina--selesai',
   judul: 'Fungsi 6 (HR): menerima laporan penyelesaian dari atasan',
-  prasyarat: 'UAT-6b', langkah: ['Pengingat "tindakan perbaikan diselesaikan atasan": Lihat', 'Klik tindakan berchip Baru selesai', 'Ringkasan penyelesaian: catatan, Atasan UAT, tautan bukti; Tutup'],
-  harapan: 'Pengingat laporan tampil; ringkasan baca-saja (tanpa formulir Ubah tindakan) berisi catatan, nama Atasan UAT, dan tautan bukti (tab baru); setelah dibuka chip Baru selesai hilang.',
+  prasyarat: 'UAT-6b', langkah: ['Pengingat "tindakan perbaikan diselesaikan atasan": Lihat', 'Klik tindakan berchip Baru selesai', 'Ringkasan penyelesaian: catatan, Atasan UAT, Unduh berkas bukti', 'Wawancara ulang untuk ukur dampak; Tutup'],
+  harapan: 'Pengingat laporan tampil; ringkasan baca-saja (tanpa formulir Ubah tindakan) berisi catatan, nama Atasan UAT, dan berkas bukti yang bisa diunduh; wawancara ukur dampak dijadwalkan (MoM 3.4); setelah dibuka chip Baru selesai hilang.',
   async jalan(U) {
     const p = U.page
     await U.ke('/dashboard')
@@ -371,9 +373,12 @@ const UAT_6C = { ...dasar, id: 'UAT-6c', peran: HR, akun: 'uat-hr', modul: 'Impr
     const blok = p.getByTestId('ina-penyelesaian')
     await U.ada(blok.getByText(/Sesi kesepakatan tim sudah dilakukan/), 'catatan penyelesaian')
     await U.ada(blok.getByText(/Atasan UAT/), 'penyelesai Atasan UAT')
-    const bukti = blok.getByRole('link', { name: /Buka tautan bukti/ })
-    U.harap((await bukti.getAttribute('href')) === 'https://drive.google.com/uat-notulen', 'tautan bukti')
-    U.harap((await bukti.getAttribute('target')) === '_blank', 'tautan bukti dibuka di tab baru')
+    const unduh = p.waitForEvent('download')
+    await U.klik(blok.getByRole('button', { name: 'Unduh berkas bukti (SOP serah terima shift.pdf)' }))
+    U.harap((await unduh).suggestedFilename() === 'SOP serah terima shift.pdf', 'berkas bukti terunduh')
+    // MoM 3.4: wawancara ulang karyawan untuk mengukur dampak tindakan
+    await U.klik(ringkasan.getByRole('button', { name: 'Wawancara ulang untuk ukur dampak' }))
+    await U.ada(ringkasan.getByTestId('ina-dampak').getByText('Wawancara ukur dampak: Dijadwalkan'), 'wawancara ukur dampak dijadwalkan')
     await U.klik(ringkasan.getByRole('button', { name: 'Tutup' }))
     await U.ada(p.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row').filter({ hasText: 'Selesai' }).first(), 'kembali ke daftar')
     U.harap(!(await p.getByText('Baru selesai').count()), 'chip Baru selesai hilang setelah dilihat')

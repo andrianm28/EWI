@@ -231,6 +231,97 @@ test('HR menerima laporan penyelesaian: pengingat Lihat, chip Baru selesai, ring
   expect(seenCalls).toBe(1)
 })
 
+test('MoM putaran 2: atasan Tandai selesai dari status Baru dengan berkas bukti saja (tanpa tautan)', async ({ page }) => {
+  // spek docs/designs/mom-uat-final-15des.md bagian 11.1 (flag ina.evidence_file)
+  let action: Record<string, unknown> = { ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, isMine: true, suggestion: undefined, evidenceFile: null }
+  const calls: string[] = []
+  let uploaded: { url: string; size: number } | null = null
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'owner', pendingVerifications: 0, assignedActions: 0, evidenceFile: true, evidenceMaxBytes: 1024 * 1024 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action], kpis: KPIS, meta: { level: 'owner' } })
+    if (path === '/actions/a-1/evidence-file' && method === 'POST') {
+      calls.push(`berkas:${action.status}`)
+      uploaded = { url: r.request().url(), size: r.request().postDataBuffer()?.length ?? 0 }
+      action = { ...action, evidenceFile: { name: 'SOP shift.pdf', mime: 'application/pdf', size: uploaded.size, uploadedAt: '2026-12-15T08:00:00Z' } }
+      return json(r, { data: action }, 201)
+    }
+    if (path === '/actions/a-1/owner-status') {
+      const body = r.request().postDataJSON(); calls.push(JSON.stringify(body))
+      action = body.status === 'done'
+        ? { ...action, status: 'done', completion: { note: body.note, evidenceUrl: null, evidenceFile: action.evidenceFile, completedByName: 'Aji', completedAt: '2026-12-15T08:00:00Z' } }
+        : { ...action, status: body.status }
+      return json(r, { data: action })
+    }
+    return json(r, { data: [] })
+  })
+  await login(page, 'supervisor')
+  await page.goto('/ina?tindak=a-1')
+  const panel = page.getByTestId('ina-tindak')
+  await panel.getByRole('button', { name: 'Tandai selesai' }).click()
+  await panel.getByLabel('Catatan penyelesaian').fill('SOP serah terima shift baru sudah dibagikan ke tim.')
+  await panel.getByRole('button', { name: 'Simpan penyelesaian' }).click()
+  await expect(panel.getByRole('alert').getByRole('link')).toHaveText(['Lampirkan berkas bukti atau isi tautan bukti yang diawali https:// atau http://.'])
+  const berkas = panel.getByLabel('Berkas bukti (PDF atau gambar)')
+  await expect(berkas).toHaveAttribute('accept', '.pdf,application/pdf,image/jpeg,image/png,image/webp')
+  // berkas terlalu besar ditolak di layar sebelum diunggah
+  await berkas.setInputFiles({ name: 'besar.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(1024 * 1024 + 1) })
+  await panel.getByRole('button', { name: 'Simpan penyelesaian' }).click()
+  await expect(panel.getByRole('alert').getByRole('link')).toHaveText(['Berkas bukti melebihi batas 1 MB.'])
+  await berkas.setInputFiles({ name: 'SOP shift.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 sop') })
+  await panel.getByRole('button', { name: 'Simpan penyelesaian' }).click()
+  await expect(page.getByTestId('ina-info')).toHaveText('Status "Kerja sama antar shift kurang" menjadi Selesai.')
+  // status Baru: mulai dulu, lalu unggah (unggah hanya saat Berjalan), lalu Selesai tanpa tautan
+  expect(calls).toEqual([
+    JSON.stringify({ status: 'in_progress' }), 'berkas:in_progress',
+    JSON.stringify({ status: 'done', note: 'SOP serah terima shift baru sudah dibagikan ke tim.', evidenceUrl: '' }),
+  ])
+  expect(uploaded!.url).toContain('filename=SOP%20shift.pdf')
+  expect(uploaded!.size).toBe(12)
+})
+
+test('MoM putaran 2: HR mengunduh berkas bukti dan memicu wawancara ulang ukur dampak dari ringkasan', async ({ page }) => {
+  // spek docs/designs/mom-uat-final-15des.md bagian 11.1-11.2 (flag ina.evidence_file, ina.impact_interview)
+  let action: Record<string, unknown> = {
+    ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done', completionSeen: true, impact: null, impactAvailable: true,
+    evidenceFile: { name: 'SOP shift.pdf', mime: 'application/pdf', size: 12, uploadedAt: '2026-12-15T08:00:00Z' },
+    completion: { note: 'SOP baru dibagikan.', evidenceUrl: null, evidenceFile: { name: 'SOP shift.pdf', mime: 'application/pdf', size: 12 }, completedByName: 'Aji', completedAt: '2026-12-15T08:00:00Z' },
+  }
+  const posted: unknown[] = []
+  let gagal = true
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0, completedForHr: 0, evidenceFile: true } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action], kpis: { ...KPIS, done: 1 }, meta: { level: 'manage', hiddenIndividual: 0, pending: 0 } })
+    if (path === '/actions/a-1/evidence-file' && method === 'GET') {
+      return r.fulfill({ status: 200, body: Buffer.from('%PDF-1.4 sop'), headers: { 'content-type': 'application/pdf', 'content-disposition': "attachment; filename*=UTF-8''SOP%20shift.pdf" } })
+    }
+    if (path === '/actions/a-1/impact-interview' && method === 'POST') {
+      posted.push(r.request().postDataJSON())
+      if (gagal) { gagal = false; return json(r, { error: { code: 'OPEN_SESSION', message: 'Karyawan ini masih punya wawancara yang belum selesai di proyek yang sama' } }, 409) }
+      action = { ...action, impact: { sessionId: 's-9', status: 'scheduled' } }
+      return json(r, { data: action }, 201)
+    }
+    if (path === '/owners') return json(r, { data: [] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina?lihat=a-1')
+  const ringkasan = page.getByTestId('ina-ringkasan')
+  const unduh = page.waitForEvent('download')
+  await ringkasan.getByRole('button', { name: 'Unduh berkas bukti (SOP shift.pdf)' }).click()
+  expect((await unduh).suggestedFilename()).toBe('SOP shift.pdf')
+  const picu = ringkasan.getByRole('button', { name: 'Wawancara ulang untuk ukur dampak' })
+  await expect(ringkasan).toContainText('Karyawan asal temuan diwawancarai ulang tentang gap yang sama untuk melihat apakah masalahnya sudah berkurang.')
+  await picu.click()
+  await expect(ringkasan.getByRole('alert')).toContainText('Karyawan ini masih punya wawancara yang belum selesai di proyek yang sama')
+  await picu.click()
+  await expect(ringkasan.getByTestId('ina-dampak')).toHaveText('Wawancara ukur dampak: Dijadwalkan')
+  await expect(ringkasan.getByRole('button', { name: 'Wawancara ulang untuk ukur dampak' })).toHaveCount(0)
+  await expect(page.getByTestId('ina-info')).toHaveText('Wawancara ukur dampak dijadwalkan. Karyawan menerima undangan di halaman wawancaranya.')
+  expect(posted).toEqual([{}, {}])
+})
+
 test('HR: tindakan pending yang ditolak bisa dibuka lagi; pemilik lama tetap tampil di tindakan yang disetujui', async ({ page }) => {
   let ditolak: Record<string, unknown> = { ...structuredClone(PENDING), status: 'rejected' }
   const lama = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: null, ownerUserId: 'u-x', ownerName: 'Mantan Atasan', ownerEligible: false }

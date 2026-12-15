@@ -16,6 +16,8 @@ const SLUG = 'uat';
 // tidak di demo-flags.js: seed-dev berjalan di setiap deploy staging dan akan menyalakannya diam-diam di tenant lain.
 const FLAGS = Object.freeze([
   ...DEMO_FLAGS.filter((k) => k !== 'platform.console'), 'em.lti', 'dna.dacum_package', 'tna.review_per_employee', 'tna.catalog_fallback',
+  // MoM putaran 2: berkas bukti + wawancara ukur dampak Improvement Needs
+  'ina.evidence_file', 'ina.impact_interview',
 ]);
 const AKUN = Object.freeze([
   // [email, nama, peran utama, peran tambahan]

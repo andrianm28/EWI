@@ -11,13 +11,13 @@ import { tinjauanGap, galatApi, RINCIAN_RAHASIA, T_DRAF, T_PERBAIKAN, T_PELATIHA
 const FLAGS = { 'tna.gap_board': true, 'tna.review_workspace': true }
 const ALAMAT = `/tna/tinjauan?kind=competency&competencyId=${ID_KOMPETENSI}&tab=kompetensi`
 
-async function setup(page: Page, o: OpsiTinjauan & { peran?: Peran; flags?: Record<string, boolean> } = {}) {
-  const { peran = 'hr', flags = FLAGS, ...opsi } = o
+async function setup(page: Page, o: OpsiTinjauan & { peran?: Peran; flags?: Record<string, boolean>; submodules?: string[] } = {}) {
+  const { peran = 'hr', flags = FLAGS, submodules = ['cca', 'dna', 'tna', 'ina'], ...opsi } = o
   const papan = papanGapTna({ peran })
   const tinjauan = tinjauanGap(opsi)
   await mockApi(page, papan.penangan)
   await mockApi(page, tinjauan.penangan)
-  await loginSebagai(page, peran, { submodules: ['cca', 'dna', 'tna', 'ina'], flags })
+  await loginSebagai(page, peran, { submodules, flags })
   return tinjauan.terkirim
 }
 
@@ -530,6 +530,32 @@ test('PK-U1 tanpa modul: tiga pilihan, tombol yang pasti gagal disembunyikan, Pe
   await expect(grup.getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
   await expect(grup.getByRole('link', { name: 'Pesan ke vendor: SD-B1-01' })).toHaveAttribute('href', `/lib?modul=${MODUL_ID}`)
   await expect(grup.getByRole('button', { name: 'Unduh daftar gap' })).toBeVisible()
+})
+
+test('MoM 3.4 Buat modul dengan ELGOS: tombol per modul membuat rancangan lalu membukanya; galat tampil; tanpa modul ke Permintaan', async ({ page }) => {
+  // vendor.enabled berarti Learning Intervention aktif: sesi juga punya submodul li supaya rancangan bisa dibuka
+  await setup(page, { ...tanpaModul(), submodules: ['cca', 'dna', 'tna', 'ina', 'li'] })
+  const drafts: string[] = []
+  let gagal = true
+  await page.route('**/api/li/modules/*/draft', async (r) => {
+    drafts.push(r.request().url())
+    if (gagal) { gagal = false; return r.fulfill({ status: 409, json: { error: { code: 'PATH_ACTIVE', message: 'Modul ini sudah punya permintaan ke vendor yang masih berjalan' } } }) }
+    return r.fulfill({ status: 201, json: { data: { id: 'd-9' } } })
+  })
+  await page.route('**/api/li/drafts/d-9', (r) => r.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'mock' } } }))
+  await page.goto(ALAMAT)
+  const tombol = pilihan(page).getByRole('button', { name: 'Buat modul dengan ELGOS: SD-B1-01' })
+  await tombol.click()
+  await expect(page.getByRole('alert')).toContainText('Modul ini sudah punya permintaan ke vendor yang masih berjalan')
+  await tombol.click()
+  await expect(page).toHaveURL(/\/req\/draf\/d-9$/)
+  expect(drafts.every((u) => u.endsWith(`/api/li/modules/${MODUL_ID}/draft`))).toBe(true)
+})
+
+test('MoM 3.4 Buat modul dengan ELGOS tanpa modul terkait: tautan ke Permintaan & pengembangan', async ({ page }) => {
+  await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: true, modules: [] } } }))
+  await page.goto(ALAMAT)
+  await expect(pilihan(page).getByRole('link', { name: 'Buat modul dengan ELGOS' })).toHaveAttribute('href', '/req')
 })
 
 test('PK-U1 vendor: tanpa modul terkait ke Library; Learning Intervention mati tidak tampil; katalog kosong diberi arahan impor', async ({ page }) => {

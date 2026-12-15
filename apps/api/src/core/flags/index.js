@@ -59,6 +59,10 @@ const FLAGS = Object.freeze({
   // PK-U5 (11 Des, keputusan D3): saran AI + persetujuan HR + tindakan diteruskan ke atasan langsung + penyelesaian
   // oleh pemilik dengan catatan dan tautan bukti (butuh ina.dashboard)
   INA_WORKFLOW: 'ina.workflow',
+  // MoM UAT final putaran 2 (15 Des): HR memicu wawancara ulang karyawan asal temuan setelah tindakan Selesai (butuh ina.workflow)
+  INA_IMPACT_INTERVIEW: 'ina.impact_interview',
+  // MoM UAT final putaran 2 (15 Des): pemilik melampirkan berkas bukti (PDF/gambar) saat Selesai (butuh ina.workflow + EWI_UPLOAD_DIR)
+  INA_EVIDENCE_FILE: 'ina.evidence_file',
   // B5 (19 Nov): papan gap Training Needs (gap kompetensi + gap OKR, klasifikasi, detail gap)
   TNA_GAP_BOARD: 'tna.gap_board',
   // B5b (10 Des): Competency Lag per tahap Plan-Evaluate, tahap gap terbesar, Curriculum Mismatch (b5b-gap-per-tahap.md)

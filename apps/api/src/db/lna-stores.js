@@ -646,7 +646,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * permintaan bersamaan tidak membuat sesi ganda. Satu sesi terbuka per orang per proyek; sesi terjadwal yang
      * undangannya sudah lewat digantikan (abandoned). eligible: [{ userId, jobRoleId, triggerRecordIds }].
      */
-    async assign(tenantId, { projectId, assignedBy, eligible, dueAt, durationMinutes, focus, now = new Date() }) {
+    async assign(tenantId, { projectId, assignedBy, eligible, dueAt, durationMinutes, focus, now = new Date(), ignoreLimit = false }) {
       return sequelize.transaction(async (transaction) => {
         const run = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
         await run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', { key: `tna-assign:${tenantId}:${projectId}` });
@@ -658,7 +658,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
               AND status IN ('scheduled','in_progress') AND interviewee_id IN (:userIds)`, { tenantId, projectId, userIds }) : [[]];
         const focusRep = {
           kind: focus.kind, competencyId: focus.kind === 'competency' ? focus.competencyId ?? null : null,
-          metricType: focus.kind === 'okr' ? focus.metricType ?? null : null, metricKey: focus.kind === 'okr' ? metricKey(focus.name) : null,
+          metricType: focus.kind === 'okr' ? focus.metricType ?? null : null, metricKey: focus.kind === 'okr' ? focus.metricKey ?? metricKey(focus.name) : null,
           period: focus.kind === 'okr' ? focus.period ?? null : null,
         };
         // Dihitung di bawah kunci yang sama: dua penugasan bersamaan tidak bisa melewati batas
@@ -669,7 +669,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
               AND ${SAME_FOCUS_SQL}
             GROUP BY x.interviewee_id`, { tenantId, projectId, userIds, ...focusRep }) : [[]];
         const used = new Map(runs.map((r) => [r.intervieweeId, r.used]));
-        const plan = planAssignments({ eligible, existing, used, limit: MAX_INTERVIEW_RUNS_PER_GAP, now });
+        // ignoreLimit: wawancara ukur dampak Improvement Needs (spek mom-uat-final 11.2), satu per tindakan, di luar batas per gap
+        const plan = planAssignments({ eligible, existing, used, limit: ignoreLimit ? Infinity : MAX_INTERVIEW_RUNS_PER_GAP, now });
         const assigned = [];
         for (const a of plan.assign) {
           if (a.replaceSessionIds.length) {

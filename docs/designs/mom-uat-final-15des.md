@@ -15,7 +15,7 @@ Penanda: `[⚠️ BELUM TERVERIFIKASI]` asumsi yang belum dikonfirmasi; `[⏳ DI
 | (c) | Action item 7: "Batasi wawancara ulang 2–3 kali per karyawan" (biaya token) | `MAX_RESTARTS = 2` hanya membatasi "Ulangi wawancara" di dalam satu sesi | Batas jumlah sesi wawancara TNA per karyawan per gap per proyek |
 | (d) | Action item 5 dan bagian 7 "modul belum tersedia" (sudah dibangun di #86/#87) | Flag default mati, tidak di `demo-flags.js` | Cara menyalakan kedua flag di staging tanpa seed |
 
-Di luar cakupan: agent DACUM (sudah PK-U3), format kinerja (PK-U7), koneksi EliteMentor (#83/EM API, thread lain), unggah berkas bukti, wawancara ulang dampak setelah tindakan perbaikan (MoM 3.4, setelah pilot sesuai keputusan D3), deploy (thread infra).
+Di luar cakupan: agent DACUM (sudah PK-U3), format kinerja (PK-U7), koneksi EliteMentor (#83/EM API, thread lain), deploy (bukti berkas dan wawancara ulang dampak masuk putaran 2, bagian 11) (thread infra).
 
 ## 1. (a) Laporan penyelesaian Improvement Needs ke HR
 
@@ -236,3 +236,41 @@ Laporan: `docs/designs/egm/mom-final/`. Z = zoom-out, D = design, R = readiness.
 | Duplikasi kecil (teks catatan Admin, `withoutKeys`/`dropQuery`, kerangka email, kelas chip) | Tunda: perapian, tidak mengubah perilaku. |
 | Kalimat pembuka Library menyebut "dapat diminta" di tampilan Admin | Tunda: teks mockup; catatan Admin di detail sudah menjelaskan siapa yang meminta. |
 
+
+## 11. Putaran 2: sesuaikan penuh dengan MoM (user 15 Des 14.47 WIB)
+
+User: "sesuaikan sepenuhnya dengan mom". Butir 3 MoM dibaca harfiah (kartu 15 Des 14.48 WIB, "Tetap di HR (sesuai teks MoM)"): impor di Admin (PK-U4), HR berisi dashboard dan aksi; Sahkan kamus dan Permintaan data karyawan adalah aksi, jadi tetap di HR. Tiga celah sisa:
+
+### 11.1 Bukti berkas saat Selesai (MoM 3.4 "melampirkan bukti (misalnya SOP baru)", action item 4) · flag `ina.evidence_file`
+
+- Satu berkas bukti per tindakan, kolom di `ina_actions`: `evidence_file_key`, `evidence_file_name`, `evidence_file_mime`, `evidence_file_size`, `evidence_file_at` (migrasi `20261215000200-ina-bukti-dampak.js`, ada `down`).
+- Penyimpanan: port `storage` yang sama dengan dokumentasi Learning Delivery (B14): disk `EWI_UPLOAD_DIR` di etavm2, kunci `<tenantId>/<uuid>`, mode 0600; tipe dari isi berkas (`detectType`), hanya **PDF, JPEG, PNG, WebP**; batas ukuran `uploads.maxBytes`. Tanpa `EWI_UPLOAD_DIR` unggah menjawab 501 dan layar menyembunyikan isian berkas (`access/me.evidenceFile = false`).
+- `POST /api/ina/actions/:id/evidence-file?filename=` (body mentah): hanya pemilik, tindakan disetujui, status `in_progress`. Mengganti berkas sebelumnya (berkas lama dihapus setelah baris diperbarui). Audit `create ina.action_evidence`.
+- Ganti berkas: baris dikunci (`FOR UPDATE`), kunci lama dibaca di transaksi yang sama, berkas lama dihapus hanya setelah commit.
+- Siklus hidup: HR mengubah status atau pemilik tindakan → berkas dilepas dan dihapus (sama dengan catatan dan tautan yang dikosongkan saat status berubah). Berkas yang diunggah lalu tidak jadi diselesaikan tetap menempel pada tindakan dan diganti unggahan berikutnya. Berkas tidak dienkripsi per tenant (sama dengan dokumentasi LD, mode 0600 di etavm2) `[⏳ DITERIMA]`; hapus data karyawan (DSR) tidak menyentuh tindakan karena tindakan milik pemilik, bukan karyawan asal temuan `[⏳ DITERIMA]`.
+- Unduh: 404 bila tindakan menyangkut individu, flag mati (403 flag), atau pemanggil bukan pemilik sekarang; 501 tanpa storage; nama dari `safeFilename` + `filename*`; Content-Length diperiksa sebelum body dibaca.
+- `owner-status` ke `done`: bukti wajib **salah satu**: tautan atau berkas (flag mati: tautan wajib seperti sekarang).
+- `GET /api/ina/actions/:id/evidence-file`: HR (level manage) atau pemilik tindakan; atasan lain dan karyawan 404. `Content-Disposition: attachment`, `nosniff`, `no-store`. Audit `read`.
+- Jawaban: `completion.evidenceFile = { name, mime, size }` atau null. Email ke HR tidak memuat berkas.
+- Layar: panel "Tandai selesai" menambah isian "Berkas bukti (PDF atau gambar)"; berkas diunggah lebih dulu, lalu penyelesaian dikirim. Ringkasan HR menampilkan "Unduh berkas bukti (nama)".
+
+### 11.2 Wawancara ulang dampak (MoM 3.4 "setelah itu, karyawan diwawancarai ulang untuk mengukur dampaknya") · flag `ina.impact_interview`
+
+- Menggantikan penundaan D3 ("setelah pilot") atas permintaan user.
+- `POST /api/ina/actions/:id/impact-interview` `{ dueDate? }`: HR (manage), tindakan `done`, temuan asal punya sesi TNA dengan fokus gap (selain itu 409 `NO_INTERVIEW`). Tenggat divalidasi sama dengan penugasan gap (besok sampai 30 hari). Membuat penugasan wawancara TNA baru lewat `stores.interviews.assign` untuk karyawan temuan itu, dengan proyek, fokus gap, dan label yang sama dengan sesi asal; durasi 15 menit; tenggat bawaan 7 hari (WIB). Proyek ditutup → 409 `PROJECT_CLOSED`.
+- **Batas wawancara**: satu wawancara dampak per tindakan, **di luar** batas 3 run per gap (bagian 3). Alasan: MoM meminta keduanya; bila dampak ikut batas, karyawan yang sudah mengulang dua kali tidak pernah bisa diukur dampaknya. Biaya tetap terbatas: paling banyak satu run per tindakan (bisa diminta lagi hanya bila sesi dampak sebelumnya dibatalkan/digantikan). Run dampak tetap terhitung bila HR kemudian menugaskan wawancara gap biasa. Sesi terbuka karyawan di proyek itu (aturan satu sesi terbuka per orang per proyek) → 409 `OPEN_SESSION`; dampak sudah diminta → 409 `IMPACT_EXISTS`.
+- Label fokus diberi akhiran " (ukur dampak)" supaya karyawan dan Tinjauan HR membedakannya.
+- Kolom `ina_actions.impact_session_id` (FK `ON DELETE SET NULL`) dan `impact_requested_at`. Status dibaca dari sesi (bukan disalin). Jawaban manage: `impact = { sessionId, status } | null`, `impactAvailable` (temuan punya sesi fokus gap).
+- Hasil wawancara dampak masuk tinjauan TNA seperti wawancara lain (HR melihat apakah masalah masih muncul). Audit `create tna.interview_assignment` dengan `reason: 'ina_impact'`.
+- Layar: ringkasan HR menambah tombol "Wawancara ulang untuk ukur dampak" (bila tersedia), lalu status "Wawancara dampak: dijadwalkan/berjalan/selesai".
+
+### 11.3 "Buat modul" saat tidak ada modul cocok (MoM 3.4 "menawarkan pembuatan modul atau pemesanan kepada vendor") · di balik `tna.catalog_fallback`
+
+- Kartu PK-U1 menambah pilihan "Buat modul dengan ELGOS" (bila Learning Intervention aktif): untuk sampai tiga modul Library terkait, tombol per modul memanggil `POST /api/li/modules/:id/draft` lalu membuka rancangan; galat API (mis. jalur permintaan aktif) tampil di ringkasan galat. Tanpa modul terkait atau lebih dari tiga: tautan ke Permintaan & pengembangan.
+- Web saja; API li tidak berubah. Tombol nonaktif selama permintaan berjalan. Tetap di balik `tna.catalog_fallback` karena bagian dari kartu PK-U1 yang sama (MoM menyebut tiga jalan: buat, Pareto, vendor) `[⏳ DITERIMA]`.
+
+### 11.4 Test
+
+- API: berkas bukti (tipe ditolak, bukan pemilik 404, status bukan in_progress 409, selesai dengan berkas saja, unduh HR/pemilik, atasan lain 404, ganti berkas menghapus berkas lama, flag mati 403, storage null 501); wawancara dampak (201 dan sesi untuk karyawan temuan dengan fokus sama **walau batas 3 run sudah tercapai**, kedua kali 409 IMPACT_EXISTS, boleh lagi setelah sesi dampak dibatalkan, sesi terbuka 409 OPEN_SESSION, temuan tanpa sesi bergap 409 NO_INTERVIEW, proyek ditutup 409, bukan done 409, flag mati 403, bukan HR 403).
+- E2E: atasan Selesai dengan berkas; HR unduh dan memicu wawancara dampak; kartu tanpa modul menampilkan "Buat modul dengan ELGOS" dan membuka rancangan.
+- Regresi UAT: 6b melampirkan berkas PDF; 6c memicu wawancara dampak; seed uji ulang menyalakan dua flag baru.

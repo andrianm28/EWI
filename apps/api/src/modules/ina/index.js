@@ -15,12 +15,23 @@ const { createVerificationAi } = require('./verification-ai');
 const { createSuggestionAi } = require('./suggestion-ai');
 const { estimateCost } = require('../../ai');
 const { isAcceptedConsentVersion } = require('../../core/consent');
+const { parseDueDate } = require('../tna/assignment');
+const { detectType, safeFilename, newKey } = require('../../integrations/storage');
+const { WIB_OFFSET_MS } = require('../interviews/invitation');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const conflict = (code, msg, extra) => Object.assign(new HttpError(409, code, msg), extra ? { details: extra } : {});
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const today = () => new Date().toISOString().slice(0, 10);
 const MANAGE = [LEVELS.MANAGE];
+// MoM putaran 2 (spek 11.2): wawancara ukur dampak singkat, tenggat bawaan seminggu
+// MoM putaran 2 (spek 11.1): berkas bukti = dokumen atau gambar, bukan video
+const EVIDENCE_MIMES = Object.freeze(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+const IMPACT_MINUTES = 15;
+const IMPACT_DUE_DAYS = 7;
+const IMPACT_SUFFIX = ' (ukur dampak)';
+const impactLabel = (label) => `${String(label || 'Gap').replace(/ \(ukur dampak\)$/, '').slice(0, 255 - IMPACT_SUFFIX.length)}${IMPACT_SUFFIX}`;
+const wibDateAfter = (now, days) => new Date(now.getTime() + WIB_OFFSET_MS + days * 86400_000).toISOString().slice(0, 10);
 
 function text(body, key, label, max, { required = false, min = 1 } = {}) {
   const v = body[key];
@@ -38,12 +49,13 @@ function text(body, key, label, max, { required = false, min = 1 } = {}) {
 module.exports = {
   key: 'ina',
   title: 'Improvement Needs',
-  router({ stores, flags, audit, ai, aiConfig = {}, mailer = null, appBaseUrl = '' } = {}) {
+  router({ stores, flags, audit, ai, aiConfig = {}, mailer = null, appBaseUrl = '', storage = null, uploads = {} } = {}) {
     const r = express.Router();
     const db = stores.ina;
     const verifier = createVerificationAi(ai);
     const suggester = createSuggestionAi(ai);
     // PK-U5 (keputusan D3): alur persetujuan HR + tindak lanjut pemilik. Spek docs/designs/pk-u5-alur-improvement-needs.md
+    const maxBytes = uploads.maxBytes || 25 * 1024 * 1024;
     const workflow = requireFlag(flags, FLAGS.INA_WORKFLOW, 'Alur persetujuan Improvement Needs belum diaktifkan untuk organisasi Anda');
     const workflowOn = (req) => flags.isEnabled(req.tenantId, FLAGS.INA_WORKFLOW);
     const level = async (req, levels) => requireLevel(req, stores, levels, { workflow: await workflowOn(req) });
@@ -52,6 +64,13 @@ module.exports = {
     const aiFlag = requireFlag(flags, FLAGS.INA_AI_VERIFICATION, 'Verifikasi AI belum diaktifkan untuk organisasi Anda');
 
     r.get('/', (req, res) => res.json({ module: 'ina', title: 'Improvement Needs', tenantId: req.tenantId }));
+
+    // MoM putaran 2: fitur tambahan alur (berkas bukti, wawancara dampak) dibaca sekali per permintaan untuk bentuk jawaban
+    r.use(wrap(async (req, res, next) => {
+      const [wf, impact, evidence] = await Promise.all([workflowOn(req), flags.isEnabled(req.tenantId, FLAGS.INA_IMPACT_INTERVIEW), flags.isEnabled(req.tenantId, FLAGS.INA_EVIDENCE_FILE)]);
+      req.inaFx = { impact: wf && impact, evidenceFile: wf && evidence && Boolean(storage) };
+      next();
+    }));
 
     // Untuk menu di web. Sengaja di luar flag ina.dashboard: flag mati dijawab level null, bukan galat.
     r.get('/access/me', wrap(async (req, res) => {
@@ -63,12 +82,15 @@ module.exports = {
       if (wf) data.assignedActions = dash && lvl ? await db.countAssigned(req.tenantId, req.user.id) : 0;
       // MoM final (action item 4): laporan penyelesaian dari atasan yang belum dibuka HR
       if (wf && dash && lvl === LEVELS.MANAGE) data.completedForHr = await db.countUnseenDone(req.tenantId);
+      // MoM putaran 2: layar menampilkan isian berkas bukti hanya bila flag dan penyimpanan server ada
+      if (wf) Object.assign(data, { evidenceFile: req.inaFx.evidenceFile, ...(req.inaFx.evidenceFile ? { evidenceMaxBytes: maxBytes } : {}) });
       res.json({ data });
     }));
 
     // ---------- bentuk jawaban ----------
     /** level read (atasan) tidak menerima rujukan temuan dan status yang dilaporkan pemilik. */
-    function publicAction(a, level, { detail = false, me = null } = {}) {
+    const fileOf = (a) => (a.evidenceFileKey ? { name: a.evidenceFileName, mime: a.evidenceFileMime, size: a.evidenceFileSize, uploadedAt: a.evidenceFileAt } : null);
+    function publicAction(a, level, { detail = false, me = null, fx = {} } = {}) {
       const manage = level === LEVELS.MANAGE;
       const out = {
         id: a.id, title: a.title, category: a.category, subLabel: a.subLabel, ownerUserId: a.ownerUserId, ownerName: a.ownerName,
@@ -80,9 +102,11 @@ module.exports = {
         // PK-U5
         approvalStatus: a.approvalStatus, actionText: a.actionText ?? null, isMine: Boolean(me && a.ownerUserId === me),
         completion: a.status === 'done' && a.completedAt
-          ? { note: a.completionNote ?? null, evidenceUrl: a.evidenceUrl ?? null, completedByName: a.completedByName ?? null, completedAt: a.completedAt }
+          ? { note: a.completionNote ?? null, evidenceUrl: a.evidenceUrl ?? null, completedByName: a.completedByName ?? null, completedAt: a.completedAt, ...(fx.evidenceFile && (manage || (me && a.ownerUserId === me)) ? { evidenceFile: fileOf(a) } : {}) }
           : null,
       };
+      // berkas yang sudah dilampirkan pemilik (juga sebelum Selesai): hanya HR dan pemiliknya
+      if (fx.evidenceFile && (manage || out.isMine)) out.evidenceFile = fileOf(a);
       if (manage) {
         Object.assign(out, {
           suggestion: a.suggestionSource
@@ -92,6 +116,10 @@ module.exports = {
           // MoM final: laporan penyelesaian sudah dibuka HR (tindakan yang belum Selesai: true, tidak ada laporan)
           completionSeen: a.status !== 'done' || Boolean(a.completionSeenAt),
         });
+      }
+      if (manage && fx.impact) {
+        // MoM putaran 2 (spek 11.2): status dibaca dari sesi dampak, bukan disalin
+        Object.assign(out, { impact: a.impactSessionId ? { sessionId: a.impactSessionId, status: a.impactStatus } : null, impactAvailable: Boolean(a.impactAvailable) });
       }
       if (manage) Object.assign(out, { findingId: a.findingId, competencyId: a.competencyId, performanceRecordId: a.performanceRecordId, involvesIndividual: a.involvesIndividual });
       if (detail) out.detail = a.detail;
@@ -134,7 +162,7 @@ module.exports = {
       if (access.level !== LEVELS.SUMMARY) {
         const rows = all.filter((a) => (!status || a.status === status) && (!category || a.category === category));
         await audit.readIndividual(req, 'ina.actions', { employeeIds: rows.map((a) => a.ownerUserId), objectType: 'ina_action', objectIds: rows.map((a) => a.id) });
-        body.data = rows.map((a) => publicAction(a, access.level, { me: req.user.id }));
+        body.data = rows.map((a) => publicAction(a, access.level, { me: req.user.id, fx: req.inaFx }));
       }
       res.json(body);
     }));
@@ -154,7 +182,7 @@ module.exports = {
     r.get('/actions/:id', dashboard, wrap(async (req, res) => {
       const { action, access } = await loadAction(req);
       await audit.readIndividual(req, 'ina.action', { employeeIds: [action.ownerUserId], objectType: 'ina_action', objectIds: [action.id] });
-      res.json({ data: publicAction(action, access.level, { detail: true, me: req.user.id }) });
+      res.json({ data: publicAction(action, access.level, { detail: true, me: req.user.id, fx: req.inaFx }) });
     }));
 
     // Pilihan pemilik untuk formulir HR: akun aktif tenant (nama dan jabatan saja)
@@ -252,7 +280,7 @@ module.exports = {
       if (!created) throw conflict('DUPLICATE', 'Temuan ini sudah punya tindakan perbaikan');
       await auditAction(req, 'create', created, { category: created.category, fromFinding: Boolean(created.findingId) });
       await auditFinding(req, created.effects.finding, finding && finding.userId);
-      res.status(201).json({ data: publicAction(created, LEVELS.MANAGE, { detail: true, me: req.user.id }) });
+      res.status(201).json({ data: publicAction(created, LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }) });
     }));
 
     r.patch('/actions/:id', dashboard, wrap(async (req, res) => {
@@ -266,7 +294,7 @@ module.exports = {
       }
       if (!Object.keys(patch).length) throw badRequest('Tidak ada perubahan yang dikirim');
       const changed = Object.keys(patch).filter((k) => patch[k] !== current[k]);
-      if (!changed.length) return res.json({ data: publicAction(current, LEVELS.MANAGE, { detail: true }) });
+      if (!changed.length) return res.json({ data: publicAction(current, LEVELS.MANAGE, { detail: true, fx: req.inaFx }) });
 
       // PK-U5: tindakan yang menunggu persetujuan hanya bisa ditolak; yang sudah disetujui wajib punya pemilik dan tenggat
       const wf = await workflowOn(req);
@@ -308,6 +336,10 @@ module.exports = {
         actorId: req.user.id, resetNotified: ownerChanged,
       });
       if (!saved) throw conflict('INVALID_TRANSITION', 'Status tindakan ini baru saja diubah orang lain. Muat ulang lalu coba lagi.');
+      if (saved.effects.removedFileKey) {
+        await removeFile(saved.effects.removedFileKey);
+        await audit.record(req, 'delete', 'ina.action_evidence', { objectType: 'ina_action', objectIds: [current.id], reason: 'action_changed' });
+      }
       const cancelled = saved.effects.cancelled;
       // isi judul/detail tidak ikut ke audit; cukup nama kolom
       const meta = { fields: changed };
@@ -327,7 +359,7 @@ module.exports = {
         await auditAction(req, 'update', saved, { event: 'owner_changed', owner: { from: current.ownerUserId, to: saved.ownerUserId }, notified, employeeIds: [current.ownerUserId, saved.ownerUserId].filter(Boolean) });
       }
       const fresh = cancelled.length || ownerChanged ? await db.getAction(req.tenantId, saved.id) : saved;
-      return res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true, me: req.user.id }), ...(notified === undefined ? {} : { notified }) });
+      return res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }), ...(notified === undefined ? {} : { notified }) });
     }));
 
     // ---------- PK-U5: saran AI, persetujuan HR, notifikasi, tindak lanjut pemilik ----------
@@ -391,7 +423,7 @@ module.exports = {
           'Pemilik tindakan perbaikan melaporkan satu tindakan selesai di ELGOS.',
           `Kategori: ${CATEGORY_LABEL[action.category] || action.category}.`,
           `Tanggal selesai: ${doneOn}.`, '',
-          'Buka Improvement Needs untuk melihat catatan penyelesaian dan tautan buktinya.',
+          'Buka Improvement Needs untuk melihat catatan penyelesaian dan buktinya.',
           link, '',
           'Pesan ini dikirim otomatis oleh ELGOS.',
         ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n'),
@@ -407,7 +439,46 @@ module.exports = {
       const first = !action.completionSeenAt;
       if (!(await db.markCompletionSeen(req.tenantId, action.id))) throw conflict('NOT_DONE', 'Tindakan ini baru saja dibuka lagi. Muat ulang lalu coba lagi.');
       if (first) await auditAction(req, 'update', action, { event: 'completion_seen' });
-      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }) });
+      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }) });
+    }));
+
+    // MoM putaran 2 (spek 11.2): wawancara ulang karyawan asal temuan untuk mengukur dampak tindakan yang sudah Selesai.
+    // Satu per tindakan dan di luar batas run per gap; boleh diminta lagi hanya bila sesi dampak sebelumnya dibatalkan.
+    const impactFlag = requireFlag(flags, FLAGS.INA_IMPACT_INTERVIEW, 'Wawancara ukur dampak belum diaktifkan untuk organisasi Anda');
+    r.post('/actions/:id/impact-interview', dashboard, workflow, impactFlag, wrap(async (req, res) => {
+      const { action } = await loadAction(req, MANAGE);
+      if (action.status !== 'done') throw conflict('NOT_DONE', 'Tindakan ini belum berstatus Selesai');
+      if (action.impactSessionId && action.impactStatus !== 'abandoned') throw conflict('IMPACT_EXISTS', 'Wawancara ukur dampak untuk tindakan ini sudah diminta');
+      const src = await db.impactSource(req.tenantId, action.id);
+      if (!src) throw conflict('NO_INTERVIEW', 'Temuan tindakan ini tidak berasal dari wawancara gap, jadi tidak bisa diwawancarai ulang');
+      const body = req.body || {};
+      const now = new Date();
+      // Tenggat sama dengan penugasan gap: besok sampai 30 hari (WIB); bawaan 7 hari
+      const dueAt = parseDueDate(body.dueDate === undefined || body.dueDate === null ? wibDateAfter(now, IMPACT_DUE_DAYS) : body.dueDate, now);
+      const status = await stores.projectsExtra.status(req.tenantId, src.projectId);
+      if (status === 'closed') throw conflict('PROJECT_CLOSED', 'Proyek wawancara asal sudah ditutup');
+      const result = await stores.interviews.assign(req.tenantId, {
+        projectId: src.projectId, assignedBy: req.user.id, now, durationMinutes: IMPACT_MINUTES, ignoreLimit: true,
+        dueAt,
+        eligible: [{ userId: src.userId, jobRoleId: src.jobRoleId, triggerRecordIds: [] }],
+        focus: { kind: src.kind, competencyId: src.competencyId, metricType: src.metricType, metricKey: src.metricKey, period: src.period, label: impactLabel(src.label) },
+      });
+      const [made] = result.assigned;
+      if (!made) {
+        // permintaan bersamaan dari HR lain bisa baru saja membuat sesi dampaknya: jawab IMPACT_EXISTS, bukan OPEN_SESSION
+        const fresh = await db.getAction(req.tenantId, action.id);
+        if (fresh && fresh.impactSessionId && fresh.impactSessionId !== action.impactSessionId) throw conflict('IMPACT_EXISTS', 'Wawancara ukur dampak untuk tindakan ini sudah diminta');
+        throw conflict('OPEN_SESSION', 'Karyawan ini masih punya wawancara yang belum selesai di proyek yang sama');
+      }
+      if (!(await db.setImpact(req.tenantId, action.id, { sessionId: made.sessionId, prev: action.impactSessionId }))) {
+        await stores.interviews.cancelAssigned(req.tenantId, made.sessionId);
+        throw conflict('IMPACT_EXISTS', 'Tindakan ini baru saja diubah. Muat ulang lalu coba lagi.');
+      }
+      await audit.record(req, 'create', 'tna.interview_assignment', {
+        employeeIds: [src.userId], objectType: 'interview_session', objectIds: [made.sessionId], reason: 'ina_impact', actionId: action.id,
+        dueAt: new Date(made.inviteExpiresAt).toISOString(), durationMinutes: IMPACT_MINUTES, replaced: made.replaced ? 1 : 0,
+      });
+      res.status(201).json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }) });
     }));
 
     r.post('/actions/:id/suggestion', dashboard, workflow, wrap(async (req, res) => {
@@ -424,7 +495,7 @@ module.exports = {
       };
       if (!(await db.applySuggestion(req.tenantId, action.id, sug, overwrite))) throw conflict('ALREADY_APPROVED', 'Tindakan ini baru saja disetujui');
       await auditAction(req, 'update', action, { event: 'suggested', source: sug.source });
-      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }) });
+      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }) });
     }));
 
     r.post('/actions/:id/approve', dashboard, workflow, wrap(async (req, res) => {
@@ -451,7 +522,7 @@ module.exports = {
         event: 'approved', notified, category: saved.category, fromSuggestion: saved.suggestedCategory === saved.category && saved.suggestedAction === saved.actionText,
       });
       const fresh = await db.getAction(req.tenantId, action.id);
-      res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true, me: req.user.id }), notified });
+      res.json({ data: publicAction(fresh, LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }), notified });
     }));
 
     r.post('/actions/:id/notify', dashboard, workflow, wrap(async (req, res) => {
@@ -461,7 +532,68 @@ module.exports = {
       if (!notifiable(action)) throw conflict('NOT_NOTIFIABLE', 'Tindakan ini menyangkut individu atau sudah ditutup, jadi tidak dikirim ke pemilik');
       const notified = await notifyOwner(req, action);
       await auditAction(req, 'update', action, { event: 'notified', notified });
-      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }), notified });
+      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id, fx: req.inaFx }), notified });
+    }));
+
+    // ---------- MoM putaran 2 (spek 11.1): berkas bukti penyelesaian ----------
+    const evidenceFlag = requireFlag(flags, FLAGS.INA_EVIDENCE_FILE, 'Lampiran berkas bukti belum diaktifkan untuk organisasi Anda');
+    const noStorage = () => new HttpError(501, 'STORAGE_NOT_CONFIGURED', 'Penyimpanan berkas belum dikonfigurasi di server ini');
+    const tooLarge = () => new HttpError(413, 'FILE_TOO_LARGE', `Berkas melebihi batas ${Math.floor(maxBytes / (1024 * 1024)) || 1} MB`);
+    /** Berkas yang dilepas dari tindakan: galat hapus dicatat, tidak menggagalkan perubahan yang sudah tersimpan. */
+    async function removeFile(key) {
+      if (!key || !storage) return;
+      try { await storage.remove(key); } catch (e) { console.error(`[ina.evidence] berkas ${key} gagal dihapus: ${e.message}`); }
+    }
+    /** Tindakan milik pemanggil yang masih bisa diberi berkas. Semua pemeriksaan tanpa isi berkas, sebelum body dibaca. */
+    const beforeUpload = wrap(async (req, _res, next) => {
+      const access = await accessOf(req);
+      if (!access.level) throw forbidden('ROLE_FORBIDDEN', 'Tindakan perbaikan hanya untuk HR dan atasan');
+      const a = isUuid(req.params.id) ? await db.getAction(req.tenantId, req.params.id) : null;
+      if (!a || a.ownerUserId !== req.user.id || a.approvalStatus !== 'approved' || a.involvesIndividual) throw notFound('Tindakan tidak ditemukan');
+      if (a.status !== 'in_progress') throw conflict('INVALID_STATE', 'Berkas bukti hanya bisa dilampirkan saat tindakan Sedang berjalan');
+      if (!storage) throw noStorage();
+      if (Number(req.headers['content-length']) > maxBytes) throw tooLarge();
+      req.inaAction = a;
+      next();
+    });
+    const readBody = express.raw({ type: () => true, limit: maxBytes });
+    const bodyErrors = (err, _req, _res, next) => next(err && err.type === 'entity.too.large' ? tooLarge() : err);
+
+    r.post('/actions/:id/evidence-file', dashboard, workflow, evidenceFlag, beforeUpload, readBody, bodyErrors, wrap(async (req, res) => {
+      const a = req.inaAction;
+      if (!Buffer.isBuffer(req.body) || !req.body.length) throw badRequest('Kirim isi berkas sebagai body dengan ?filename=nama.pdf');
+      const type = detectType(req.body);
+      if (!type || !EVIDENCE_MIMES.includes(type.mime)) throw new HttpError(400, 'FILE_TYPE', 'Berkas bukti harus PDF atau gambar (JPEG, PNG, WebP)');
+      const key = newKey(req.tenantId);
+      await storage.put(key, req.body);
+      let saved;
+      try {
+        saved = await db.setEvidenceFile(req.tenantId, a.id, {
+          ownerId: req.user.id, key, name: safeFilename(req.query.filename, `bukti.${type.ext}`), mime: type.mime, size: req.body.length,
+        });
+      } catch (e) { await removeFile(key); throw e; }
+      if (!saved) { await removeFile(key); throw conflict('INVALID_STATE', 'Tindakan ini baru saja diubah. Muat ulang lalu coba lagi.'); }
+      await removeFile(saved.oldKey);
+      await audit.record(req, 'create', 'ina.action_evidence', { objectType: 'ina_action', objectIds: [a.id], mime: type.mime, sizeBytes: req.body.length, replaced: Boolean(saved.oldKey) });
+      res.status(201).json({ data: publicAction(await db.getAction(req.tenantId, a.id), (await accessOf(req)).level, { detail: true, me: req.user.id, fx: req.inaFx }) });
+    }));
+
+    // Unduh: HR (manage) atau pemilik tindakan sekarang; selain itu 404 (keberadaan berkas tidak dibocorkan)
+    r.get('/actions/:id/evidence-file', dashboard, workflow, evidenceFlag, wrap(async (req, res) => {
+      const access = await accessOf(req);
+      if (!access.level) throw forbidden('ROLE_FORBIDDEN', 'Tindakan perbaikan hanya untuk HR dan atasan');
+      const a = isUuid(req.params.id) ? await db.getAction(req.tenantId, req.params.id) : null;
+      const allowed = a && !a.involvesIndividual && (access.level === LEVELS.MANAGE || a.ownerUserId === req.user.id);
+      if (!allowed) throw notFound('Berkas tidak ditemukan');
+      if (!storage) throw noStorage();
+      const buf = a.evidenceFileKey ? await storage.get(a.evidenceFileKey) : null;
+      if (!buf) throw notFound('Berkas tidak ditemukan');
+      await audit.record(req, 'read', 'ina.action_evidence', { objectType: 'ina_action', objectIds: [a.id], employeeIds: [a.ownerUserId] });
+      res.set({
+        'Content-Type': a.evidenceFileMime, 'Content-Length': String(buf.length), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(safeFilename(a.evidenceFileName, 'bukti'))}`,
+      });
+      res.end(buf);
     }));
 
     // Pemilik (biasanya atasan langsung) menindaklanjuti tindakan yang ditugaskan kepadanya. Selain pemilik: 404.
@@ -479,7 +611,12 @@ module.exports = {
       if (to === 'done') {
         note = text(body, 'note', 'Catatan penyelesaian', 2000, { required: true, min: 10 });
         evidenceUrl = typeof body.evidenceUrl === 'string' ? body.evidenceUrl.trim() : '';
-        if (!isEvidenceUrl(evidenceUrl)) throw badRequest('Tautan bukti wajib berupa alamat http:// atau https:// tanpa nama pengguna dan sandi');
+        if (req.inaFx.evidenceFile) {
+          // MoM putaran 2 (spek 11.1): bukti = tautan atau berkas yang sudah diunggah, salah satu wajib
+          if (!evidenceUrl && !a.evidenceFileKey) throw badRequest('Lampirkan berkas bukti atau isi tautan bukti');
+          if (evidenceUrl && !isEvidenceUrl(evidenceUrl)) throw badRequest('Tautan bukti harus berupa alamat http:// atau https:// tanpa nama pengguna dan sandi');
+          evidenceUrl = evidenceUrl || null;
+        } else if (!isEvidenceUrl(evidenceUrl)) throw badRequest('Tautan bukti wajib berupa alamat http:// atau https:// tanpa nama pengguna dan sandi');
       }
       const saved = await db.ownerStatus(req.tenantId, a.id, { from: a.status, to, ownerId: req.user.id, note, evidenceUrl });
       if (!saved) throw conflict('INVALID_TRANSITION', 'Tindakan ini baru saja diubah. Muat ulang lalu coba lagi.');
@@ -495,7 +632,7 @@ module.exports = {
         await audit.record(req, 'update', 'ina.verification', { objectIds: [vid], actionId: a.id, employeeIds: [a.ownerUserId], event: 'cancelled', reason: 'action_closed' });
       }
       await auditFinding(req, saved.effects.finding);
-      res.json({ data: publicAction(saved, access.level, { detail: true, me: req.user.id }), ...(hrNotified === undefined ? {} : { hrNotified }) });
+      res.json({ data: publicAction(saved, access.level, { detail: true, me: req.user.id, fx: req.inaFx }), ...(hrNotified === undefined ? {} : { hrNotified }) });
     }));
 
     // ---------- Akses atasan (K1 = PM-6; izin yang sama dengan daftar temuan di luar pelatihan TNA) ----------

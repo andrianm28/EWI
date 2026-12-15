@@ -10,6 +10,7 @@ import { lna, TIER_LABEL, type ReviewCatalogItem, type ReviewClassification, typ
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiField, UiNote, UiSegmented } from '@/ui'
 import { useSessionStore } from '@/stores/session'
 import { gapRefFromQuery } from '@/screens/b5-tna/api'
+import { li } from '@/screens/b13-li/api'
 import { CLASSIFICATION_LABEL } from '@/screens/b5-tna/labels'
 import { ALL, cardState, initialPerson, nextPerson, people, scope, statusLabel, statusOf, unconfirmedOf, type PersonStatus } from './per-karyawan'
 import CourseChooser from './CourseChooser.vue'
@@ -245,6 +246,24 @@ const vendorLinks = computed(() => {
   if (v.modules.length && v.modules.length <= 3) return v.modules.map((m) => ({ key: m.id, label: `Pesan ke vendor: ${m.code}`, to: { name: 'lib', query: { modul: m.id } } }))
   return [{ key: 'lib', label: 'Pesan ke vendor', to: { name: 'lib' } }]
 })
+/** MoM 3.4 "Buat modul dengan ELGOS": sampai tiga modul terkait masing-masing membuat rancangan; selain itu ke Permintaan & pengembangan. */
+const buildOptions = computed(() => {
+  const v = fallback.value?.vendor
+  if (!v?.enabled) return []
+  if (v.modules.length && v.modules.length <= 3) return v.modules.map((m) => ({ key: m.id, label: `Buat modul dengan ELGOS: ${m.code}`, moduleId: m.id as string | null }))
+  return [{ key: 'req', label: 'Buat modul dengan ELGOS', moduleId: null as string | null }]
+})
+const drafting = ref<string | null>(null)
+async function buildModule(moduleId: string) {
+  if (drafting.value) return
+  errors.value = []; drafting.value = moduleId
+  try {
+    const { data } = await li.startDraft(moduleId)
+    await router.push({ name: 'req-draf', params: { id: data.id } })
+  } catch (e) {
+    errors.value = [{ message: message(e, 'Rancangan modul tidak bisa dibuat') }]
+  } finally { drafting.value = null }
+}
 const chooserOpen = ref(false)
 const changeBtn = ref<InstanceType<typeof UiButton> | null>(null)
 async function useCourse(c: ReviewCatalogItem) {
@@ -429,6 +448,10 @@ async function handoff() {
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
                 <UiButton v-if="fallback.catalogCount > 0" variant="outlined" :disabled="solutionBlocked" @click="chooserOpen = true">Ambil dari modul Pareto</UiButton>
                 <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
+                <template v-for="b in buildOptions" :key="`buat-${b.key}`">
+                  <UiButton v-if="b.moduleId" variant="outlined" :disabled="solutionBlocked || drafting !== null" @click="buildModule(b.moduleId)">{{ b.label }}</UiButton>
+                  <UiButton v-else variant="outlined" :to="{ name: 'req' }" :disabled="solutionBlocked">{{ b.label }}</UiButton>
+                </template>
                 <UiButton variant="outlined" icon="download" :disabled="solutionBlocked" @click="planAndDownload">Unduh daftar gap</UiButton>
               </div>
               <div v-if="fallback.catalogCount === 0" class="el-muted b7-small b7-gap-s">Katalog belum berisi course. Impor katalog di Admin › Impor data &amp; integrasi.</div>

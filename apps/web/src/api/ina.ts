@@ -1,5 +1,6 @@
 // Klien API Improvement Needs (B9). Bentuk data mengikuti apps/api/src/modules/ina; spek docs/designs/b9-improvement-needs.md.
 import { api } from '@/api/client'
+import { raw, downloadFile } from '@/api/imports'
 import { useSessionStore } from '@/stores/session'
 
 // PK-U5: owner = atasan tanpa izin tim; hanya tindakan yang ditugaskan kepadanya
@@ -18,12 +19,21 @@ export interface InaAction {
   findingId?: string | null; involvesIndividual?: boolean
   // PK-U5 (alur persetujuan). Tanpa approvalStatus (API lama) = sudah disetujui.
   approvalStatus?: ApprovalStatus; actionText?: string | null; isMine?: boolean
-  completion?: { note: string | null; evidenceUrl: string | null; completedByName: string | null; completedAt: string } | null
+  completion?: { note: string | null; evidenceUrl: string | null; completedByName: string | null; completedAt: string; evidenceFile?: EvidenceFile | null } | null
   suggestion?: { category: ActionCategory; subLabel: string | null; action: string; reason: string; source: 'ai' | 'aturan' } | null
   approvedAt?: string | null; notifiedAt?: string | null; ownerEligible?: boolean
   // MoM final: laporan penyelesaian sudah dibuka HR (hanya level manage; true bila belum Selesai)
   completionSeen?: boolean
+  // MoM putaran 2 (flag ina.evidence_file): berkas bukti terlampir; hanya HR dan pemilik, tidak ada bila flag mati
+  evidenceFile?: EvidenceFile | null
+  // MoM putaran 2 (flag ina.impact_interview, hanya HR): wawancara ulang ukur dampak
+  impact?: { sessionId: string; status: ImpactStatus } | null; impactAvailable?: boolean
 }
+export interface EvidenceFile { name: string; mime: string; size: number; uploadedAt?: string }
+export type ImpactStatus = 'scheduled' | 'in_progress' | 'completed' | 'abandoned'
+export const IMPACT_LABEL: Record<ImpactStatus, string> = { scheduled: 'Dijadwalkan', in_progress: 'Sedang berjalan', completed: 'Selesai', abandoned: 'Dibatalkan' }
+/** Tipe berkas bukti yang diterima server (isi berkas diperiksa ulang di server). */
+export const EVIDENCE_ACCEPT = '.pdf,application/pdf,image/jpeg,image/png,image/webp'
 export interface ApproveInput { category: ActionCategory; subLabel?: string | null; actionText: string; dueDate: string; ownerUserId?: string | null }
 export interface InaKpis { total: number; done: number; process: number; culture: number; overdue: number }
 export interface ActionList { data: InaAction[]; kpis: InaKpis; meta: { level: InaLevel; hiddenIndividual?: number; pending?: number } }
@@ -58,7 +68,7 @@ const call = <T>(path: string, init: RequestInit = {}) => api<T>(`/ina${path}`, 
 const send = <T>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const ina = {
-  me: () => call<{ data: { level: InaLevel | null; pendingVerifications: number; assignedActions?: number; completedForHr?: number } }>('/access/me'),
+  me: () => call<{ data: { level: InaLevel | null; pendingVerifications: number; assignedActions?: number; completedForHr?: number; evidenceFile?: boolean; evidenceMaxBytes?: number } }>('/access/me'),
   completionSeen: (id: string) => send<{ data: InaAction }>('POST', `/actions/${id}/completion-seen`, {}),
   actions: (hidden = false) => call<ActionList>(`/actions${hidden ? '?hidden=1' : ''}`),
   action: (id: string) => call<{ data: InaAction }>(`/actions/${id}`),
@@ -70,6 +80,12 @@ export const ina = {
   notify: (id: string) => send<{ data: InaAction; notified: boolean }>('POST', `/actions/${id}/notify`, {}),
   ownerStatus: (id: string, body: { status: 'in_progress' } | { status: 'done'; note: string; evidenceUrl: string }) =>
     send<{ data: InaAction }>('POST', `/actions/${id}/owner-status`, body),
+  // MoM putaran 2
+  uploadEvidence: async (id: string, file: File) => (await (await raw(`/ina/actions/${id}/evidence-file?filename=${encodeURIComponent(file.name)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+  })).json()) as { data: InaAction },
+  downloadEvidence: (id: string, filename: string) => downloadFile(`/ina/actions/${id}/evidence-file`, filename),
+  impactInterview: (id: string) => send<{ data: InaAction }>('POST', `/actions/${id}/impact-interview`, {}),
   owners: () => call<{ data: OwnerOption[] }>('/owners'),
   access: () => call<{ data: SupervisorAccess[] }>('/access'),
   grant: (supervisorId: string) => send<{ data: { granted: boolean } }>('PUT', `/access/${supervisorId}`),
