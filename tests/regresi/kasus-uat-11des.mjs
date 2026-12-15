@@ -370,11 +370,12 @@ const UAT_6C = { ...dasar, id: 'UAT-6c', peran: HR, akun: 'uat-hr', modul: 'Impr
 const UAT_7 = { ...dasar, id: 'UAT-7', peran: KY, akun: 'uat-k1', modul: 'EliteMentor (LTI)', layar: 'karyawan--em',
   judul: 'Fungsi 7: belajar 1 modul Pareto di EliteMentor (simulasi) sampai lulus',
   prasyarat: 'UAT-5b; em.lti + tool LTI tenant uat (client simulator kedua)', langkah: ['Rencana belajar: Belajar dengan EliteMentor', 'Video, bacaan, tanya jawab, kuis sampai lulus', 'Kembali ke ELGOS'],
-  harapan: 'Status kartu menjadi Selesai · skor.',
-  async jalan(U) {
+  harapan: 'EliteMentor terbuka di tab baru; status kartu menjadi Selesai · skor.',
+  async jalan(U0) {
+    await U0.ke('/li')
+    const U = await U0.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
     const p = U.page
-    await U.ke('/li')
-    await U.klik('Belajar dengan EliteMentor'); await p.waitForTimeout(2500)
+    await p.waitForTimeout(2500)
     for (const t of ['Putar video interaktif', 'Buka bahan bacaan', 'Lanjut ke tanya jawab', 'Lanjut ke mini quiz']) await U.klik(p.getByRole('button', { name: t }))
     // Jawaban benar diambil dari konten simulator yang sama (modul generik untuk kode katalog SDL1-RCA)
     for (const [, opsi, benar] of moduleFor('SDL1-RCA').quiz) await U.klik(p.getByRole('button', { name: opsi[benar], exact: true }))

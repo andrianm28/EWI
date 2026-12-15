@@ -152,6 +152,21 @@ function buatU(page, S, hasil) {
       await S.jeda(2500)
       return r
     },
+    // Tombol yang membuka tab baru (mis. peluncuran EliteMentor): klik, tunggu tab baru, pastikan tab asal tidak pindah,
+    // lalu kembalikan U untuk tab baru (null bila tab tidak terbuka).
+    async klikTabBaru(x) {
+      const u0 = page.url()
+      const tabBaru = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null)
+      if (!(await U.klik(x))) return null
+      const tab = await tabBaru
+      hasil.langkah.push({ ok: !!tab, t: `tab baru terbuka: ${lbl(x)}` })
+      hasil.langkah.push({ ok: page.url() === u0, t: 'tab asal tetap di halaman yang sama' })
+      if (!tab) return null
+      tab.setDefaultTimeout(12000)
+      await tab.waitForLoadState('networkidle').catch(() => {})
+      await tab.bringToFront()
+      return buatU(tab, perekam(hasil.id + '-tab', tab, []), hasil)
+    },
     async klikPindah(x, t) { const u0 = page.url(); if (!(await U.klik(x))) return; const ok = await page.waitForURL((u) => u.toString() !== u0, { timeout: 6000 }).then(() => true, () => false); hasil.langkah.push({ ok, t }) },
     async isi(x, v) {
       const re = x instanceof RegExp ? x : new RegExp(esc(x), 'i'); const l = page.getByLabel(re).filter({ visible: true })

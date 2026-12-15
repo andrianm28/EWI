@@ -312,7 +312,7 @@ test('R16: kartu Rencana belajar berisi tidak menampilkan "Lihat contoh rekomend
   await expect(rencana.getByRole('link', { name: 'Lihat contoh rekomendasi' })).toHaveCount(0)
 })
 
-test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI; galat diumumkan', async ({ page }) => {
+test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI di tab baru; galat diumumkan', async ({ page, context }) => {
   const kartu = [
     { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } },
     { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } },
@@ -325,15 +325,22 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI; galat diumumkan', async 
     if (gagal) return { status: 409, json: { error: { code: 'TOOL_UNAVAILABLE', message: 'EliteMentor sedang tidak tersedia untuk perusahaan Anda' } } }
     return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
   })
-  await page.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+  await context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
   await rencana(page, kartu)
   await expect(page.getByTestId('li-card-lti-off').getByRole('button', { name: 'Ujian di EliteMentor' })).toBeVisible()
-  const tombol = page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor' })
+  const tombol = page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor (tab baru)' })
+  // Galat: tab kosong yang dibuka saat klik ditutup lagi, pesan diumumkan, tombol tetap bisa difokus dan ditekan ulang
   await tombol.click()
   await expect(page.getByRole('alert')).toContainText('EliteMentor sedang tidak tersedia')
+  await expect.poll(() => context.pages().length).toBe(1)
   await expect(tombol).toBeEnabled()
+  await expect(tombol).not.toHaveAttribute('aria-disabled', 'true')
+  // Berhasil: EliteMentor terbuka di tab baru tanpa akses balik ke ELGOS (noopener); Rencana belajar tetap di tab asal
   gagal = false
-  await tombol.click()
-  await expect(page.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  const [tab] = await Promise.all([context.waitForEvent('page'), tombol.click()])
+  await expect(tab.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  expect(await tab.evaluate('window.opener')).toBeNull()
+  await expect(page).toHaveURL(/\/li$/)
+  await expect(tombol).toBeFocused()
   expect(sent).toEqual([{ linkId: '11111111-1111-4111-8111-111111111111' }, { linkId: '11111111-1111-4111-8111-111111111111' }])
 })

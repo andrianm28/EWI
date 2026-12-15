@@ -362,17 +362,19 @@ const KASUS_LAYAR = [
     async jalan(U) { await U.ke('/li'); await U.ada('Belajar dengan EliteMentor'); await U.ada('Ujian di EliteMentor') } },
   { id: 'KY-05', peran: KY, akun: 'learner', modul: 'EliteMentor (LTI)', layar: 'karyawan--em--ST-B4-learn', judul: 'Belajar di EliteMentor: video, bacaan, tanya jawab',
     prasyarat: 'Login learner@', langkah: ['"Belajar dengan EliteMentor"', '"Putar video interaktif", "Buka bahan bacaan"', '"Lanjut ke tanya jawab" sampai hasil', '"Kembali ke ELGOS"'],
-    harapan: 'Simulasi LTI terbuka; progres kembali ke ELGOS.',
-    async jalan(U) {
-      await U.ke('/li'); await U.klik('Belajar dengan EliteMentor'); await U.jeda(2500)
+    harapan: 'Simulasi LTI terbuka di tab baru (Rencana belajar tetap di tab asal); progres kembali ke ELGOS.',
+    async jalan(U0) {
+      await U0.ke('/li'); const U = await U0.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
+      await U.jeda(2500)
       await U.ada('Putar video interaktif'); await U.ada('Buka bahan bacaan')
       for (let i = 0; i < 4; i++) { const b = U.page.getByRole('button', { name: /Lanjut|Kirim jawaban|Selesai/ }).filter({ visible: true }); if (!(await b.count())) break; await U.klik(b.first()); await U.jeda(1200) }
       await U.klik(/Kembali ke ELGOS/)
     } },
   { id: 'KY-06', peran: KY, akun: 'learner', modul: 'EliteMentor (LTI)', layar: 'karyawan--em--ST-A2-checkin', judul: 'Ujian offline: check-in kode sesi',
     prasyarat: 'Login learner@', langkah: ['"Ujian di EliteMentor"', 'Isi kode sesi (atau "Isi otomatis")', '"Check-in dan mulai ujian"'], harapan: 'Check-in diterima dan ujian dimulai.',
-    async jalan(U) {
-      await U.ke('/li'); await U.klik('Ujian di EliteMentor'); await U.jeda(2500)
+    async jalan(U0) {
+      await U0.ke('/li'); const U = await U0.klikTabBaru('Ujian di EliteMentor'); if (!U) return
+      await U.jeda(2500)
       await U.ada(/Kode sesi/); await U.ada('Isi otomatis', 'tombol Isi otomatis (mockup)', { lunak: true })
       const kode = ((await U.page.locator('#kode-bantu').innerText().catch(() => '')).match(/kode sesi ([A-Z0-9-]+)/i) || [])[1] || 'IAC-1512'
       await U.isi(/Kode sesi/, kode); await U.klik('Check-in dan mulai ujian'); await U.jeda(2000); await U.ada(/Check-in berhasil/, 'check-in berhasil')
