@@ -430,6 +430,39 @@ test('P8 R2: dialog penugasan bisa ditutup dengan tombol Tutup dan Esc', async (
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('MoM UAT final: pesan penugasan menyebut alasan dilewati per jenis, termasuk batas 3 wawancara per gap', async ({ page }) => {
+  await setup(page, {
+    flags: { ...BOARD, 'tna.interview_assignment': true },
+    assign: responsData({
+      assigned: [{ sessionId: 's-new', employeeId: ID_DIMAS, inviteExpiresAt: akhirHariWib(7), durationMinutes: 15, replaced: false }],
+      skipped: [{ employeeId: 'a', reason: 'open_session' }, { employeeId: 'b', reason: 'limit' }, { employeeId: 'c', reason: 'in_progress' }],
+      limit: 3,
+    }, 201),
+  })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}`)
+  await page.getByRole('button', { name: 'Mulai wawancara akar masalah' }).click()
+  const form = page.getByRole('form', { name: 'Tugaskan wawancara' })
+  await form.getByRole('checkbox', { name: 'Dimas' }).check()
+  await form.getByLabel('Tenggat').fill(TENGGAT)
+  await form.getByRole('button', { name: 'Tugaskan wawancara' }).click()
+  await expect(page.getByRole('status')).toHaveText('1 wawancara ditugaskan, 2 dilewati (sudah punya sesi terbuka), 1 dilewati (batas 3 wawancara per gap).')
+})
+
+test('MoM UAT final: 409 INTERVIEW_LIMIT tampil sebagai galat formulir penugasan', async ({ page }) => {
+  await setup(page, {
+    flags: { ...BOARD, 'tna.interview_assignment': true },
+    assign: { status: 409, json: { error: { code: 'INTERVIEW_LIMIT', message: 'Batas 3 wawancara untuk gap ini sudah tercapai. Tinjau hasil wawancara sebelumnya.' } } },
+  })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}`)
+  await page.getByRole('button', { name: 'Mulai wawancara akar masalah' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tugaskan wawancara akar masalah' })
+  const form = dialog.getByRole('form', { name: 'Tugaskan wawancara' })
+  await form.getByRole('checkbox', { name: 'Dimas' }).check()
+  await form.getByLabel('Tenggat').fill(TENGGAT)
+  await form.getByRole('button', { name: 'Tugaskan wawancara' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Batas 3 wawancara untuk gap ini sudah tercapai')
+})
+
 test('P8 review: galat jaringan saat menugaskan tampil di dialog, bukan di balik latar modal', async ({ page }) => {
   await setup(page, { flags: { ...BOARD, 'tna.interview_assignment': true } })
   await page.route('**/assignments', (r) => (r.request().method() === 'POST' ? r.abort() : r.fallback()))

@@ -10,7 +10,7 @@ const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
 const { evaluate, effectiveRule, metricKey } = require('../modules/tna/performance');
-const { planAssignments } = require('../modules/tna/assignment');
+const { planAssignments, MAX_INTERVIEW_RUNS_PER_GAP } = require('../modules/tna/assignment');
 const { summaryStateOf, MAX_RESTARTS } = require('../modules/interviews/summary');
 
 const COMPETENCY_COLS = `c.id, c.job_role_id AS "jobRoleId", c.career_level_id AS "careerLevelId", c.kind, c.name,
@@ -85,6 +85,13 @@ const REVIEW_COLS = `f.id, f.project_id AS "projectId", f.session_id AS "session
 // B8: temuan draf dari sesi yang persetujuannya ditarik tidak diteruskan ke antrean review
 const NOT_WITHDRAWN_DRAFT = `NOT (f.review_status = 'draft' AND s.consent_withdrawn_at IS NOT NULL)`;
 const { isFrozen, notFrozen, planFrozen } = require('./frozen-sql');
+
+// MoM UAT final (c): run wawancara AI satu sesi = setiap mulai (started_at) + setiap "Ulangi wawancara" (restart_count)
+const RUNS_SQL = 'COALESCE(SUM(x.restart_count + (x.started_at IS NOT NULL)::int), 0)::int';
+// Gap yang sama dengan nilai fokus di replacements (identitas papan gap: kompetensi, atau jenis+kunci+periode metrik)
+const SAME_FOCUS_SQL = `x.focus_kind = :kind AND x.focus_competency_id IS NOT DISTINCT FROM CAST(:competencyId AS uuid)
+  AND x.focus_metric_type IS NOT DISTINCT FROM CAST(:metricType AS varchar) AND x.focus_metric_key IS NOT DISTINCT FROM CAST(:metricKey AS varchar)
+  AND x.focus_period IS NOT DISTINCT FROM CAST(:period AS varchar)`;
 const REVIEW_FROM = `FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
                    LEFT JOIN users r ON r.id = f.reviewed_by AND r.tenant_id = f.tenant_id
@@ -649,7 +656,20 @@ function createLnaStores(sequelize, { cipher } = {}) {
              FROM lna_interview_sessions
             WHERE tenant_id = :tenantId AND project_id = :projectId AND submodule = 'tna'
               AND status IN ('scheduled','in_progress') AND interviewee_id IN (:userIds)`, { tenantId, projectId, userIds }) : [[]];
-        const plan = planAssignments({ eligible, existing, now });
+        const focusRep = {
+          kind: focus.kind, competencyId: focus.kind === 'competency' ? focus.competencyId ?? null : null,
+          metricType: focus.kind === 'okr' ? focus.metricType ?? null : null, metricKey: focus.kind === 'okr' ? metricKey(focus.name) : null,
+          period: focus.kind === 'okr' ? focus.period ?? null : null,
+        };
+        // Dihitung di bawah kunci yang sama: dua penugasan bersamaan tidak bisa melewati batas
+        const [runs] = userIds.length ? await run(
+          `SELECT x.interviewee_id AS "intervieweeId", ${RUNS_SQL} AS used
+             FROM lna_interview_sessions x
+            WHERE x.tenant_id = :tenantId AND x.project_id = :projectId AND x.submodule = 'tna' AND x.interviewee_id IN (:userIds)
+              AND ${SAME_FOCUS_SQL}
+            GROUP BY x.interviewee_id`, { tenantId, projectId, userIds, ...focusRep }) : [[]];
+        const used = new Map(runs.map((r) => [r.intervieweeId, r.used]));
+        const plan = planAssignments({ eligible, existing, used, limit: MAX_INTERVIEW_RUNS_PER_GAP, now });
         const assigned = [];
         for (const a of plan.assign) {
           if (a.replaceSessionIds.length) {
@@ -665,15 +685,30 @@ function createLnaStores(sequelize, { cipher } = {}) {
              RETURNING id, invite_expires_at AS "inviteExpiresAt"`,
             {
               tenantId, projectId, userId: a.userId, jobRoleId: a.jobRoleId ?? null, triggers: `{${(a.triggerRecordIds || []).join(',')}}`,
-              dueAt, assignedBy, durationMinutes, kind: focus.kind, competencyId: focus.competencyId ?? null,
-              metricType: focus.metricType ?? null, metricKey: focus.kind === 'okr' ? metricKey(focus.name) : null,
-              period: focus.period ?? null, label: focus.label,
+              dueAt, assignedBy, durationMinutes, ...focusRep, label: focus.label,
             },
           );
           assigned.push({ sessionId: row.id, employeeId: a.userId, inviteExpiresAt: row.inviteExpiresAt, durationMinutes, replaced: a.replaceSessionIds.length > 0 });
         }
-        return { assigned, skipped: plan.skipped };
+        return { assigned, skipped: plan.skipped, limit: MAX_INTERVIEW_RUNS_PER_GAP };
       });
+    },
+    /**
+     * MoM UAT final (c): run wawancara yang sudah dipakai karyawan sesi ini untuk gap dan proyek yang sama (sesi ini ikut).
+     * null bila sesi tidak punya fokus gap (undangan lama, CCA), jadi batas tidak berlaku.
+     */
+    async runsUsed(tenantId, sessionId) {
+      const row = await one(`SELECT ${RUNS_SQL} AS used, bool_or(x.id = s.id) AS "hasFocus"
+                               FROM lna_interview_sessions s
+                               JOIN lna_interview_sessions x
+                                 ON x.tenant_id = s.tenant_id AND x.project_id = s.project_id AND x.submodule = s.submodule
+                                AND x.interviewee_id = s.interviewee_id AND x.focus_kind = s.focus_kind
+                                AND x.focus_competency_id IS NOT DISTINCT FROM s.focus_competency_id
+                                AND x.focus_metric_type IS NOT DISTINCT FROM s.focus_metric_type
+                                AND x.focus_metric_key IS NOT DISTINCT FROM s.focus_metric_key
+                                AND x.focus_period IS NOT DISTINCT FROM s.focus_period
+                              WHERE s.tenant_id = :tenantId AND s.id = :sessionId AND s.submodule = 'tna' AND s.focus_kind IS NOT NULL`, { tenantId, sessionId });
+      return row && row.hasFocus ? row.used : null;
     },
     /** B5 (R10b): batalkan penugasan yang belum dimulai. null bila sesi bukan penugasan atau sudah berjalan/selesai. */
     async cancelAssigned(tenantId, id) {
