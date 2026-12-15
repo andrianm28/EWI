@@ -61,6 +61,8 @@ module.exports = {
       const data = { level: lvl, pendingVerifications };
       // PK-U5: pengingat in-app untuk pemilik tindakan yang baru disetujui HR
       if (wf) data.assignedActions = dash && lvl ? await db.countAssigned(req.tenantId, req.user.id) : 0;
+      // MoM final (action item 4): laporan penyelesaian dari atasan yang belum dibuka HR
+      if (wf && dash && lvl === LEVELS.MANAGE) data.completedForHr = await db.countUnseenDone(req.tenantId);
       res.json({ data });
     }));
 
@@ -87,6 +89,8 @@ module.exports = {
             ? { category: a.suggestedCategory, subLabel: a.suggestedSubLabel, action: a.suggestedAction, reason: a.suggestionReason, source: a.suggestionSource }
             : null,
           approvedAt: a.approvedAt, notifiedAt: a.notifiedAt, ownerEligible: Boolean(a.ownerEligible),
+          // MoM final: laporan penyelesaian sudah dibuka HR (tindakan yang belum Selesai: true, tidak ada laporan)
+          completionSeen: a.status !== 'done' || Boolean(a.completionSeenAt),
         });
       }
       if (manage) Object.assign(out, { findingId: a.findingId, competencyId: a.competencyId, performanceRecordId: a.performanceRecordId, involvesIndividual: a.involvesIndividual });
@@ -368,6 +372,44 @@ module.exports = {
       return true;
     }
 
+    /**
+     * MoM final (action item 4): laporan penyelesaian ke semua HR aktif selain penyelesai. Tanpa judul temuan, teks
+     * tindakan, catatan, bukti, dan nama penyelesai (pola email PK-U5). true bila minimal satu terkirim.
+     */
+    async function notifyHr(req, action) {
+      if (!mailer) return false;
+      const { recipients, total } = await db.hrRecipients(req.tenantId, { exclude: action.completedBy });
+      if (total > recipients.length) console.error(`[ina.notify-hr] ${total} akun HR, hanya ${recipients.length} yang dikirimi`);
+      if (!recipients.length) return false;
+      const doneOn = new Date(action.completedAt || Date.now()).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+      const link = appBaseUrl ? `${String(appBaseUrl).replace(/\/$/, '')}/ina?selesai=1` : '';
+      const results = await Promise.allSettled(recipients.map((u) => mailer.send({
+        to: u.email,
+        subject: 'Tindakan perbaikan selesai dilaporkan',
+        text: [
+          `Halo ${u.name || ''},`.replace(' ,', ','), '',
+          'Pemilik tindakan perbaikan melaporkan satu tindakan selesai di ELGOS.',
+          `Kategori: ${CATEGORY_LABEL[action.category] || action.category}.`,
+          `Tanggal selesai: ${doneOn}.`, '',
+          'Buka Improvement Needs untuk melihat catatan penyelesaian dan tautan buktinya.',
+          link, '',
+          'Pesan ini dikirim otomatis oleh ELGOS.',
+        ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n'),
+      })));
+      for (const x of results) if (x.status === 'rejected') console.error(`[ina.notify-hr] gagal kirim: ${x.reason && x.reason.message}`);
+      return results.some((x) => x.status === 'fulfilled');
+    }
+
+    // HR membuka ringkasan penyelesaian: laporan ditandai sudah dilihat (pengingat dan chip "Baru selesai" hilang)
+    r.post('/actions/:id/completion-seen', dashboard, workflow, wrap(async (req, res) => {
+      const { action } = await loadAction(req, MANAGE);
+      if (action.status !== 'done') throw conflict('NOT_DONE', 'Tindakan ini belum berstatus Selesai');
+      const first = !action.completionSeenAt;
+      if (!(await db.markCompletionSeen(req.tenantId, action.id))) throw conflict('NOT_DONE', 'Tindakan ini baru saja dibuka lagi. Muat ulang lalu coba lagi.');
+      if (first) await auditAction(req, 'update', action, { event: 'completion_seen' });
+      res.json({ data: publicAction(await db.getAction(req.tenantId, action.id), LEVELS.MANAGE, { detail: true, me: req.user.id }) });
+    }));
+
     r.post('/actions/:id/suggestion', dashboard, workflow, wrap(async (req, res) => {
       const { action } = await loadAction(req, MANAGE);
       if (action.approvalStatus !== 'pending') throw conflict('ALREADY_APPROVED', 'Tindakan ini sudah disetujui');
@@ -442,12 +484,15 @@ module.exports = {
       const saved = await db.ownerStatus(req.tenantId, a.id, { from: a.status, to, ownerId: req.user.id, note, evidenceUrl });
       if (!saved) throw conflict('INVALID_TRANSITION', 'Tindakan ini baru saja diubah. Muat ulang lalu coba lagi.');
       const cancelled = saved.effects.cancelled;
-      await auditAction(req, 'update', saved, { event: 'owner_status', status: { from: a.status, to }, ...(cancelled.length ? { cancelledVerifications: cancelled } : {}) });
+      const hrNotified = to === 'done' ? await notifyHr(req, saved) : undefined;
+      await auditAction(req, 'update', saved, {
+        event: 'owner_status', status: { from: a.status, to }, ...(cancelled.length ? { cancelledVerifications: cancelled } : {}), ...(hrNotified === undefined ? {} : { hrNotified }),
+      });
       for (const vid of cancelled) {
         await audit.record(req, 'update', 'ina.verification', { objectIds: [vid], actionId: a.id, employeeIds: [a.ownerUserId], event: 'cancelled', reason: 'action_closed' });
       }
       await auditFinding(req, saved.effects.finding);
-      res.json({ data: publicAction(saved, access.level, { detail: true, me: req.user.id }) });
+      res.json({ data: publicAction(saved, access.level, { detail: true, me: req.user.id }), ...(hrNotified === undefined ? {} : { hrNotified }) });
     }));
 
     // ---------- Akses atasan (K1 = PM-6; izin yang sama dengan daftar temuan di luar pelatihan TNA) ----------

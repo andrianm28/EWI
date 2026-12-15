@@ -23,6 +23,7 @@ const ACTION_COLS = `a.id, a.title, a.detail, a.category, a.sub_label AS "subLab
   a.suggested_sub_label AS "suggestedSubLabel", a.suggested_action AS "suggestedAction", a.suggestion_reason AS "suggestionReason",
   a.suggestion_source AS "suggestionSource", a.approved_at AS "approvedAt", a.notified_at AS "notifiedAt",
   a.completion_note AS "completionNote", a.evidence_url AS "evidenceUrl", cb.name AS "completedByName",
+  a.completed_by AS "completedBy", a.completion_seen_at AS "completionSeenAt",
   (o.id IS NOT NULL AND o.status <> 'disabled' AND ${OWNER_ROLE_SQL('o')}) AS "ownerEligible"`;
 // verifikasi terakhir yang masih bermakna (yang dibatalkan atau ditarik tidak ditampilkan)
 const ACTION_FROM = `FROM ina_actions a
@@ -153,6 +154,8 @@ function createInaStores(sequelize, { cipher } = {}) {
         sets.push(`completed_at = ${patch.status === 'done' ? 'now()' : 'NULL'}`);
         // PK-U5: HR yang menandai Selesai tercatat sebagai penyelesai tanpa catatan; membuka ulang mengosongkan penyelesaian
         sets.push('completion_note = NULL', 'evidence_url = NULL', `completed_by = ${patch.status === 'done' ? ':actorId' : 'NULL'}`);
+        // MoM final: HR yang menandai Selesai sendiri tidak membuat laporan untuk HR; membuka ulang mengosongkan penanda
+        sets.push(`completion_seen_at = ${patch.status === 'done' ? 'now()' : 'NULL'}`);
         rep.actorId = effects.actorId || null;
       }
       if (effects.resetNotified) sets.push('notified_at = NULL');
@@ -212,7 +215,7 @@ function createInaStores(sequelize, { cipher } = {}) {
       const rep = { tenantId, id, from, to, ownerId, note: done ? await enc(tenantId, note) : null, url: done ? await enc(tenantId, evidenceUrl) : null };
       const out = await sequelize.transaction(async (transaction) => {
         const [rows] = await sequelize.query(`UPDATE ina_actions SET status = :to, updated_at = now()
-                                   ${done ? ', completed_at = now(), completion_note = :note, evidence_url = :url, completed_by = :ownerId' : ''}
+                                   ${done ? ', completed_at = now(), completion_note = :note, evidence_url = :url, completed_by = :ownerId, completion_seen_at = NULL' : ''}
                                  WHERE tenant_id = :tenantId AND id = :id AND status = :from AND approval_status = 'approved'
                                    AND owner_user_id = :ownerId AND NOT involves_individual RETURNING finding_id AS "findingId"`, { replacements: rep, transaction });
         if (!rows.length) return null;
@@ -234,6 +237,29 @@ function createInaStores(sequelize, { cipher } = {}) {
     async countAssigned(tenantId, ownerId) {
       return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND owner_user_id = :ownerId
                            AND approval_status = 'approved' AND status = 'new' AND NOT involves_individual`, { tenantId, ownerId })).n;
+    },
+    /** MoM final: laporan penyelesaian oleh pemilik yang belum dibuka HR (sama dengan daftar utama HR: bukan individu). */
+    async countUnseenDone(tenantId) {
+      return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND status = 'done'
+                           AND completion_seen_at IS NULL AND approval_status = 'approved' AND NOT involves_individual`, { tenantId })).n;
+    },
+    /** Tandai laporan sudah dilihat HR. Idempoten; false bila tindakan tidak ada atau tidak berstatus Selesai. */
+    async markCompletionSeen(tenantId, id) {
+      const rows = await write(`UPDATE ina_actions SET completion_seen_at = COALESCE(completion_seen_at, now())
+                                 WHERE tenant_id = :tenantId AND id = :id AND status = 'done' RETURNING id`, { tenantId, id });
+      return rows.length > 0;
+    },
+    /**
+     * Penerima laporan penyelesaian: akun aktif berperan HR (user_roles) yang punya email, selain `exclude` (penyelesai).
+     * Paling banyak `limit` (urut nama); `total` untuk mencatat pemotongan.
+     */
+    async hrRecipients(tenantId, { exclude = null, limit = 10 } = {}) {
+      const rows = await select(`SELECT u.id, u.name, u.email FROM users u
+                                  WHERE u.tenant_id = :tenantId AND u.status <> 'disabled' AND u.email IS NOT NULL AND u.email <> ''
+                                    AND u.id <> :exclude
+                                    AND EXISTS (SELECT 1 FROM user_roles ur WHERE ur.tenant_id = u.tenant_id AND ur.user_id = u.id AND ur.role = 'hr_admin')
+                                  ORDER BY u.name, u.id`, { tenantId, exclude: exclude || NO_ID });
+      return { recipients: rows.slice(0, limit), total: rows.length };
     },
     /** Akun aktif di tenant dengan peran Atasan atau HR (bisa membuka /ina untuk menindaklanjuti). */
     async eligibleOwner(tenantId, id) {

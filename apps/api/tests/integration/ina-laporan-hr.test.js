@@ -127,7 +127,7 @@ run('Laporan penyelesaian Improvement Needs ke HR (Postgres)', () => {
     expect(await completedForHr()).toBe(0);
     // laporan atasan yang dibuka ulang lalu diselesaikan lagi oleh atasan muncul lagi sebagai laporan baru
     expect((await patch(`/actions/${id.a1}`, { status: 'in_progress' })).status).toBe(200);
-    expect(await find(id.a1)).toMatchObject({ completionSeen: false, completion: null });
+    expect(await find(id.a1)).toMatchObject({ status: 'in_progress', completion: null }); // belum Selesai: tidak ada laporan
     expect((await post(`/actions/${id.a1}/owner-status`, DONE, 'spv')).status).toBe(200);
     expect(await completedForHr()).toBe(1);
     // PATCH tanpa status (mis. tenggat) tidak menghapus laporan
