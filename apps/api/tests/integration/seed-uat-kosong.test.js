@@ -10,6 +10,8 @@ test('pengaman nama DB dan daftar flag', () => {
   expect(() => cekDb('postgres://u:p@h:5432/elgos_staging')).toThrow(/_regresi atau _test/);
   expect(FLAGS).toContain('em.lti');
   expect(FLAGS).not.toContain('platform.console');
+  // MoM UAT final (d): uji ulang memakai tinjauan HR per karyawan (#86) dan jalan keluar tanpa modul (#87)
+  expect(FLAGS).toEqual(expect.arrayContaining(['tna.review_per_employee', 'tna.catalog_fallback']));
 });
 
 run('seed-uat-kosong (Postgres)', () => {

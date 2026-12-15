@@ -50,6 +50,10 @@ _Avoid_: approval, validasi, Beri akses (itu izin melihat tindakan tim)
 Pemilik tindakan (bawaan: atasan langsung karyawan asal temuan) memulai lalu menandai tindakan selesai dengan catatan dan tautan bukti.
 _Avoid_: solve, closing
 
+**Laporan penyelesaian**:
+Kabar ke HR setelah pemilik menandai tindakan perbaikan selesai: pengingat di aplikasi dan email tanpa isi temuan. HR membukanya sebagai ringkasan baca-saja (catatan, penyelesai, tanggal, tautan bukti); membuka ringkasan menandai laporan sudah dilihat untuk semua HR.
+_Avoid_: notifikasi selesai, closing report
+
 **Perlu ditinjau HR**:
 Keadaan gap yang sudah diwawancarai tetapi temuannya belum disetujui HR atau berisi Training Needs dan Improvement Needs sekaligus.
 _Avoid_: pending review
@@ -61,6 +65,10 @@ _Avoid_: pending, hold (di teks bebas)
 **Tinjauan per karyawan**:
 Layar tinjauan satu gap yang dipecah per karyawan: HR memilih satu orang, memutus temuannya, lalu menjalankan solusi hanya untuk orang itu. Status orang: belum ditinjau (ada draf, termasuk yang ditahan), solusi belum jalan, atau selesai. Pilihan "Semua karyawan" adalah tinjauan gabungan lama.
 _Avoid_: review per user, tinjauan individu
+
+**Batas wawancara per gap**:
+Paling banyak 3 run wawancara AI untuk satu karyawan pada satu gap di satu proyek. Satu run = satu kali sesi dimulai atau satu kali "Ulangi wawancara". Pengaman biaya token, bukan pengaturan tenant.
+_Avoid_: kuota wawancara, batas ulang (itu batas 2 kali ulang dalam satu sesi)
 
 **Belum diwawancarai**:
 Keadaan gap yang belum punya wawancara selesai maupun temuan apa pun.

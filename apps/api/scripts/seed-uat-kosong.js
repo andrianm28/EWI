@@ -12,7 +12,11 @@ const SLUG = 'uat';
 // teruji dengan simulator EliteMentor (di staging menunggu URL EliteMentor).
 // PK-U3: Paket DACUM (dna.dacum_package) menggantikan impor jenjang + kamus di UAT-1a; agen AI (dna.dacum_agent) tetap
 // mati karena regresi memakai AI stub dan jalur form ETA tidak butuh AI.
-const FLAGS = Object.freeze([...DEMO_FLAGS.filter((k) => k !== 'platform.console'), 'em.lti', 'dna.dacum_package']);
+// MoM UAT final (d): tinjauan HR per karyawan (PK-U6) dan jalan keluar tanpa modul (PK-U1) menyala di uji ulang. Sengaja
+// tidak di demo-flags.js: seed-dev berjalan di setiap deploy staging dan akan menyalakannya diam-diam di tenant lain.
+const FLAGS = Object.freeze([
+  ...DEMO_FLAGS.filter((k) => k !== 'platform.console'), 'em.lti', 'dna.dacum_package', 'tna.review_per_employee', 'tna.catalog_fallback',
+]);
 const AKUN = Object.freeze([
   // [email, nama, peran utama, peran tambahan]
   ['hr@uat.test', 'HR UAT', 'hr_admin', ['tenant_admin']],
