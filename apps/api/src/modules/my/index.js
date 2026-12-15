@@ -43,6 +43,8 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
       const now = new Date();
       invitations = sessions.filter((s) => OPEN.includes(s.status)).map((s) => ({
         sessionId: s.id, submodule: 'tna', status: s.status, inviteExpiresAt: s.inviteExpiresAt, ...inviteActions(s, now),
+        // topik undangan per jenis gap (kompetensi / OKR-KPI-SLA); null = undangan alur lama dari data kinerja
+        focusKind: s.focusKind ?? null, focusLabel: s.focusLabel ?? null, focusMetricType: s.focusMetricType ?? null,
         consentVersionRequired: currentConsentVersion('tna'),
       }));
       interviews = sessions.filter((s) => s.status === 'completed' || (s.status === 'abandoned' && s.consentAt)).map((s) => ({

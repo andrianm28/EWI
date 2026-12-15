@@ -47,7 +47,7 @@ function publicSummary(findings) {
 // A11: daftar putih kolom sesi untuk semua peran yang boleh melihat sesi. Kolom baru di store tidak ikut otomatis.
 const SHARED_FIELDS = [
   'id', 'projectId', 'submodule', 'intervieweeId', 'jobRoleId', 'status', 'mode', 'consentAt', 'consentVersion', 'triggerRecordIds',
-  'startedAt', 'endedAt', 'inviteExpiresAt', 'inviteExtendedCount', 'durationMinutes', 'focusKind', 'focusLabel', 'assignedBy', 'assignedByName',
+  'startedAt', 'endedAt', 'inviteExpiresAt', 'inviteExtendedCount', 'durationMinutes', 'focusKind', 'focusLabel', 'focusMetricType', 'assignedBy', 'assignedByName',
 ];
 
 /**

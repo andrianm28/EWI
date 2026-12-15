@@ -49,6 +49,15 @@ test('persetujuan tanpa centang menampilkan ringkasan galat', async ({ page }) =
   await expect(page.getByTestId('consent-check')).toBeFocused()
 })
 
+test('persetujuan menyebut topik sesuai jenis gap: wawancara gap kompetensi tidak menyebut KPI (uji ulang UAT)', async ({ page }) => {
+  await setup(page)
+  await page.goto('/iv/s1')
+  const persetujuan = page.getByTestId('consent')
+  await expect(persetujuan).toContainText('memahami kendala Anda pada kompetensi "Analisis insiden" dan dukungan apa yang Anda butuhkan')
+  await expect(persetujuan).toContainText('Asisten AI akan membahas kompetensi "Analisis insiden" dan pekerjaan Anda yang terkait.')
+  await expect(persetujuan).not.toContainText('KPI')
+})
+
 test('AI selesai bertanya lebih cepat: kotak jawaban hilang dan pesan langkah berikutnya diumumkan (T10 UAT 11 Des)', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON })
   await page.goto('/iv/s1')

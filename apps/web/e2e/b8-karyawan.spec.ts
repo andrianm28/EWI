@@ -54,6 +54,22 @@ test('undangan berjalan bisa dilanjutkan; undangan lewat tanpa tombol', async ({
   await expect(undangan.getByRole('link')).toHaveCount(1)
 })
 
+test('undangan menyebut topik sesuai jenis gap: kompetensi, OKR, KPI (uji ulang UAT)', async ({ page }) => {
+  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false, consentVersionRequired: null }
+  await masuk(page, 'karyawan', {}, {
+    invitations: [
+      { ...u, sessionId: 's4', focusKind: 'competency', focusLabel: 'Root Cause Analysis', focusMetricType: null },
+      { ...u, sessionId: 's5', focusKind: 'okr', focusLabel: 'Resolusi tiket L1 tepat waktu', focusMetricType: 'okr' },
+      { ...u, sessionId: 's6', focusKind: 'okr', focusLabel: 'First Contact Resolution (%)', focusMetricType: 'kpi' },
+    ],
+  })
+  const undangan = page.getByTestId('my-invitations')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang kompetensi "Root Cause Analysis" yang skornya di bawah target jabatan.')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja OKR "Resolusi tiket L1 tepat waktu" yang belum tercapai.')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja KPI "First Contact Resolution (%)" yang belum tercapai.')
+  await expect(undangan).not.toContainText('(KPI) Anda')
+})
+
 test('kartu Rencana belajar saya: kosong memakai teks mockup; terisi menampilkan jumlah per status dan tautan', async ({ page }) => {
   await masuk(page)
   const kartu = page.getByTestId('my-plan')

@@ -49,7 +49,7 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
       { id: 's0', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: 'completed', triggerCount: 1, focusKind: null, focusLabel: null, durationMinutes: null, inviteExpiresAt: '2026-11-10T16:59:59.000Z' },
     ])
     if (cocok(req, 'GET /tna/sessions/s1')) {
-      const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, step: stepOf(s), summaryState: summaryStateOf(s), focusLabel: 'Analisis insiden', durationMinutes: 15 }
+      const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, step: stepOf(s), summaryState: summaryStateOf(s), focusKind: 'competency', focusLabel: 'Analisis insiden', durationMinutes: 15 }
       if (o.interviewee === false) return data({ ...base, transcriptVisible: false })
       return data({
         ...base, transcriptVisible: true, turns: s.turns, consentVersionRequired: 'tna-consent-id-v1.0',
