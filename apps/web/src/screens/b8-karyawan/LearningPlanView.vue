@@ -83,10 +83,10 @@ async function launch(c: LearningCard) {
         <p class="el-muted b8-small">{{ c.where.label }}</p>
         <div class="b8-row b8-between">
           <span v-if="c.code" class="b8-mono">{{ c.code }}</span><span v-else />
-          <button v-if="c.lti" type="button" class="el-btn el-btn--filled el-btn--sm" :aria-disabled="launching !== null ? 'true' : undefined"
+          <UiButton v-if="c.lti" size="sm" icon="smart_toy" :aria-disabled="launching !== null ? 'true' : undefined"
             :aria-busy="launching === c.id ? 'true' : undefined" :data-testid="`li-lti-${c.id}`" @click="launch(c)">
-            <UiIcon name="smart_toy" :size="18" />{{ launching === c.id ? 'Membuka EliteMentor…' : c.lti.label }}<span class="el-sr-only"> (tab baru)</span>
-          </button>
+            {{ launching === c.id ? 'Membuka EliteMentor…' : c.lti.label }}<span class="el-sr-only"> (tab baru)</span>
+          </UiButton>
           <template v-else-if="!c.needsModule">
             <a v-if="c.launchUrl" :href="c.launchUrl" target="_blank" rel="noopener noreferrer" class="el-btn el-btn--filled el-btn--sm">
               <UiIcon v-if="c.where.target === 'elitementor'" name="smart_toy" :size="18" />{{ launchLabel(c) }}<span class="el-sr-only"> (tab baru)</span>

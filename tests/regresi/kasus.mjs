@@ -363,8 +363,8 @@ const KASUS_LAYAR = [
   { id: 'KY-05', peran: KY, akun: 'learner', modul: 'EliteMentor (LTI)', layar: 'karyawan--em--ST-B4-learn', judul: 'Belajar di EliteMentor: video, bacaan, tanya jawab',
     prasyarat: 'Login learner@', langkah: ['"Belajar dengan EliteMentor"', '"Putar video interaktif", "Buka bahan bacaan"', '"Lanjut ke tanya jawab" sampai hasil', '"Kembali ke ELGOS"'],
     harapan: 'Simulasi LTI terbuka di tab baru (Rencana belajar tetap di tab asal); progres kembali ke ELGOS.',
-    async jalan(U0) {
-      await U0.ke('/li'); const U = await U0.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
+    async jalan(asal) {
+      await asal.ke('/li'); const U = await asal.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
       await U.jeda(2500)
       await U.ada('Putar video interaktif'); await U.ada('Buka bahan bacaan')
       for (let i = 0; i < 4; i++) { const b = U.page.getByRole('button', { name: /Lanjut|Kirim jawaban|Selesai/ }).filter({ visible: true }); if (!(await b.count())) break; await U.klik(b.first()); await U.jeda(1200) }
@@ -372,8 +372,8 @@ const KASUS_LAYAR = [
     } },
   { id: 'KY-06', peran: KY, akun: 'learner', modul: 'EliteMentor (LTI)', layar: 'karyawan--em--ST-A2-checkin', judul: 'Ujian offline: check-in kode sesi',
     prasyarat: 'Login learner@', langkah: ['"Ujian di EliteMentor"', 'Isi kode sesi (atau "Isi otomatis")', '"Check-in dan mulai ujian"'], harapan: 'Check-in diterima dan ujian dimulai.',
-    async jalan(U0) {
-      await U0.ke('/li'); const U = await U0.klikTabBaru('Ujian di EliteMentor'); if (!U) return
+    async jalan(asal) {
+      await asal.ke('/li'); const U = await asal.klikTabBaru('Ujian di EliteMentor'); if (!U) return
       await U.jeda(2500)
       await U.ada(/Kode sesi/); await U.ada('Isi otomatis', 'tombol Isi otomatis (mockup)', { lunak: true })
       const kode = ((await U.page.locator('#kode-bantu').innerText().catch(() => '')).match(/kode sesi ([A-Z0-9-]+)/i) || [])[1] || 'IAC-1512'

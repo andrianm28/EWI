@@ -371,9 +371,9 @@ const UAT_7 = { ...dasar, id: 'UAT-7', peran: KY, akun: 'uat-k1', modul: 'EliteM
   judul: 'Fungsi 7: belajar 1 modul Pareto di EliteMentor (simulasi) sampai lulus',
   prasyarat: 'UAT-5b; em.lti + tool LTI tenant uat (client simulator kedua)', langkah: ['Rencana belajar: Belajar dengan EliteMentor', 'Video, bacaan, tanya jawab, kuis sampai lulus', 'Kembali ke ELGOS'],
   harapan: 'EliteMentor terbuka di tab baru; status kartu menjadi Selesai · skor.',
-  async jalan(U0) {
-    await U0.ke('/li')
-    const U = await U0.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
+  async jalan(asal) {
+    await asal.ke('/li')
+    const U = await asal.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
     const p = U.page
     await p.waitForTimeout(2500)
     for (const t of ['Putar video interaktif', 'Buka bahan bacaan', 'Lanjut ke tanya jawab', 'Lanjut ke mini quiz']) await U.klik(p.getByRole('button', { name: t }))

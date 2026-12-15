@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { loginSebagai, type OpsiSesi, type Peran } from './support/sesi'
 import { mockApi, mockApiDasar, cocok, type ResponsApi } from './support/api'
 import { penanganHasilSaya } from './support/hasil-saya'
@@ -312,10 +312,15 @@ test('R16: kartu Rencana belajar berisi tidak menampilkan "Lihat contoh rekomend
   await expect(rencana.getByRole('link', { name: 'Lihat contoh rekomendasi' })).toHaveCount(0)
 })
 
+const KARTU_LTI_ON = { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } }
+const KARTU_LTI_OFF = { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } }
+const simEm = (context: BrowserContext) =>
+  context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+
 test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI di tab baru; galat diumumkan', async ({ page, context }) => {
   const kartu = [
-    { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } },
-    { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } },
+    KARTU_LTI_ON,
+    KARTU_LTI_OFF,
   ]
   const sent: unknown[] = []
   let gagal = true
@@ -325,7 +330,7 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI di tab baru; galat diumum
     if (gagal) return { status: 409, json: { error: { code: 'TOOL_UNAVAILABLE', message: 'EliteMentor sedang tidak tersedia untuk perusahaan Anda' } } }
     return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
   })
-  await context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+  await simEm(context)
   await rencana(page, kartu)
   await expect(page.getByTestId('li-card-lti-off').getByRole('button', { name: 'Ujian di EliteMentor' })).toBeVisible()
   const tombol = page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor (tab baru)' })
@@ -348,8 +353,8 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI di tab baru; galat diumum
 test('EM-LTI: pemblokir pop-up menolak tab baru → EliteMentor dibuka di tab yang sama', async ({ page, context }) => {
   await page.addInitScript('window.open = () => null')
   await mockApi(page, (req) => (cocok(req, 'POST /my/elitementor/launch') ? { json: { data: { url: '/em-sim/lti/login?iss=x' } } } : undefined))
-  await context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
-  await rencana(page, [{ ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } }])
+  await simEm(context)
+  await rencana(page, [KARTU_LTI_ON])
   await page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor (tab baru)' }).click()
   await expect(page.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
   expect(context.pages()).toHaveLength(1)
@@ -357,8 +362,8 @@ test('EM-LTI: pemblokir pop-up menolak tab baru → EliteMentor dibuka di tab ya
 
 test('EM-LTI: saat menunggu URL, klik ulang tidak membuka tab atau peluncuran kedua; tombol tampil menunggu tetapi tetap fokus', async ({ page, context }) => {
   const kartu = [
-    { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } },
-    { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } },
+    KARTU_LTI_ON,
+    KARTU_LTI_OFF,
   ]
   let lepas: () => void = () => {}
   const tahan = new Promise<void>((r) => { lepas = r })
@@ -368,7 +373,7 @@ test('EM-LTI: saat menunggu URL, klik ulang tidak membuka tab atau peluncuran ke
     sent.push(req.body); await tahan
     return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
   })
-  await context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+  await simEm(context)
   await rencana(page, kartu)
   const belajar = page.getByTestId('li-card-lti-on').getByRole('button', { name: /Belajar dengan EliteMentor|Membuka EliteMentor/ })
   const ujian = page.getByTestId('li-card-lti-off').getByRole('button', { name: /Ujian di EliteMentor/ })
@@ -392,10 +397,10 @@ test('EM-LTI: saat menunggu URL, klik ulang tidak membuka tab atau peluncuran ke
 })
 
 test('EM-LTI: kembali ke tab Rencana belajar memuat ulang status kartu', async ({ page }) => {
-  const kartu = [{ ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } }]
+  const kartu = [KARTU_LTI_ON]
   await rencana(page, kartu)
   await expect(page.getByTestId('li-card-lti-on')).not.toContainText('Lulus dari tab lain')
-  kartu.splice(0, 1, { ...kartu[0]!, title: 'Lulus dari tab lain' })
+  kartu.splice(0, 1, { ...KARTU_LTI_ON, title: 'Lulus dari tab lain' })
   await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
   await expect(page.getByTestId('li-card-lti-on')).toContainText('Lulus dari tab lain')
 })
