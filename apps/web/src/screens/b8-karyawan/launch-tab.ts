@@ -7,7 +7,8 @@ export async function openLaunchTab(getUrl: () => Promise<string>): Promise<void
   if (tab) tab.opener = null
   try {
     const url = await getUrl()
-    if (tab) tab.location.href = url
+    // Tab kosong ditutup karyawan sebelum URL datang: tetap luncurkan, di tab ini
+    if (tab && !tab.closed) tab.location.href = url
     else window.location.assign(url)
   } catch (e) {
     tab?.close()

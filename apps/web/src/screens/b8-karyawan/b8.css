@@ -22,5 +22,7 @@
 .b8-dot--critical { background: var(--el-critical); }
 .b8-dot--neutral { background: var(--el-outline); }
 
-/* Tombol peluncuran LTI menunggu URL (aria-disabled, tetap bisa difokus) */
-.b8-card .el-btn[aria-disabled="true"] { cursor: progress; opacity: 0.6; }
+/* Tombol peluncuran LTI menunggu URL: aria-disabled (tetap bisa difokus), tampil sama dengan .el-btn:disabled (pola cc-btn-wait) */
+.b8-card .el-btn[aria-disabled="true"], .b8-card .el-btn[aria-disabled="true"]:hover {
+  background: var(--el-surface-3); color: var(--el-outline); border-color: transparent; cursor: not-allowed; filter: none;
+}

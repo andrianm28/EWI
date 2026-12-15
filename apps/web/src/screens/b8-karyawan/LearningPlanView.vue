@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Rencana belajar" tampilan karyawan (mockup MODUL 2, liCards). Spek: docs/designs/b8-karyawan.md "Layar web".
 // Data dari GET /api/my/learning-plan: hanya rencana milik sendiri yang sudah disetujui HR (new, in_progress, completed).
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
@@ -31,6 +31,10 @@ async function load() {
   } finally { loading.value = false }
 }
 onMounted(load)
+// EliteMentor terbuka di tab lain: saat karyawan kembali ke tab ini, status kartu dimuat ulang (mis. Selesai · skor).
+function onVisible() { if (document.visibilityState === 'visible' && !loading.value) load() }
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
 // EM-LTI: luncurkan modul EliteMentor (LTI 1.3) di tab baru, Rencana belajar tetap terbuka di tab ini.
 // Tombol memakai aria-disabled saat menunggu agar fokus tidak hilang dari tombol.

@@ -344,3 +344,58 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI di tab baru; galat diumum
   await expect(tombol).toBeFocused()
   expect(sent).toEqual([{ linkId: '11111111-1111-4111-8111-111111111111' }, { linkId: '11111111-1111-4111-8111-111111111111' }])
 })
+
+test('EM-LTI: pemblokir pop-up menolak tab baru → EliteMentor dibuka di tab yang sama', async ({ page, context }) => {
+  await page.addInitScript('window.open = () => null')
+  await mockApi(page, (req) => (cocok(req, 'POST /my/elitementor/launch') ? { json: { data: { url: '/em-sim/lti/login?iss=x' } } } : undefined))
+  await context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+  await rencana(page, [{ ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } }])
+  await page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor (tab baru)' }).click()
+  await expect(page.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  expect(context.pages()).toHaveLength(1)
+})
+
+test('EM-LTI: saat menunggu URL, klik ulang tidak membuka tab atau peluncuran kedua; tombol tampil menunggu tetapi tetap fokus', async ({ page, context }) => {
+  const kartu = [
+    { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } },
+    { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } },
+  ]
+  let lepas: () => void = () => {}
+  const tahan = new Promise<void>((r) => { lepas = r })
+  const sent: unknown[] = []
+  await mockApi(page, async (req) => {
+    if (!cocok(req, 'POST /my/elitementor/launch')) return undefined
+    sent.push(req.body); await tahan
+    return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
+  })
+  await context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+  await rencana(page, kartu)
+  const belajar = page.getByTestId('li-card-lti-on').getByRole('button', { name: /Belajar dengan EliteMentor|Membuka EliteMentor/ })
+  const ujian = page.getByTestId('li-card-lti-off').getByRole('button', { name: /Ujian di EliteMentor/ })
+  const [tab] = await Promise.all([context.waitForEvent('page'), belajar.click()])
+  await expect(belajar).toHaveAttribute('aria-busy', 'true')
+  await expect(belajar).toHaveText(/Membuka EliteMentor…/)
+  await expect(ujian).toHaveAttribute('aria-disabled', 'true')
+  // tampilan menunggu sama dengan tombol nonaktif lama (UiButton :disabled), termasuk saat hover
+  await ujian.hover()
+  await expect(ujian).toHaveCSS('cursor', 'not-allowed')
+  await expect(ujian).toHaveCSS('filter', 'none')
+  await belajar.click({ force: true })
+  // fokus tetap pada tombol (aria-disabled, bukan disabled); dokumen bisa tidak aktif karena tab baru di depan
+  expect(await page.evaluate('document.activeElement?.dataset?.testid')).toBe('li-lti-lti-on')
+  await ujian.click({ force: true })
+  expect(context.pages()).toHaveLength(2)
+  lepas()
+  await expect(tab.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  expect(sent).toHaveLength(1)
+  expect(context.pages()).toHaveLength(2)
+})
+
+test('EM-LTI: kembali ke tab Rencana belajar memuat ulang status kartu', async ({ page }) => {
+  const kartu = [{ ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } }]
+  await rencana(page, kartu)
+  await expect(page.getByTestId('li-card-lti-on')).not.toContainText('Lulus dari tab lain')
+  kartu.splice(0, 1, { ...kartu[0]!, title: 'Lulus dari tab lain' })
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+  await expect(page.getByTestId('li-card-lti-on')).toContainText('Lulus dari tab lain')
+})
