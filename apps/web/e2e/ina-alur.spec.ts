@@ -175,6 +175,62 @@ test('HR melihat penyelesaian: catatan, penyelesai, dan tautan bukti di tab baru
   await expect(link).toHaveAttribute('target', '_blank')
 })
 
+test('HR menerima laporan penyelesaian: pengingat Lihat, chip Baru selesai, ringkasan baca-saja menandai sudah dilihat', async ({ page }) => {
+  // MoM final UAT 11 Des action item 4; spek docs/designs/mom-uat-final-15des.md bagian 1
+  const selesai = {
+    ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done', completionSeen: false,
+    completion: { note: 'Sesi tim sudah dilakukan.', evidenceUrl: 'https://drive.google.com/notulen', completedByName: 'Aji', completedAt: '2026-12-12T02:00:00Z' },
+  }
+  const lain = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: TENGGAT, status: 'in_progress', completionSeen: true }
+  let action: Record<string, unknown> = selesai
+  let seenCalls = 0
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r); const method = r.request().method()
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0, completedForHr: action.completionSeen ? 0 : 1 } })
+    if (path === '/actions' && method === 'GET') return json(r, { data: [action, lain], kpis: { ...KPIS, total: 2, done: 1 }, meta: { level: 'manage', hiddenIndividual: 0, pending: 0 } })
+    if (path === '/actions/a-1' && method === 'GET') return json(r, { data: { ...action, detail: null } })
+    if (path === '/actions/a-1/completion-seen' && method === 'POST') { seenCalls += 1; action = { ...action, completionSeen: true }; return json(r, { data: action }) }
+    if (path === '/owners') return json(r, { data: [] })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  const laporan = page.getByTestId('ina-laporan')
+  await expect(laporan).toContainText('1 tindakan perbaikan diselesaikan atasan.')
+  await laporan.getByRole('link', { name: 'Lihat' }).click()
+  await expect(page).toHaveURL(/\/ina\?selesai=1/)
+  await expect(page.getByTestId('ina-laporan')).toHaveCount(0)
+  const table = page.getByRole('table', { name: 'Tindakan perbaikan' })
+  // saringan Selesai: baris Berjalan tidak tampil
+  await expect(table.getByRole('link', { name: 'Headset sering rusak' })).toHaveCount(0)
+  await expect(table.getByText('Baru selesai')).toBeVisible()
+  const row = table.getByRole('link', { name: 'Kerja sama antar shift kurang' })
+  await row.click()
+  const ringkasan = page.getByTestId('ina-ringkasan')
+  await expect(ringkasan.getByRole('heading', { name: 'Ringkasan penyelesaian' })).toBeFocused()
+  await expect(page.getByTestId('ina-form')).toHaveCount(0)
+  await expect(ringkasan.getByRole('textbox')).toHaveCount(0)
+  await expect(ringkasan.getByRole('button', { name: 'Simpan' })).toHaveCount(0)
+  await expect(ringkasan).toContainText('Adakan sesi kesepakatan serah terima antar shift.')
+  const done = ringkasan.getByTestId('ina-penyelesaian')
+  await expect(done).toContainText('Sesi tim sudah dilakukan.')
+  await expect(done).toContainText('Aji')
+  const link = done.getByRole('link', { name: /Buka tautan bukti/ })
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(table.getByText('Baru selesai')).toHaveCount(0)
+  expect(seenCalls).toBe(1)
+  await ringkasan.getByRole('button', { name: 'Tutup' }).click()
+  await expect(page.getByTestId('ina-ringkasan')).toHaveCount(0)
+  await expect(row).toBeFocused()
+  await expect(page).not.toHaveURL(/lihat=/)
+  // membuka lagi tidak memanggil completion-seen lagi; "Ubah tindakan" membuka formulir lama
+  await row.click()
+  await page.getByTestId('ina-ringkasan').getByRole('link', { name: 'Ubah tindakan' }).click()
+  await expect(page.getByTestId('ina-form')).toBeVisible()
+  await expect(page.getByTestId('ina-ringkasan')).toHaveCount(0)
+  expect(seenCalls).toBe(1)
+})
+
 test('HR: tindakan pending yang ditolak bisa dibuka lagi; pemilik lama tetap tampil di tindakan yang disetujui', async ({ page }) => {
   let ditolak: Record<string, unknown> = { ...structuredClone(PENDING), status: 'rejected' }
   const lama = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: null, ownerUserId: 'u-x', ownerName: 'Mantan Atasan', ownerEligible: false }
