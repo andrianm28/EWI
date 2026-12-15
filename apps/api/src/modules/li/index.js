@@ -29,6 +29,8 @@ module.exports = {
   router({ stores, settings, flags, audit } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
+    // MoM UAT final (b): Library dan Program & Course juga di menu Admin Organisasi (pengelolaan data); aksi permintaan tetap HR
+    const hrOrAdmin = requireRole(ROLES.HR_ADMIN, ROLES.TENANT_ADMIN);
     const reviewer = requireRole(ROLES.HR_ADMIN, ROLES.SME, ROLES.ROLE_LEADER);
     const idParam = (req, _res, next) => (UUID.test(req.params.id) ? next() : next(notFound()));
 
@@ -38,7 +40,10 @@ module.exports = {
      * jobRoleId: batasi ke karyawan jabatan itu (mockup: "total gap jabatan ...").
      */
     async function loadPareto(req, conf, jobRoleId) {
-      if (!(await flags.isEnabled(req.tenantId, FLAGS.MODULE_TNA))) return { available: false, priorities: new Map(), rows: [], unlinked: 0 };
+      const none = { available: false, priorities: new Map(), rows: [], unlinked: 0 };
+      // RG-3: Admin Organisasi tidak membaca gap per karyawan, jadi Pareto hanya untuk HR (layar menampilkan catatan)
+      if (req.user.role === ROLES.TENANT_ADMIN) return none;
+      if (!(await flags.isEnabled(req.tenantId, FLAGS.MODULE_TNA))) return none;
       const gaps = await stores.li.listTrainingGaps(req.tenantId, await scopeFor(req, stores.people), { jobRoleId });
       const linked = gaps.filter((g) => g.competencyKey);
       const rows = rankTrainingNeeds(linked.map((g) => ({
@@ -84,7 +89,7 @@ module.exports = {
     r.use('/imports', importRouter({ submodule: 'li', stores, audit }));
 
     // --- Library ---
-    r.get('/modules', hr, wrap(async (req, res) => {
+    r.get('/modules', hrOrAdmin, wrap(async (req, res) => {
       const q = req.query;
       const jobRoleId = optionalUuid(q.jobRoleId, 'Jabatan');
       const { conf, pareto, rows } = await loadLibrary(req, { jobRoleId });
@@ -108,7 +113,7 @@ module.exports = {
       });
     }));
 
-    r.get('/modules/:id', hr, idParam, wrap(async (req, res) => {
+    r.get('/modules/:id', hrOrAdmin, idParam, wrap(async (req, res) => {
       // jobRoleId: prioritas dihitung untuk jabatan yang sama dengan daftar yang sedang dilihat
       const { conf, rows } = await loadLibrary(req, { jobRoleId: optionalUuid(req.query.jobRoleId, 'Jabatan') });
       const m = rows.find((x) => x.id === req.params.id);
@@ -118,7 +123,7 @@ module.exports = {
 
     // Tautkan modul ke course di katalog LMS/EliteMentor (atau lepas dengan null). Inilah yang membuat modul "tersedia"
     // bagi rancangan yang sudah disetujui SME, dan bagi modul yang course-nya memang sudah ada.
-    r.patch('/modules/:id', hr, idParam, wrap(async (req, res) => {
+    r.patch('/modules/:id', hrOrAdmin, idParam, wrap(async (req, res) => {
       const { catalogItemId } = req.body || {};
       if (catalogItemId === undefined) throw badRequest('Isi catalogItemId (atau null untuk melepas tautan)');
       if (catalogItemId !== null && !UUID.test(String(catalogItemId))) throw badRequest('Course katalog tidak ditemukan');
@@ -130,7 +135,7 @@ module.exports = {
     }));
 
     // Pilihan course katalog untuk menautkan modul (tanpa data individu)
-    r.get('/catalog', hr, wrap(async (req, res) => res.json({ data: await stores.li.listCatalogItems(req.tenantId) })));
+    r.get('/catalog', hrOrAdmin, wrap(async (req, res) => res.json({ data: await stores.li.listCatalogItems(req.tenantId) })));
 
     // --- Permintaan ke vendor ---
     async function requestModule(req, moduleId, vendorName) {
@@ -193,7 +198,7 @@ module.exports = {
     }));
 
     // --- Program & Course (jabatan x level) ---
-    r.get('/programs', hr, wrap(async (req, res) => {
+    r.get('/programs', hrOrAdmin, wrap(async (req, res) => {
       const jobRoles = (await stores.li.listJobRoles(req.tenantId)).map((j) => ({ id: j.id, name: j.name, division: j.division, hasDictionary: j.moduleCount > 0 }));
       const jobRoleId = optionalUuid(req.query.jobRoleId, 'Jabatan') || (jobRoles.find((j) => j.hasDictionary) || jobRoles[0] || {}).id || null;
       const { conf, pareto, rows } = await loadLibrary(req, { jobRoleId: jobRoleId || undefined });

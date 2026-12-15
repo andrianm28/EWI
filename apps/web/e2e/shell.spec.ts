@@ -166,17 +166,17 @@ test('meta.roles: peran asli di luar daftar tidak mendapat butir menu dan tidak 
 })
 
 test('meta.entitlement: modul 2–5 tanpa produk yang dibutuhkan tidak tampil di menu dan tidak bisa dibuka', async ({ page }) => {
-  const routes = [{ name: 'lib', flag: 'module.li', entitlement: 'full_suite' }]
+  const routes = [{ name: 'req', flag: 'module.li', entitlement: 'full_suite' }]
   await loginAs(page, { products: ['dna', 'tna'], flags: { 'module.li': true }, routes })
-  await expect(nav(page).getByRole('link', { name: 'Library' })).toHaveCount(0)
-  await page.goto('/uji/lib')
+  await expect(nav(page).getByRole('link', { name: 'Permintaan & pengembangan' })).toHaveCount(0)
+  await page.goto('/uji/req')
   await expect(page).toHaveURL(/\/$/)
 })
 
 test('meta.entitlement: gagal-tertutup bila /me/access tidak mengirim products', async ({ page }) => {
-  await loginAs(page, { products: null, flags: { 'module.li': true }, routes: [{ name: 'lib', flag: 'module.li', entitlement: 'full_suite' }] })
-  await expect(nav(page).getByRole('link', { name: 'Library' })).toHaveCount(0)
-  await page.goto('/uji/lib')
+  await loginAs(page, { products: null, flags: { 'module.li': true }, routes: [{ name: 'req', flag: 'module.li', entitlement: 'full_suite' }] })
+  await expect(nav(page).getByRole('link', { name: 'Permintaan & pengembangan' })).toHaveCount(0)
+  await page.goto('/uji/req')
   await expect(page).toHaveURL(/\/$/)
 })
 
@@ -187,8 +187,8 @@ test('Admin Tenant yang juga HR: tetap melihat DNA/TNA lama selama layar Penggun
 })
 
 test('meta.entitlement: tenant full_suite melihat modulnya', async ({ page }) => {
-  await loginAs(page, { products: ['full_suite'], flags: { 'module.li': true }, routes: [{ name: 'lib', flag: 'module.li', entitlement: 'full_suite' }] })
-  await expect(nav(page).getByRole('link', { name: 'Library' })).toBeVisible()
+  await loginAs(page, { products: ['full_suite'], flags: { 'module.li': true }, routes: [{ name: 'req', flag: 'module.li', entitlement: 'full_suite' }] })
+  await expect(nav(page).getByRole('link', { name: 'Permintaan & pengembangan' })).toBeVisible()
 })
 
 test('tinjauan hasil AI lama: atasan dikembalikan ke beranda', async ({ page }) => {
