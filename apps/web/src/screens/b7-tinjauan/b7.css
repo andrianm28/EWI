@@ -23,3 +23,11 @@
 /* PK-U6: baris pemilih karyawan */
 .b7-person { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 16px; }
 .b7-person__field { min-width: 240px; max-width: 420px; flex: 1 1 280px; }
+/* PK-U1: pilihan saat tidak ada modul dan dialog "Ambil dari modul Pareto" (keadaan di luar mockup) */
+.b7-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.b7-chooser { display: grid; gap: 8px; min-width: min(560px, 80vw); }
+.b7-chooser__label { font-weight: 500; }
+.b7-chooser__list { border: 0; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; }
+.b7-chooser__item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--el-outline-variant); }
+.b7-chooser__item input { margin-top: 4px; }
+.b7-chooser__text { display: grid; gap: 2px; cursor: pointer; }

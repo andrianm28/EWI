@@ -2,6 +2,7 @@
 // Store Postgres untuk DNA, TNA, dan wawancara (POC Desember). Setiap query memfilter tenant_id,
 // dan query data karyawan menerima `scope` dari visibleEmployeeScope() (RG-3).
 const { QueryTypes } = require('sequelize');
+const { competencyKeySql } = require('./competency-key');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
 const { createLiStores } = require('./li-stores');
@@ -1386,6 +1387,14 @@ function createLnaStores(sequelize, { cipher } = {}) {
       const row = await one(`SELECT ${planFrozen('p')} AS frozen FROM lna_training_plan_items p WHERE p.tenant_id = :tenantId AND p.id = :id`, { tenantId, id });
       return Boolean(row && row.frozen);
     },
+    /** PK-U1: pasang course hanya bila rencana belum punya course dan belum (sedang) ditugaskan. null = tidak ditulis. */
+    async setPlanCourseIfEmpty(tenantId, id, { source, ref, title }) {
+      return insert(`UPDATE lna_training_plan_items
+                        SET catalog_source = :source, catalog_item_ref = :ref, catalog_item_title = :title, updated_at = now()
+                      WHERE tenant_id = :tenantId AND id = :id AND catalog_item_ref IS NULL
+                        AND (assignment_status IS NULL OR assignment_status = 'failed')
+                      RETURNING id, status`, { tenantId, id, source, ref, title });
+    },
     async updatePlanItem(tenantId, id, { status, catalogItemRef, catalogItemTitle, catalogSource }) {
       return insert(`UPDATE lna_training_plan_items
                         SET status = COALESCE(:status, status),
@@ -1425,14 +1434,78 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               JOIN lna_catalog_items ci ON ci.id = m.catalog_item_id AND ci.tenant_id = m.tenant_id
                              WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
     },
-    /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
-    async findForCompetency(tenantId, { source, competencyId, tier }) {
+    /**
+     * Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan.
+     * PK-U1 viaModules: bila pemetaan langsung kosong, course yang ditautkan ke modul Library yang terhubung ke
+     * kompetensi bernama sama (dinormalisasi seperti competencyKeys Library; Paket DACUM menautkan modul ke kompetensi
+     * satu jabatan, temuan membawa kompetensi jabatan karyawannya).
+     */
+    async findForCompetency(tenantId, { source, competencyId, tier, viaModules = false }) {
       if (!competencyId) return [];
-      return select(`SELECT ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+      const direct = await select(`SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
                        FROM lna_catalog_items ci JOIN lna_catalog_item_competencies m ON m.catalog_item_id = ci.id
                       WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.active AND m.competency_id = :competencyId
                       ORDER BY (ci.program_tier IS NOT DISTINCT FROM :tier) DESC, ci.title`,
       { tenantId, source, competencyId, tier: tier ?? null });
+      if (direct.length || !viaModules) return direct;
+      return select(`SELECT DISTINCT ON (ci.title, ci.id) ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+                       FROM lna_competencies f
+                       JOIN lna_competencies c ON c.tenant_id = f.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('f')}
+                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                       JOIN lna_catalog_items ci ON ci.tenant_id = lm.tenant_id AND ci.id = lm.catalog_item_id
+                      WHERE f.tenant_id = :tenantId AND f.id = :competencyId AND ci.source = :source AND ci.active
+                      ORDER BY ci.title, ci.id`,
+      { tenantId, source, competencyId });
+    },
+    /**
+     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
+     * related = modul itu terhubung ke kompetensi bernama sama dengan salah satu `competencyIds` (kompetensi gap). Urut: related, punya modul,
+     * judul. Maks `limit` baris (jumlah penuh: countForReview).
+     */
+    async listForReview(tenantId, { sources, competencyIds = [], limit = 500 }) {
+      if (!sources.length) return [];
+      // tanpa kompetensi gap: UUID nol tidak cocok dengan baris mana pun (IN () kosong tidak sah di SQL)
+      const gapIds = competencyIds.length ? competencyIds : ['00000000-0000-0000-0000-000000000000'];
+      return select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title, ci.url,
+              COALESCE((SELECT json_agg(json_build_object('code', lm.code, 'name', lm.name) ORDER BY lm.code)
+                          FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id), '[]'::json) AS modules,
+              EXISTS (SELECT 1 FROM li_modules lm
+                        JOIN li_module_competencies mc ON mc.tenant_id = lm.tenant_id AND mc.module_id = lm.id
+                        JOIN lna_competencies c ON c.tenant_id = mc.tenant_id AND c.id = mc.competency_id
+                        JOIN lna_competencies g ON g.tenant_id = c.tenant_id AND g.id IN (:gapIds)
+                       WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id AND ${competencyKeySql('c')} = ${competencyKeySql('g')}) AS related
+         FROM lna_catalog_items ci
+        WHERE ci.tenant_id = :tenantId AND ci.active AND ci.source IN (:sources)
+        ORDER BY related DESC,
+                 EXISTS (SELECT 1 FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id) DESC,
+                 ci.title, ci.id
+        LIMIT :limit`, { tenantId, sources, gapIds, limit });
+    },
+    /** PK-U1: satu course aktif tenant di `sources`, atau null. */
+    async getActiveItem(tenantId, id, sources) {
+      if (!sources.length) return null;
+      const [row] = await select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title FROM lna_catalog_items ci
+                                   WHERE ci.tenant_id = :tenantId AND ci.id = :id AND ci.active AND ci.source IN (:sources)`, { tenantId, id, sources });
+      return row || null;
+    },
+    /** PK-U1: jumlah course aktif di `sources` (jumlah pilihan dialog). */
+    async countForReview(tenantId, sources) {
+      if (!sources.length) return 0;
+      const [{ total }] = await select(`SELECT count(*)::int AS total FROM lna_catalog_items
+                                         WHERE tenant_id = :tenantId AND active AND source IN (:sources)`, { tenantId, sources });
+      return total;
+    },
+    /** PK-U1: modul Library yang terhubung ke kompetensi bernama sama dengan salah satu `competencyIds`, urut kode. */
+    async modulesForCompetencies(tenantId, competencyIds) {
+      if (!competencyIds.length) return [];
+      return select(`SELECT DISTINCT lm.id, lm.code, lm.name
+                       FROM lna_competencies g
+                       JOIN lna_competencies c ON c.tenant_id = g.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('g')}
+                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                      WHERE g.tenant_id = :tenantId AND g.id IN (:competencyIds)
+                      ORDER BY lm.code`, { tenantId, competencyIds });
     },
     /** Upsert course berdasarkan kode; pemetaan kompetensi course yang diimpor diganti dengan isi file. */
     async upsertItems(tenantId, items, { source = 'moodle', batchId = null } = {}) {

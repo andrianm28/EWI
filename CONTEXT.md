@@ -165,6 +165,10 @@ _Avoid_: cabut consent, hapus wawancara
 Permintaan karyawan atas datanya sendiri yang harus ditindaklanjuti HR: tarik persetujuan atau hapus data.
 _Avoid_: tiket privasi, request DSR
 
+**Modul Pareto**:
+Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
+_Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul Library
+
 ### Integrasi EliteMentor (LTI)
 
 **Tool LTI**:
