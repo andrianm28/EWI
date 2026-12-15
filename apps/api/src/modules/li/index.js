@@ -41,10 +41,12 @@ module.exports = {
      */
     async function loadPareto(req, conf, jobRoleId) {
       const none = { available: false, priorities: new Map(), rows: [], unlinked: 0 };
-      // RG-3: Admin Organisasi tidak membaca gap per karyawan, jadi Pareto hanya untuk HR (layar menampilkan catatan)
-      if (req.user.role === ROLES.TENANT_ADMIN) return none;
       if (!(await flags.isEnabled(req.tenantId, FLAGS.MODULE_TNA))) return none;
-      const gaps = await stores.li.listTrainingGaps(req.tenantId, await scopeFor(req, stores.people), { jobRoleId });
+      // RG-3: Pareto butuh gap semua karyawan. Peran tanpa cakupan penuh (Admin Organisasi) tidak dihitung (gagal-tertutup);
+      // layar Admin menampilkan catatan "dilihat HR"
+      const scope = await scopeFor(req, stores.people);
+      if (!scope.all) return none;
+      const gaps = await stores.li.listTrainingGaps(req.tenantId, scope, { jobRoleId });
       const linked = gaps.filter((g) => g.competencyKey);
       const rows = rankTrainingNeeds(linked.map((g) => ({
         userId: g.userId, competencyId: g.competencyKey, competencyName: g.competencyName, title: g.competencyName, importance: g.importance,

@@ -31,7 +31,7 @@ export interface AssignResult {
   assigned: { sessionId: string; employeeId: string; inviteExpiresAt: string }[]
   skipped: { employeeId: string; reason: 'in_progress' | 'open_session' | 'limit' }[]
   /** Batas run wawancara per karyawan per gap per proyek (MoM UAT final). */
-  limit?: number
+  limit: number
 }
 export interface Project { id: string; name: string; status: string }
 

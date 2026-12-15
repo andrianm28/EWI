@@ -158,4 +158,28 @@ run('Laporan penyelesaian Improvement Needs ke HR (Postgres)', () => {
     } finally { mailFails = false; }
     expect(await completedForHr()).toBe(1);
   });
+
+  it('daftar penerima gagal dibaca: penyelesaian tetap 200 dan teraudit, hrNotified false', async () => {
+    const aid = await approvedAction('Shift malam kekurangan orang');
+    await post(`/actions/${aid}/owner-status`, { status: 'in_progress' }, 'spv');
+    const spy = jest.spyOn(stores.ina, 'hrRecipients').mockRejectedValueOnce(new Error('db putus'));
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await post(`/actions/${aid}/owner-status`, DONE, 'spv');
+      expect(res.status).toBe(200);
+      expect(res.body.hrNotified).toBe(false);
+    } finally { spy.mockRestore(); err.mockRestore(); }
+    const audit = await sql(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND meta->>'event' = 'owner_status' AND meta::text LIKE :aid ORDER BY id DESC LIMIT 1`, { t: A.id, aid: `%${aid}%` });
+    expect(audit[0].meta).toMatchObject({ event: 'owner_status', hrNotified: false });
+  });
+
+  it('tindakan yang menyangkut individu tidak dihitung di pengingat laporan', async () => {
+    const before = await completedForHr();
+    const aid = await approvedAction('Konflik dua anggota tim');
+    await post(`/actions/${aid}/owner-status`, { status: 'in_progress' }, 'spv');
+    expect((await post(`/actions/${aid}/owner-status`, DONE, 'spv')).status).toBe(200);
+    expect(await completedForHr()).toBe(before + 1);
+    await db.query('UPDATE ina_actions SET involves_individual = true WHERE tenant_id = :t AND id = :aid', { replacements: { t: A.id, aid } });
+    expect(await completedForHr()).toBe(before);
+  });
 });

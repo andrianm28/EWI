@@ -484,7 +484,10 @@ module.exports = {
       const saved = await db.ownerStatus(req.tenantId, a.id, { from: a.status, to, ownerId: req.user.id, note, evidenceUrl });
       if (!saved) throw conflict('INVALID_TRANSITION', 'Tindakan ini baru saja diubah. Muat ulang lalu coba lagi.');
       const cancelled = saved.effects.cancelled;
-      const hrNotified = to === 'done' ? await notifyHr(req, saved) : undefined;
+      // Penyelesaian sudah tersimpan: galat pengiriman laporan tidak boleh menggagalkan jawaban atau audit (spek 1.1)
+      const hrNotified = to === 'done'
+        ? await notifyHr(req, saved).catch((e) => { console.error('[ina.notify-hr]', e.message); return false; })
+        : undefined;
       await auditAction(req, 'update', saved, {
         event: 'owner_status', status: { from: a.status, to }, ...(cancelled.length ? { cancelledVerifications: cancelled } : {}), ...(hrNotified === undefined ? {} : { hrNotified }),
       });

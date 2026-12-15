@@ -114,7 +114,7 @@ function assignNotice(r: AssignResult) {
   const limited = r.skipped.filter((x) => x.reason === 'limit').length
   const open = r.skipped.length - limited
   return `${r.assigned.length} wawancara ditugaskan${open ? `, ${open} dilewati (sudah punya sesi terbuka)` : ''}`
-    + `${limited ? `, ${limited} dilewati (batas ${r.limit ?? 3} wawancara per gap)` : ''}.`
+    + `${limited ? `, ${limited} dilewati (batas ${r.limit} wawancara per gap)` : ''}.`
 }
 
 async function assign() {

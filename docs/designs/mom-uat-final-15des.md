@@ -63,7 +63,7 @@ Store `ina-stores.js`:
 
 - `GET /api/ina/access/me`: bila `ina.dashboard` (`dash`), level `manage`, dan `ina.workflow` → `completedForHr` = `countUnseenDone` (pola gerbang `assignedActions`). Peran lain tidak mendapat kolom ini.
 - `POST /api/ina/actions/:id/completion-seen` (gerbang `dashboard`, `workflow`, `MANAGE`): 404 bila tidak ada di tenant (termasuk id tenant lain); 403 untuk level selain `manage` (`requireLevel`); 409 `NOT_DONE` bila status bukan `done`; selain itu 200 `{ data: publicAction }`. Audit `read` individu tidak perlu karena tidak membuka data baru selain yang sudah dibaca lewat detail; dicatat audit `update` event `completion_seen`.
-- `publicAction` level `manage`: tambah `completionSeen` (boolean, `completion_seen_at` tidak null) agar tabel bisa menampilkan chip.
+- `publicAction` level `manage`: tambah `completionSeen` (boolean: `true` untuk tindakan yang belum Selesai, untuk tindakan Selesai = `completion_seen_at` tidak null) agar chip hanya muncul di laporan yang belum dibuka.
 - Saringan Selesai dilakukan di layar atas daftar HR yang sudah dimuat penuh (server mendukung `?status=done`, tetapi KPI dihitung sebelum saringan; layar tidak mengubah panggilannya).
 
 ### 1.5 Layar (flag `ina.workflow` menyala)
@@ -78,7 +78,7 @@ Store `ina-stores.js`:
 
 ### 1.6 Test (test-first)
 
-- API integrasi `ina-laporan-hr.test.js`: pemilik selesai → email ke penyetuju (bukan ke HR lain), `hrNotified: true`; penyetuju tidak lagi `hr_admin` → semua HR aktif; mailer gagal → 200, `hrNotified: false`; `access/me.completedForHr` 1 → `completion-seen` → 0; HR menandai Selesai sendiri → tidak ada email, hitungan 0; buka ulang → `completionSeen` false lagi dan catatan kosong; non-HR memanggil `completion-seen` → 403/404; `involves_individual` tidak dihitung.
+- API integrasi `ina-laporan-hr.test.js`: pemilik selesai → email ke semua HR aktif kecuali penyelesai (1.3), `hrNotified: true`; mailer gagal atau daftar penerima gagal dibaca → 200 dan teraudit, `hrNotified: false`; `access/me.completedForHr` 1 → `completion-seen` → 0; HR menandai Selesai sendiri → tidak ada email, hitungan 0; buka ulang → status dan catatan kosong; non-HR memanggil `completion-seen` → 403/404; `involves_individual` tidak dihitung.
 - Migrasi naik-turun-naik (CI yang ada).
 - E2E `ina-alur.spec.ts`: HR melihat pengingat "ina-laporan", klik Lihat → daftar Selesai, chip "Baru selesai", klik baris → ringkasan baca-saja tanpa tombol "Simpan"/isian, tautan bukti `target=_blank`; Tutup mengembalikan fokus.
 - Regresi `kasus-uat-11des.mjs` UAT-6c: langkah menjadi "pengingat Lihat → klik tindakan Selesai → ringkasan".
@@ -218,3 +218,21 @@ Laporan: `docs/designs/egm/mom-final/`. Z = zoom-out, D = design, R = readiness.
 | D10/Z8 bawaan suara AS | Tunda: keputusan user 11/13 Des; risiko DITERIMA dan dicatat di Merge Danger (5). |
 | R15/R20 penomoran langkah | Perbaiki: spek memakai kode panduan (1a-4, 6c-2) dan id regresi (UAT-6c) terpisah. |
 | Pembaca naif: singkatan | Sebagian: istilah baru ditambahkan ke `CONTEXT.md`; singkatan proyek lain dirujuk ke spek induknya. |
+
+## 10. Triase review diff (egm codebase-details + implementation-readiness)
+
+| Temuan | Keputusan |
+| --- | --- |
+| `notifyHr` tanpa pengaman: galat daftar penerima memberi 500 setelah penyelesaian tersimpan, audit hilang | Perbaiki: `.catch` → `hrNotified: false`, audit tetap ditulis; test baru. |
+| Gerbang Pareto memakai daftar tolak peran | Perbaiki: Pareto hanya bila `scopeFor().all` (gagal-tertutup, helper RG-3 yang ada). |
+| Test `involves_individual` tidak dihitung belum ada | Perbaiki: test baru. |
+| Daftar test 1.6 masih menyebut penyetuju-dulu | Perbaiki (1.6). |
+| `completionSeen` untuk tindakan belum Selesai | Perbaiki spek (1.4): `true`, supaya chip hanya di laporan. |
+| `r.limit ?? 3` di layar | Perbaiki: `limit` wajib di tipe. |
+| Cek batas di rute ulangi di luar transaksi | DITERIMA: `restart()` mengunci baris `FOR UPDATE ... status = 'in_progress'`, ulangi ganda menunggu lalu gagal. Sesi lama yang sudah ≥ 3 run masih bisa dimulai sekali. |
+| Alasan `in_progress`/`open_session` didahulukan atas `limit` | DITERIMA dan dicatat: sesi yang masih terbuka lebih berguna untuk HR daripada batas. |
+| Drift layar: baris filter "Prioritas" disembunyikan di tampilan Admin; spanduk "Menampilkan tindakan berstatus Selesai · Tampilkan semua" di `?selesai=1` | DITERIMA dan dicatat: filter Pareto selalu kosong untuk Admin; spanduk membuat saringan terlihat dan bisa dibatalkan. |
+| HR pemilik melihat laporannya sendiri di pengingat | DITERIMA: jarang (tenant pilot 1–2 HR); emailnya tetap tidak dikirim ke dirinya. |
+| Duplikasi kecil (teks catatan Admin, `withoutKeys`/`dropQuery`, kerangka email, kelas chip) | Tunda: perapian, tidak mengubah perilaku. |
+| Kalimat pembuka Library menyebut "dapat diminta" di tampilan Admin | Tunda: teks mockup; catatan Admin di detail sudah menjelaskan siapa yang meminta. |
+
