@@ -83,13 +83,18 @@ async function bukaKonteks(b, akun, nama) {
     viewport: { width: LEBAR, height: TINGGI }, locale: 'id-ID', timezoneId: 'Asia/Jakarta',
     recordVideo: { dir: path.join(OUT, '_mentah', nama), size: { width: LEBAR, height: TINGGI } }, acceptDownloads: true,
   })
-  if (akun) await ctx.addInitScript((t) => { if (!sessionStorage.getItem('ewi.token')) sessionStorage.setItem('ewi.token', t) }, TOK[akun])
   await ctx.addInitScript(OVERLAY)
   const page = await ctx.newPage()
+  // Token hanya untuk tab pertama: tab yang dibuka aplikasi (mis. EliteMentor) harus masuk lewat salinan sessionStorage dari browser
+  if (akun) await page.addInitScript((t) => { if (!sessionStorage.getItem('ewi.token')) sessionStorage.setItem('ewi.token', t) }, TOK[akun])
   page.setDefaultTimeout(12000)
   const galat = []
-  page.on('response', (r) => { const u = r.url(); if (r.status() >= 400 && u.includes('/api/') && !u.includes('/auth/tenants')) galat.push({ s: r.status(), m: r.request().method(), p: new URL(u).pathname }) })
-  page.on('pageerror', (e) => galat.push({ s: 'JS', m: '', p: String(e.message).slice(0, 160) }))
+  const pantau = (pg) => {
+    pg.on('response', (r) => { const u = r.url(); if (r.status() >= 400 && u.includes('/api/') && !u.includes('/auth/tenants')) galat.push({ s: r.status(), m: r.request().method(), p: new URL(u).pathname }) })
+    pg.on('pageerror', (e) => galat.push({ s: 'JS', m: '', p: String(e.message).slice(0, 160) }))
+  }
+  pantau(page)
+  ctx.on('page', (pg) => { if (pg !== page) pantau(pg) })
   return { ctx, page, galat }
 }
 
@@ -152,6 +157,21 @@ function buatU(page, S, hasil) {
       await S.jeda(2500)
       return r
     },
+    // Tombol yang membuka tab baru (mis. peluncuran EliteMentor): klik, tunggu tab baru, pastikan tab asal tidak pindah,
+    // lalu kembalikan U untuk tab baru (null bila tab tidak terbuka).
+    async klikTabBaru(x) {
+      const u0 = page.url()
+      const tabBaru = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null)
+      if (!(await U.klik(x))) return null
+      const tab = await tabBaru
+      hasil.langkah.push({ ok: !!tab, t: `tab baru terbuka: ${lbl(x)}` })
+      hasil.langkah.push({ ok: page.url() === u0, t: 'tab asal tetap di halaman yang sama' })
+      if (!tab) return null
+      tab.setDefaultTimeout(12000)
+      await tab.waitForLoadState('networkidle').catch(() => {})
+      await tab.bringToFront()
+      return buatU(tab, perekam(hasil.id + '-tab', tab, []), hasil)
+    },
     async klikPindah(x, t) { const u0 = page.url(); if (!(await U.klik(x))) return; const ok = await page.waitForURL((u) => u.toString() !== u0, { timeout: 6000 }).then(() => true, () => false); hasil.langkah.push({ ok, t }) },
     async isi(x, v) {
       const re = x instanceof RegExp ? x : new RegExp(esc(x), 'i'); const l = page.getByLabel(re).filter({ visible: true })
@@ -210,8 +230,11 @@ for (const k of daftar) {
       else { TOK[k.akun] = baru; fs.writeFileSync(TOKFILE, JSON.stringify(TOK, null, 2), { mode: 0o600 }); console.log('⚠', k.id, `token ${k.akun} diputar ke peran ${peran(baru)}; disimpan`) }
     }
   }
+  const tabLain = ctx.pages().filter((pg) => pg !== page).map((pg) => pg.video()).filter(Boolean)
   const vid = page.video(); await ctx.close()
   const src = await vid.path(); fs.renameSync(src, path.join(OUT, 'video', `${k.id}.webm`))
+  // Video tab baru (mis. alur EliteMentor) disimpan sebagai <ID>-tab<n>.webm
+  for (const [i, v] of tabLain.entries()) { const t = await v.path().catch(() => null); if (t && fs.existsSync(t)) fs.renameSync(t, path.join(OUT, 'video', `${k.id}-tab${i + 1}.webm`)) }
   fs.rmSync(path.join(OUT, '_mentah', k.id), { recursive: true, force: true })
   semua.push(hasil)
   console.log(hasil.status === 'PASS' ? '✓' : '✗', k.id, hasil.status, hasil.status === 'FAIL' ? '— ' + [...gagalLangkah.map((l) => l.t), ...berat.map((g) => `${g.s} ${g.p}`)].join(' | ').slice(0, 300) : '')
