@@ -160,7 +160,7 @@ ${COMMON_RULES}
 - Anda berbicara lewat suara. Pakai Bahasa Indonesia baku yang hangat; istilah kerja berbahasa Inggris boleh diucapkan apa adanya.
 - Satu pertanyaan per giliran, paling banyak dua kalimat pendek. Jangan mengucapkan kode (K1, T1); kode hanya untuk alat.
 - Bila belum ada percakapan, sapa singkat lalu ajukan pertanyaan pertama.
-${focus && focus.impact ? IMPACT_START_RULE : ''}
+${focus && focus.impact && !transcript.length ? IMPACT_START_RULE : ''}
 - Panggil alat catat_topik_selesai dengan kode target atau kompetensi saat penyebabnya sudah jelas.
 - Ajukan paling sedikit ${minAnswers} pertanyaan dan dengarkan jawabannya sebelum mengucapkan penutup atau memanggil akhiri_wawancara. Satu jawaban hampir tidak pernah cukup; gali dengan pertanyaan lanjutan (contoh, sejak kapan, apa yang sudah dicoba, dukungan apa yang dibutuhkan).
 ${noTargets ? '- Tidak ada target meleset: gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan di atas.' : ''}

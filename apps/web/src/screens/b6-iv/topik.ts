@@ -4,7 +4,7 @@
 export interface TopikSesi { focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean | null }
 
 const jenisTarget = (t: TopikSesi) => (t.focusMetricType ? t.focusMetricType.toUpperCase() : 'OKR')
-// Label sesi ukur dampak berakhiran "(ukur dampak)" untuk HR; karyawan melihat nama topiknya saja.
+// Label sesi ukur dampak berakhiran "(ukur dampak)" (spek 11.2, tetap tampil di daftar dan judul sesi); kalimat undangan dan persetujuan memakai nama topiknya saja.
 const label = (t: TopikSesi) => String(t.focusLabel ?? '').replace(/ \(ukur dampak\)$/, '')
 const dampak = (t: TopikSesi) => Boolean(t.focusImpact) && (t.focusKind === 'competency' || t.focusKind === 'okr') && Boolean(t.focusLabel)
 /** "kompetensi "X"" atau "target kerja KPI "X"". */

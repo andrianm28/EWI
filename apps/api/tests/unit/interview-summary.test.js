@@ -144,6 +144,9 @@ describe('topik fokus kompetensi (A10)', () => {
     expect(text).not.toMatch(/pengalaman kerja terakhir terkait topik/);
     const voice = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 0 });
     expect(voice).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    // sesi suara yang dilanjutkan tidak menyapa ulang: aturan pembuka ukur dampak tidak ikut
+    const lanjut = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 1, transcript: [{ speaker: 'ai', text: 'Apa yang berubah?' }, { speaker: 'human', text: 'Lebih cepat.' }] });
+    expect(lanjut).not.toMatch(/Di pertanyaan pertama, sebut hal itu/);
     // sesi biasa tidak berubah
     expect(P.interviewSystemPrompt({ submodule: 'tna', context: aiContext(ctx, session), askedCount: 0, maxQuestions: 5 })).not.toMatch(/wawancara ulang/);
   });
