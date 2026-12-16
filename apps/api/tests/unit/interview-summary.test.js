@@ -134,6 +134,36 @@ describe('topik fokus kompetensi (A10)', () => {
     expect(okr).not.toMatch(/Tidak ada target yang meleset/);
   });
 
+  it('sesi ukur dampak (label "(ukur dampak)"): konteks AI menandai impact dengan label dasar; prompt teks dan suara menyebut wawancara ulang', () => {
+    const imp = aiContext(ctx, { intervieweeId: 'u1', focusKind: 'competency', focusLabel: 'Analisis insiden (ukur dampak)' });
+    expect(imp.focus).toEqual({ kind: 'competency', label: 'Analisis insiden', impact: true });
+    const text = P.interviewSystemPrompt({ submodule: 'tna', context: imp, askedCount: 0, maxQuestions: 5 });
+    expect(text).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    expect(text).toMatch(/apa yang berubah/);
+    expect(text).not.toMatch(/\(ukur dampak\)/);
+    expect(text).not.toMatch(/pengalaman kerja terakhir terkait topik/);
+    const voice = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 0 });
+    expect(voice).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    // sesi suara yang dilanjutkan tidak menyapa ulang: aturan pembuka ukur dampak tidak ikut
+    const lanjut = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 1, transcript: [{ speaker: 'ai', text: 'Apa yang berubah?' }, { speaker: 'human', text: 'Lebih cepat.' }] });
+    expect(lanjut).not.toMatch(/Di pertanyaan pertama, sebut hal itu/);
+    // sesi biasa tidak berubah
+    expect(P.interviewSystemPrompt({ submodule: 'tna', context: aiContext(ctx, session), askedCount: 0, maxQuestions: 5 })).not.toMatch(/wawancara ulang/);
+  });
+
+  it('stub sesi ukur dampak membuka dengan menyebut wawancara ulang setelah tindakan perbaikan', async () => {
+    const ai = createStubProvider();
+    const context = { competencies: [], triggers: [], focus: { kind: 'okr', label: 'Waktu respons', impact: true } };
+    const q = (await ai.nextQuestion({ submodule: 'tna', askedCount: 0, context })).question;
+    expect(q).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    expect(q).toMatch(/Waktu respons/);
+  });
+
+  it('sessionView menambah focusImpact dari label', () => {
+    expect(sessionView({ id: 'x', status: 'scheduled', focusLabel: 'Waktu respons (ukur dampak)' }).focusImpact).toBe(true);
+    expect(sessionView({ id: 'x', status: 'scheduled', focusLabel: 'Waktu respons' }).focusImpact).toBe(false);
+  });
+
   it('stub membuka dengan topik fokus lalu satu pertanyaan penutup', async () => {
     const ai = createStubProvider();
     const context = { competencies: [], triggers: [], focus: { kind: 'competency', label: 'Analisis insiden' } };

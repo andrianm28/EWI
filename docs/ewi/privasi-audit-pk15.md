@@ -8,7 +8,7 @@ Keputusan yang dipakai belum dijawab resmi, jadi memakai rekomendasi ★: PO-6 A
 | Hal | Perilaku |
 |---|---|
 | Transkrip mentah | Hanya karyawan yang diwawancarai. `GET /{dna,tna}/sessions/:id` mengirim `turns` hanya kepadanya; peran lain menerima status sesi dengan `transcriptVisible: false`. `GET /sessions/:id/transcript` menolak peran lain dengan `403 TRANSCRIPT_PRIVATE`, termasuk Admin ETA. Atasan dan HR melihat temuan. |
-| Persetujuan | `POST /sessions/:id/consent` wajib `{ consentVersion }`. Versi berlaku `tna-consent-id-v1.0` (`src/core/consent`, web `src/content/consent.ts`). Tanpa versi `400`, versi lama `409 CONSENT_VERSION_OUTDATED`. Disimpan di `lna_interview_sessions.consent_version`; sesi lama tetap NULL. DNA belum punya teks: `409 CONSENT_TEXT_PENDING`. |
+| Persetujuan | `POST /sessions/:id/consent` wajib `{ consentVersion }`. Versi berlaku `tna-consent-id-v1.1` (`src/core/consent`, web `src/content/consent.ts`). Tanpa versi `400`, versi lama `409 CONSENT_VERSION_OUTDATED`. Disimpan di `lna_interview_sessions.consent_version`; sesi lama tetap NULL. DNA belum punya teks: `409 CONSENT_TEXT_PENDING`. |
 | Audit baca | Transkrip (karyawan sendiri), temuan, rencana, profil DNA, dan kini data kinerja (`tna.performance`). |
 | Audit tulis | Persetujuan, rencana training (buat/ubah, termasuk request karyawan), status temuan, posisi karyawan, login password (`auth.password`), hapus karyawan, ekspor. |
 | ID dari body | `jobRoleId`/`careerLevelId` di posisi dan kamus kompetensi wajib milik tenant (404/400). ID lain sudah divalidasi sebelumnya. RLS menyusul Desember. |

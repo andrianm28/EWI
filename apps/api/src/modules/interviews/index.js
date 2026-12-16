@@ -11,6 +11,7 @@ const { badRequest, forbidden, notFound, HttpError } = require('../../core/error
 const { currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, hasValidVoiceConsent } = require('../../core/consent');
 const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES, EXTEND_MAX_DAYS } = require('./invitation');
 const { FLAGS, requireFlag } = require('../../core/flags');
+const { MAX_INTERVIEW_RUNS_PER_GAP } = require('../tna/assignment');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
 const { MAX_RESTARTS, NOTE_MIN, NOTE_MAX, questionLimit, publicSummary, sessionView, listView, summaryStateOf, parseConfirmation } = require('./summary');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -298,6 +299,11 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       if (s.status !== 'in_progress') throw new HttpError(409, 'INVALID_STATE', 'Sesi belum dimulai atau sudah selesai');
       if ((s.restartCount || 0) >= MAX_RESTARTS) {
         throw new HttpError(409, 'RESTART_LIMIT', `Wawancara hanya bisa diulang ${MAX_RESTARTS} kali. Kirim ringkasan ke HR, dengan catatan bila tidak sesuai.`);
+      }
+      // MoM UAT final (c): biaya token, paling banyak 3 run per karyawan per gap per proyek (sesi tanpa fokus gap: tidak berlaku)
+      const used = submodule === 'tna' ? await stores.interviews.runsUsed(req.tenantId, s.id) : null;
+      if (used !== null && used >= MAX_INTERVIEW_RUNS_PER_GAP) {
+        throw new HttpError(409, 'INTERVIEW_LIMIT', `Batas ${MAX_INTERVIEW_RUNS_PER_GAP} wawancara untuk gap ini sudah tercapai. Kirim ringkasan ke HR, dengan catatan bila tidak sesuai.`);
       }
       // Ditolak sebelum apa pun dihapus: persetujuan ulang pasti gagal bila undangan sudah lewat
       if (isExpired(s.inviteExpiresAt)) {

@@ -23,15 +23,23 @@ const ACTION_COLS = `a.id, a.title, a.detail, a.category, a.sub_label AS "subLab
   a.suggested_sub_label AS "suggestedSubLabel", a.suggested_action AS "suggestedAction", a.suggestion_reason AS "suggestionReason",
   a.suggestion_source AS "suggestionSource", a.approved_at AS "approvedAt", a.notified_at AS "notifiedAt",
   a.completion_note AS "completionNote", a.evidence_url AS "evidenceUrl", cb.name AS "completedByName",
+  a.completed_by AS "completedBy", a.completion_seen_at AS "completionSeenAt",
+  a.evidence_file_key AS "evidenceFileKey", a.evidence_file_name AS "evidenceFileName", a.evidence_file_mime AS "evidenceFileMime",
+  a.evidence_file_size AS "evidenceFileSize", a.evidence_file_at AS "evidenceFileAt",
+  a.impact_session_id AS "impactSessionId", imp.status AS "impactStatus", a.impact_requested_at AS "impactRequestedAt",
+  EXISTS (SELECT 1 FROM lna_findings f JOIN lna_interview_sessions fs ON fs.id = f.session_id AND fs.tenant_id = f.tenant_id
+           WHERE f.tenant_id = a.tenant_id AND f.id = a.finding_id AND fs.submodule = 'tna' AND fs.focus_kind IS NOT NULL) AS "impactAvailable",
   (o.id IS NOT NULL AND o.status <> 'disabled' AND ${OWNER_ROLE_SQL('o')}) AS "ownerEligible"`;
 // verifikasi terakhir yang masih bermakna (yang dibatalkan atau ditarik tidak ditampilkan)
 const ACTION_FROM = `FROM ina_actions a
   LEFT JOIN users o ON o.id = a.owner_user_id AND o.tenant_id = a.tenant_id
   LEFT JOIN lna_job_roles jr ON jr.id = o.job_role_id AND jr.tenant_id = a.tenant_id
   LEFT JOIN users cb ON cb.id = a.completed_by AND cb.tenant_id = a.tenant_id
+  LEFT JOIN lna_interview_sessions imp ON imp.id = a.impact_session_id AND imp.tenant_id = a.tenant_id
   LEFT JOIN LATERAL (SELECT x.id, x.status, x.reported_status, x.ended_at FROM ina_verifications x
                       WHERE x.action_id = a.id AND x.tenant_id = a.tenant_id AND x.status NOT IN ('cancelled','withdrawn')
                       ORDER BY x.created_at DESC LIMIT 1) v ON true`;
+const EVIDENCE_FILE_CLEAR = ['evidence_file_key = NULL', 'evidence_file_name = NULL', 'evidence_file_mime = NULL', 'evidence_file_size = NULL', 'evidence_file_at = NULL'];
 const ACTION_ENC = ['title', 'detail', 'actionText', 'suggestedAction', 'suggestionReason', 'completionNote', 'evidenceUrl'];
 // field API -> kolom
 const ACTION_FIELDS = Object.freeze({
@@ -153,16 +161,28 @@ function createInaStores(sequelize, { cipher } = {}) {
         sets.push(`completed_at = ${patch.status === 'done' ? 'now()' : 'NULL'}`);
         // PK-U5: HR yang menandai Selesai tercatat sebagai penyelesai tanpa catatan; membuka ulang mengosongkan penyelesaian
         sets.push('completion_note = NULL', 'evidence_url = NULL', `completed_by = ${patch.status === 'done' ? ':actorId' : 'NULL'}`);
+        // MoM final: HR yang menandai Selesai sendiri tidak membuat laporan untuk HR; membuka ulang mengosongkan penanda
+        sets.push(`completion_seen_at = ${patch.status === 'done' ? 'now()' : 'NULL'}`);
         rep.actorId = effects.actorId || null;
       }
       if (effects.resetNotified) sets.push('notified_at = NULL');
+      // MoM putaran 2: berkas bukti milik penyelesaian pemilik. Dibuka ulang (status selain Selesai), pemilik berganti, atau
+      // ditandai menyangkut individu -> berkas dilepas (dihapus pemanggil setelah commit). HR menandai Selesai: berkas tetap.
+      const dropFile = (patch.status !== undefined && patch.status !== 'done') || patch.ownerUserId !== undefined || patch.involvesIndividual === true;
+      if (dropFile) sets.push(...EVIDENCE_FILE_CLEAR);
       const done = await sequelize.transaction(async (transaction) => {
+        let removedFileKey = null;
+        if (dropFile) {
+          const [[row]] = await sequelize.query(`SELECT evidence_file_key AS key FROM ina_actions WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`,
+            { replacements: rep, transaction });
+          removedFileKey = row ? row.key : null;
+        }
         if (sets.length) {
           const [rows] = await sequelize.query(`UPDATE ina_actions SET ${sets.join(', ')}, updated_at = now()
                                    WHERE tenant_id = :tenantId AND id = :id AND status = :fromStatus RETURNING id`, { replacements: rep, transaction });
           if (!rows.length) return null;
         }
-        const out = { cancelled: [], finding: null };
+        const out = { cancelled: [], finding: null, removedFileKey };
         if (effects.cancelVerifications) out.cancelled = await cancelOpen(tenantId, id, transaction);
         if (effects.finding) out.finding = await moveFinding(tenantId, effects.finding.id, effects.finding.status, transaction);
         return out;
@@ -212,7 +232,7 @@ function createInaStores(sequelize, { cipher } = {}) {
       const rep = { tenantId, id, from, to, ownerId, note: done ? await enc(tenantId, note) : null, url: done ? await enc(tenantId, evidenceUrl) : null };
       const out = await sequelize.transaction(async (transaction) => {
         const [rows] = await sequelize.query(`UPDATE ina_actions SET status = :to, updated_at = now()
-                                   ${done ? ', completed_at = now(), completion_note = :note, evidence_url = :url, completed_by = :ownerId' : ''}
+                                   ${done ? ', completed_at = now(), completion_note = :note, evidence_url = :url, completed_by = :ownerId, completion_seen_at = NULL' : ''}
                                  WHERE tenant_id = :tenantId AND id = :id AND status = :from AND approval_status = 'approved'
                                    AND owner_user_id = :ownerId AND NOT involves_individual RETURNING finding_id AS "findingId"`, { replacements: rep, transaction });
         if (!rows.length) return null;
@@ -226,6 +246,48 @@ function createInaStores(sequelize, { cipher } = {}) {
       if (!out) return null;
       return Object.assign(await ina.getAction(tenantId, id), { effects: out });
     },
+    /**
+     * MoM putaran 2 (spek 11.1): pasang berkas bukti pada tindakan Sedang berjalan milik `ownerId`. Baris dikunci supaya
+     * kunci lama yang dikembalikan pasti yang digantikan; pemanggil menghapus berkas lama setelah commit.
+     * null = tindakan tidak lagi memenuhi syarat (berkas baru tidak dipakai).
+     */
+    async setEvidenceFile(tenantId, id, { ownerId, key, name, mime, size }) {
+      return sequelize.transaction(async (transaction) => {
+        const q = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
+        const [[row]] = await q(`SELECT evidence_file_key AS key FROM ina_actions
+                                  WHERE tenant_id = :tenantId AND id = :id AND owner_user_id = :ownerId AND status = 'in_progress'
+                                    AND approval_status = 'approved' AND NOT involves_individual FOR UPDATE`, { tenantId, id, ownerId });
+        if (!row) return null;
+        await q(`UPDATE ina_actions SET evidence_file_key = :key, evidence_file_name = :name, evidence_file_mime = :mime,
+                        evidence_file_size = :size, evidence_file_at = now(), updated_at = now()
+                  WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, key, name, mime, size });
+        return { oldKey: row.key };
+      });
+    },
+    /**
+     * MoM putaran 2 (spek 11.2): sesi TNA bergap asal temuan tindakan ini, untuk wawancara ulang ukur dampak.
+     * null bila tindakan tanpa temuan atau temuannya bukan dari wawancara bergap.
+     */
+    async impactSource(tenantId, actionId) {
+      return one(`SELECT s.id AS "sessionId", s.project_id AS "projectId", f.user_id AS "userId", s.job_role_id AS "jobRoleId",
+                         s.focus_kind AS kind, s.focus_competency_id AS "competencyId", s.focus_metric_type AS "metricType",
+                         s.focus_metric_key AS "metricKey", s.focus_period AS period, s.focus_label AS label
+                    FROM ina_actions a
+                    JOIN lna_findings f ON f.id = a.finding_id AND f.tenant_id = a.tenant_id
+                    JOIN lna_interview_sessions s ON s.id = f.session_id AND s.tenant_id = f.tenant_id
+                   WHERE a.tenant_id = :tenantId AND a.id = :actionId AND s.submodule = 'tna' AND s.focus_kind IS NOT NULL`, { tenantId, actionId });
+    },
+    /**
+     * Catat sesi dampak. Hanya bila tindakan masih Selesai dan dampak sebelumnya masih `prev` (permintaan bersamaan:
+     * yang kalah mendapat false dan membatalkan sesinya sendiri).
+     */
+    async setImpact(tenantId, actionId, { sessionId, prev }) {
+      const [rows] = await sequelize.query(`UPDATE ina_actions SET impact_session_id = :sessionId, impact_requested_at = now()
+                                             WHERE tenant_id = :tenantId AND id = :actionId AND status = 'done'
+                                               AND impact_session_id IS NOT DISTINCT FROM CAST(:prev AS uuid) RETURNING id`,
+      { replacements: { tenantId, actionId, sessionId, prev: prev ?? null } });
+      return rows.length > 0;
+    },
     async countPendingApproval(tenantId) {
       return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND approval_status = 'pending'
                            AND status NOT IN ('rejected')`, { tenantId })).n;
@@ -234,6 +296,29 @@ function createInaStores(sequelize, { cipher } = {}) {
     async countAssigned(tenantId, ownerId) {
       return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND owner_user_id = :ownerId
                            AND approval_status = 'approved' AND status = 'new' AND NOT involves_individual`, { tenantId, ownerId })).n;
+    },
+    /** MoM final: laporan penyelesaian oleh pemilik yang belum dibuka HR (sama dengan daftar utama HR: bukan individu). */
+    async countUnseenDone(tenantId) {
+      return (await one(`SELECT count(*)::int AS n FROM ina_actions WHERE tenant_id = :tenantId AND status = 'done'
+                           AND completion_seen_at IS NULL AND approval_status = 'approved' AND NOT involves_individual`, { tenantId })).n;
+    },
+    /** Tandai laporan sudah dilihat HR. Idempoten; false bila tindakan tidak ada atau tidak berstatus Selesai. */
+    async markCompletionSeen(tenantId, id) {
+      const rows = await write(`UPDATE ina_actions SET completion_seen_at = COALESCE(completion_seen_at, now())
+                                 WHERE tenant_id = :tenantId AND id = :id AND status = 'done' RETURNING id`, { tenantId, id });
+      return rows.length > 0;
+    },
+    /**
+     * Penerima laporan penyelesaian: akun aktif berperan HR (user_roles) yang punya email, selain `exclude` (penyelesai).
+     * Paling banyak `limit` (urut nama); `total` untuk mencatat pemotongan.
+     */
+    async hrRecipients(tenantId, { exclude = null, limit = 10 } = {}) {
+      const rows = await select(`SELECT u.id, u.name, u.email FROM users u
+                                  WHERE u.tenant_id = :tenantId AND u.status <> 'disabled' AND u.email IS NOT NULL AND u.email <> ''
+                                    AND u.id <> :exclude
+                                    AND EXISTS (SELECT 1 FROM user_roles ur WHERE ur.tenant_id = u.tenant_id AND ur.user_id = u.id AND ur.role = 'hr_admin')
+                                  ORDER BY u.name, u.id`, { tenantId, exclude: exclude || NO_ID });
+      return { recipients: rows.slice(0, limit), total: rows.length };
     },
     /** Akun aktif di tenant dengan peran Atasan atau HR (bisa membuka /ina untuk menindaklanjuti). */
     async eligibleOwner(tenantId, id) {

@@ -27,7 +27,12 @@ export type DetailEmployee = {
 export type GapDetail = (CompetencyGap | OkrGap) & { evidence: string[]; hypotheses: { text: string; verified: boolean }[]; jobRoles: string[]; employees: DetailEmployee[] }
 export type GapRef = { kind: 'competency'; competencyId: string } | { kind: 'okr'; metricType: string; name: string; period: string }
 export interface AssignBody { projectId: string; gap: GapRef; mode: 'affected' | 'all_job_role'; jobRoleId?: string; employeeIds?: string[]; dueDate: string; durationMinutes: 15 | 30 }
-export interface AssignResult { assigned: { sessionId: string; employeeId: string; inviteExpiresAt: string }[]; skipped: { employeeId: string; reason: string }[] }
+export interface AssignResult {
+  assigned: { sessionId: string; employeeId: string; inviteExpiresAt: string }[]
+  skipped: { employeeId: string; reason: 'in_progress' | 'open_session' | 'limit' }[]
+  /** Batas run wawancara per karyawan per gap per proyek (MoM UAT final). */
+  limit: number
+}
 export interface Project { id: string; name: string; status: string }
 
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(path, init, useSessionStore().token)

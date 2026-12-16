@@ -4,6 +4,7 @@
 const { estimateCost } = require('../../ai');
 const { AiError } = require('../../ai/errors');
 const { HttpError } = require('../../core/errors');
+const { isImpactLabel, baseLabel } = require('./focus-impact');
 
 /** Konteks pertanyaan & analisis: kompetensi posisi karyawan (DNA/TNA) + target merah pemicu (TNA). */
 async function buildContext(stores, tenantId, session) {
@@ -29,7 +30,9 @@ function aiContext(ctx, session) {
       id: t.id, metricType: t.metricType, name: t.name, target: t.target, actual: t.actual, period: t.period, direction: t.direction, unit: t.unit,
     }));
   // B6 (A10, D5): sesi yang ditugaskan untuk gap kompetensi atau OKR membawa topiknya. Hanya label, bukan data orang.
-  const focus = ['competency', 'okr'].includes(session.focusKind) && session.focusLabel ? { kind: session.focusKind, label: session.focusLabel } : null;
+  // Sesi ukur dampak (INA 11.2) membawa label dasar + impact: AI membuka sebagai wawancara ulang setelah tindakan perbaikan.
+  let focus = ['competency', 'okr'].includes(session.focusKind) && session.focusLabel ? { kind: session.focusKind, label: session.focusLabel } : null;
+  if (focus && isImpactLabel(focus.label)) focus = { kind: focus.kind, label: baseLabel(focus.label), impact: true };
   return { competencies, triggers, focus };
 }
 
