@@ -18,6 +18,7 @@ const { isAcceptedConsentVersion } = require('../../core/consent');
 const { parseDueDate } = require('../tna/assignment');
 const { detectType, safeFilename, newKey } = require('../../integrations/storage');
 const { WIB_OFFSET_MS } = require('../interviews/invitation');
+const { impactLabel } = require('../interviews/focus-impact');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const conflict = (code, msg, extra) => Object.assign(new HttpError(409, code, msg), extra ? { details: extra } : {});
@@ -29,8 +30,6 @@ const MANAGE = [LEVELS.MANAGE];
 const EVIDENCE_MIMES = Object.freeze(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 const IMPACT_MINUTES = 15;
 const IMPACT_DUE_DAYS = 7;
-const IMPACT_SUFFIX = ' (ukur dampak)';
-const impactLabel = (label) => `${String(label || 'Gap').replace(/ \(ukur dampak\)$/, '').slice(0, 255 - IMPACT_SUFFIX.length)}${IMPACT_SUFFIX}`;
 const wibDateAfter = (now, days) => new Date(now.getTime() + WIB_OFFSET_MS + days * 86400_000).toISOString().slice(0, 10);
 
 function text(body, key, label, max, { required = false, min = 1 } = {}) {

@@ -58,6 +58,15 @@ test('persetujuan menyebut topik sesuai jenis gap: wawancara gap kompetensi tida
   await expect(persetujuan).not.toContainText('KPI')
 })
 
+test('persetujuan wawancara ukur dampak menyebut wawancara ulang setelah tindakan perbaikan (INA 11.2)', async ({ page }) => {
+  await setup(page, { ukurDampak: true })
+  await page.goto('/iv/s1')
+  const persetujuan = page.getByTestId('consent')
+  await expect(persetujuan).toContainText('menilai apakah tindakan perbaikan untuk kompetensi "Analisis insiden" sudah membantu pekerjaan Anda dan dukungan apa yang Anda butuhkan')
+  await expect(persetujuan).toContainText('Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada kompetensi "Analisis insiden" sejak itu.')
+  await expect(persetujuan).not.toContainText('(ukur dampak)"')
+})
+
 test('AI selesai bertanya lebih cepat: kotak jawaban hilang dan pesan langkah berikutnya diumumkan (T10 UAT 11 Des)', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON })
   await page.goto('/iv/s1')

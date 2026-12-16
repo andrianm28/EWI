@@ -18,7 +18,7 @@ export interface ListSession {
   consentWithdrawnAt?: string | null
 }
 export interface SessionView {
-  id: string; status: string; step?: Step; summaryState?: SummaryState; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; inviteExpiresAt?: string | null
+  id: string; status: string; step?: Step; summaryState?: SummaryState; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean; inviteExpiresAt?: string | null
   transcriptVisible?: boolean; turns?: Turn[]; consentVersionRequired?: string | null
   answerCount?: number; questionLimit?: number; restartCount?: number; restartsLeft?: number
   summaryAt?: string | null; summaryConfirmedAt?: string | null; sessionCode?: string

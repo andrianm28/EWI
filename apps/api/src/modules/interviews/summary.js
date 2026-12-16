@@ -2,6 +2,7 @@
 // B6 Wawancara akar masalah: langkah ringkasan temuan yang diperiksa karyawan (docs/designs/b6-wawancara-akar-masalah.md).
 // Fungsi murni tanpa DB.
 const { isExpired } = require('./invitation');
+const { isImpactLabel } = require('./focus-impact');
 
 const MAX_RESTARTS = 2;
 const SHORT_SESSION_QUESTIONS = 5; // durasi 15 menit (A10)
@@ -57,6 +58,7 @@ const SHARED_FIELDS = [
 function sessionView(session, { interviewee = false, withdrawal = false, answerCount = 0, aiConfig = {}, now = new Date() } = {}) {
   const view = {};
   for (const k of SHARED_FIELDS) if (session[k] !== undefined) view[k] = session[k];
+  view.focusImpact = isImpactLabel(session.focusLabel);
   // B8: tanda penarikan persetujuan hanya untuk yang diwawancarai dan HR (withdrawal). Atasan dan Super Admin tidak
   // melihatnya: persetujuan harus bebas dari tekanan atasan (UU PDP).
   if ((interviewee || withdrawal) && session.consentWithdrawnAt !== undefined) view.consentWithdrawnAt = session.consentWithdrawnAt;
@@ -73,7 +75,8 @@ function sessionView(session, { interviewee = false, withdrawal = false, answerC
 
 /** Baris daftar sesi: consentWithdrawnAt dibuang kecuali untuk HR dan sesi milik pengguna sendiri (aturan sessionView). */
 function listView(rows, { userId, hr }) {
-  return rows.map((r) => {
+  return rows.map((row) => {
+    const r = { ...row, focusImpact: isImpactLabel(row.focusLabel) };
     if (hr || r.intervieweeId === userId) return r;
     const { consentWithdrawnAt, ...rest } = r; // eslint-disable-line no-unused-vars
     return rest;

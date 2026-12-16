@@ -81,7 +81,7 @@ export interface MyResults {
   person: { id: string; name: string | null; jobRoleName: string | null; careerLevelName: string | null } | null
   competencies: { items: { competencyId: string; code: string | null; name: string; required: number; score: number | null; status: MyCompetencyStatus }[]
     summary: { total: number; assessed: number; met: number; partial: number; gaps: number } } | null
-  invitations: { sessionId: string; submodule: 'tna'; status: string; inviteExpiresAt: string | null; expired: boolean; canStart: boolean; canContinue: boolean; consentVersionRequired: string | null; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null }[] | null
+  invitations: { sessionId: string; submodule: 'tna'; status: string; inviteExpiresAt: string | null; expired: boolean; canStart: boolean; canContinue: boolean; consentVersionRequired: string | null; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean }[] | null
   interviews: { sessionId: string; submodule: 'tna'; status: string; endedAt: string | null; consentVersion: string | null; consentWithdrawnAt: string | null; transcriptPath: string }[] | null
   plan: { total: number; byStatus: Record<string, number> } | null
   privacy: { exportPath: string; requestsPath: string; openRequests: DataRequest[] }

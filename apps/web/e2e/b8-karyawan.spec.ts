@@ -68,6 +68,21 @@ test('undangan menyebut topik sesuai jenis gap: kompetensi, OKR, KPI (uji ulang 
   await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja OKR "Resolusi tiket L1 tepat waktu" yang belum tercapai.')
   await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja KPI "First Contact Resolution (%)" yang belum tercapai.')
   await expect(undangan).not.toContainText('(KPI) Anda')
+  await expect(undangan).toContainText('Hasilnya dipakai untuk menyusun rencana belajar, bukan untuk penilaian kinerja.')
+})
+
+test('undangan wawancara ukur dampak menyebut wawancara ulang setelah tindakan perbaikan (INA 11.2)', async ({ page }) => {
+  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false, consentVersionRequired: null }
+  await masuk(page, 'karyawan', {}, {
+    invitations: [
+      { ...u, sessionId: 's7', focusKind: 'okr', focusLabel: 'First Contact Resolution (%) (ukur dampak)', focusMetricType: 'kpi', focusImpact: true },
+    ],
+  })
+  const undangan = page.getByTestId('my-invitations')
+  await expect(undangan).toContainText('ada 1 wawancara ulang singkat tentang hasil tindakan perbaikan untuk target kerja KPI "First Contact Resolution (%)".')
+  await expect(undangan).toContainText('Hasilnya dipakai untuk mengukur dampak tindakan perbaikan, bukan untuk penilaian kinerja.')
+  await expect(undangan).not.toContainText('belum tercapai')
+  await expect(undangan).not.toContainText('menyusun rencana belajar')
 })
 
 test('kartu Rencana belajar saya: kosong memakai teks mockup; terisi menampilkan jumlah per status dan tautan', async ({ page }) => {

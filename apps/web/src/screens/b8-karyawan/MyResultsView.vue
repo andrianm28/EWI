@@ -11,7 +11,7 @@ import { EMPTY, UiButton, UiCard, UiDataTable, UiErrorSummary, UiNote, type UiCo
 import { competencyStatus, inviteAction, planSummary, scoreText } from './view'
 import { routeOpen } from '@/router'
 import { leaveIfDisabled } from './gate'
-import { topikUndangan } from '@/screens/b6-iv/topik'
+import { kalimatUndangan } from '@/screens/b6-iv/topik'
 import { useSessionStore } from '@/stores/session'
 import './b8.css'
 
@@ -71,7 +71,7 @@ const rows = computed(() => (res.value?.competencies?.items ?? []).map((c) => ({
       <section v-if="res.invitations?.length" data-testid="my-invitations" aria-label="Undangan wawancara" class="b8-list b8-sub">
         <UiNote v-for="inv in res.invitations" :key="inv.sessionId" :tone="inviteAction(inv) ? 'info' : 'warning'">
           <!-- P8 R17 (K-7, MY-2): kalimat mockup dengan fokus wawancara aplikasi (KPI belum tercapai); satu catatan per undangan -->
-          <b>Undangan wawancara:</b> ada 1 wawancara singkat tentang {{ topikUndangan(inv) }}. Hasilnya dipakai untuk menyusun rencana belajar, bukan untuk penilaian kinerja.
+          <b>Undangan wawancara:</b> {{ kalimatUndangan(inv).isi }}. {{ kalimatUndangan(inv).kegunaan }}
           <template v-if="inv.inviteExpiresAt"> Tenggat {{ formatWib(inv.inviteExpiresAt) }} WIB.</template>
           <div class="b8-gap-s">
             <UiButton v-if="inviteAction(inv)" size="sm" :to="{ name: 'iv-session', params: { id: inv.sessionId } }">{{ inviteAction(inv) }}</UiButton>

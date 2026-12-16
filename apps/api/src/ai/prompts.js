@@ -32,10 +32,16 @@ function competencyBlock(competencies) {
   }).join('\n');
 }
 
+// INA 11.2: sesi ukur dampak dibuka sebagai wawancara ulang, bukan wawancara gap baru
+const IMPACT_GOAL = 'mengukur dampak tindakan perbaikan yang sudah selesai pada topik di bawah, dan sisa kendalanya';
+const IMPACT_START_RULE = '- Ini wawancara ulang setelah tindakan perbaikan selesai. Di pertanyaan pertama, sebut hal itu lalu tanyakan apa yang berubah dalam pekerjaan karyawan sejak tindakan itu; berikutnya gali apa yang masih menghambat.';
+
 function triggerBlock(triggers, focus = null) {
   // B6 (A10, D5): sesi untuk gap kompetensi atau OKR tanpa target meleset milik karyawan ini memakai topik fokus
   if (!triggers.length && focus && focus.label) {
     const label = clip(focus.label, 120);
+    // INA 11.2: wawancara ukur dampak setelah tindakan perbaikan untuk gap ini selesai
+    if (focus.impact) return `Topik wawancara: ini wawancara ulang setelah tindakan perbaikan untuk ${focus.kind === 'okr' ? 'target kerja' : 'kompetensi'} "${label}" selesai. Ukur apa yang berubah sejak tindakan itu, apa yang masih menghambat, dan dukungan apa yang masih dibutuhkan.`;
     if (focus.kind === 'okr') return `Topik wawancara: target kerja "${label}" yang meleset di tim karyawan ini (karyawan ini sendiri tidak tercatat meleset).`;
     return `Topik wawancara: gap kompetensi "${label}" (skor asesmen karyawan ini di bawah target jabatan). Tidak ada target kerja yang dibahas.`;
   }
@@ -73,10 +79,14 @@ ${COMMON_RULES}
 Balas hanya dengan teks pertanyaan berikutnya, tanpa awalan, tanpa tanda kutip, tanpa penjelasan.`;
   }
   const focus = !triggers.length && context.focus && context.focus.label ? context.focus : null;
-  const startRule = focus
+  const startRule = focus && focus.impact
+    ? IMPACT_START_RULE
+    : focus
     ? '- Mulai dari pengalaman kerja terakhir terkait topik, gali bagian yang sulit, ketersediaan panduan/alat, dan kesempatan praktik.'
     : '- Mulai dari target yang meleset, satu per satu. Tanyakan penyebab menurut karyawan, lalu gali apakah ia tahu cara mengerjakannya.';
-  const goal = focus
+  const goal = focus && focus.impact
+    ? IMPACT_GOAL
+    : focus
     ? 'memahami kendala karyawan ini pada topik di bawah'
     : 'memahami mengapa target kerja karyawan ini belum tercapai';
   const heading = focus ? 'Topik yang dibahas:' : 'Target milik karyawan ini yang belum tercapai (boleh Anda sebut nama dan angkanya):';
@@ -137,7 +147,7 @@ function voiceSystemPrompt({ context, maxQuestions, askedCount, minAnswers = 3, 
     ? `\nPercakapan sebelumnya (lanjutkan dari pertanyaan berikutnya, tanpa menyapa ulang):\n${transcriptBlock(transcript)}\n`
     : '';
   return `Anda adalah pewawancara suara ELGOS (Elite Learning & Growth Operating System) untuk Training Needs Analysis (TNA).
-Tujuan: ${focus ? 'memahami kendala karyawan ini pada topik di bawah' : 'memahami mengapa target kerja karyawan ini belum tercapai'}, lalu membedakan
+Tujuan: ${focus && focus.impact ? IMPACT_GOAL : focus ? 'memahami kendala karyawan ini pada topik di bawah' : 'memahami mengapa target kerja karyawan ini belum tercapai'}, lalu membedakan
 penyebab yang bisa diatasi dengan pelatihan (pengetahuan atau keterampilan) dari penyebab non-pelatihan (SOP, tools, sistem, akses, beban kerja, koordinasi).
 
 ${heading}
@@ -150,6 +160,7 @@ ${COMMON_RULES}
 - Anda berbicara lewat suara. Pakai Bahasa Indonesia baku yang hangat; istilah kerja berbahasa Inggris boleh diucapkan apa adanya.
 - Satu pertanyaan per giliran, paling banyak dua kalimat pendek. Jangan mengucapkan kode (K1, T1); kode hanya untuk alat.
 - Bila belum ada percakapan, sapa singkat lalu ajukan pertanyaan pertama.
+${focus && focus.impact ? IMPACT_START_RULE : ''}
 - Panggil alat catat_topik_selesai dengan kode target atau kompetensi saat penyebabnya sudah jelas.
 - Ajukan paling sedikit ${minAnswers} pertanyaan dan dengarkan jawabannya sebelum mengucapkan penutup atau memanggil akhiri_wawancara. Satu jawaban hampir tidak pernah cukup; gali dengan pertanyaan lanjutan (contoh, sejak kapan, apa yang sudah dicoba, dukungan apa yang dibutuhkan).
 ${noTargets ? '- Tidak ada target meleset: gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan di atas.' : ''}

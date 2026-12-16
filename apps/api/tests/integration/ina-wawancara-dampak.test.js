@@ -107,7 +107,7 @@ run('Wawancara ulang ukur dampak tindakan perbaikan', () => {
     expect(await lihat(orang.a1)).toMatchObject({ impact: { sessionId: impact.sessionId, status: 'scheduled' }, impactAvailable: true });
     // Karyawan melihat undangannya, dengan topik per jenis gap (bukan selalu "KPI")
     const milik = (await a.tna.sesiSaya(orang.x)).find((x) => x.id === impact.sessionId);
-    expect(milik).toMatchObject({ focusKind: 'okr', focusMetricType: 'kpi', focusLabel: `${asal.label} (ukur dampak)` });
+    expect(milik).toMatchObject({ focusKind: 'okr', focusMetricType: 'kpi', focusLabel: `${asal.label} (ukur dampak)`, focusImpact: true });
     const [audit] = await sql(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.interview_assignment' AND meta->>'reason' = 'ina_impact'`, { t: tenantId });
     expect(audit.meta).toMatchObject({ actionId: orang.a1, objectIds: [impact.sessionId], employeeIds: [orang.x.id] });
   });
