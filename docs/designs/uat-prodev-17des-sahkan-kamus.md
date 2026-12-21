@@ -26,7 +26,9 @@ layar yang sudah 1:1 dengan mockup.
   ("Kamus sudah disahkan HR." / "x dari y kompetensi sudah disahkan. Target memakai skala 0-4.") tetap.
 - Pesan hasil ("N kompetensi disahkan.") pindah ke atas, tepat setelah catatan peringatan. Wilayah `role="status"` selalu ada di DOM
   (kosong sebelum ada pesan) supaya pembaca layar mengumumkan pesannya, dan fokus dipindah ke pesan itu (`tabindex="-1"`) karena tombol yang
-  baru diklik hilang setelah kamus disahkan.
+  baru diklik hilang setelah kamus disahkan (helper `focusIfLost`, sama seperti `DnaInterviewView.vue`). Pesan dikosongkan saat Sahkan
+  diklik lagi, saat ganti jabatan, dan saat usulan kamus AI mengubah kamus, supaya pesan lama tidak berdampingan dengan peringatan baru.
+  Pesan punya `data-testid="dn-kamus-sahkan-hasil"` karena panel bisa memuat wilayah `role="status"` lain (`DictionaryProposals`, flag `dna.interview`).
 - Atasan dan peran lain tidak melihat catatan maupun tombol (tetap `isHr`).
 
 Tanpa perubahan API, migrasi, flag, atau data. Satu file produksi web.
@@ -43,11 +45,21 @@ Tanpa perubahan API, migrasi, flag, atau data. Satu file produksi web.
 Langkah 1a-4 di GDoc "Panduan UAT ELGOS" dan Sheet lembar kerja disesuaikan: tombol Sahkan kamus ada di kotak kuning paling atas tab
 Kamus kompetensi. Tangkapan layar 1a-4 diganti setelah build ini ada di staging.
 
-## 5. Checklist
+## 5. Review dan triase (21 Des)
+
+Code review dua sumbu (Standards: persona egm-codebase-details; Spec: persona egm-implementation-readiness):
+
+- Diperbaiki: pesan hasil tidak pernah dikosongkan (ganti jabatan, Sahkan ulang, usulan kamus AI); dua wilayah `role="status"` di panel
+  saat flag `dna.interview` menyala (test kini memakai `data-testid`); fokus memakai helper `focusIfLost`; e2e memeriksa kalimat peringatan
+  lengkap dan wilayah status yang sudah ada sebelum klik.
+- Ditolak: hapus cabang "x dari y" di teks bawah tabel. Teks itu tetap untuk peran non-HR (atasan tidak melihat catatan di atas).
+- Tidak diuji e2e (diterima): urutan catatan terhadap filter level. Diperiksa lewat tangkapan layar; tombol di atas tabel sudah diuji.
+
+## 6. Checklist
 
 - [x] Spek ini
-- [ ] e2e merah dulu (catatan + posisi tombol + fokus status)
-- [ ] Ubah `DevelopmentNeedsView.vue`
-- [ ] Gate: lint, test web, build, e2e
-- [ ] Code review (`mattpocock-skills:code-review`) terhadap `CLAUDE.md` + spek ini
-- [ ] Panduan 1a-4 (GDoc + Sheet)
+- [x] e2e merah dulu (456ec4a)
+- [x] Ubah `DevelopmentNeedsView.vue`
+- [x] Gate: lint, type-check, build, e2e
+- [x] Code review (`mattpocock-skills:code-review`) terhadap `CLAUDE.md` + spek ini
+- [ ] Panduan 1a-4 (GDoc + Sheet), setelah build ada di staging untuk tangkapan layar

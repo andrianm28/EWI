@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // B4 Developmental Needs: ringkasan, kamus per job function, kurikulum BIA, dan kebutuhan per pegawai.
 // Mengikuti layar "Developmental Needs" mockup final. Skor memakai skala kamus 0-4.
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
 import { useRoute } from 'vue-router'
 import DictionaryProposals from './DictionaryProposals.vue'
 import ScoreProposals from './ScoreProposals.vue'
+import { focusIfLost } from '../b10-core-competencies/focus'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type PlanModule, type Stage } from './api'
 
@@ -76,7 +77,7 @@ async function loadTab() {
 }
 async function pickJob(id: string) {
   if (id === jobId.value) return
-  jobFunctionId.value = null; dictionary.value = null; curriculum.value = null; employees.value = null; plan.value = null
+  jobFunctionId.value = null; approvedMessage.value = ''; dictionary.value = null; curriculum.value = null; employees.value = null; plan.value = null
   await loadOverview(id)
   await loadTab()
 }
@@ -90,6 +91,7 @@ async function openPlan(userId: string) {
 async function approve() {
   if (!jobId.value) return
   approving.value = true
+  approvedMessage.value = ''
   const id = jobId.value
   const res = await guard(() => dnaApi.approveDictionary(id))
   approving.value = false
@@ -97,8 +99,7 @@ async function approve() {
   approvedMessage.value = `${res.approved} kompetensi disahkan.`
   await Promise.all([loadOverview(id), loadDictionary()])
   // tombol yang baru diklik hilang setelah kamus disahkan; fokus pindah ke pesan hasil agar tidak jatuh ke <body>
-  await nextTick()
-  approvedEl.value?.focus()
+  await focusIfLost(() => approvedEl.value)
 }
 
 onMounted(async () => { await loadOverview(); loading.value = false; if (tab.value !== 'dash') await loadTab() })
@@ -208,7 +209,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         </div>
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
-          <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
+          <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { approvedMessage = ''; loadOverview(jobId); loadDictionary() }" />
           <div v-if="dictionary" class="dn-kamus">
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
@@ -227,7 +228,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 <span>{{ dictionary.dictionary.approvedCount }} dari {{ dictionary.dictionary.competencyCount }} kompetensi sudah disahkan. Kamus belum dipakai sebagai target di Training Needs sebelum disahkan HR.</span>
                 <UiButton size="sm" :disabled="approving" @click="approve">Sahkan kamus</UiButton>
               </UiNote>
-              <p ref="approvedEl" role="status" tabindex="-1" class="el-muted" :class="approvedMessage ? 'dn-sahkan-msg' : 'el-sr-only'">{{ approvedMessage }}</p>
+              <p ref="approvedEl" role="status" tabindex="-1" data-testid="dn-kamus-sahkan-hasil" class="el-muted" :class="approvedMessage ? 'dn-sahkan-msg' : 'el-sr-only'">{{ approvedMessage }}</p>
               <div class="dn-between" style="margin-bottom:12px">
                 <span class="el-muted" data-testid="dn-kamus-note">{{ kamusNote }}</span>
                 <UiSegmented v-model="tier" :options="TIER_OPTIONS" label="Level program" />
