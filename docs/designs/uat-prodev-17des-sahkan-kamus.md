@@ -1,0 +1,53 @@
+# Temuan UAT manual ProDev 17 Des: tombol Sahkan kamus terlewat
+
+Status: v1, 21 Des 2026. Thread "Tindak lanjuti hasil UAT manual ProDev". Base: `claude/project-thread-scbrmb` (0b0c913).
+Sumber: lembar kerja UAT "Desty - Lembar kerja UAT ELGOS" (uji ulang 45 langkah, staging, 16–17 Des), keputusan user 21 Des (kartu "Tombol di atas + panduan").
+
+## 1. Masalah
+
+Langkah panduan 1a-4: "Buka Developmental Needs, klik Buka kamus kompetensi, lalu klik Sahkan kamus". Tester tidak menemukan tombolnya,
+sehingga di 2-1 Dashboard utama menampilkan "Gap kompetensi aktif 0" dan "48 kompetensi di kamus belum disetujui". Tester menambah baris
+sendiri: "Scroll ke bawah dan klik Sahkan".
+
+Akar masalah (bukti kode): satu-satunya tombol **Sahkan kamus** ada di bawah tabel kamus
+(`apps/web/src/screens/b4-dna/DevelopmentNeedsView.vue`, panel `dn-kamus`). Untuk Paket DACUM SD L1, tabel berisi 48 baris, jadi tombol berada
+jauh di bawah layar. Bagian atas tab tidak menyebut bahwa kamus belum disahkan. Selama kamus belum disahkan, gap tidak dihitung
+(`modules/dashboard` menghitung `competencies_unapproved` dari kompetensi tanpa `approvedAt`).
+
+Mockup Pak Eji tidak punya tombol pengesahan sama sekali (fitur pengesahan HR ditambahkan sesudahnya), jadi perubahan ini tidak mengubah
+layar yang sudah 1:1 dengan mockup.
+
+## 2. Perubahan
+
+- Di tab **Kamus kompetensi**, untuk HR dan bila kamus belum disahkan, tampil catatan peringatan (`UiNote tone="warning"`, `data-testid="dn-kamus-sahkan"`) di **atas** tabel, sebelum baris catatan/filter level:
+  "{approvedCount} dari {competencyCount} kompetensi sudah disahkan. Kamus belum dipakai sebagai target di Training Needs sebelum disahkan HR."
+  beserta tombol **Sahkan kamus** di dalamnya.
+- Tombol Sahkan kamus di bawah tabel dihapus (satu tombol saja, supaya tidak ada dua tombol bernama sama). Teks status di bawah tabel
+  ("Kamus sudah disahkan HR." / "x dari y kompetensi sudah disahkan. Target memakai skala 0-4.") tetap.
+- Pesan hasil ("N kompetensi disahkan.") pindah ke atas, tepat setelah catatan peringatan. Wilayah `role="status"` selalu ada di DOM
+  (kosong sebelum ada pesan) supaya pembaca layar mengumumkan pesannya, dan fokus dipindah ke pesan itu (`tabindex="-1"`) karena tombol yang
+  baru diklik hilang setelah kamus disahkan.
+- Atasan dan peran lain tidak melihat catatan maupun tombol (tetap `isHr`).
+
+Tanpa perubahan API, migrasi, flag, atau data. Satu file produksi web.
+
+## 3. Test
+
+- e2e `apps/web/e2e/b4-dna.spec.ts` (test HR yang sudah ada): sebelum klik, catatan `dn-kamus-sahkan` tampil berisi "1 dari 3 kompetensi sudah disahkan"
+  dan tombol Sahkan kamus berada di atas tabel (posisi y tombol < posisi y tabel). Setelah klik: status "2 kompetensi disahkan." terfokus,
+  catatan dan tombol hilang.
+- Test atasan yang sudah ada tetap: tidak ada tombol Sahkan kamus.
+
+## 4. Panduan UAT
+
+Langkah 1a-4 di GDoc "Panduan UAT ELGOS" dan Sheet lembar kerja disesuaikan: tombol Sahkan kamus ada di kotak kuning paling atas tab
+Kamus kompetensi. Tangkapan layar 1a-4 diganti setelah build ini ada di staging.
+
+## 5. Checklist
+
+- [x] Spek ini
+- [ ] e2e merah dulu (catatan + posisi tombol + fokus status)
+- [ ] Ubah `DevelopmentNeedsView.vue`
+- [ ] Gate: lint, test web, build, e2e
+- [ ] Code review (`mattpocock-skills:code-review`) terhadap `CLAUDE.md` + spek ini
+- [ ] Panduan 1a-4 (GDoc + Sheet)

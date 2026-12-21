@@ -97,8 +97,18 @@ test('HR: ringkasan, kamus dengan filter dan pengesahan, kurikulum, dan rencana 
   await expect(kamus).toContainText('TC-I1')
   await expect(kamus).not.toContainText('ST-B1')
   expect(calls).toContain('?tier=intermediate')
-  await kamus.getByRole('button', { name: 'Sahkan kamus' }).click()
+  // UAT ProDev 17 Des: pengesahan tampil di atas tabel, bukan di bawah 48 baris kamus
+  const sahkan = page.getByTestId('dn-kamus-sahkan')
+  await expect(sahkan).toContainText('1 dari 3 kompetensi sudah disahkan')
+  const tombol = kamus.getByRole('button', { name: 'Sahkan kamus' })
+  await expect(tombol).toHaveCount(1)
+  const yTombol = (await tombol.boundingBox())!.y
+  const yTabel = (await kamus.getByRole('table').boundingBox())!.y
+  expect(yTombol).toBeLessThan(yTabel)
+  await tombol.click()
   await expect(kamus.getByRole('status')).toHaveText('2 kompetensi disahkan.')
+  await expect(kamus.getByRole('status')).toBeFocused()
+  await expect(sahkan).toHaveCount(0)
   await expect(kamus.getByRole('button', { name: 'Sahkan kamus' })).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Kurikulum Basic · Intermediate · Advanced' }).click()
