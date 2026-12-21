@@ -62,4 +62,5 @@ Code review dua sumbu (Standards: persona egm-codebase-details; Spec: persona eg
 - [x] Ubah `DevelopmentNeedsView.vue`
 - [x] Gate: lint, type-check, build, e2e
 - [x] Code review (`mattpocock-skills:code-review`) terhadap `CLAUDE.md` + spek ini
-- [ ] Panduan 1a-4 (GDoc + Sheet), setelah build ada di staging untuk tangkapan layar
+- [x] Panduan sementara (21 Des, build staging lama): 1a-4 di GDoc + Sheet menyebut "gulir sampai paling bawah"; tab Lead UAT punya catatan 8-4 (yang merekomendasikan tidak bisa menyetujui)
+- [ ] Panduan final 1a-4 ("kotak kuning di atas" + tangkapan layar baru), setelah build ini ada di staging
