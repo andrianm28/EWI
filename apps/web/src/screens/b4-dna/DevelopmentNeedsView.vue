@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // B4 Developmental Needs: ringkasan, kamus per job function, kurikulum BIA, dan kebutuhan per pegawai.
 // Mengikuti layar "Developmental Needs" mockup final. Skor memakai skala kamus 0-4.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
@@ -45,6 +45,7 @@ const employees = ref<EmployeeNeed[] | null>(null)
 const plan = ref<DevelopmentPlan | null>(null)
 const approving = ref(false)
 const approvedMessage = ref('')
+const approvedEl = ref<HTMLElement | null>(null)
 
 async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
   error.value = ''
@@ -95,6 +96,9 @@ async function approve() {
   if (!res) return
   approvedMessage.value = `${res.approved} kompetensi disahkan.`
   await Promise.all([loadOverview(id), loadDictionary()])
+  // tombol yang baru diklik hilang setelah kamus disahkan; fokus pindah ke pesan hasil agar tidak jatuh ke <body>
+  await nextTick()
+  approvedEl.value?.focus()
 }
 
 onMounted(async () => { await loadOverview(); loading.value = false; if (tab.value !== 'dash') await loadTab() })
@@ -218,6 +222,12 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               </button>
             </UiCard>
             <div>
+              <!-- UAT ProDev 17 Des: pengesahan di atas tabel; tabel Paket DACUM bisa 48 baris sehingga tombol di bawah terlewat -->
+              <UiNote v-if="isHr && !dictionary.dictionary.approved" tone="warning" class="dn-sahkan" data-testid="dn-kamus-sahkan">
+                <span>{{ dictionary.dictionary.approvedCount }} dari {{ dictionary.dictionary.competencyCount }} kompetensi sudah disahkan. Kamus belum dipakai sebagai target di Training Needs sebelum disahkan HR.</span>
+                <UiButton size="sm" :disabled="approving" @click="approve">Sahkan kamus</UiButton>
+              </UiNote>
+              <p ref="approvedEl" role="status" tabindex="-1" class="el-muted" :class="approvedMessage ? 'dn-sahkan-msg' : 'el-sr-only'">{{ approvedMessage }}</p>
               <div class="dn-between" style="margin-bottom:12px">
                 <span class="el-muted" data-testid="dn-kamus-note">{{ kamusNote }}</span>
                 <UiSegmented v-model="tier" :options="TIER_OPTIONS" label="Level program" />
@@ -232,9 +242,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   {{ dictionary.dictionary.approved ? 'Kamus sudah disahkan HR.' : `${dictionary.dictionary.approvedCount} dari ${dictionary.dictionary.competencyCount} kompetensi sudah disahkan.` }}
                   Target memakai skala 0-4.
                 </span>
-                <UiButton v-if="isHr && !dictionary.dictionary.approved" size="sm" :disabled="approving" @click="approve">Sahkan kamus</UiButton>
               </div>
-              <p v-if="approvedMessage" role="status" class="el-muted" style="margin-top:8px">{{ approvedMessage }}</p>
             </div>
           </div>
         </div>
@@ -310,6 +318,8 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 .dn-job:disabled { opacity: .6; cursor: not-allowed; }
 .dn-job:focus-visible, .dn-mod--btn:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .dn-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dn-sahkan { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.dn-sahkan-msg { margin: 0 0 12px; }
 .dn-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .dn-kamus { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 @media (max-width: 900px) { .dn-kamus { grid-template-columns: minmax(0, 1fr); } }
