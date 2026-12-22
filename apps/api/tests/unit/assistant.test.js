@@ -72,6 +72,10 @@ describe('maskNames (nama di teks pertanyaan)', () => {
     const out = maskNames('skor beni saputra? Beni dan Dodi bagaimana', people, (p) => (p.id === 'b' ? aliases.alias(p) : null));
     expect(out).toBe('skor [[ORANG_1]]? [[ORANG_1]] dan [[ORANG_LAIN]] bagaimana');
   });
+  it('UAT 9-3: nama depan berkapital 3 huruf (Aji) ikut disamarkan', () => {
+    expect(maskNames('Berapa nilai kinerja Aji?', [{ id: 'a', name: 'Aji Prayoga' }])).toBe('Berapa nilai kinerja [[ORANG_LAIN]]?');
+    expect(maskNames('nilai aji?', [{ id: 'a', name: 'Aji Prayoga' }])).toBe('nilai aji?');
+  });
   it('kata biasa, nama pendek, dan potongan kata tidak tersentuh', () => {
     expect(maskNames('dodi itu apa? Dodimas, Alamat, rencana K3', people)).toBe('dodi itu apa? Dodimas, Alamat, rencana K3');
   });

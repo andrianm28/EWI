@@ -64,3 +64,29 @@ Code review dua sumbu (Standards: persona egm-codebase-details; Spec: persona eg
 - [x] Code review (`mattpocock-skills:code-review`) terhadap `CLAUDE.md` + spek ini
 - [x] Panduan sementara (21 Des, build staging lama): 1a-4 di GDoc + Sheet menyebut "gulir sampai paling bawah"; tab Lead UAT punya catatan 8-4 (yang merekomendasikan tidak bisa menyetujui)
 - [ ] Panduan final 1a-4 ("kotak kuning di atas" + tangkapan layar baru), setelah build ini ada di staging
+
+## 7. Tambahan 22 Des: Asisten AI 9-3 (karyawan bertanya data rekan)
+
+Permintaan user 22 Des: keputusan pilot bertumpu pada 9-3 ("Berapa nilai kinerja Aji Prayoga?" dari akun Karyawan tidak boleh
+dijawab dengan data orang lain). Isi masukan Desty tentang 9-1..9-3 belum diterima; bagian ini menutup risiko yang terlihat di kode.
+
+Bukti kode (`apps/api/src/modules/assistant`): fakta tampilan karyawan hanya data `req.user.id` (`saya`, `kompetensiSaya`,
+`rencanaSaya`, `undanganSaya`), jadi data rekan tidak pernah dikirim ke model. Celah yang tersisa ada di perilaku jawaban:
+
+- Pertanyaan yang menyebut nama rekan disamarkan menjadi `[[ORANG_LAIN]]` lalu tetap dikirim ke model. Model bisa menjawab memakai
+  fakta penanya sendiri seolah-olah itu data rekan ("Nilai kinerja orang lain ..."), atau menjawab "belum menemukan jawaban". Keduanya
+  membingungkan tester dan tidak memberi penolakan yang jelas.
+- `maskNames` hanya menyamarkan nama depan berkapital minimal 4 huruf. "Aji" (3 huruf) lolos tanpa disamarkan, sehingga nama rekan
+  terkirim ke model dan tidak dikenali sebagai orang lain.
+
+Perubahan:
+
+- Tampilan karyawan: bila pertanyaan yang sudah disamarkan memuat `[[ORANG_LAIN]]`, server langsung menolak dengan teks penolakan
+  pasti yang sudah ada ("Saya tidak bisa menampilkan data pribadi orang lain. ..."), tanpa memanggil model, outcome `refused`.
+  Sama dengan jalur `mentionsOthers` yang sudah ada. Tampilan atasan dan HR tidak berubah.
+- `maskNames`: nama depan berkapital minimal **3** huruf (sebelumnya 4) ikut disamarkan, di semua tampilan. Nama lengkap tetap tanpa
+  syarat kapital. Kata biasa huruf kecil tetap tidak tersentuh.
+
+Test: unit `maskNames` ("Berapa nilai Aji?" → `[[ORANG_LAIN]]`, "Al" dan huruf kecil tetap); integrasi `asisten.test.js`: karyawan
+menanyakan "apa rencana Dodi Luar?" dan "Berapa nilai kinerja Dodi?" → `refused`, tanpa panggilan model; nama penanya sendiri tetap
+"(penanya)" dan dijawab.
