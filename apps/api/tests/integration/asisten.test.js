@@ -240,6 +240,8 @@ run('B17 Asisten ELGOS (Postgres)', () => {
       expect(r2.body.data.answer).toContain('data pribadi orang lain');
     }
     expect(ai2.calls).toHaveLength(0);
+    const [named] = await sql("SELECT outcome FROM assistant_logs WHERE user_id = :id ORDER BY created_at DESC LIMIT 1", { id: u.ani });
+    expect(named.outcome).toBe('refused');
 
     // nama penanya sendiri bukan "orang lain"
     const ai3 = recorder();

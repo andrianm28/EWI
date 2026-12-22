@@ -97,14 +97,15 @@ function assistantRouter({ stores, flags, entitlements, settings, audit, ai, aiC
       let result;
       // Nama orang di teks pertanyaan diganti kode (anggota tim), "(penanya)" (dirinya), atau [[ORANG_LAIN]] sebelum ke model.
       const teamIds = new Set(team.map((m) => m.id));
-      const people = await stores.people.list(req.tenantId, { all: true });
-      const maskedQuestion = maskNames(question, people, (p) => {
+      const masked = async () => maskNames(question, await stores.people.list(req.tenantId, { all: true }), (p) => {
         if (p.id === req.user.id) return SELF_ALIAS;
         return teamIds.has(p.id) ? aliases.alias(p) : null;
       });
+      const keywordRefusal = v.view === 'karyawan' && mentionsOthers(question);
+      const maskedQuestion = keywordRefusal ? null : await masked();
       // UAT 9-3: karyawan yang menyebut rekan (kata kunci atau nama orang lain) ditolak pasti tanpa memanggil model,
       // supaya model tidak menjawab dengan fakta penanya seolah-olah itu data rekan.
-      if (v.view === 'karyawan' && (mentionsOthers(question) || maskedQuestion.includes(OTHER_PERSON))) {
+      if (keywordRefusal || (v.view === 'karyawan' && maskedQuestion.includes(OTHER_PERSON))) {
         result = { answer: REFUSAL, page: null, outcome: 'refused', factKeys: [], userIds: [] };
       } else {
         const active = await builders(req, v.view);
