@@ -1,5 +1,5 @@
 // B17 Asisten ELGOS: fungsi murni (tampilan, penolakan, kode samaran, urai jawaban) dan penyedia AI.
-const { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames } = require('../../src/modules/assistant/views');
+const { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, namesColleague } = require('../../src/modules/assistant/views');
 const { parseAssistantReply, assistantPrompt } = require('../../src/ai/prompts');
 const { createStubProvider } = require('../../src/ai/stub-provider');
 const { createBedrockProvider } = require('../../src/ai/bedrock-provider');
@@ -165,5 +165,28 @@ describe('penyedia AI assistantReply', () => {
     expect(user.match(/<\/pertanyaan>/g)).toHaveLength(1);
     expect(user.match(/<\/fakta>/g)).toHaveLength(1);
     expect(user.match(/<fakta>/g)).toHaveLength(1);
+  });
+});
+
+describe('namesColleague (tampilan karyawan, UAT 9-3)', () => {
+  const people = [
+    { id: 'me', name: 'Aji Saputra' },
+    { id: 'a', name: 'Aji Prayoga' },
+    { id: 'r', name: 'Robby Rachmandias' },
+    { id: 'd', name: 'Dodi Luar' },
+    { id: 'h', name: 'HR Elitery' },
+  ];
+  const named = (q) => namesColleague(q, people, 'me');
+  it('nama rekan huruf kecil, nama belakang saja, dan nama lengkap terdeteksi', () => {
+    expect(named('berapa nilai kinerja robby?')).toBe(true);
+    expect(named('Nilai Rachmandias berapa?')).toBe(true);
+    expect(named('rencana prayoga apa?')).toBe(true);
+    expect(named('kinerja ROBBY RACHMANDIAS')).toBe(true);
+  });
+  it('nama yang sama dengan nama penanya, kata umum, dan nama perusahaan tidak dianggap rekan', () => {
+    expect(named('berapa nilai kinerja aji?')).toBe(false);
+    expect(named('apa rencana saya di luar jam kerja?')).toBe(false);
+    expect(named('apa tugas saya di elitery?')).toBe(false);
+    expect(named('robbyx bukan nama')).toBe(false);
   });
 });
