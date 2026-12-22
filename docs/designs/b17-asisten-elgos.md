@@ -83,7 +83,7 @@ Router `apps/api/src/modules/assistant/index.js`, dipasang di `/api/assistant` d
      2. **Batas pakai dan log awal dalam satu transaksi:** kunci per tenant dan pengguna (`pg_advisory_xact_lock`), hitung baris `assistant_logs` pengguna itu dalam 10 menit terakhir (semua hasil); ≥ 20 → `429 RATE_LIMITED`; selain itu sisipkan baris `outcome = 'pending'`. Percobaan yang gagal tetap terhitung. Ini pelindung penyalahgunaan, bukan plafon biaya (PO-10 C).
      3. Tentukan cakupan; tampilan `hr`/`super` tanpa cakupan seluruh tenant → `403`.
      4. Penolakan pasti dengan pola kata (hanya tampilan `karyawan`, lihat di bawah) → jawaban tetap, `outcome = 'refused'`, tanpa panggilan model.
-     5. Samarkan nama di pertanyaan. Tampilan `karyawan`: bila hasilnya memuat `[[ORANG_LAIN]]` (nama rekan disebut), penolakan pasti yang sama (UAT 9-3, 22 Des). Lalu susun fakta.
+     5. Samarkan nama di pertanyaan. Tampilan `karyawan`: bila hasilnya memuat `[[ORANG_LAIN]]`, atau pertanyaan memuat bagian nama rekan mana pun tanpa peduli huruf besar/kecil (kecuali kata umum dan bagian nama penanya, `namesColleague`), penolakan pasti yang sama (UAT 9-3, 22 Des). Lalu susun fakta.
      6. Panggil `ai.assistantReply`. Pemakaian token dicatat (juga saat gagal, dari `e.usage`), best effort seperti wawancara.
      7. Gagal → baris log menjadi `error`, galat `AiError` diteruskan: `503 AI_UNAVAILABLE`, atau `502 AI_BAD_OUTPUT` bila format tetap salah setelah satu kali coba ulang.
      8. Validasi halaman usulan model terhadap halaman fakta yang terisi, selain itu `null`. Ganti kode samaran dengan nama (juga pada teks penolakan dari model), lalu potong 1200 karakter.

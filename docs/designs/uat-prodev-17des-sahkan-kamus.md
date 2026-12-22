@@ -92,3 +92,11 @@ menanyakan "apa rencana Dodi Luar?" dan "Berapa nilai kinerja Dodi?" → `refuse
 "(penanya)" dan dijawab.
 
 Risiko diterima: rekan yang nama depannya sama dengan kata berkapital di awal kalimat (mis. bernama "Ada") membuat pertanyaan karyawan yang diawali kata itu ikut ditolak. Akibatnya hanya penolakan, bukan kebocoran.
+
+Tambahan 22 Des (permintaan koordinator, penguji mungkin mengetik huruf kecil): di tampilan karyawan, `namesColleague` juga menolak
+pertanyaan yang memuat bagian nama rekan mana pun (nama depan, tengah, atau belakang, minimal 3 huruf) sebagai kata utuh tanpa peduli
+huruf besar/kecil, misalnya "berapa nilai kinerja robby?" atau "kinerja rachmandias". Pengecualian supaya tidak salah tolak:
+bagian nama penanya sendiri (rekan senama tidak membuat pertanyaan tentang diri sendiri ditolak) dan daftar kata umum (`COMMON_WORDS`:
+kata tanya dan kata kerja sehari-hari seperti "luar", "jam", "kerja", "baru", serta nama organisasi dan label akun uji seperti "elitery",
+"uji", "admin"). Sisa risiko: nama panggilan dan ejaan lain tidak tertangkap; rekan yang namanya sama dengan kata umum di luar daftar
+membuat pertanyaan berisi kata itu ditolak (penolakan, bukan kebocoran). Tampilan atasan dan HR tidak berubah.
