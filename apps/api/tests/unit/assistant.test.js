@@ -182,11 +182,14 @@ describe('namesColleague (tampilan karyawan, UAT 9-3)', () => {
     expect(named('Nilai Rachmandias berapa?')).toBe(true);
     expect(named('rencana prayoga apa?')).toBe(true);
     expect(named('kinerja ROBBY RACHMANDIAS')).toBe(true);
+    expect(named('berapa nilai robbynya?')).toBe(true);
+    expect(named('apakah rachmandiaslah yang lulus?')).toBe(true);
   });
   it('nama yang sama dengan nama penanya, kata umum, dan nama perusahaan tidak dianggap rekan', () => {
     expect(named('berapa nilai kinerja aji?')).toBe(false);
     expect(named('apa rencana saya di luar jam kerja?')).toBe(false);
     expect(named('apa tugas saya di elitery?')).toBe(false);
     expect(named('robbyx bukan nama')).toBe(false);
+    expect(namesColleague('siapa supervisor saya?', [...people, { id: 's', name: 'Supervisor Demo' }], 'me')).toBe(false);
   });
 });

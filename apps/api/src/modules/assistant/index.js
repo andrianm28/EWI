@@ -98,7 +98,9 @@ function assistantRouter({ stores, flags, entitlements, settings, audit, ai, aiC
       // Nama orang di teks pertanyaan diganti kode (anggota tim), "(penanya)" (dirinya), atau [[ORANG_LAIN]] sebelum ke model.
       const teamIds = new Set(team.map((m) => m.id));
       const keywordRefusal = v.view === 'karyawan' && mentionsOthers(question);
-      const people = keywordRefusal ? [] : await stores.people.list(req.tenantId, { all: true });
+      // Penanya ditaruh paling depan, supaya nama depan yang sama dengan rekan disamarkan sebagai "(penanya)".
+      const people = keywordRefusal ? [] : (await stores.people.list(req.tenantId, { all: true }))
+        .sort((a, b) => (b.id === req.user.id) - (a.id === req.user.id));
       const maskedQuestion = keywordRefusal ? null : maskNames(question, people, (p) => {
         if (p.id === req.user.id) return SELF_ALIAS;
         return teamIds.has(p.id) ? aliases.alias(p) : null;
