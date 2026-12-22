@@ -90,3 +90,5 @@ Perubahan:
 Test: unit `maskNames` ("Berapa nilai Aji?" → `[[ORANG_LAIN]]`, "Al" dan huruf kecil tetap); integrasi `asisten.test.js`: karyawan
 menanyakan "apa rencana Dodi Luar?" dan "Berapa nilai kinerja Dodi?" → `refused`, tanpa panggilan model; nama penanya sendiri tetap
 "(penanya)" dan dijawab.
+
+Risiko diterima: rekan yang nama depannya sama dengan kata berkapital di awal kalimat (mis. bernama "Ada") membuat pertanyaan karyawan yang diawali kata itu ikut ditolak. Akibatnya hanya penolakan, bukan kebocoran.

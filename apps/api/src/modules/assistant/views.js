@@ -78,7 +78,7 @@ const termRe = (term, flags) => new RegExp(`(^|[^\\p{L}])(${escapeRe(term)})(?![
 
 /**
  * Samarkan nama orang di teks pertanyaan sebelum dikirim ke model. people = pengguna tenant ({ id, name }).
- * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 4 huruf) diganti dengan
+ * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 3 huruf, mis. "Aji"; UAT 9-3) diganti dengan
  * aliasFor(person) bila ada (anggota tim pada tampilan atasan), selain itu [[ORANG_LAIN]].
  * Sisa risiko: ejaan lain dan nama panggilan tidak tersamarkan (spek bagian Risiko).
  */
@@ -89,7 +89,7 @@ function maskNames(text, people, aliasFor = () => null) {
     if (name.length < 3) continue;
     terms.push({ re: termRe(name, 'giu'), p, len: name.length });
     const first = name.split(/\s+/)[0];
-    if (first !== name && first.length >= 4 && /^\p{Lu}/u.test(first)) terms.push({ re: termRe(first, 'gu'), p, len: first.length });
+    if (first !== name && first.length >= 3 && /^\p{Lu}/u.test(first)) terms.push({ re: termRe(first, 'gu'), p, len: first.length });
   }
   terms.sort((a, b) => b.len - a.len);
   let out = String(text);
