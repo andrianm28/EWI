@@ -40,11 +40,13 @@ function values(valueType, rawTarget, rawActual, direction) {
   }
   const t = v.number(rawTarget); const a = v.number(rawActual);
   // UAT 23 Des (I-7): angka bersatuan ("72 tiket") ditolak dengan menyebut nilainya, bukan pesan umum
-  const withUnit = (raw) => /^\s*-?[\d.,]+\s*\S/.test(v.text(raw)) && Number.isFinite(v.number(v.text(raw).match(/^\s*(-?[\d.,]+)/)[1]));
   for (const [label, raw, n] of [['Target', rawTarget, t], ['Realisasi', rawActual, a]]) {
-    if (!Number.isFinite(n) && withUnit(raw)) return { error: `${label} "${v.text(raw)}" harus angka saja. Hapus satuannya (tulis di kolom Satuan bila perlu).` };
+    if (!Number.isFinite(n) && /^\s*-?\d[\d.,]*\s*[a-z]/i.test(v.text(raw))) return { error: `${label} "${v.text(raw)}" harus angka saja. Hapus satuannya (tulis di kolom Satuan bila perlu).` };
   }
   if (!Number.isFinite(t) || !Number.isFinite(a)) return { error: 'Target dan Realisasi harus angka' };
+  // UAT 23 Des (I-9): Realisasi pecahan (0,72) terhadap Target besar hampir pasti persen yang tertulis sebagai pecahan
+  // (CSV atau sel tanpa format %). Ditolak, bukan dinilai meleset jauh tanpa pesan.
+  if (a > 0 && a < 1 && t >= 50) return { error: `Realisasi ${String(rawActual).trim()} terlihat seperti pecahan dari Target ${t}. Bila maksudnya persen, tulis ${Math.round(a * 1000) / 10}.` };
   return { target: t, actual: a, direction };
 }
 

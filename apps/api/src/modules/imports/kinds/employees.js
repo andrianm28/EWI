@@ -85,12 +85,15 @@ module.exports = {
     if (sup && sup === employeeId) return { error: 'Atasan tidak boleh dirinya sendiri' };
     let jobRoleId = null; let careerLevelId = null;
     const has = (k) => Object.prototype.hasOwnProperty.call(row, k);
-    // I-8: kolom Job Role tidak ada di berkas = jabatan dan jenjang lama dipertahankan (seperti Departemen, CP-4)
-    if (current && !has('jobRole') && !has('careerLevel')) {
-      jobRoleId = current.jobRoleId || null; careerLevelId = current.careerLevelId || null;
-    } else if (!v.blank(row.jobRole)) {
-      const jr = ctx.roles.find((r) => r.name.trim().toLowerCase() === v.text(row.jobRole).toLowerCase());
+    // I-8: kolom Job Role tidak ada di berkas = jabatan lama dipertahankan (seperti Departemen, CP-4); kolom Jenjang
+    // (mis. "Grade") tanpa kolom Job Role dinilai terhadap jabatan lama itu
+    let jr = null;
+    if (!has('jobRole')) jr = current && current.jobRoleId ? ctx.roles.find((r) => r.id === current.jobRoleId) || null : null;
+    else if (!v.blank(row.jobRole)) {
+      jr = ctx.roles.find((r) => r.name.trim().toLowerCase() === v.text(row.jobRole).toLowerCase());
       if (!jr) return { error: `Job role "${v.text(row.jobRole)}" belum ada. Tambahkan di Admin Organisasi > Jabatan & kamus kompetensi atau impor Jenjang & program (langkah 1.1), atau kosongkan kolom Job Role.` };
+    }
+    if (jr) {
       jobRoleId = jr.id;
       if (!v.blank(row.careerLevel)) {
         // UAT 23 Des (I-7): Tambah jabatan membuat jabatan tanpa jenjang; pesan menyebut jalan keluarnya

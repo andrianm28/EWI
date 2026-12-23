@@ -3,7 +3,7 @@
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const { HttpError, badRequest } = require('../../core/errors');
-const { suggestMapping } = require('./mapping');
+const { suggestMapping, checkMapping } = require('./mapping');
 
 const MAX_ROWS = 5000;
 
@@ -21,10 +21,10 @@ function cellValue(v) {
 }
 
 // UAT 23 Des (I-1): sel berformat persen menyimpan pecahan (72% = 0,72). Tanpa ini Realisasi 72% terbaca 0,72 dan
-// dinilai meleset dari Target 100 tanpa pesan apa pun. Nilai dikembalikan sebagai teks "72%" (values.number membuang %),
-// supaya pratinjau juga menampilkan apa yang dilihat HR di Excel. "%" di dalam tanda kutip format hanyalah teks.
+// dinilai meleset dari Target 100 tanpa pesan apa pun. Nilai dikembalikan sebagai angka persen (72), bukan teks "72%":
+// teks seperti "12.345%" akan dibaca values.number sebagai ribuan. "%" di dalam tanda kutip format hanyalah teks.
 const isPercentFormat = (fmt) => typeof fmt === 'string' && fmt.replace(/"[^"]*"/g, '').replace(/\\./g, '').includes('%');
-function percentText(n) { return `${Math.round(n * 100 * 1e9) / 1e9}%`; }
+const percentValue = (n) => Math.round(n * 100 * 1e9) / 1e9;
 
 /** Isi sel dianggap kosong bila null/undefined atau hanya spasi. */
 const isBlank = (v) => v === null || v === undefined || String(v).trim() === '';
@@ -124,7 +124,7 @@ function sheetRows(ws, { percentAsText = false } = {}) {
     const vals = [];
     r.eachCell((cell, c) => { // tanpa includeEmpty: sel tanpa nilai dilewati
       let v = cellValue(cell.value);
-      if (percentAsText && typeof v === 'number' && isPercentFormat(cell.numFmt)) v = percentText(v);
+      if (percentAsText && typeof v === 'number' && isPercentFormat(cell.numFmt)) v = percentValue(v);
       if (c > MAX_COLS) { if (!isBlank(v)) throw tooWide(); return; }
       vals[c - 1] = v;
     });
@@ -149,21 +149,19 @@ function parseCsvFilled(content) {
 
 /**
  * UAT 23 Des (I-5): ekspor HRIS sering diawali baris judul laporan ("Laporan Data Karyawan", tanggal cetak). Baris
- * judul kolom = baris (di antara ROW_SLACK+1 baris berisi pertama) yang paling banyak cocok dengan kolom jenis impor;
- * seri = yang paling atas. Tanpa daftar kolom, atau bila tidak ada yang lebih cocok dari baris pertama, baris pertama.
+ * judul kolom = baris pertama (di antara ROW_SLACK+1 baris berisi pertama) yang memetakan semua kolom wajib jenis impor,
+ * bila baris pertama berkas tidak memetakannya. Syarat kolom wajib mencegah baris data ("Supervisor", "OKR") terpilih.
+ * Tanpa daftar kolom, atau tidak ada baris yang lengkap, baris pertama seperti dulu.
  */
 function headerIndex(grid, fields) {
   if (!fields || !fields.length) return 0;
-  const score = (vals) => {
+  const complete = (vals) => {
     const hs = vals.filter((x) => !isBlank(x)).map((x) => String(x).trim());
-    return Object.values(suggestMapping(hs, fields)).filter(Boolean).length;
+    return checkMapping(suggestMapping(hs, fields), hs, fields) === null;
   };
-  let best = 0; let bestScore = score(grid[0].vals);
-  for (let i = 1; i < Math.min(grid.length, ROW_SLACK + 1); i += 1) {
-    const sc = score(grid[i].vals);
-    if (sc > bestScore) { best = i; bestScore = sc; }
-  }
-  return bestScore >= 2 ? best : 0;
+  if (complete(grid[0].vals)) return 0;
+  for (let i = 1; i < Math.min(grid.length, ROW_SLACK + 1); i += 1) if (complete(grid[i].vals)) return i;
+  return 0;
 }
 
 /** buffer + nama file -> { headers, rows } (baris kosong dibuang). fields (opsional) = kolom jenis impor untuk I-5. */

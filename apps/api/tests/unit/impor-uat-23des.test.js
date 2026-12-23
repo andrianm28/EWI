@@ -166,3 +166,34 @@ describe('I-8 impor ulang karyawan yang sudah ada tidak menghapus data yang kolo
     expect(emp.validate({ employeeId: 'E2', name: 'Aji', email: 'aji@x.test', jobRole: '', careerLevel: '' }, ctx()).value).toMatchObject({ jobRoleId: null, careerLevelId: null });
   });
 });
+
+describe('Review egm: kasus tepi', () => {
+  const { getKind } = require('../../src/modules/imports/kinds');
+  const v = require('../../src/modules/imports/values');
+  it('persen tiga desimal (12,345%) tidak dibaca sebagai ribuan', async () => {
+    const buf = await xlsx([['NIK', 'Realisasi'], ['E1', 0.12345]], (ws) => { ws.getCell('B2').numFmt = '0.000%'; });
+    const { rows } = await parseUpload(buf, 'k.xlsx');
+    expect(v.number(rows[0].Realisasi)).toBeCloseTo(12.345, 9);
+  });
+  it('baris data yang memuat kata seperti "Supervisor" tidak dipilih sebagai judul bila belum memetakan semua kolom wajib', async () => {
+    const emp = getKind('employees');
+    const buf = await xlsx([['ID', 'Nama Lengkap', 'Surel'], ['Supervisor', 'Atasan', 'x@x.test']]);
+    expect((await parseUpload(buf, 'k.xlsx', { fields: emp.fields })).headers).toEqual(['ID', 'Nama Lengkap', 'Surel']);
+  });
+  it('kolom Jenjang tanpa kolom Job Role dinilai terhadap jabatan lama; sel kosong tidak menghapus jabatan', () => {
+    const emp = getKind('employees');
+    const roles = [{ id: 'j1', name: 'Service Desk L1', levels: [{ id: 'l1', name: 'Junior' }, { id: 'l2', name: 'Senior' }] }];
+    const existing = [{ id: 'u', employeeId: 'E2', email: 'aji@x.test', role: 'supervisor', jobRoleId: 'j1', careerLevelId: 'l2', privileged: false }];
+    const ctx = () => ({ existing, roles, fileIds: new Set(), fileNames: new Map(), seenIds: new Set(), seenEmails: new Set() });
+    expect(emp.validate({ employeeId: 'E2', name: 'Aji', email: 'aji@x.test', careerLevel: 'Junior' }, ctx()).value).toMatchObject({ jobRoleId: 'j1', careerLevelId: 'l1' });
+    expect(emp.validate({ employeeId: 'E2', name: 'Aji', email: 'aji@x.test', careerLevel: '' }, ctx()).value).toMatchObject({ jobRoleId: 'j1', careerLevelId: null });
+  });
+  it('I-9 Realisasi pecahan terhadap Target besar ditolak dengan saran angka persen', () => {
+    const perf = getKind('tna_performance');
+    const c = () => ({ find: () => ({ id: 'u1' }) });
+    expect(perf.validate({ employeeId: 'E1', name: 'SLA', target: 100, actual: '0,72' }, c(), { period: '2026-11' }).error)
+      .toBe('Realisasi 0,72 terlihat seperti pecahan dari Target 100. Bila maksudnya persen, tulis 72.');
+    expect(perf.validate({ employeeId: 'E1', name: 'Error rate', target: 5, actual: 0.8, direction: 'lebih rendah lebih baik' }, c(), { period: '2026-11' }).value.isMet).toBe(true);
+    expect(perf.validate({ employeeId: 'E1', name: 'T', target: 90, actual: '30/11/2026' }, c(), { period: '2026-11' }).error).toBe('Target dan Realisasi harus angka');
+  });
+});
