@@ -249,6 +249,21 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     expect(r4.body.data.outcome).not.toBe('refused');
     expect(ai4.calls).toHaveLength(1);
 
+    // Review PR 90: tim/peran lain tanpa nama dan atasan sendiri ditolak pasti dengan teks yang jelas
+    const ai5 = recorder();
+    const tim = await ask(app(ai5), 'ani', 'Gap terbesar tim saya apa?');
+    expect(tim.body.data).toMatchObject({ outcome: 'refused', action: null });
+    expect(tim.body.data.answer).toContain('data tim');
+    for (const q of ['Berapa nilai atasan saya?', 'Berapa nilai kinerja Sari?']) {
+      const r5 = await ask(app(ai5), 'ani', q);
+      expect(r5.body.data.outcome).toBe('refused');
+      expect(r5.body.data.answer).toContain('data atasan Anda');
+    }
+    expect(ai5.calls).toHaveLength(0);
+    const ai6 = recorder();
+    await ask(app(ai6), 'ani', 'apakah atasan saya sudah menyetujui rencana saya?');
+    expect(ai6.calls).toHaveLength(1);
+
     // nama penanya sendiri bukan "orang lain"
     const ai3 = recorder();
     await ask(app(ai3), 'ani', 'Saya Ani Lestari, apa rencana saya?');
