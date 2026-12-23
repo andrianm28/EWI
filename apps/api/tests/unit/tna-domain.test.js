@@ -40,7 +40,7 @@ describe('katalog statis Moodle (PK-18)', () => {
     const svc = createCatalogService({ moodle: moodleAdapter(store) });
     const hit = await svc.match({ tenantId: 't', targets: ['elitementor', 'moodle'], competency: { id: 'c1', name: 'SLA' }, tier: 'basic' });
     expect(hit).toEqual({ source: 'moodle', ref: 'SDL1-101', title: 'Membaca SLA', url: null });
-    expect(calls).toEqual([{ tenantId: 't', source: 'moodle', competencyId: 'c1', tier: 'basic' }]);
+    expect(calls).toEqual([{ tenantId: 't', source: 'moodle', competencyId: 'c1', tier: 'basic', viaModules: false }]);
   });
   it('temuan UAT T5: course EliteMentor dari katalog statis diutamakan sebelum Moodle', async () => {
     const store = { async findForCompetency(_t, q) { return q.source === 'elitementor' ? [{ ref: 'SDL1-RCA', title: 'RCA (EM)', url: null }] : [{ ref: 'M-1', title: 'RCA Moodle' }]; } };
@@ -49,6 +49,15 @@ describe('katalog statis Moodle (PK-18)', () => {
       .toEqual({ source: 'elitementor', ref: 'SDL1-RCA', title: 'RCA (EM)', url: null });
     // tenant yang hanya memakai Moodle tidak mendapat course EliteMentor
     expect(await svc.match({ tenantId: 't', targets: ['moodle'], competency: { id: 'c1', name: 'RCA' } })).toMatchObject({ source: 'moodle', ref: 'M-1' });
+  });
+  it('PK-U1: jalur modul Library hanya untuk sumber di moduleSources, id course ikut sebagai catalogItemId', async () => {
+    const calls = [];
+    const store = { async findForCompetency(_t, q) { calls.push(q); return q.viaModules ? [{ id: 'ci-1', ref: 'SD-BASIC', title: 'SD Basic', url: null }] : []; } };
+    const svc = createCatalogService({ elitementor: elitementorAdapter(store), moodle: moodleAdapter(store) });
+    expect(await svc.match({ tenantId: 't', targets: ['moodle', 'elitementor'], competency: { id: 'c1', name: 'X' }, moduleSources: ['elitementor'] }))
+      .toEqual({ source: 'elitementor', ref: 'SD-BASIC', title: 'SD Basic', url: null, catalogItemId: 'ci-1' });
+    expect(calls.map((c) => [c.source, c.viaModules])).toEqual([['moodle', false], ['elitementor', true]]);
+    expect(await svc.match({ tenantId: 't', targets: ['elitementor'], competency: { id: 'c1', name: 'X' } })).toBeNull();
   });
   it('tanpa store atau tanpa kompetensi hasilnya kosong', async () => {
     expect(await moodleAdapter().findForCompetency({ tenantId: 't', competency: { id: 'c1' } })).toEqual([]);

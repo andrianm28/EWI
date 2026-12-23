@@ -6,17 +6,19 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import {
-  ina, CATEGORY_LABEL, STATUS_LABEL, NEXT_STATUS, VERIFICATION_LABEL, REPORTED_LABEL,
+  ina, CATEGORY_LABEL, STATUS_LABEL, NEXT_STATUS, VERIFICATION_LABEL, REPORTED_LABEL, IMPACT_LABEL, EVIDENCE_ACCEPT,
   type ActionCategory, type ActionStatus, type InaAction, type InaKpis, type InaLevel, type OwnerOption, type SupervisorAccess, type Verification,
 } from '@/api/ina'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
-import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiMenu, UiNote, UiStatus, type ChipTone, type UiColumn, type UiSortState } from '@/ui'
+import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiFilterTags, UiKpiCard, UiMenu, UiNote, UiStatus, UiToggletip, type ChipTone, type UiColumn, type UiSortState } from '@/ui'
 
 const session = useSessionStore()
 const aiOn = computed(() => session.access?.flags['ina.ai_verification'] === true)
 // PK-U5 (keputusan D3): saran AI + persetujuan HR + tindak lanjut pemilik. Spek docs/designs/pk-u5-alur-improvement-needs.md
 const workflowOn = computed(() => session.access?.flags['ina.workflow'] === true)
+// UI ringkas versi D (flag ui.ringkas, docs/designs/ui-ringkas-versi-d.md 3.2): tag saring, toggletip, panel samping
+const ringkas = computed(() => session.hasFlag('ui.ringkas'))
 
 const level = ref<InaLevel | null>(null)
 const actions = ref<InaAction[]>([])
@@ -34,6 +36,9 @@ const verifTo = computed(() => (!manage.value && session.activeView && routeOpen
 async function toVerification() {
   const heading = document.getElementById('ina-verifikasi-ai')
   if (!heading) return
+  // versi D: bagian Verifikasi AI dilipat dalam <details>; buka dulu sebelum gulir
+  const fold = heading.closest('details')
+  if (fold) fold.open = true
   // tunggu gulir selesai baru pindah fokus (modern-web-guidance scroll-completion-effects).
   // scrollIntoView mengembalikan Promise hanya di browser baru; selain itu tunggu scrollend, dengan batas waktu
   // bila tidak ada gulir (judul sudah terlihat) atau scrollend tidak didukung.
@@ -58,6 +63,7 @@ const owners = ref<OwnerOption[]>([])
 const supervisors = ref<SupervisorAccess[]>([])
 const verifications = ref<Verification[]>([])
 
+const evidence = reactive({ on: false, maxBytes: 0 })
 const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.')
 
 async function load() {
@@ -72,6 +78,12 @@ async function load() {
       owners.value = o.data
       supervisors.value = s.data
       verifications.value = v.data
+    }
+    // MoM putaran 2: isian berkas bukti hanya bila flag dan penyimpanan server ada (dibaca dari access/me)
+    if (workflowOn.value && res.meta.level !== 'manage' && res.data.some((a) => a.isMine)) {
+      const me = await ina.me().catch(() => null)
+      evidence.on = me?.data.evidenceFile === true
+      evidence.maxBytes = me?.data.evidenceMaxBytes ?? 0
     }
     level.value = res.meta.level
     actions.value = res.data
@@ -91,6 +103,7 @@ onMounted(load)
 
 async function toggleHidden() {
   showHidden.value = !showHidden.value
+  filter.value = 'all'
   await load()
 }
 
@@ -100,12 +113,15 @@ const columns = computed<UiColumn[]>(() => [
   { key: 'title', label: 'Temuan', sortable: true },
   { key: 'category', label: 'Kategori', sortable: true },
   { key: 'ownerName', label: 'Pemilik', sortable: true },
-  { key: 'ownerJobRoleName', label: 'Jabatan pemilik', sortable: true },
-  { key: 'sourceRef', label: 'Asal gap', mono: true },
+  ...(ringkas.value ? [] : [
+    { key: 'ownerJobRoleName', label: 'Jabatan pemilik', sortable: true },
+    { key: 'sourceRef', label: 'Asal gap', mono: true },
+  ]),
   { key: 'dueDate', label: 'Tenggat', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
 ])
-const rows = computed(() => actions.value as unknown as Record<string, unknown>[])
+// MoM final: ?selesai=1 (dari pengingat laporan) menyaring daftar ke tindakan Selesai; KPI tetap dari daftar utuh
+const onlyDone = computed(() => route.query.selesai === '1')
 const asAction = (row: Record<string, unknown>) => row as unknown as InaAction
 // POC30 IN-8: status berupa chip terisi (mockup: Berjalan c-rv, Selesai c-ok); pengelola membuka menu status berikut
 const STATUS_TONE: Record<ActionStatus, ChipTone> = { new: 'training', in_progress: 'review', done: 'success', rejected: 'neutral' }
@@ -165,11 +181,20 @@ const resend = ref<{ id: string; name: string } | null>(null)
 const route = useRoute()
 const router = useRouter()
 const editTo = (row: Record<string, unknown>) => {
-  if (manage.value) return { query: { ...route.query, ubah: String(row.id) } }
+  // MoM final: tindakan yang sudah diselesaikan dibuka sebagai ringkasan baca-saja (?lihat), bukan formulir
+  if (manage.value && workflowOn.value && isReport(row as unknown as InaAction)) return { query: { ...withoutKeys(['ubah']), lihat: String(row.id) } }
+  if (manage.value) return { query: { ...withoutKeys(['lihat']), ubah: String(row.id) } }
   // PK-U5 (U-16): pemilik membuka panel Tindak lanjut untuk tindakan miliknya
   if (workflowOn.value && (row as unknown as InaAction).isMine) return { query: { ...route.query, tindak: String(row.id) } }
   return null
 }
+/** Query rute tanpa kunci tertentu (?ubah dan ?lihat tidak pernah terbuka bersamaan). */
+function withoutKeys(keys: string[]) {
+  const query = { ...route.query }
+  for (const k of keys) delete query[k]
+  return query
+}
+const isReport = (a: InaAction | null | undefined) => !!a && a.status === 'done' && !!a.completion
 const formEl = ref<{ $el: HTMLElement } | null>(null)
 const formTitle = ref<HTMLElement | null>(null)
 // id yang sudah dicari di daftar "menyangkut individu", supaya pencarian tidak berulang
@@ -330,6 +355,54 @@ async function rejectPending(a: InaAction) {
   await changeStatus(a, 'rejected')
 }
 
+// ---------- MoM final: ringkasan penyelesaian untuk HR (baca-saja) ----------
+const viewTitle = ref<HTMLElement | null>(null)
+const viewing = computed(() => {
+  const id = typeof route.query.lihat === 'string' ? route.query.lihat : ''
+  return id && manage.value && workflowOn.value ? actions.value.find((a) => a.id === id && isReport(a)) ?? null : null
+})
+watch(viewing, (a, old) => {
+  if (!a || a.id === old?.id) return
+  if (formOpen.value) formOpen.value = false
+  void nextTick(() => { viewTitle.value?.scrollIntoView?.({ block: 'nearest' }); viewTitle.value?.focus({ preventScroll: true }) })
+  // laporan dibuka: tandai sudah dilihat sekali, perbarui baris lokal tanpa memuat ulang daftar
+  if (a.completionSeen === false) {
+    ina.completionSeen(a.id).then((res) => {
+      actions.value = actions.value.map((x) => (x.id === a.id ? { ...x, completionSeen: res.data.completionSeen ?? true } : x))
+    }).catch(() => { /* penanda gagal: laporan tetap terlihat, pengingat tetap ada */ })
+  }
+})
+// MoM putaran 2: unduh berkas bukti dan wawancara ulang ukur dampak dari ringkasan
+const viewErrors = ref<{ message: string }[]>([])
+const impactBusy = ref(false)
+async function downloadEvidence(a: InaAction) {
+  viewErrors.value = []
+  try {
+    await ina.downloadEvidence(a.id, a.completion?.evidenceFile?.name ?? 'bukti')
+  } catch (e) { viewErrors.value = [{ message: fail(e) }] }
+}
+const canRequestImpact = (a: InaAction) => a.impactAvailable === true && (!a.impact || a.impact.status === 'abandoned')
+async function requestImpact(a: InaAction) {
+  if (impactBusy.value) return
+  viewErrors.value = []; notice.value = ''; impactBusy.value = true
+  try {
+    const res = await ina.impactInterview(a.id)
+    actions.value = actions.value.map((x) => (x.id === a.id ? { ...x, ...res.data } : x))
+    notice.value = 'Wawancara ukur dampak dijadwalkan. Karyawan menerima undangan di halaman wawancaranya.'
+  } catch (e) { viewErrors.value = [{ message: fail(e) }] } finally { impactBusy.value = false }
+}
+watch(viewing, () => { viewErrors.value = [] })
+// ?lihat yang tidak dikenal, bukan Selesai, atau level bukan manage dibuang setelah daftar termuat
+watch([actions, () => route.query.lihat, level], () => {
+  if (!loading.value && route.query.lihat !== undefined && !viewing.value) dropQuery('lihat')
+})
+async function closeView(id?: string) {
+  dropQuery('lihat')
+  if (!id) return
+  await nextTick()
+  document.querySelector<HTMLAnchorElement>(`.ina__table a[href*="lihat=${CSS.escape(id)}"]`)?.focus()
+}
+
 // ---------- PK-U5: tindak lanjut pemilik (U-16) ----------
 const followTitle = ref<HTMLElement | null>(null)
 const following = computed(() => {
@@ -341,10 +414,13 @@ const finishing = ref(false)
 const ownerSaving = ref(false)
 const ownerErrors = ref<{ message: string; fieldId?: string }[]>([])
 const done = reactive({ note: '', evidenceUrl: '' })
+const evidencePicked = ref<File | null>(null)
+const onEvidencePick = (e: Event) => { evidencePicked.value = (e.target as HTMLInputElement).files?.[0] ?? null }
+const mb = (bytes: number) => `${Math.max(1, Math.floor(bytes / (1024 * 1024)))} MB`
 const ownerFieldError = (fieldId: string) => ownerErrors.value.find((e) => e.fieldId === fieldId)?.message
 watch(following, (a, old) => {
   if (a && a.id !== old?.id) {
-    finishing.value = false; ownerErrors.value = []; Object.assign(done, { note: '', evidenceUrl: '' })
+    finishing.value = false; ownerErrors.value = []; Object.assign(done, { note: '', evidenceUrl: '' }); evidencePicked.value = null
     void nextTick(() => { followTitle.value?.scrollIntoView?.({ block: 'nearest' }); followTitle.value?.focus({ preventScroll: true }) })
   }
 })
@@ -374,19 +450,33 @@ async function ownerUpdate(a: InaAction, status: 'in_progress' | 'done') {
   if (status === 'done') {
     const errs: { message: string; fieldId?: string }[] = []
     if (done.note.trim().length < 10) errs.push({ message: 'Tulis catatan penyelesaian, minimal 10 karakter.', fieldId: 'ina-catatan' })
-    if (!isEvidenceUrl(done.evidenceUrl.trim())) errs.push({ message: 'Isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-bukti' })
+    const url = done.evidenceUrl.trim()
+    if (evidence.on) {
+      // MoM putaran 2 (spek 11.1): bukti = berkas atau tautan, salah satu wajib
+      const file = evidencePicked.value
+      if (file && evidence.maxBytes && file.size > evidence.maxBytes) errs.push({ message: `Berkas bukti melebihi batas ${mb(evidence.maxBytes)}.`, fieldId: 'ina-berkas' })
+      else if (!file && !a.evidenceFile && !url) errs.push({ message: 'Lampirkan berkas bukti atau isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-berkas' })
+      if (url && !isEvidenceUrl(url)) errs.push({ message: 'Isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-bukti' })
+    } else if (!isEvidenceUrl(url)) errs.push({ message: 'Isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-bukti' })
     ownerErrors.value = errs
     if (errs.length) return
   }
   ownerSaving.value = true
   notice.value = ''
   try {
+    if (status === 'done' && evidence.on && evidencePicked.value) {
+      // berkas hanya bisa dilampirkan saat Berjalan: tindakan Baru dimulai dulu
+      if (a.status === 'new') await ina.ownerStatus(a.id, { status: 'in_progress' })
+      await ina.uploadEvidence(a.id, evidencePicked.value)
+    }
     await ina.ownerStatus(a.id, status === 'done' ? { status, note: done.note.trim(), evidenceUrl: done.evidenceUrl.trim() } : { status })
     notice.value = `Status "${a.title}" menjadi ${STATUS_LABEL[status]}.`
     await load()
     await closeFollow(a.id)
   } catch (e) {
     ownerErrors.value = [{ message: fail(e) }]
+    // langkah awal (Mulai kerjakan, unggah berkas) mungkin sudah tersimpan: muat ulang supaya status di layar sesuai server
+    if (status === 'done' && a.status === 'new') await load()
   } finally {
     ownerSaving.value = false
   }
@@ -428,19 +518,64 @@ async function cancelVerification(v: Verification) {
     formErrors.value = [{ message: fail(e) }]
   }
 }
+// ---------- versi D: tag saring pilih-satu (spek 3.2, tabel aturan tag) ----------
+type FilterKey = 'all' | 'pending' | 'late' | 'noowner' | 'done'
+const filter = ref<FilterKey>('all')
+const FILTER_RULE: Record<FilterKey, (a: InaAction) => boolean> = {
+  all: () => true,
+  pending: (a) => isPending(a),
+  late: (a) => !!a.overdue,
+  noowner: (a) => !a.ownerUserId && !isPending(a) && ['new', 'in_progress'].includes(a.status),
+  done: (a) => a.status === 'done',
+}
+const filterItems = computed(() => {
+  const n = (k: FilterKey) => actions.value.filter(FILTER_RULE[k]).length
+  const items: { key: FilterKey; label: string; count: number }[] = [{ key: 'all', label: 'Semua', count: n('all') }]
+  if (workflowOn.value && n('pending')) items.push({ key: 'pending', label: 'Perlu persetujuan', count: n('pending') })
+  items.push({ key: 'late', label: 'Terlambat', count: n('late') }, { key: 'noowner', label: 'Tanpa pemilik', count: n('noowner') }, { key: 'done', label: 'Selesai', count: n('done') })
+  return items
+})
+const filterModel = computed({ get: () => filter.value, set: (k: string) => { filter.value = k as FilterKey } })
+// kembali ke Semua bila tag aktif tidak lagi tampil (mis. tindakan pending terakhir disetujui)
+watch(filterItems, (items) => { if (!items.some((t) => t.key === filter.value)) filter.value = 'all' })
+// kembali ke Semua bila ?ubah / ?tindak menunjuk baris yang tersaring
+watch([actions, () => route.query.ubah, () => route.query.tindak], () => {
+  const ids = [route.query.ubah, route.query.tindak].filter((x): x is string => typeof x === 'string')
+  const rule = FILTER_RULE[filter.value]
+  if (ids.some((id) => actions.value.some((a) => a.id === id && !rule(a)))) filter.value = 'all'
+})
+const listed = computed(() => (onlyDone.value ? actions.value.filter((a) => a.status === 'done') : actions.value))
+const shown = computed(() => (ringkas.value ? listed.value.filter(FILTER_RULE[filter.value]) : listed.value))
+const rows = computed(() => shown.value as unknown as Record<string, unknown>[])
+const filterEmpty = computed(() => ringkas.value && filter.value !== 'all' && actions.value.length > 0 && !shown.value.length)
+const panelOpen = computed(() => ringkas.value && (formOpen.value || !!following.value || !!viewing.value))
+
 const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical' } as const
 </script>
 
 <template>
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Learning Needs Analysis' }, { label: 'Improvement Needs' }]" />
-    <h1 class="el-h1">Improvement Needs</h1>
+    <div v-if="ringkas" class="ina__titlebar">
+      <h1 class="el-h1 ina__flat">Improvement Needs</h1>
+      <UiChip v-if="aiOn && !loadError" tone="review" icon="smart_toy">Dipantau Agen AI</UiChip>
+      <UiToggletip v-if="kpis && !loadError && level !== 'summary'" label="Siapa yang bisa melihat?" icon="group">
+        <template v-if="workflowOn">HR melihat semua tindakan. Atasan melihat tindakan miliknya, dan tindakan timnya bila diberi akses. Temuan yang menyangkut individu tidak tampil di sini.</template>
+        <template v-else>HR melihat semua tindakan. Atasan melihat tindakan timnya bila diberi akses. Temuan yang menyangkut individu tidak tampil di sini.</template>
+      </UiToggletip>
+      <span class="ina__grow" />
+      <template v-if="aiOn && !loadError">
+        <UiButton v-if="manage" variant="text" size="sm" @click="toVerification">Buka wawancara AI</UiButton>
+        <UiButton v-else-if="verifTo" variant="text" size="sm" :to="verifTo">Buka wawancara AI</UiButton>
+      </template>
+    </div>
+    <h1 v-else class="el-h1">Improvement Needs</h1>
     <!-- Gap C7 25 Nov (mengganti K-P3-2): verifikasi tetap dimulai per tindakan; tombol membuka bagian/daftar verifikasi -->
-    <UiAgentCard v-if="aiOn && !loadError" title="Verifikasi tindakan perbaikan" action="Buka wawancara AI" :to="verifTo" data-testid="ina-ai">
+    <UiAgentCard v-if="aiOn && !loadError && !ringkas" title="Verifikasi tindakan perbaikan" action="Buka wawancara AI" :to="verifTo" data-testid="ina-ai">
       AI menanyai pemilik tindakan perbaikan (atasan atau karyawan pada jabatan terkait) tentang hambatan dan status, lalu merangkum untuk HR.
       <template v-if="manage" #action><UiButton variant="tonal" size="sm" @click="toVerification">Buka wawancara AI</UiButton></template>
     </UiAgentCard>
-    <p class="el-muted ina__lead">Masalah non-pelatihan (SOP, alat, sistem, budaya) yang berjalan bersamaan dengan Training Needs agar solusi tepat sasaran.</p>
+    <p v-if="!ringkas" class="el-muted ina__lead">Masalah non-pelatihan (SOP, alat, sistem, budaya) yang berjalan bersamaan dengan Training Needs agar solusi tepat sasaran.</p>
 
     <!-- IN-11: tanpa akses bukan galat, jadi nada peringatan -->
     <UiNote v-if="loadError" :tone="noAccess ? 'warning' : 'critical'" data-testid="ina-galat">{{ loadError }}</UiNote>
@@ -453,18 +588,18 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
       <UiErrorSummary :errors="statusErrors" />
       <UiErrorSummary v-if="!formOpen" :errors="formErrors" />
 
-      <div class="el-grid el-grid-4 ina__section" data-testid="ina-kpi">
+      <div v-if="!ringkas || level === 'summary'" class="el-grid el-grid-4 ina__section" data-testid="ina-kpi">
         <UiKpiCard label="Tindakan" :value="String(kpis.total)" :note="kpis.overdue ? `${kpis.overdue} lewat tenggat` : 'total tercatat'" />
         <UiKpiCard label="Selesai" :value="String(kpis.done)" :note="manage ? 'klik status untuk ubah' : 'tindakan selesai'" />
         <UiKpiCard label="SOP / Alat / Sistem" :value="String(kpis.process)" note="perbaikan proses" />
         <UiKpiCard label="Budaya" :value="String(kpis.culture)" note="perlu dukungan manajemen" />
       </div>
 
-      <UiNote v-if="manage && workflowOn && pendingCount" tone="warning" class="ina__section" data-testid="ina-menunggu">
+      <UiNote v-if="manage && workflowOn && pendingCount && !ringkas" tone="warning" class="ina__section" data-testid="ina-menunggu">
         {{ pendingCount }} tindakan menunggu persetujuan. Klik barisnya, periksa saran AI, isi tenggat, lalu setujui agar diteruskan ke pemiliknya.
       </UiNote>
 
-      <UiNote v-if="level === 'summary'" class="ina__section">Anda melihat angka ringkasan. Daftar tindakan hanya untuk HR dan atasan langsung yang diberi akses oleh HR.</UiNote>
+      <UiNote v-if="level === 'summary'" class="ina__section">{{ ringkas ? 'Anda melihat angka ringkasan.' : 'Anda melihat angka ringkasan. Daftar tindakan hanya untuk HR dan atasan langsung yang diberi akses oleh HR.' }}</UiNote>
 
       <template v-else>
         <!-- IN-6: judul di luar tabel, tombol kelola di kanannya -->
@@ -478,7 +613,15 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
           </div>
         </div>
 
-        <UiCard v-if="formOpen" ref="formEl" class="ina__section" data-testid="ina-form">
+        <UiNote v-if="onlyDone" class="ina__section" data-testid="ina-saring-selesai">
+          Menampilkan tindakan berstatus Selesai.
+          <UiButton variant="text" size="sm" :to="{ query: withoutKeys(['selesai']) }">Tampilkan semua</UiButton>
+        </UiNote>
+
+        <UiFilterTags v-if="ringkas" v-model="filterModel" :items="filterItems" label="Saring tindakan" class="ina__section" />
+        <div :class="['ina__wrap', { 'ina__wrap--d': ringkas }]">
+        <div :class="['ina__split', { 'ina__split--open': panelOpen }]">
+        <UiCard v-if="formOpen" ref="formEl" class="ina__section ina__form-card" data-testid="ina-form">
           <h2 ref="formTitle" class="el-h3" tabindex="-1">{{ formTitleText }}</h2>
           <form novalidate @submit.prevent="submit" @input="formDirty = true" @change="formDirty = true">
             <UiErrorSummary :errors="formErrors" />
@@ -549,17 +692,18 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
           </form>
         </UiCard>
 
+        <div class="ina__main">
         <UiDataTable
           v-model:sort="sort" :columns="columns" :rows="rows" row-key="id" class="ina__section ina__table"
           :caption="showHidden ? 'Tindakan yang menyangkut individu' : 'Tindakan perbaikan'" caption-hidden
-          :empty-text="showHidden ? 'Tidak ada tindakan yang menyangkut individu.' : 'Belum ada tindakan perbaikan.'"
+          :empty-text="filterEmpty ? 'Tidak ada tindakan untuk saringan ini.' : showHidden ? 'Tidak ada tindakan yang menyangkut individu.' : 'Belum ada tindakan perbaikan.'"
           :row-to="editTo" row-link-key="title"
         >
           <template #cell-title="{ row }"><span class="ina__title">{{ row.title }}</span></template>
           <template #cell-category="{ row }">
             <UiChip tone="improvement" class="ina__nowrap">{{ CATEGORY_LABEL[asAction(row).category] }}{{ asAction(row).subLabel ? ` · ${asAction(row).subLabel}` : '' }}</UiChip>
           </template>
-          <template #cell-ownerName="{ row }">{{ asAction(row).ownerName ?? 'Belum ditentukan' }}</template>
+          <template #cell-ownerName="{ row }">{{ asAction(row).ownerName ?? 'Belum ditentukan' }}<div v-if="ringkas && asAction(row).ownerJobRoleName" class="el-muted ina__small">{{ asAction(row).ownerJobRoleName }}</div></template>
           <template #cell-ownerJobRoleName="{ row }">{{ asAction(row).ownerJobRoleName ?? '' }}</template>
           <template #cell-sourceRef="{ row }"><span class="ina__nowrap">{{ asAction(row).sourceRef ?? '' }}</span></template>
           <template #cell-dueDate="{ row }">
@@ -575,11 +719,50 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
             <UiChip v-else-if="isPending(asAction(row))" tone="review">Perlu persetujuan</UiChip>
             <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
+            <UiChip v-if="manage && asAction(row).completionSeen === false" tone="review" class="ina__overdue">Baru selesai</UiChip>
           </template>
         </UiDataTable>
+        </div>
+
+        <!-- MoM final (action item 4): HR membaca laporan penyelesaian atasan tanpa formulir ubah -->
+        <UiCard v-if="viewing" class="ina__section ina__view-card" data-testid="ina-ringkasan">
+          <h2 ref="viewTitle" class="el-h3" tabindex="-1">Ringkasan penyelesaian</h2>
+          <dl class="ina__dl">
+            <dt>Temuan</dt><dd>{{ viewing.title }}</dd>
+            <dt>Kategori</dt><dd>{{ CATEGORY_LABEL[viewing.category] }}{{ viewing.subLabel ? ` · ${viewing.subLabel}` : '' }}</dd>
+            <dt>Tindakan</dt><dd>{{ viewing.actionText ?? viewing.title }}</dd>
+            <dt>Pemilik</dt><dd>{{ viewing.ownerName ?? 'Belum ditentukan' }}</dd>
+            <dt>Tenggat</dt><dd>{{ formatDate(viewing.dueDate) }}</dd>
+          </dl>
+          <div v-if="viewing.completion" class="ina__sub ina__done" data-testid="ina-penyelesaian">
+            <h3 class="el-h3">Penyelesaian</h3>
+            <p>{{ viewing.completion.note ?? 'Diselesaikan HR tanpa catatan.' }}</p>
+            <p class="el-muted">Oleh {{ viewing.completion.completedByName ?? 'akun yang sudah dihapus' }}, {{ formatDateTime(viewing.completion.completedAt) }} WIB</p>
+            <p v-if="viewing.completion.evidenceUrl">
+              <a :href="viewing.completion.evidenceUrl" target="_blank" rel="noopener noreferrer">Buka tautan bukti (tab baru)</a>
+            </p>
+            <p v-if="viewing.completion.evidenceFile">
+              <UiButton variant="text" icon="download" @click="viewing && downloadEvidence(viewing)">Unduh berkas bukti ({{ viewing.completion.evidenceFile.name }})</UiButton>
+            </p>
+          </div>
+          <UiErrorSummary :errors="viewErrors" />
+          <!-- MoM putaran 2 (spek 11.2): wawancara ulang karyawan asal temuan untuk mengukur dampak -->
+          <div v-if="viewing.impactAvailable" class="ina__sub">
+            <h3 class="el-h3">Ukur dampak</h3>
+            <p v-if="viewing.impact" class="el-muted" data-testid="ina-dampak">Wawancara ukur dampak: {{ IMPACT_LABEL[viewing.impact.status] }}</p>
+            <template v-if="canRequestImpact(viewing)">
+              <p class="el-muted">Karyawan asal temuan diwawancarai ulang tentang gap yang sama untuk melihat apakah masalahnya sudah berkurang.</p>
+              <UiButton variant="tonal" :disabled="impactBusy" @click="viewing && requestImpact(viewing)">Wawancara ulang untuk ukur dampak</UiButton>
+            </template>
+          </div>
+          <div class="ina__row ina__sub">
+            <UiButton @click="closeView(viewing?.id)">Tutup</UiButton>
+            <UiButton variant="text" :to="{ query: { ...withoutKeys(['lihat']), ubah: viewing.id } }">Ubah tindakan</UiButton>
+          </div>
+        </UiCard>
 
         <!-- PK-U5 (U-16): panel tindak lanjut pemilik -->
-        <UiCard v-if="following" class="ina__section" data-testid="ina-tindak">
+        <UiCard v-if="following" class="ina__section ina__follow-card" data-testid="ina-tindak">
           <h2 ref="followTitle" class="el-h3" tabindex="-1">Tindak lanjut</h2>
           <UiErrorSummary :errors="ownerErrors" />
           <dl class="ina__dl">
@@ -593,7 +776,11 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiField id="ina-catatan" v-slot="{ attrs }" label="Catatan penyelesaian" hint="Apa yang sudah dikerjakan dan hasilnya." :error="ownerFieldError('ina-catatan')">
               <textarea v-bind="attrs" v-model="done.note" class="el-input" maxlength="2000" rows="3" />
             </UiField>
-            <UiField id="ina-bukti" v-slot="{ attrs }" label="Tautan bukti" hint="Tautan dokumen, foto, atau tiket, diawali https://" :error="ownerFieldError('ina-bukti')" class="ina__sub">
+            <UiField v-if="evidence.on" id="ina-berkas" v-slot="{ attrs }" label="Berkas bukti (PDF atau gambar)" :hint="`Misalnya SOP baru. Paling besar ${mb(evidence.maxBytes)}. Isi berkas atau tautan bukti, salah satu.`" :error="ownerFieldError('ina-berkas')" class="ina__sub">
+              <input v-bind="attrs" class="el-input" type="file" :accept="EVIDENCE_ACCEPT" @change="onEvidencePick" />
+            </UiField>
+            <p v-if="evidence.on && following.evidenceFile && !evidencePicked" class="el-muted">Berkas terlampir: {{ following.evidenceFile.name }}</p>
+            <UiField id="ina-bukti" v-slot="{ attrs }" :label="evidence.on ? 'Tautan bukti (bila tidak melampirkan berkas)' : 'Tautan bukti'" hint="Tautan dokumen, foto, atau tiket, diawali https://" :error="ownerFieldError('ina-bukti')" class="ina__sub">
               <input v-bind="attrs" v-model="done.evidenceUrl" class="el-input" type="url" inputmode="url" autocomplete="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="2000" />
             </UiField>
             <div class="ina__row ina__sub">
@@ -607,15 +794,18 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiButton variant="text" @click="closeFollow(following?.id)">Tutup</UiButton>
           </div>
         </UiCard>
+        </div>
+        </div>
 
-        <UiNote class="ina__section ina__access">
+        <UiNote v-if="!ringkas" class="ina__section ina__access">
           <template v-if="workflowOn"><b>Akses:</b> HR melihat semua tindakan. Atasan melihat tindakan yang ditugaskan kepadanya. Bila HR memberi akses, atasan juga melihat tindakan timnya. Temuan yang menyangkut individu tidak ditampilkan di sini; hanya masalah proses dan sistem.</template>
           <template v-else><b>Akses:</b> HR melihat semua tindakan. Atasan langsung melihat tindakan timnya hanya bila HR memberinya akses. Temuan yang menyangkut individu tidak ditampilkan di sini; hanya masalah proses dan sistem.</template>
         </UiNote>
 
-        <UiCard v-if="manage && aiOn" class="ina__section" data-testid="ina-verifikasi">
-          <h2 id="ina-verifikasi-ai" class="el-h3" tabindex="-1">Verifikasi AI</h2>
-          <p class="el-muted">AI menanyakan status tindakan kepada pemiliknya lewat percakapan singkat, lalu meringkasnya untuk HR. Isi percakapan hanya bisa dibuka pemiliknya. Status tindakan tetap Anda yang memutuskan.</p>
+        <component :is="ringkas ? 'details' : UiCard" v-if="manage && aiOn" :class="['ina__section', { 'ina__fold': ringkas }]" data-testid="ina-verifikasi">
+          <summary v-if="ringkas" id="ina-verifikasi-ai" class="el-h3">Verifikasi AI ({{ verifications.length }})</summary>
+          <h2 v-else id="ina-verifikasi-ai" class="el-h3" tabindex="-1">Verifikasi AI</h2>
+          <p v-if="!ringkas" class="el-muted">AI menanyakan status tindakan kepada pemiliknya lewat percakapan singkat, lalu meringkasnya untuk HR. Isi percakapan hanya bisa dibuka pemiliknya. Status tindakan tetap Anda yang memutuskan.</p>
           <UiDataTable
             v-if="verifications.length" :columns="[{ key: 'actionTitle', label: 'Tindakan' }, { key: 'ownerName', label: 'Pemilik' }, { key: 'status', label: 'Verifikasi' }, { key: 'reportedStatus', label: 'Dilaporkan pemilik' }, { key: 'summary', label: 'Ringkasan' }, { key: 'aksi', label: 'Aksi' }]"
             :rows="(verifications as unknown as Record<string, unknown>[])" row-key="id" caption="Verifikasi tindakan perbaikan" caption-hidden class="ina__sub"
@@ -631,11 +821,13 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             </template>
           </UiDataTable>
           <p v-else class="el-muted ina__sub">Belum ada verifikasi. Klik baris tindakan yang punya pemilik, lalu pilih "Verifikasi lewat AI".</p>
-        </UiCard>
+        </component>
 
-        <UiCard v-if="manage" class="ina__section" data-testid="ina-akses">
-          <h2 class="el-h3">Akses atasan</h2>
-          <p class="el-muted">Atasan yang diberi akses melihat tindakan milik dirinya dan bawahan langsungnya. Akses ini juga berlaku untuk daftar temuan di luar pelatihan. Setiap perubahan dicatat di log audit.</p>
+        <component :is="ringkas ? 'details' : UiCard" v-if="manage" :class="['ina__section', { 'ina__fold': ringkas }]" data-testid="ina-akses">
+          <summary v-if="ringkas" class="el-h3">Akses atasan</summary>
+          <h2 v-else class="el-h3">Akses atasan</h2>
+          <p v-if="ringkas" class="el-muted">Setiap perubahan tercatat di log audit.</p>
+          <p v-else class="el-muted">Atasan yang diberi akses melihat tindakan milik dirinya dan bawahan langsungnya. Akses ini juga berlaku untuk daftar temuan di luar pelatihan. Setiap perubahan dicatat di log audit.</p>
           <ul v-if="supervisors.length" class="ina__list">
             <li v-for="s in supervisors" :key="s.supervisorId">
               <span><b>{{ s.name ?? s.email }}</b> <span class="el-muted">{{ s.email }}</span></span>
@@ -644,13 +836,28 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             </li>
           </ul>
           <p v-else class="el-muted">Belum ada akun berperan Atasan.</p>
-        </UiCard>
+        </component>
       </template>
     </template>
   </AppShell>
 </template>
 
 <style scoped>
+.ina__titlebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.ina__flat { margin: 0; }
+.ina__grow { flex: 1; }
+.ina__small { font-size: 12px; }
+/* Versi D: formulir/tindak lanjut di kolom kanan bila lebar konten cukup (container query, bukan viewport).
+   Urutan DOM sama dengan tampilan lama: formulir, tabel, tindak lanjut. */
+.ina__wrap--d { container-type: inline-size; }
+.ina__wrap--d :is(.ina__form-card, .ina__view-card, .ina__follow-card) :deep(.el-grid-2) { grid-template-columns: 1fr; }
+@container (min-width: 880px) {
+  .ina__split--open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); grid-template-rows: auto auto auto 1fr; gap: 0 16px; align-items: start; }
+  .ina__split--open .ina__main { grid-column: 1; grid-row: 1 / span 4; min-width: 0; }
+  .ina__split--open :is(.ina__form-card, .ina__view-card, .ina__follow-card) { grid-column: 2; }
+}
+.ina__fold { padding: 16px 20px; border: 1px solid var(--el-outline-variant); border-radius: 16px; background: var(--el-surface-card, var(--el-surface)); }
+.ina__fold > summary { cursor: pointer; margin: 0; }
 .ina__head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 24px; }
 .ina__head .el-h2 { margin: 0; }
 .ina__access { font-size: 13px; }

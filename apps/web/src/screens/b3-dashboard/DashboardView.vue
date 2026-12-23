@@ -26,6 +26,9 @@ onMounted(async () => {
 
 // Label dan kartu mengikuti cakupan data yang benar-benar dikirim API (peran utama), bukan tampilan aktif:
 // pengguna multi-peran di tampilan Atasan bisa saja menerima data seluruh tenant (spek B3 bagian 4).
+// UI ringkas versi D (flag ui.ringkas, docs/designs/ui-ringkas-versi-d.md 3.1): daftar kerja dulu, analitik dilipat
+const ringkas = computed(() => session.hasFlag('ui.ringkas'))
+const analyticsOpen = ref(false)
 const isTeam = computed(() => (data.value ? data.value.scope === 'team' : session.activeView === 'atasan'))
 const OFF = 'Modul belum aktif'
 const num = (n: number | null) => (n == null ? EMPTY : formatNumber(n))
@@ -76,6 +79,13 @@ const paretoNote = computed(() => {
 })
 
 // Urutan, teks, dan tujuan butir "Perlu tindakan" (spek bagian 3.5). Tombol hanya muncul bila layarnya bisa dibuka.
+const ACTION_TYPE: Record<ActionKey, { label: string; tone: 'review' | 'training' | 'improvement' | 'neutral' }> = {
+  review_pending: { label: 'Temuan AI', tone: 'review' },
+  interviews_open: { label: 'Wawancara', tone: 'training' },
+  plan_needs_module: { label: 'Modul baru', tone: 'training' },
+  non_training_findings: { label: 'Di luar pelatihan', tone: 'improvement' },
+  competencies_unapproved: { label: 'Kamus', tone: 'neutral' },
+}
 const ACTIONS: { key: ActionKey; text: (n: number) => string; desc: string; cta: string; routes: string[] }[] = [
   { key: 'review_pending', text: (n) => `${n} temuan menunggu tinjauan HR`, desc: 'Temuan belum terlihat atasan dan karyawan sebelum ditinjau.', cta: 'Tinjau', routes: ['tna-review'] }, // antrean seluruh tenant; layar `review` per gap butuh rujukan gap (paritas B7 web)
   { key: 'interviews_open', text: (n) => `${n} wawancara akar masalah belum selesai`, desc: 'Terjadwal atau sedang berjalan.', cta: 'Lihat', routes: ['tna'] },
@@ -126,7 +136,66 @@ const modules = computed(() => {
 </script>
 
 <template>
-  <AppShell>
+  <AppShell v-if="ringkas">
+    <h1 class="el-h1 dash-flat">Perlu tindakan</h1>
+    <p v-if="isTeam" class="el-muted dash-sub">Hanya bawahan langsung yang dihitung.</p>
+    <p v-if="loading" class="el-muted">Memuat…</p>
+    <UiNote v-else-if="error" tone="critical" data-testid="dash-galat">Dashboard tidak bisa dimuat. {{ error }}</UiNote>
+    <template v-if="data">
+      <div v-if="isTeam" class="el-grid el-grid-2 dash-gap">
+        <UiKpiCard v-for="k in kpis" :key="k.label" data-testid="kpi" :label="k.label" :value="k.value" :note="k.note" />
+      </div>
+      <p v-if="!actions.length" class="el-muted dash-gap">Semua beres.</p>
+      <ul v-else class="dash-work dash-gap" aria-label="Perlu tindakan">
+        <li v-for="a in actions" :key="a.key" data-testid="kerja-baris" class="dash-work__row">
+          <span><UiChip :tone="ACTION_TYPE[a.key].tone">{{ ACTION_TYPE[a.key].label }}</UiChip></span>
+          <span class="dash-strong">{{ a.text }}</span>
+          <UiButton v-if="a.to" size="sm" :to="{ name: a.to }">{{ a.cta }}</UiButton>
+        </li>
+      </ul>
+        <p class="dash-gap">
+          <UiButton variant="text" size="sm" :aria-expanded="analyticsOpen" aria-controls="dash-analitik" @click="analyticsOpen = !analyticsOpen">
+            {{ analyticsOpen ? 'Tutup analitik' : 'Lihat analitik modul' }}
+          </UiButton>
+        </p>
+        <div v-if="analyticsOpen" id="dash-analitik">
+          <div v-if="!isTeam" class="el-grid el-grid-4">
+            <UiKpiCard v-for="k in kpis" :key="k.label" data-testid="kpi" :label="k.label" :value="k.value" :note="k.note" />
+          </div>
+            <h2 class="el-h2 dash-section">Status modul</h2>
+            <div class="el-grid el-grid-3 dash-mods">
+              <UiCard v-for="m in modules" :key="m.key" data-testid="modul" class="dash-mod">
+                <div>
+                  <h3 class="el-h3 dash-flat">{{ m.name }}</h3>
+                  <div class="el-muted">{{ m.desc }}</div>
+                </div>
+                <UiProgressBar v-if="m.metric.bar != null" :value="m.metric.bar" label="Pegawai dianalisis" />
+                <div class="dash-row dash-mod__foot">
+                  <UiChip v-if="!m.active">Belum aktif</UiChip><span v-else />
+                  <UiButton v-if="m.open" variant="text" size="sm" :to="{ name: m.open }" :aria-label="`Buka ${m.name}`">Buka</UiButton>
+                </div>
+              </UiCard>
+            </div>
+            <UiCard data-testid="pareto" class="dash-section">
+              <h2 class="el-h2">Pareto 20/80</h2>
+              <p v-if="!data.pareto" class="el-muted">Modul Training Needs belum aktif.</p>
+              <p v-else-if="!data.pareto.rows.length" class="el-muted">Belum ada temuan pelatihan yang disetujui HR.</p>
+              <p v-else class="el-muted dash-note">{{ paretoNote }}</p>
+              <component
+                :is="paretoTo(r) ? RouterLink : 'div'" v-for="r in data.pareto?.rows ?? []" :key="r.key" :to="paretoTo(r)" data-testid="pareto-baris"
+                :class="['dash-pareto', { 'dash-pareto--link': paretoTo(r) }]"
+              >
+                <div class="dash-row">
+                  <span class="dash-label"><span class="dash-strong">{{ r.label }}</span><UiChip v-if="r.hot" tone="critical" icon="warning">Prioritas</UiChip></span>
+                  <span class="el-muted el-mono dash-small dash-num">{{ r.people }} orang · kum. {{ pct(r.cumulativeShare) }}%</span>
+                </div>
+                <UiProgressBar :value="pct(r.cumulativeShare)" :tone="r.hot ? 'critical' : 'primary'" :label="`Kumulatif ${r.label}`" />
+              </component>
+            </UiCard>
+        </div>
+    </template>
+  </AppShell>
+  <AppShell v-else>
     <h1 class="el-h1">{{ isTeam ? 'Dashboard tim' : 'Dashboard utama' }}</h1>
     <p class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
     <p v-if="loading" class="el-muted">Memuat…</p>
@@ -195,6 +264,11 @@ const modules = computed(() => {
 
 <style>
 .dash-sub { margin: 0 0 20px; }
+.dash-gap { margin-top: 16px; }
+.dash-work { list-style: none; margin: 16px 0 0; padding: 0; border: 1px solid var(--el-outline-variant); border-radius: 12px; overflow: hidden; }
+.dash-work__row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--el-outline-variant); background: var(--el-surface-card, var(--el-surface)); }
+.dash-work__row:first-child { border-top: 0; }
+@media (max-width: 599px) { .dash-work__row { grid-template-columns: 1fr; } }
 .dash-section { margin-top: 28px; }
 .dash-mods { grid-auto-rows: 1fr; }
 .dash-mod { display: flex; flex-direction: column; gap: 10px; }

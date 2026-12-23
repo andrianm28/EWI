@@ -193,7 +193,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
     it('keadaan: versi persetujuan, AI gagal, jawaban paralel, ringkasan ada, ulangi sekali, konfirmasi ganda', async () => {
       const id = (await milik('spv', 'employee')).id;
       expect((await send('post', `/assignments/${id}/turns`, { text: 'x' }, 'spv')).status).toBe(409);
-      const bad = await send('post', `/assignments/${id}/consent`, { consentVersion: 'tna-consent-id-v1.0' }, 'spv');
+      const bad = await send('post', `/assignments/${id}/consent`, { consentVersion: 'tna-consent-id-v1.1' }, 'spv');
       expect([bad.status, bad.body.error.code]).toEqual([400, 'CONSENT_VERSION_INVALID']);
 
       fail.question = true;

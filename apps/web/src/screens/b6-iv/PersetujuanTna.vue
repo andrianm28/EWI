@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Persetujuan wawancara TNA (PM-9, teks legal v1.0) dengan perilaku mockup: tombol selalu aktif, tanpa centang muncul ringkasan galat.
 // B19: bila suara tersedia, fieldset "Cara menjawab" (Ketik bawaan / Suara) dengan persetujuan suara terpisah (v0.3 draf, B19b: Mumbai atau cadangan AS).
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { UiButton, UiErrorSummary } from '@/ui'
 import type { AgreePayload, Mode } from './api'
 import { MIC_CONSTRAINTS } from './audio'
+import { topikPersetujuan, type TopikSesi } from './topik'
 import './iv.css'
 
-const props = defineProps<{ version: string; busy?: boolean; voiceAvailable?: boolean; voiceVersion?: string | null }>()
+const props = defineProps<{ version: string; busy?: boolean; voiceAvailable?: boolean; voiceVersion?: string | null; topik?: TopikSesi }>()
+const teks = computed(() => topikPersetujuan(props.topik ?? {}))
 const emit = defineEmits<{ agree: [payload: AgreePayload]; later: [] }>()
 const agreed = ref(false)
 const mode = ref<Mode>('text')
@@ -40,14 +42,14 @@ async function next() {
     <UiErrorSummary :errors="errors" />
       <h2 class="iv-h2">Persetujuan sebelum mulai</h2>
       <p>
-        Wawancara ini membantu perusahaan memahami mengapa sebagian target kerja Anda belum tercapai dan dukungan apa yang Anda butuhkan,
+        Wawancara ini membantu perusahaan {{ teks.tujuan }} dan dukungan apa yang Anda butuhkan,
         misalnya pelatihan, alat kerja, atau perbaikan proses. Wawancara ini <strong>bukan penilaian kinerja</strong> dan tidak dipakai
         untuk sanksi atau keputusan promosi.
       </p>
       <h3 class="iv-h3">Yang akan terjadi</h3>
       <ul class="iv-bullets">
         <li>Anda bercakap lewat teks dengan asisten AI. Anda bisa berhenti dan melanjutkan nanti.</li>
-        <li>Asisten AI akan menyebut KPI Anda yang belum tercapai beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.</li>
+        <li>{{ teks.dibahas }}</li>
         <li>Setelah selesai, AI menyusun ringkasan, temuan, dan rekomendasi. <strong>Tim HR meninjau hasil itu</strong> sebelum dipakai.</li>
       </ul>
       <h3 class="iv-h3">Siapa melihat apa</h3>

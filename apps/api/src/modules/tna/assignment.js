@@ -108,7 +108,14 @@ function eligibleEmployees({ mode, gap, members, records = [], latest = new Map(
  * Satu sesi TNA terbuka per orang per proyek. existing: sesi 'scheduled'/'in_progress' proyek itu.
  * Sesi terjadwal yang undangannya sudah lewat digantikan (ditandai abandoned oleh store).
  */
-function planAssignments({ eligible, existing, now = new Date() }) {
+/** Biaya token (MoM UAT final): paling banyak 3 run wawancara AI per karyawan per gap per proyek. */
+const MAX_INTERVIEW_RUNS_PER_GAP = 3;
+
+/**
+ * used: Map userId -> run yang sudah dipakai untuk gap ini di proyek ini (restart_count + sesi yang sudah dimulai).
+ * Karyawan yang sudah mencapai `limit` dilewati dengan alasan 'limit'.
+ */
+function planAssignments({ eligible, existing, used = new Map(), limit = Infinity, now = new Date() }) {
   const byUser = new Map();
   for (const s of existing) byUser.set(s.intervieweeId, [...(byUser.get(s.intervieweeId) || []), s]);
   const assign = []; const skipped = [];
@@ -116,11 +123,12 @@ function planAssignments({ eligible, existing, now = new Date() }) {
     const mine = byUser.get(e.userId) || [];
     if (mine.some((s) => s.status === 'in_progress')) { skipped.push({ employeeId: e.userId, reason: 'in_progress' }); continue; }
     if (mine.some((s) => isOpen(s, now))) { skipped.push({ employeeId: e.userId, reason: 'open_session' }); continue; }
+    if ((used.get(e.userId) || 0) >= limit) { skipped.push({ employeeId: e.userId, reason: 'limit' }); continue; }
     assign.push({ ...e, replaceSessionIds: mine.filter((s) => s.status === 'scheduled').map((s) => s.id) });
   }
   return { assign, skipped };
 }
 
 module.exports = {
-  DURATIONS, MODES, DUE_MAX_DAYS, MAX_EMPLOYEES, isUuid, parseDueDate, parseGapQuery, validateAssignment, eligibleEmployees, planAssignments,
+  DURATIONS, MODES, DUE_MAX_DAYS, MAX_EMPLOYEES, MAX_INTERVIEW_RUNS_PER_GAP, isUuid, parseDueDate, parseGapQuery, validateAssignment, eligibleEmployees, planAssignments,
 };

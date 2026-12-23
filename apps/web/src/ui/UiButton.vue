@@ -37,4 +37,8 @@ withDefaults(defineProps<{
 .el-btn:hover:not(:disabled) { filter: brightness(1.15); }
 .el-btn--outlined:hover:not(:disabled), .el-btn--text:hover:not(:disabled) { filter: none; background: var(--el-surface-2); }
 .el-btn:disabled { background: var(--el-surface-3); color: var(--el-outline); border-color: transparent; cursor: not-allowed; }
+/* aria-disabled: tampil sama dengan :disabled tetapi tetap bisa difokus (aksi diblokir di JS pemakai), termasuk saat hover */
+.el-btn[aria-disabled="true"], .el-btn[aria-disabled="true"]:hover {
+  background: var(--el-surface-3); color: var(--el-outline); border-color: transparent; cursor: not-allowed; filter: none;
+}
 </style>

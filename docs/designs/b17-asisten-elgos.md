@@ -16,7 +16,7 @@ Fakta yang disusun server tidak pernah memuat data di luar hak penanya, dan mode
 
 1. Server menyusun **fakta** per tampilan peran dari store yang ada, dengan `tenant_id` dari `req.tenantId` dan cakupan karyawan dari `visibleEmployeeScope()` (`scopeFor`).
 2. Fakta berisi angka, nama kompetensi, judul course, dan, bila perlu menyebut orang, **kode samaran** `[[ORANG_1]]`, `[[ORANG_2]]`, ... yang dibuat per pertanyaan. Nama, email, id, dan employee id tidak pernah masuk fakta. Bentuk kode sengaja tidak mungkin muncul alami, supaya istilah seperti "K3" (Keselamatan dan Kesehatan Kerja) tidak tertukar dengan orang.
-3. **Teks pertanyaan juga disamarkan** sebelum dikirim. Nama lengkap pengguna tenant (huruf besar/kecil bebas) dan nama depan berhuruf kapital minimal 4 huruf diganti dengan kode anggota tim (tampilan atasan), `(penanya)` untuk nama penanya sendiri, atau `[[ORANG_LAIN]]`. Nama kurang dari 3 huruf dilewati.
+3. **Teks pertanyaan juga disamarkan** sebelum dikirim. Nama lengkap pengguna tenant (huruf besar/kecil bebas) dan nama depan berhuruf kapital minimal 3 huruf (sebelumnya 4; UAT 9-3, 22 Des) diganti dengan kode anggota tim (tampilan atasan), `(penanya)` untuk nama penanya sendiri, atau `[[ORANG_LAIN]]`. Nama kurang dari 3 huruf dilewati.
 4. Setelah model menjawab, server mengganti kode samaran dengan nama orang itu, hanya untuk orang dalam cakupan penanya. `[[ORANG_LAIN]]` menjadi "orang lain"; kode yang tidak dikenal dibiarkan.
 5. Transkrip wawancara, bukti asesmen, rincian temuan, dan catatan review tidak pernah masuk fakta (PO-6 A).
 6. Fakta untuk tampilan `karyawan` hanya data dirinya sendiri (tanpa kode samaran).
@@ -82,8 +82,8 @@ Router `apps/api/src/modules/assistant/index.js`, dipasang di `/api/assistant` d
      1. Tentukan tampilan (tabel di atas).
      2. **Batas pakai dan log awal dalam satu transaksi:** kunci per tenant dan pengguna (`pg_advisory_xact_lock`), hitung baris `assistant_logs` pengguna itu dalam 10 menit terakhir (semua hasil); ≥ 20 → `429 RATE_LIMITED`; selain itu sisipkan baris `outcome = 'pending'`. Percobaan yang gagal tetap terhitung. Ini pelindung penyalahgunaan, bukan plafon biaya (PO-10 C).
      3. Tentukan cakupan; tampilan `hr`/`super` tanpa cakupan seluruh tenant → `403`.
-     4. Penolakan pasti (hanya tampilan `karyawan`, lihat di bawah) → jawaban tetap, `outcome = 'refused'`, tanpa panggilan model.
-     5. Susun fakta; samarkan nama di pertanyaan.
+     4. Penolakan pasti dengan pola kata (hanya tampilan `karyawan`, lihat di bawah) → jawaban tetap, `outcome = 'refused'`, tanpa panggilan model.
+     5. Samarkan nama di pertanyaan. Tampilan `karyawan`: bila hasilnya memuat `[[ORANG_LAIN]]`, atau pertanyaan memuat bagian nama rekan mana pun tanpa peduli huruf besar/kecil (kecuali kata umum dan bagian nama penanya, `namesColleague`), penolakan pasti yang sama (UAT 9-3, 22 Des). Lalu susun fakta.
      6. Panggil `ai.assistantReply`. Pemakaian token dicatat (juga saat gagal, dari `e.usage`), best effort seperti wawancara.
      7. Gagal → baris log menjadi `error`, galat `AiError` diteruskan: `503 AI_UNAVAILABLE`, atau `502 AI_BAD_OUTPUT` bila format tetap salah setelah satu kali coba ulang.
      8. Validasi halaman usulan model terhadap halaman fakta yang terisi, selain itu `null`. Ganti kode samaran dengan nama (juga pada teks penolakan dari model), lalu potong 1200 karakter.
@@ -161,7 +161,7 @@ assistantReply({ view, roleLabel, facts, pages: [{ key, label }], question })
 | Risiko | Mitigasi | Status |
 | --- | --- | --- |
 | Nama di teks bebas pertanyaan sampai ke model (ejaan lain, nama panggilan) | Nama lengkap dan nama depan pengguna tenant disamarkan; disimpan asli hanya di log terenkripsi | `[⏳ DITERIMA]` sisa risiko; masuk catatan DPIA PK-17 |
-| Kata biasa yang sama dengan nama depan berkapital ikut tersamar | Hanya nama depan ≥ 4 huruf berhuruf kapital | `[⏳ DITERIMA]` jawaban sedikit kurang tepat, tidak bocor |
+| Kata biasa yang sama dengan nama depan berkapital ikut tersamar | Hanya nama depan ≥ 3 huruf berhuruf kapital (di tampilan `karyawan` berakibat penolakan, bukan kebocoran) | `[⏳ DITERIMA]` jawaban sedikit kurang tepat, tidak bocor |
 | Prompt injection lewat judul course atau pertanyaan | Instruksi sistem statis, pembatas tidak bisa ditutup, model hanya melihat fakta dalam cakupan, jawaban teks polos | Dibangun |
 | Penyusun fakta `hr` menghitung seluruh tenant | Tampilan `hr`/`super` mensyaratkan `scope.all`, satu titik di `index.js` | Dibangun |
 | Nama anggota tim tertinggal di log dan ekspor atasan setelah akun anggota dihapus | Retensi log; ekspor hanya ke atasan itu sendiri | `[⏳ DITERIMA]`; dicatat untuk pemilik dokumen privasi |
