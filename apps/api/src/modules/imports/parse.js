@@ -3,6 +3,7 @@
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const { HttpError, badRequest } = require('../../core/errors');
+const { suggestMapping } = require('./mapping');
 
 const MAX_ROWS = 5000;
 
@@ -18,6 +19,12 @@ function cellValue(v) {
   if ('formula' in v || 'sharedFormula' in v) return null;
   return String(v);
 }
+
+// UAT 23 Des (I-1): sel berformat persen menyimpan pecahan (72% = 0,72). Tanpa ini Realisasi 72% terbaca 0,72 dan
+// dinilai meleset dari Target 100 tanpa pesan apa pun. Nilai dikembalikan sebagai teks "72%" (values.number membuang %),
+// supaya pratinjau juga menampilkan apa yang dilihat HR di Excel. "%" di dalam tanda kutip format hanyalah teks.
+const isPercentFormat = (fmt) => typeof fmt === 'string' && fmt.replace(/"[^"]*"/g, '').replace(/\\./g, '').includes('%');
+function percentText(n) { return `${Math.round(n * 100 * 1e9) / 1e9}%`; }
 
 /** Isi sel dianggap kosong bila null/undefined atau hanya spasi. */
 const isBlank = (v) => v === null || v === undefined || String(v).trim() === '';
@@ -107,13 +114,17 @@ async function loadWorkbook(buffer) {
   return wb;
 }
 
-/** Lembar -> [{ n: nomor baris, vals }] hanya untuk baris yang punya isi. Sel gabungan membawa nilai sel induknya. */
-function sheetRows(ws) {
+/**
+ * Lembar -> [{ n: nomor baris, vals }] hanya untuk baris yang punya isi. Sel gabungan membawa nilai sel induknya.
+ * percentAsText (I-1): hanya alur impor; Paket DACUM menulis ulang sel apa adanya, jadi tidak diubah.
+ */
+function sheetRows(ws, { percentAsText = false } = {}) {
   const out = filledRows();
   ws.eachRow((r, n) => { // tanpa includeEmpty: baris tanpa sel bernilai dilewati
     const vals = [];
     r.eachCell((cell, c) => { // tanpa includeEmpty: sel tanpa nilai dilewati
-      const v = cellValue(cell.value);
+      let v = cellValue(cell.value);
+      if (percentAsText && typeof v === 'number' && isPercentFormat(cell.numFmt)) v = percentText(v);
       if (c > MAX_COLS) { if (!isBlank(v)) throw tooWide(); return; }
       vals[c - 1] = v;
     });
@@ -127,7 +138,7 @@ async function parseXlsx(buffer) {
   // Lembar pertama yang bukan "Petunjuk" (template ELGOS punya lembar petunjuk)
   const ws = wb.worksheets.find((w) => !/^petunjuk/i.test(w.name)) || wb.worksheets[0];
   if (!ws) return [];
-  return sheetRows(ws);
+  return sheetRows(ws, { percentAsText: true });
 }
 
 function parseCsvFilled(content) {
@@ -136,8 +147,27 @@ function parseCsvFilled(content) {
   return out.rows;
 }
 
-/** buffer + nama file -> { headers, rows } (baris kosong dibuang). */
-async function parseUpload(buffer, filename) {
+/**
+ * UAT 23 Des (I-5): ekspor HRIS sering diawali baris judul laporan ("Laporan Data Karyawan", tanggal cetak). Baris
+ * judul kolom = baris (di antara ROW_SLACK+1 baris berisi pertama) yang paling banyak cocok dengan kolom jenis impor;
+ * seri = yang paling atas. Tanpa daftar kolom, atau bila tidak ada yang lebih cocok dari baris pertama, baris pertama.
+ */
+function headerIndex(grid, fields) {
+  if (!fields || !fields.length) return 0;
+  const score = (vals) => {
+    const hs = vals.filter((x) => !isBlank(x)).map((x) => String(x).trim());
+    return Object.values(suggestMapping(hs, fields)).filter(Boolean).length;
+  };
+  let best = 0; let bestScore = score(grid[0].vals);
+  for (let i = 1; i < Math.min(grid.length, ROW_SLACK + 1); i += 1) {
+    const sc = score(grid[i].vals);
+    if (sc > bestScore) { best = i; bestScore = sc; }
+  }
+  return bestScore >= 2 ? best : 0;
+}
+
+/** buffer + nama file -> { headers, rows } (baris kosong dibuang). fields (opsional) = kolom jenis impor untuk I-5. */
+async function parseUpload(buffer, filename, { fields } = {}) {
   if (!buffer || !buffer.length) throw badRequest('File kosong');
   const ext = String(filename || '').toLowerCase().split('.').pop();
   let grid; // [{ n: nomor baris di spreadsheet (1 = pertama), vals }] hanya baris berisi
@@ -145,12 +175,14 @@ async function parseUpload(buffer, filename) {
   else if (ext === 'csv' || ext === 'txt') grid = parseCsvFilled(buffer.toString('utf8'));
   else throw badRequest('Format file harus .xlsx atau .csv');
   if (!grid.length) throw badRequest('File tidak berisi data');
+  grid = grid.slice(headerIndex(grid, fields));
 
   // lebar tabel = isi paling kanan di seluruh lembar (kolom berisi tanpa judul jadi "Kolom N")
   const width = grid.reduce((w, r) => Math.max(w, r.vals.length), 0);
   const header = grid[0].vals;
   const headers = Array.from({ length: width }, (_, i) => (isBlank(header[i]) ? `Kolom ${i + 1}` : String(header[i]).trim()));
-  if (new Set(headers).size !== headers.length) throw badRequest('Judul kolom tidak boleh kembar');
+  const twins = [...new Set(headers.filter((h, i) => headers.indexOf(h) !== i))];
+  if (twins.length) throw badRequest(`Judul kolom kembar: ${twins.join(', ')}. Ubah atau hapus salah satu kolom, lalu unggah ulang.`);
   const rows = grid.slice(1).map(({ n, vals }) => {
     const obj = { __row: n };
     headers.forEach((h, c) => { obj[h] = vals[c] === undefined ? null : vals[c]; });

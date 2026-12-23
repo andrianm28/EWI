@@ -39,6 +39,11 @@ function values(valueType, rawTarget, rawActual, direction) {
     return { target: Math.round(t.getTime() / DAY), actual: Math.round(a.getTime() / DAY), direction: 'lower' };
   }
   const t = v.number(rawTarget); const a = v.number(rawActual);
+  // UAT 23 Des (I-7): angka bersatuan ("72 tiket") ditolak dengan menyebut nilainya, bukan pesan umum
+  const withUnit = (raw) => /^\s*-?[\d.,]+\s*\S/.test(v.text(raw)) && Number.isFinite(v.number(v.text(raw).match(/^\s*(-?[\d.,]+)/)[1]));
+  for (const [label, raw, n] of [['Target', rawTarget, t], ['Realisasi', rawActual, a]]) {
+    if (!Number.isFinite(n) && withUnit(raw)) return { error: `${label} "${v.text(raw)}" harus angka saja. Hapus satuannya (tulis di kolom Satuan bila perlu).` };
+  }
   if (!Number.isFinite(t) || !Number.isFinite(a)) return { error: 'Target dan Realisasi harus angka' };
   return { target: t, actual: a, direction };
 }
@@ -57,7 +62,7 @@ module.exports = {
     ...EMPLOYEE_FIELDS,
     { key: 'name', header: 'Nama OKR', required: true, matchKey: false, aliases: ['nama metrik', 'key result', 'kr', 'goal', 'goal name', 'nama goal', 'nama okr', 'objective', 'okr', 'metrik', 'nama kpi', 'indikator'], example: 'Tiket P2 selesai tepat waktu', help: 'Satu baris per OKR/goal per karyawan (mis. ekspor HappyFive).' },
     { key: 'target', header: 'Target', required: true, aliases: ['target value', 'nilai target', 'target nilai'], example: 90 },
-    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'current value', 'pencapaian', 'capaian', 'nilai akhir', 'hasil akhir', 'progress'], example: 72, help: 'Bila ekspor hanya memberi persen capaian (progress), isi Target 100 dan Tipe Nilai persen.' },
+    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'current value', 'current', 'actual value', 'achievement', 'pencapaian', 'capaian', 'nilai akhir', 'hasil akhir', 'progress'], example: 72, help: 'Bila ekspor hanya memberi persen capaian (progress), isi Target 100 dan Tipe Nilai persen.' },
     { key: 'period', header: 'Periode', aliases: ['period', 'quarter', 'kuartal', 'triwulan', 'cycle', 'siklus', 'bulan', 'q'], example: 'Q1 2026', help: 'Mis. Q1 2026 (disimpan 2026-Q1) atau 2026-11. Kuartal wajib bertahun. Kosong = memakai periode di layar impor.' },
     { key: 'metricType', header: 'Jenis Metrik', aliases: ['tipe metrik', 'metric type', 'jenis'], example: 'okr', help: 'Opsional: okr, kpi, atau sla. Kosong = okr (atau jenis aturan tersimpan untuk nama yang sama).' },
     { key: 'valueType', header: 'Tipe Nilai', aliases: ['tipe kpi', 'value type', 'satuan nilai'], example: 'angka', help: 'Opsional: angka (default), persen, rating, biner, atau tenggat.' },
