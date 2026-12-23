@@ -192,7 +192,8 @@ describe('Review egm: kasus tepi', () => {
     const perf = getKind('tna_performance');
     const c = () => ({ find: () => ({ id: 'u1' }) });
     expect(perf.validate({ employeeId: 'E1', name: 'SLA', target: 100, actual: '0,72' }, c(), { period: '2026-11' }).error)
-      .toBe('Realisasi 0,72 terlihat seperti pecahan dari Target 100. Bila maksudnya persen, tulis 72.');
+      .toBe('Realisasi 0,72 terlihat seperti pecahan dari Target 100. Bila maksudnya persen, tulis 72. Bila nilainya memang benar, isi kolom Tipe Nilai (mis. angka).');
+    expect(perf.validate({ employeeId: 'E1', name: 'SLA', target: 100, actual: 0.5, valueType: 'persen' }, c(), { period: '2026-11' }).value.actual).toBe(0.5);
     expect(perf.validate({ employeeId: 'E1', name: 'Error rate', target: 5, actual: 0.8, direction: 'lebih rendah lebih baik' }, c(), { period: '2026-11' }).value.isMet).toBe(true);
     expect(perf.validate({ employeeId: 'E1', name: 'T', target: 90, actual: '30/11/2026' }, c(), { period: '2026-11' }).error).toBe('Target dan Realisasi harus angka');
   });

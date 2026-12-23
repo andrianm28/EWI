@@ -104,7 +104,7 @@ module.exports = {
       } else if (current && !has('careerLevel') && current.jobRoleId === jr.id) careerLevelId = current.careerLevelId || null; // I-8
     } else if (!v.blank(row.careerLevel)) return { error: 'Jenjang butuh Job Role' };
     let department;
-    if (Object.prototype.hasOwnProperty.call(row, 'department')) {
+    if (has('department')) {
       department = v.text(row.department) || null;
       if (department && department.length > 255) return { error: 'Departemen maksimal 255 karakter' };
     }

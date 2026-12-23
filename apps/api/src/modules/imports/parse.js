@@ -116,15 +116,15 @@ async function loadWorkbook(buffer) {
 
 /**
  * Lembar -> [{ n: nomor baris, vals }] hanya untuk baris yang punya isi. Sel gabungan membawa nilai sel induknya.
- * percentAsText (I-1): hanya alur impor; Paket DACUM menulis ulang sel apa adanya, jadi tidak diubah.
+ * percentAsNumber (I-1): hanya alur impor; Paket DACUM menulis ulang sel apa adanya, jadi tidak diubah.
  */
-function sheetRows(ws, { percentAsText = false } = {}) {
+function sheetRows(ws, { percentAsNumber = false } = {}) {
   const out = filledRows();
   ws.eachRow((r, n) => { // tanpa includeEmpty: baris tanpa sel bernilai dilewati
     const vals = [];
     r.eachCell((cell, c) => { // tanpa includeEmpty: sel tanpa nilai dilewati
       let v = cellValue(cell.value);
-      if (percentAsText && typeof v === 'number' && isPercentFormat(cell.numFmt)) v = percentValue(v);
+      if (percentAsNumber && typeof v === 'number' && isPercentFormat(cell.numFmt)) v = percentValue(v);
       if (c > MAX_COLS) { if (!isBlank(v)) throw tooWide(); return; }
       vals[c - 1] = v;
     });
@@ -138,7 +138,7 @@ async function parseXlsx(buffer) {
   // Lembar pertama yang bukan "Petunjuk" (template ELGOS punya lembar petunjuk)
   const ws = wb.worksheets.find((w) => !/^petunjuk/i.test(w.name)) || wb.worksheets[0];
   if (!ws) return [];
-  return sheetRows(ws, { percentAsText: true });
+  return sheetRows(ws, { percentAsNumber: true });
 }
 
 function parseCsvFilled(content) {

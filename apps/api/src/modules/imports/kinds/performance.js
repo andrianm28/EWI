@@ -12,6 +12,9 @@ const METRIC_CHOICES = { okr: ['objective', 'key result', 'kr'], kpi: ['key perf
 const VALUE_TYPES = { angka: ['number', 'nilai', 'jumlah'], persen: ['persentase', 'percent', '%'], rating: ['skala', 'skor'], biner: ['ya/tidak', 'binary', 'boolean'], tenggat: ['deadline', 'tanggal', 'due date'] };
 const DIRECTION_CHOICES = { higher: ['lebih tinggi lebih baik', 'naik', 'tinggi', 'max', 'maksimal'], lower: ['lebih rendah lebih baik', 'turun', 'rendah', 'min', 'minimal'] };
 const DAY = 86400000;
+// I-9: Target sebesar ini dengan Realisasi pecahan (0 < x < 1) dianggap persen yang tertulis sebagai pecahan
+const FRACTION_TARGET_MIN = 50;
+const idNum = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 4 });
 
 /**
  * F4c: jenis untuk baris tanpa Jenis Metrik. Aturan tersimpan dan baris sebelumnya di berkas yang sama (fileRules)
@@ -25,7 +28,7 @@ function typeForBlank(ruleMaps, key) {
 }
 
 /** target/realisasi sesuai tipe nilai -> { target, actual, direction } atau { error }. */
-function values(valueType, rawTarget, rawActual, direction) {
+function values(valueType, rawTarget, rawActual, direction, typeGiven = false) {
   if (valueType === 'biner') {
     const t = v.blank(rawTarget) ? 1 : v.binary(rawTarget);
     const a = v.binary(rawActual);
@@ -45,8 +48,11 @@ function values(valueType, rawTarget, rawActual, direction) {
   }
   if (!Number.isFinite(t) || !Number.isFinite(a)) return { error: 'Target dan Realisasi harus angka' };
   // UAT 23 Des (I-9): Realisasi pecahan (0,72) terhadap Target besar hampir pasti persen yang tertulis sebagai pecahan
-  // (CSV atau sel tanpa format %). Ditolak, bukan dinilai meleset jauh tanpa pesan.
-  if (a > 0 && a < 1 && t >= 50) return { error: `Realisasi ${String(rawActual).trim()} terlihat seperti pecahan dari Target ${t}. Bila maksudnya persen, tulis ${Math.round(a * 1000) / 10}.` };
+  // (CSV atau sel tanpa format %). Ditolak, bukan dinilai meleset jauh tanpa pesan. Kolom Tipe Nilai yang diisi = HR
+  // sudah menyatakan jenis nilainya, jadi nilai kecil yang memang benar (mis. 0,5%) tetap bisa diimpor.
+  if (!typeGiven && a > 0 && a < 1 && t >= FRACTION_TARGET_MIN) {
+    return { error: `Realisasi ${idNum(a)} terlihat seperti pecahan dari Target ${idNum(t)}. Bila maksudnya persen, tulis ${idNum(Math.round(a * 1e6) / 1e4)}. Bila nilainya memang benar, isi kolom Tipe Nilai (mis. angka).` };
+  }
   return { target: t, actual: a, direction };
 }
 
@@ -123,7 +129,7 @@ module.exports = {
     if (inFile && (inFile.direction !== rule.direction || inFile.tolerance !== rule.tolerance)) {
       return { error: `Arah/Toleransi metrik "${name}" berbeda dengan baris sebelumnya di file` };
     }
-    const val = values(valueType, row.target, row.actual, rule.direction);
+    const val = values(valueType, row.target, row.actual, rule.direction, !v.blank(row.valueType));
     if (val.error) return { error: val.error };
     const u = ctx.find(row); if (!u) return { error: NOT_FOUND };
     // F5: periode kuartal dari kolom atau isian layar dinormalkan ke YYYY-Qn
