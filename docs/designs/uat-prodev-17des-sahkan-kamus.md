@@ -108,7 +108,9 @@ karyawan; tampilan atasan dan HR tidak berubah. Penolakan tetap pasti, tanpa pan
 
 1. Pertanyaan tentang tim atau peran lain tanpa nama (`othersTopic`): "Gap terbesar tim saya apa?", "siapa saja yang belum
    wawancara?", "rata-rata nilai semua karyawan", "Berapa nilai atasan saya?". Kecuali pertanyaan tentang data sendiri yang hanya
-   menyebut peran tanpa perbandingan ("apakah atasan saya sudah menyetujui rencana saya?" tetap dijawab).
+   menyebut peran tanpa perbandingan ("apakah atasan saya sudah menyetujui rencana saya?" tetap dijawab), dan pertanyaan yang tidak
+   menanyakan data (nilai, gap, status, hasil, ...), misalnya "Apa yang perlu saya diskusikan dengan atasan?" atau "Bagaimana jalur
+   menjadi manajer?". Bentuk milik ("atasanku", "timnya") ikut dikenali.
 2. Teks penolakan yang lebih jelas:
    - atasan sendiri (disebut nama atau sebutan "atasan/supervisor/manajer"): "Saya tidak bisa menampilkan data atasan Anda. Di sini
      saya hanya menjawab tentang data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk hal tentang atasan, tanyakan
@@ -118,7 +120,8 @@ karyawan; tampilan atasan dan HR tidak berubah. Penolakan tetap pasti, tanpa pan
    - rekan yang disebut nama: teks lama tetap.
 3. Nama yang juga kata biasa (`NAME_WORDS`: Indah, Fajar, Bintang, Cahaya, Intan, Sari, Putri, Budi, dll.) hanya dihitung sebagai
    nama bila berhuruf kapital dan bukan kata pertama kalimat. "rencana saya indah" dan "Fajar menyingsing, ..." tidak ditolak;
-   "Berapa nilai Indah?" tetap ditolak. Nama depan yang termasuk kata biasa juga tidak disamarkan di awal kalimat.
+   "Berapa nilai Indah?" tetap ditolak. Nama depan, atau nama satu kata, yang termasuk kata biasa juga tidak disamarkan di awal
+   kalimat (sesudah . ! ?, awal baris, titik dua, kurung, atau tanda kutip).
 
 Belum bisa dicek: daftar nama tenant pilot (data karyawan pilot belum diberikan HR). Setelah impor data pilot, cocokkan nama dengan
 `NAME_WORDS` dan `COMMON_WORDS` di `apps/api/src/modules/assistant/views.js`.

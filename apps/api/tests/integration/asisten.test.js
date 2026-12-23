@@ -259,6 +259,8 @@ run('B17 Asisten ELGOS (Postgres)', () => {
       expect(r5.body.data.outcome).toBe('refused');
       expect(r5.body.data.answer).toContain('data atasan Anda');
     }
+    const lain = await ask(app(ai5), 'ani', 'siapa saja yang belum wawancara?');
+    expect(lain.body.data.answer).toBe('Saya tidak bisa menampilkan data tim atau karyawan lain. Di sini saya hanya menjawab tentang data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk data tim, tanyakan kepada atasan atau HR.');
     expect(ai5.calls).toHaveLength(0);
     const ai6 = recorder();
     await ask(app(ai6), 'ani', 'apakah atasan saya sudah menyetujui rencana saya?');

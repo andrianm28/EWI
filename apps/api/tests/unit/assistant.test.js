@@ -207,6 +207,12 @@ describe('othersTopic (tampilan karyawan, review PR 90)', () => {
     expect(othersTopic('Apa rencana belajar saya?')).toBe(null);
     expect(othersTopic('apakah atasan saya sudah menyetujui rencana saya?')).toBe(null);
     expect(othersTopic('kapan wawancara saya dengan tim HR?')).toBe(null);
+    for (const q of ['Apa yang perlu saya diskusikan dengan atasan?', 'Bagaimana jalur menjadi manajer?', 'Siapa yang menyetujui rencana belajar?',
+      'Bagaimana pindah ke divisi lain?', 'Apakah semua orang wajib ikut pelatihan?']) expect(othersTopic(q)).toBe(null);
+  });
+  it('bentuk milik (atasanku, timnya) tetap dikenali', () => {
+    expect(othersTopic('berapa nilai atasanku?')).toBe('atasan');
+    expect(othersTopic('gap timku apa?')).toBe('tim');
   });
 });
 
@@ -219,5 +225,8 @@ describe('nama yang juga kata biasa (Indah, Fajar)', () => {
     expect(namesColleague('berapa nilai permata?', people, 'me')).toBe(true);
     expect(maskNames('Indah sekali. Fajar tiba.', people)).toBe('Indah sekali. Fajar tiba.');
     expect(maskNames('Berapa nilai Indah?', people)).toBe('Berapa nilai [[ORANG_LAIN]]?');
+    expect(maskNames('rencana saya indah', [{ id: 'x', name: 'Indah' }])).toBe('rencana saya indah');
+    expect(maskNames('Berapa nilai Indah?', [{ id: 'x', name: 'Indah' }])).toBe('Berapa nilai [[ORANG_LAIN]]?');
+    expect(maskNames('Catatan:\nIndah sekali', people)).toBe('Catatan:\nIndah sekali');
   });
 });
