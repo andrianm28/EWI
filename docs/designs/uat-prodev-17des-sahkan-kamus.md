@@ -100,3 +100,25 @@ bagian nama penanya sendiri (rekan senama tidak membuat pertanyaan tentang diri 
 kata tanya dan kata kerja sehari-hari seperti "luar", "jam", "kerja", "baru", serta nama organisasi dan label akun uji seperti "elitery",
 "uji", "admin"). Sisa risiko: nama panggilan dan ejaan lain tidak tertangkap; rekan yang namanya sama dengan kata umum di luar daftar
 membuat pertanyaan berisi kata itu ditolak (penolakan, bukan kebocoran). Tampilan atasan dan HR tidak berubah.
+
+## 8. Tambahan 23 Des: tindak lanjut review Andrian di PR 90 (sebelum pilot 28 Des)
+
+Review Andrian (22 Des, head e379928) menyetujui PR untuk staging dengan tiga tindak lanjut. Semuanya hanya untuk tampilan
+karyawan; tampilan atasan dan HR tidak berubah. Penolakan tetap pasti, tanpa panggilan model, `outcome = 'refused'`.
+
+1. Pertanyaan tentang tim atau peran lain tanpa nama (`othersTopic`): "Gap terbesar tim saya apa?", "siapa saja yang belum
+   wawancara?", "rata-rata nilai semua karyawan", "Berapa nilai atasan saya?". Kecuali pertanyaan tentang data sendiri yang hanya
+   menyebut peran tanpa perbandingan ("apakah atasan saya sudah menyetujui rencana saya?" tetap dijawab).
+2. Teks penolakan yang lebih jelas:
+   - atasan sendiri (disebut nama atau sebutan "atasan/supervisor/manajer"): "Saya tidak bisa menampilkan data atasan Anda. Di sini
+     saya hanya menjawab tentang data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk hal tentang atasan, tanyakan
+     langsung kepadanya."
+   - tim atau karyawan lain tanpa nama: "Saya tidak bisa menampilkan data tim atau karyawan lain. Di sini saya hanya menjawab tentang
+     data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk data tim, tanyakan kepada atasan atau HR."
+   - rekan yang disebut nama: teks lama tetap.
+3. Nama yang juga kata biasa (`NAME_WORDS`: Indah, Fajar, Bintang, Cahaya, Intan, Sari, Putri, Budi, dll.) hanya dihitung sebagai
+   nama bila berhuruf kapital dan bukan kata pertama kalimat. "rencana saya indah" dan "Fajar menyingsing, ..." tidak ditolak;
+   "Berapa nilai Indah?" tetap ditolak. Nama depan yang termasuk kata biasa juga tidak disamarkan di awal kalimat.
+
+Belum bisa dicek: daftar nama tenant pilot (data karyawan pilot belum diberikan HR). Setelah impor data pilot, cocokkan nama dengan
+`NAME_WORDS` dan `COMMON_WORDS` di `apps/api/src/modules/assistant/views.js`.

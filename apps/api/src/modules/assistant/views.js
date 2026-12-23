@@ -76,6 +76,15 @@ function restoreNames(text, aliases) {
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const termRe = (term, flags) => new RegExp(`(^|[^\\p{L}])(${escapeRe(term)})(?![\\p{L}])`, flags);
 
+// Nama yang juga kata biasa ("indah", "fajar"): hanya dianggap nama bila berhuruf kapital dan bukan kata pertama kalimat.
+const NAME_WORDS = new Set(`
+indah fajar bintang cahaya intan mutiara embun bunga melati mawar surya bayu angin pelangi harapan setia rahmat rezeki rizki
+berkah kurnia wahyu budi agung putri putra ayu sari lestari sejati damai bahagia cinta sehat tegar gagah teguh bijak sabar
+`.split(/\s+/).filter(Boolean));
+
+// Posisi idx di awal teks atau awal kalimat (sesudah . ! ?).
+const atSentenceStart = (text, idx) => /(^|[.!?])\s*$/u.test(text.slice(0, idx));
+
 /**
  * Samarkan nama orang di teks pertanyaan sebelum dikirim ke model. people = pengguna tenant ({ id, name }).
  * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 3 huruf, mis. "Aji"; UAT 9-3) diganti dengan
@@ -89,11 +98,18 @@ function maskNames(text, people, aliasFor = () => null) {
     if (name.length < 3) continue;
     terms.push({ re: termRe(name, 'giu'), p, len: name.length });
     const first = name.split(/\s+/)[0];
-    if (first !== name && first.length >= 3 && /^\p{Lu}/u.test(first)) terms.push({ re: termRe(first, 'gu'), p, len: first.length });
+    if (first !== name && first.length >= 3 && /^\p{Lu}/u.test(first)) {
+      const lower = first.toLocaleLowerCase('id');
+      // Nama depan yang juga kata biasa ("Indah sekali", "Ada") tidak disamarkan di awal kalimat.
+      terms.push({ re: termRe(first, 'gu'), p, len: first.length, wordLike: NAME_WORDS.has(lower) || COMMON_WORDS.has(lower) });
+    }
   }
   terms.sort((a, b) => b.len - a.len);
   let out = String(text);
-  for (const t of terms) out = out.replace(t.re, (m, pre) => `${pre}${aliasFor(t.p) || OTHER_PERSON}`);
+  for (const t of terms) {
+    out = out.replace(t.re, (m, pre, term, offset, whole) => (t.wordLike && atSentenceStart(whole, offset + pre.length)
+      ? m : `${pre}${aliasFor(t.p) || OTHER_PERSON}`));
+  }
   return out;
 }
 
@@ -108,19 +124,41 @@ user pengguna learner supervisor manager staff leader role platform super mandir
 const nameParts = (name) => String(name || '').toLocaleLowerCase('id').split(/[^\p{L}]+/u).filter((w) => w.length >= 3);
 
 /**
- * UAT 9-3: apakah pertanyaan (tampilan karyawan) menyebut rekan, termasuk huruf kecil atau nama belakang saja.
- * Bagian nama rekan dicocokkan sebagai kata utuh tanpa peduli huruf besar/kecil, kecuali kata umum dan bagian nama penanya sendiri.
+ * UAT 9-3: rekan yang disebut di pertanyaan (tampilan karyawan), termasuk huruf kecil atau nama belakang saja.
+ * Bagian nama rekan dicocokkan sebagai kata utuh tanpa peduli huruf besar/kecil, kecuali kata umum, bagian nama penanya sendiri,
+ * dan nama yang juga kata biasa (NAME_WORDS) yang hanya dihitung bila berkapital dan bukan kata pertama kalimat.
+ * Mengembalikan orang yang disebut.
  */
-function namesColleague(text, people, selfId) {
-  // Kata dengan akhiran -nya/-lah/-kah ("robbynya") juga dicocokkan dalam bentuk dasarnya.
-  const words = new Set(String(text || '').toLocaleLowerCase('id').split(/[^\p{L}]+/u)
-    .flatMap((w) => [w, w.replace(/(nya|lah|kah)$/u, '')]));
+function colleaguesNamed(text, people, selfId) {
+  const src = String(text || '');
+  const tokens = [...src.matchAll(/\p{L}+/gu)].map((m) => {
+    const lower = m[0].toLocaleLowerCase('id');
+    // Kata dengan akhiran -nya/-lah/-kah ("robbynya") juga dicocokkan dalam bentuk dasarnya.
+    return { forms: [lower, lower.replace(/(nya|lah|kah)$/u, '')], capital: /^\p{Lu}/u.test(m[0]), start: atSentenceStart(src, m.index) };
+  });
   const self = new Set(nameParts((people || []).find((p) => p.id === selfId)?.name));
-  for (const p of people || []) {
-    if (p.id === selfId) continue;
-    if (nameParts(p.name).some((w) => !COMMON_WORDS.has(w) && !self.has(w) && words.has(w))) return true;
-  }
-  return false;
+  const hit = (w) => tokens.some((t) => t.forms.includes(w) && (!NAME_WORDS.has(w) || (t.capital && !t.start)));
+  return (people || []).filter((p) => p.id !== selfId
+    && nameParts(p.name).some((w) => !COMMON_WORDS.has(w) && !self.has(w) && hit(w)));
 }
 
-module.exports = { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, namesColleague, ROLE_VIEWS, VIEW_LABEL, OTHER_PERSON };
+const namesColleague = (text, people, selfId) => colleaguesNamed(text, people, selfId).length > 0;
+
+// Review PR 90: pertanyaan karyawan tentang tim atau peran lain tanpa menyebut nama.
+const SUPERVISOR = /\b(atasan|supervisor|spv|manajer|manager|pimpinan|bos)\b/i;
+const TEAM = /\b(tim|regu|divisi|departemen|unit|kelompok)\s+(saya|kami|kita|ini|itu|lain)\b|\banggota\s+tim\b|\b(seluruh|semua)\s+(tim|karyawan|pegawai|peserta|orang)\b|\bkaryawan\s+lain\b|\bbawahan\b|\bsiapa\s+(saja\s+)?yang\b|\b(rata-rata|peringkat|ranking)\b/i;
+// Pertanyaan tentang data sendiri ("rencana saya") yang hanya menyebut peran, tanpa perbandingan, tetap dijawab.
+const SELF_DATA = /\b(rencana|nilai|skor|gap|kompetensi|wawancara|undangan|kinerja|target|hasil|pelatihan|course|modul|promosi|tugas|jadwal)(\s+belajar)?\s+saya\b/i;
+const COMPARE = /\b(dibanding(kan)?|bandingkan|banding|lebih\s+(tinggi|rendah|baik|buruk)|tertinggi|terendah|terbesar|terkecil)\b/i;
+
+/** 'atasan' | 'tim' | null untuk pertanyaan tampilan karyawan. */
+function othersTopic(question) {
+  const q = String(question || '');
+  const supervisor = SUPERVISOR.test(q);
+  const team = TEAM.test(q);
+  if (!supervisor && !team) return null;
+  if (SELF_DATA.test(q) && !COMPARE.test(q)) return null;
+  return supervisor ? 'atasan' : 'tim';
+}
+
+module.exports = { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, namesColleague, colleaguesNamed, othersTopic, ROLE_VIEWS, VIEW_LABEL, OTHER_PERSON };
