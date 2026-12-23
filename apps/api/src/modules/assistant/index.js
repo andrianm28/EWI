@@ -10,7 +10,7 @@ const { scopeFor } = require('../../core/rbac/scope');
 const { badRequest, HttpError } = require('../../core/errors');
 const { estimateCost } = require('../../ai');
 const { MAX_ASSISTANT_ANSWER } = require('../../ai/prompts');
-const { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames } = require('./views');
+const { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, colleaguesNamed, othersTopic } = require('./views');
 const { activeBuilders, buildFacts } = require('./facts');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -19,6 +19,9 @@ const RATE_LIMIT = 20;
 const RATE_WINDOW_MINUTES = 10;
 const MAX_QUESTION = 500;
 const REFUSAL = 'Saya tidak bisa menampilkan data pribadi orang lain. Saya hanya menjawab hal yang terkait akun Anda.';
+// Review PR 90: teks penolakan yang menjelaskan alasan dan arah, untuk atasan sendiri serta tim/peran lain (tampilan karyawan).
+const REFUSAL_SUPERVISOR = 'Saya tidak bisa menampilkan data atasan Anda. Di sini saya hanya menjawab tentang data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk hal tentang atasan, tanyakan langsung kepadanya.';
+const REFUSAL_TEAM = 'Saya tidak bisa menampilkan data tim atau karyawan lain. Di sini saya hanya menjawab tentang data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk data tim, tanyakan kepada atasan atau HR.';
 
 // Saran dari mockup (SUG); tampil hanya bila fakta topiknya aktif
 const SUGGESTIONS = Object.freeze({
@@ -95,18 +98,37 @@ function assistantRouter({ stores, flags, entitlements, settings, audit, ai, aiC
       const aliases = createAliases();
       const { scope, team } = await scopeOf(req, v.view);
       let result;
-      if (v.view === 'karyawan' && mentionsOthers(question)) {
-        result = { answer: REFUSAL, page: null, outcome: 'refused', factKeys: [], userIds: [] };
+      // Nama orang di teks pertanyaan diganti kode (anggota tim), "(penanya)" (dirinya), atau [[ORANG_LAIN]] sebelum ke model.
+      const teamIds = new Set(team.map((m) => m.id));
+      const keywordRefusal = v.view === 'karyawan' && mentionsOthers(question);
+      // Penanya ditaruh paling depan, supaya nama depan yang sama dengan rekan disamarkan sebagai "(penanya)".
+      const people = keywordRefusal ? [] : (await stores.people.list(req.tenantId, { all: true }))
+        .sort((a, b) => (b.id === req.user.id) - (a.id === req.user.id));
+      const maskedOthers = new Set();
+      const maskedQuestion = keywordRefusal ? null : maskNames(question, people, (p) => {
+        if (p.id === req.user.id) return SELF_ALIAS;
+        if (teamIds.has(p.id)) return aliases.alias(p);
+        maskedOthers.add(p.id);
+        return null;
+      });
+      // UAT 9-3 + review PR 90: karyawan yang menyebut rekan (kata kunci, nama dalam bentuk apa pun), atasannya, atau tim/peran lain
+      // ditolak pasti tanpa memanggil model, supaya model tidak menjawab dengan fakta penanya seolah-olah itu data orang lain.
+      const karyawanRefusal = () => {
+        if (keywordRefusal) return REFUSAL;
+        const named = new Set([...maskedOthers, ...colleaguesNamed(question, people, req.user.id).map((p) => p.id)]);
+        const supervisorId = people.find((p) => p.id === req.user.id)?.supervisorId;
+        if (supervisorId && named.has(supervisorId)) return REFUSAL_SUPERVISOR;
+        if (named.size) return REFUSAL;
+        const topic = othersTopic(question);
+        if (topic === 'atasan') return REFUSAL_SUPERVISOR;
+        return topic === 'tim' ? REFUSAL_TEAM : null;
+      };
+      const refusal = v.view === 'karyawan' ? karyawanRefusal() : null;
+      if (refusal) {
+        result = { answer: refusal, page: null, outcome: 'refused', factKeys: [], userIds: [] };
       } else {
         const active = await builders(req, v.view);
         const conf = await settings.get(req.tenantId);
-        // Nama orang di teks pertanyaan diganti kode (anggota tim), "(penanya)" (dirinya), atau [[ORANG_LAIN]] sebelum ke model.
-        const teamIds = new Set(team.map((m) => m.id));
-        const people = await stores.people.list(req.tenantId, { all: true });
-        const maskedQuestion = maskNames(question, people, (p) => {
-          if (p.id === req.user.id) return SELF_ALIAS;
-          return teamIds.has(p.id) ? aliases.alias(p) : null;
-        });
         const { facts, factKeys, pages } = await buildFacts(active, {
           stores, flags, settings, tenantId: req.tenantId, user: req.user, scope, conf, team, alias: aliases.alias,
         });
