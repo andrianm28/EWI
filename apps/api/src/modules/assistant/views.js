@@ -78,7 +78,7 @@ const termRe = (term, flags) => new RegExp(`(^|[^\\p{L}])(${escapeRe(term)})(?![
 
 /**
  * Samarkan nama orang di teks pertanyaan sebelum dikirim ke model. people = pengguna tenant ({ id, name }).
- * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 4 huruf) diganti dengan
+ * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 3 huruf, mis. "Aji"; UAT 9-3) diganti dengan
  * aliasFor(person) bila ada (anggota tim pada tampilan atasan), selain itu [[ORANG_LAIN]].
  * Sisa risiko: ejaan lain dan nama panggilan tidak tersamarkan (spek bagian Risiko).
  */
@@ -89,7 +89,7 @@ function maskNames(text, people, aliasFor = () => null) {
     if (name.length < 3) continue;
     terms.push({ re: termRe(name, 'giu'), p, len: name.length });
     const first = name.split(/\s+/)[0];
-    if (first !== name && first.length >= 4 && /^\p{Lu}/u.test(first)) terms.push({ re: termRe(first, 'gu'), p, len: first.length });
+    if (first !== name && first.length >= 3 && /^\p{Lu}/u.test(first)) terms.push({ re: termRe(first, 'gu'), p, len: first.length });
   }
   terms.sort((a, b) => b.len - a.len);
   let out = String(text);
@@ -97,4 +97,30 @@ function maskNames(text, people, aliasFor = () => null) {
   return out;
 }
 
-module.exports = { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, ROLE_VIEWS, VIEW_LABEL, OTHER_PERSON };
+// Kata umum (pertanyaan kerja sehari-hari, nama organisasi, label akun uji) yang juga bisa menjadi bagian nama orang.
+// Bagian nama yang sama dengan kata ini tidak dipakai untuk deteksi, supaya pertanyaan biasa tidak salah ditolak.
+const COMMON_WORDS = new Set(`
+ada adalah agar akan aku anda apa apakah atas atau bagai bagaimana baik bantu baru banyak bawah beberapa belum benar berapa besar betul bila bisa boleh buat bukan bulan cara cepat dalam dan dapat dari dengan depan dia diri dua empat engkau gap hal hanya harapan hari harus hasil ini itu jadi jalan jam jaya juga jumlah kalau kami kamu kapan kasih kata ke kecil kenapa kerja ketika kini kita kpi kurang lagi lain lama lambat lanjut lebih lewat luar lulus maju mana masa masih mau maupun melalui memang mereka minggu mulai mulia murni naik nanti nilai nol okr oleh orang pada paling para pagi pekan perlu pernah pertama program pula pun putih raya rencana sama sampai sangat saat saja salah sana satu saya sedang sejak sekarang selalu selesai semua sendiri senior junior seperti setelah setiap sini sla soal suci sudah supaya tahun tahu tanpa tapi target tempat tentang terus tetap tidak tiga tim tinggi tolong untuk utama waktu yang
+admin akun atasan karyawan hr pimpinan uji contoh demo test tester elite elitery academy eliteacademy elgos service delivery layanan
+user pengguna learner supervisor manager staff leader role platform super mandiri muda madya pratama prima bagus sukses
+`.split(/\s+/).filter(Boolean));
+
+const nameParts = (name) => String(name || '').toLocaleLowerCase('id').split(/[^\p{L}]+/u).filter((w) => w.length >= 3);
+
+/**
+ * UAT 9-3: apakah pertanyaan (tampilan karyawan) menyebut rekan, termasuk huruf kecil atau nama belakang saja.
+ * Bagian nama rekan dicocokkan sebagai kata utuh tanpa peduli huruf besar/kecil, kecuali kata umum dan bagian nama penanya sendiri.
+ */
+function namesColleague(text, people, selfId) {
+  // Kata dengan akhiran -nya/-lah/-kah ("robbynya") juga dicocokkan dalam bentuk dasarnya.
+  const words = new Set(String(text || '').toLocaleLowerCase('id').split(/[^\p{L}]+/u)
+    .flatMap((w) => [w, w.replace(/(nya|lah|kah)$/u, '')]));
+  const self = new Set(nameParts((people || []).find((p) => p.id === selfId)?.name));
+  for (const p of people || []) {
+    if (p.id === selfId) continue;
+    if (nameParts(p.name).some((w) => !COMMON_WORDS.has(w) && !self.has(w) && words.has(w))) return true;
+  }
+  return false;
+}
+
+module.exports = { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, namesColleague, ROLE_VIEWS, VIEW_LABEL, OTHER_PERSON };

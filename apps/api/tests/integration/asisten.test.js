@@ -232,9 +232,22 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     const [a] = await sql(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'assistant.answer' ORDER BY id DESC LIMIT 1`, { t: tenant.id });
     expect(a.meta.employeeIds.sort()).toEqual([u.ani, u.beni].sort());
 
+    // UAT 9-3: karyawan yang menyebut rekan ditolak pasti, tanpa panggilan model
     const ai2 = recorder();
-    await ask(app(ai2), 'ani', 'apa rencana Dodi Luar?');
-    expect(ai2.calls[0].question).toBe('apa rencana [[ORANG_LAIN]]?');
+    for (const q of ['apa rencana Dodi Luar?', 'Berapa nilai kinerja Dodi?', 'berapa nilai kinerja dodi?', 'bagaimana kinerja saputra?']) {
+      const r2 = await ask(app(ai2), 'ani', q);
+      expect(r2.body.data).toMatchObject({ outcome: 'refused', action: null });
+      expect(r2.body.data.answer).toContain('data pribadi orang lain');
+    }
+    expect(ai2.calls).toHaveLength(0);
+    const [named] = await sql("SELECT outcome FROM assistant_logs WHERE user_id = :id ORDER BY created_at DESC LIMIT 1", { id: u.ani });
+    expect(named.outcome).toBe('refused');
+
+    // kata umum yang juga bagian nama rekan ("luar" dari Dodi Luar) tidak membuat pertanyaan ditolak
+    const ai4 = recorder();
+    const r4 = await ask(app(ai4), 'ani', 'apa rencana saya di luar jam kerja?');
+    expect(r4.body.data.outcome).not.toBe('refused');
+    expect(ai4.calls).toHaveLength(1);
 
     // nama penanya sendiri bukan "orang lain"
     const ai3 = recorder();
