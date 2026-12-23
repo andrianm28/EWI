@@ -36,8 +36,6 @@ export const MENU: MenuItem[] = [
   { key: 'dna', label: 'Developmental Needs', icon: 'account_tree', views: ['hr', 'atasan'], group: 'lna', submodule: 'dna' },
   { key: 'tna', label: 'Training Needs', icon: 'fact_check', views: ['hr', 'atasan'], group: 'lna', submodule: 'tna' },
   { key: 'ina', label: 'Improvement Needs', icon: 'build_circle', views: ['hr', 'atasan'], group: 'lna', submodule: 'ina' },
-  { key: 'lib', label: 'Library', icon: 'local_library', views: ['hr'], group: 'li', flag: 'module.li' },
-  { key: 'prog', label: 'Program & Course', icon: 'collections_bookmark', views: ['hr'], group: 'li', flag: 'module.li' },
   { key: 'req', label: 'Permintaan & pengembangan', icon: 'inventory_2', views: ['hr'], group: 'li', flag: 'module.li' },
   { key: 'ld', label: 'Learning Delivery', icon: 'school', views: ['hr'], flag: 'module.ld' },
   { key: 'lim', label: 'Learning Impact Measurement', icon: 'monitoring', views: ['hr', 'atasan'], flag: 'module.lim' },
@@ -58,6 +56,9 @@ export const MENU: MenuItem[] = [
   { key: 'tna', label: 'Training Needs', icon: 'fact_check', views: ['karyawan', 'admin', 'super'], submodule: 'tna', transitional: true },
   { key: 'users', label: 'Pengguna & peran', icon: 'group', views: ['admin'] },
   { key: 'jobs', label: 'Jabatan & kamus kompetensi', icon: 'badge', views: ['admin'] },
+  // MoM UAT final (b): menu HR hanya dashboard dan aksi; pengelolaan Library dan Program & Course di Admin Organisasi
+  { key: 'lib', label: 'Library', icon: 'local_library', views: ['admin'], flag: 'module.li' },
+  { key: 'prog', label: 'Program & Course', icon: 'collections_bookmark', views: ['admin'], flag: 'module.li' },
   { key: 'cfg', label: 'Impor data & integrasi', icon: 'upload_file', views: ['admin'] },
   { key: 'tenants', label: 'Organisasi', icon: 'apartment', views: ['super'] },
   { key: 'platform', label: 'Konfigurasi platform', icon: 'tune', views: ['super'] },

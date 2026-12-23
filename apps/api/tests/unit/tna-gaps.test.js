@@ -4,7 +4,7 @@ const {
   visibility, classify, summarize, evidenceFor, HYPOTHESES, isOpen,
 } = require('../../src/modules/tna/gaps');
 const {
-  parseDueDate, validateAssignment, eligibleEmployees, planAssignments,
+  parseDueDate, validateAssignment, eligibleEmployees, planAssignments, MAX_INTERVIEW_RUNS_PER_GAP,
 } = require('../../src/modules/tna/assignment');
 
 const C1 = '11111111-1111-4111-8111-111111111111';
@@ -305,5 +305,18 @@ describe('penugasan wawancara (R10, R11)', () => {
     });
     expect(plan.assign).toEqual([{ userId: 'b', replaceSessionIds: ['s2'] }, { userId: 'd', replaceSessionIds: [] }]);
     expect(plan.skipped).toEqual([{ employeeId: 'a', reason: 'open_session' }, { employeeId: 'c', reason: 'in_progress' }]);
+  });
+
+  it('batas wawancara per gap: 3 run sudah dipakai dilewati alasan limit, di bawah batas tetap ditugaskan', () => {
+    expect(MAX_INTERVIEW_RUNS_PER_GAP).toBe(3);
+    const plan = planAssignments({
+      eligible: [{ userId: 'a' }, { userId: 'b' }, { userId: 'c' }, { userId: 'd' }],
+      existing: [{ id: 's1', intervieweeId: 'd', status: 'in_progress', inviteExpiresAt: '2026-11-19T00:00:00Z' }],
+      used: new Map([['a', 2], ['b', 3], ['c', 4], ['d', 3]]),
+      limit: 3,
+    });
+    expect(plan.assign.map((x) => x.userId)).toEqual(['a']);
+    // Sesi yang masih berjalan dilaporkan sebagai sesi berjalan, bukan batas
+    expect(plan.skipped).toEqual([{ employeeId: 'b', reason: 'limit' }, { employeeId: 'c', reason: 'limit' }, { employeeId: 'd', reason: 'in_progress' }]);
   });
 });

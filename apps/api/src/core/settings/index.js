@@ -94,6 +94,14 @@ function deliveryFor(conf, catalogSource) {
   return conf.lms.delivery === 'elitementor' ? em : lms;
 }
 
+/**
+ * PK-U1: sumber course yang boleh dipasang ke rencana dari pilihan HR atau lewat modul Library. Penugasan EliteMentor
+ * menolak course bukan EliteMentor (409 COURSE_NOT_IN_TARGET), jadi tenant yang belajar di EliteMentor hanya ditawari itu.
+ */
+function allowedSources(conf) {
+  return conf.lms.delivery === 'elitementor' ? ['elitementor'] : [...conf.lms.targets];
+}
+
 /** store: { getTenantSettings(tenantId) -> Promise<object> } */
 function createSettingsService(store) {
   return {
@@ -104,4 +112,4 @@ function createSettingsService(store) {
   };
 }
 
-module.exports = { DEFAULTS, INTERVIEW_SCOPES, DELIVERIES, merge, normalize, deliveryFor, createSettingsService };
+module.exports = { DEFAULTS, INTERVIEW_SCOPES, DELIVERIES, merge, normalize, deliveryFor, allowedSources, createSettingsService };

@@ -43,10 +43,11 @@ describe('menu per tampilan (mockup fungsi N)', () => {
   const keys = (view, opts = full) => buildMenu(view, opts).map((m) => m.key || `[${m.group}]`);
 
   it('urutan dan kunci layar sama dengan mockup', () => {
-    expect(keys('hr')).toEqual(['dash', '[lna]', 'cc', 'dna', 'tna', 'ina', '[li]', 'lib', 'prog', 'req', 'ld', 'lim', 'cp']);
+    // MoM UAT final (b): Library dan Program & Course pindah ke menu Admin Organisasi
+    expect(keys('hr')).toEqual(['dash', '[lna]', 'cc', 'dna', 'tna', 'ina', '[li]', 'req', 'ld', 'lim', 'cp']);
     expect(keys('atasan')).toEqual(['dash', '[lna]', 'aiv', 'dna', 'tna', 'ina', 'lim', 'cp']);
     expect(keys('karyawan')).toEqual(['my', 'aiv', 'iv', 'li']);
-    expect(keys('admin')).toEqual(['users', 'jobs', 'cfg']);
+    expect(keys('admin')).toEqual(['users', 'jobs', 'lib', 'prog', 'cfg']);
     expect(keys('super')).toEqual(['tenants', 'platform']);
     expect(buildMenu('hr', full)[0]).toEqual({ key: 'dash', label: 'Dashboard utama', icon: 'dashboard', level: 0, group: null, enabled: true });
     expect(buildMenu('atasan', full)[0].label).toBe('Dashboard tim');
@@ -59,8 +60,10 @@ describe('menu per tampilan (mockup fungsi N)', () => {
     expect(on('hr', { flags: {}, submodules: [] })).toEqual(['dash']);
     expect(on('hr', { flags: { 'module.tna': true }, submodules: ['tna'] })).toEqual(['dash', '[lna]', 'tna']);
     expect(on('hr', { flags: { 'module.tna': true }, submodules: [] })).toEqual(['dash']); // flag tanpa entitlement
-    expect(on('hr', full)).not.toContain('lib'); // module.li belum terdaftar
-    expect(on('hr', { ...full, flags: { ...all, 'module.li': true } })).toContain('lib');
+    expect(on('hr', full)).not.toContain('req'); // module.li belum terdaftar
+    expect(on('hr', { ...full, flags: { ...all, 'module.li': true } })).toContain('req');
+    expect(on('admin', full)).toEqual(['users', 'jobs', 'cfg']);
+    expect(on('admin', { ...full, flags: { 'module.li': true } })).toEqual(['users', 'jobs', 'lib', 'prog', 'cfg']);
     expect(on('karyawan', { flags: { 'module.tna': true }, submodules: ['tna'] })).toEqual(['my', 'iv', 'li']);
     // B12: butir Super Admin mengikuti platform.console
     expect(on('super', full)).toEqual([]);

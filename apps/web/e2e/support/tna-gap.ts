@@ -74,6 +74,8 @@ export interface OpsiPapanGap {
   assign?: ResponsApi
   /** Ganti respons POST /tna/assignments/:id/cancel. */
   cancel?: ResponsApi
+  /** Ganti respons GET /tna/gaps/detail (bawaan DETAIL_GAP). */
+  detail?: ResponsApi
   /** Jumlah temuan AI menunggu review di GET /tna/dashboard (bawaan tidak ada). */
   reviewPending?: number
 }
@@ -92,7 +94,7 @@ export function papanGapTna(o: OpsiPapanGap): { penangan: Penangan; terkirim: Te
     if (cocok(req, 'GET /tna/gaps/summary')) return data(SUMMARY)
     if (cocok(req, 'GET /tna/gaps/competencies')) return data({ rows: [COMP], unapprovedCompetencies: 2 })
     if (cocok(req, 'GET /tna/gaps/okr')) return data({ rows: [OKR], period: '2026-11', periods: SUMMARY.periods })
-    if (cocok(req, 'GET /tna/gaps/detail')) return data(DETAIL)
+    if (cocok(req, 'GET /tna/gaps/detail')) return o.detail ?? data(DETAIL)
     if (cocok(req, 'GET /tna/gaps/stages')) return o.tahap ?? data(PAPAN_TAHAP)
     if (cocok(req, 'GET /tna/gaps/curriculum-mismatch')) return o.mismatch ?? data(MISMATCH)
     if (cocok(req, 'POST /tna/assignments')) {

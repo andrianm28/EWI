@@ -22,8 +22,6 @@ const MENUS = Object.freeze({
     ['dash', 'Dashboard utama', 'dashboard'],
     LNA([['cc', 'Core Competencies', 'flag', F.cc], DNA, TNA, INA]),
     { group: 'li', label: 'Learning Intervention', icon: 'extension', items: [
-      ['lib', 'Library', 'local_library', LATER.li],
-      ['prog', 'Program & Course', 'collections_bookmark', LATER.li],
       ['req', 'Permintaan & pengembangan', 'inventory_2', LATER.li],
     ] },
     ['ld', 'Learning Delivery', 'school', LATER.ld],
@@ -43,6 +41,9 @@ const MENUS = Object.freeze({
   admin: [
     ['users', 'Pengguna & peran', 'group'],
     ['jobs', 'Jabatan & kamus kompetensi', 'badge'],
+    // MoM UAT final (b): halaman pengelolaan data Learning Intervention di Admin Organisasi
+    ['lib', 'Library', 'local_library', LATER.li],
+    ['prog', 'Program & Course', 'collections_bookmark', LATER.li],
     ['cfg', 'Impor data & integrasi', 'upload_file'],
   ],
   super: [
