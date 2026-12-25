@@ -32,3 +32,24 @@ Semua PROPOSE FIX. Reviewer hanya membaca spek dan glosarium, dan bisa mencerita
 - **Batas yang belum disebut di tujuan:** percakapan suara yang tersambung, permintaan AI yang sedang berjalan, dan teks yang dipasang dari luar repo.
 - **Yang dikerjakan orang:** pesan untuk HR menyebut langkahnya sendiri, karyawan yang menolak dan yang tidak merespons dipisah, dan alasan tidak menyelesaikan analisis lebih dulu di server yang lokasi AI-nya bukan Singapura.
 - **Hubungan dengan spek lain:** koreksi atas spek PR 2 disebut di tempatnya (3.5), dan alasan tiap langkah yang tidak diperiksa ditulis di 3.2.
+
+## Tahap 3 · `egm:egm-design` (8 Major, 6 Nit)
+
+Temuan nomor 2, 3, dan 4 punya satu akar: rancangannya menganggap analisis yang lokasinya tidak cocok sudah tidak bisa dilanjutkan. Perbaikannya satu untuk ketiganya: analisisnya tertahan, dan karyawannya melanjutkannya dengan setuju ulang.
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| 1 | Major. Setelah "Ketik saja" ditolak dan karyawan setuju ulang, panel suara terbuka lagi dan langsung menyambung | PROPOSE FIX: halaman mengingat pilihan mengetik dan mengulang perpindahannya sebelum panelnya tampil (3.5, 6.4 nomor 6) |
+| 2 | Major. Menunggu analisis selesai sambil wawancaranya tetap terbuka masih menghilangkan hasil yang masuk setelah dihitung. Saran: tutup sebentar | PROPOSE FIX dengan cara lain: yang belum selesai tertahan, tidak hilang, jadi tidak perlu ditutup (3.6, bagian 0) |
+| 3 | Major. "HR menugaskan ulang" hanya berhasil di satu alur | PROPOSE FIX dengan cara lain: jalan keluarnya setuju ulang, sama untuk semua alur (3.3, 3.4, 3.6). Menugaskan ulang ditolak dengan alasan ini (bagian 4 nomor 9) |
+| 4 | Major. Di Training Needs tidak ada yang tahu bahwa analisisnya berhenti, dan temuan dari ringkasan yang sudah dikonfirmasi terbuang | PROPOSE FIX: tidak terbuang lagi. DECLINE untuk menyimpannya tanpa penilaian kedua: layar HR akan menulis "Dua penilaian AI berbeda" (bagian 4 nomor 10). DECLINE untuk layar HR: RV-3.22, dan batasnya ditulis di 3.6 |
+| 5 | Major. `locationAgreed` salah menolak setelah versi ketiga | PROPOSE FIX: melihat semua versi yang isinya sama (3.1, 6.1) |
+| 6 | Major. Belum ada aturan untuk versi yang mengubah siapa yang melihat hasilnya | PROPOSE FIX: hanya berlaku untuk wawancara yang kode teksnya memuatnya, dan test kalimat lama tetap berjalan (3.8) |
+| 7 | Major. Tanda tangan prosedur harus per organisasi | PROPOSE FIX untuk prosedur 1, 2, dan 4. Prosedur 3 dan 5 cukup sekali (3.8) |
+| 8 | Major. "Tarik persetujuan" berlaku untuk semua wawancara Training Needs karyawan itu dan tidak bisa dibatalkan | PROPOSE FIX: jangkauannya ditulis di 3.7, dan catatan di layar menyebut bahwa jawaban baru diproses setelah setuju. DECLINE untuk menarik satu wawancara: RV-3.29 |
+| 9 | Tanpa teks yang berlaku, karyawan dan HR saling menyuruh menghubungi | PROPOSE FIX lewat pesan untuk HR, yang menyebut Admin Platform (3.2). DECLINE untuk galat kedua: sudah disederhanakan di tahap 1 nomor 9 |
+| 10 | Di Core Competencies dan Developmental Needs, `…/restart` tidak kembali ke persetujuan, dan `…/summary/confirm` tidak memeriksa status lebih dulu | PROPOSE FIX untuk keduanya di 3.2. DECLINE untuk memeriksa `…/restart`: rute itu tidak mengirim apa pun |
+| 11 | Sesi tanpa kode tidak akan pernah cocok bila kodenya dibandingkan dengan `=` | PROPOSE FIX: `IS NOT DISTINCT FROM`, dan test-nya menyelesaikan setuju ulangnya (3.4, 6.2 nomor 4) |
+| 12 | Log audit adalah satu-satunya riwayat, tetapi ditulis di luar transaksi | PROPOSE FIX: satu transaksi (3.4, 6.2 nomor 3) |
+| 13 | Jawaban yang ditolak hilang di halaman Training Needs yang dibuka sebelum deploy | PROPOSE FIX: ditulis di bagian 8, dan pemasangannya di luar jam kerja |
+| 14 | Tidak ada catatan server mana menerima versi mana | PROPOSE FIX: `README.md` di folder berkas teks (3.8) |

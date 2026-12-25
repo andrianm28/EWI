@@ -16,9 +16,9 @@ ditampilkan aplikasi di atas teks, bukan di dalamnya. Layar menerima teks yang b
 apa adanya.
 
 Persetujuan mengikat tepat satu teks. Bila teks yang berlaku berganti selagi wawancara berjalan, karyawan setuju ulang sebelum
-menjawab, meringkas, atau mengirim, kecuali isi teksnya sama persis. Karyawan yang wawancaranya sudah selesai tidak bisa ditanya
-lagi, jadi yang diperiksa tinggal lokasinya: jawabannya tidak dikirim ke AI bila lokasi AI yang ia setujui bukan lokasi server
-sekarang.
+menjawab, meringkas, atau mengirim, kecuali isi teksnya sama persis. Setelah wawancaranya selesai karyawan tidak menambah
+jawaban lagi, jadi yang diperiksa tinggal lokasinya: bila lokasi AI yang ia setujui bukan lokasi server sekarang, analisisnya
+tertahan sampai ia setuju ulang.
 
 Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog ini berlaku untuk semua tenant:
 
@@ -34,6 +34,7 @@ Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog in
 - **Isian di dalam teks** (`{kompetensi}`): kalimat tujuan bisa menyebut topiknya, tetapi satu kode lalu mewakili banyak teks, dan nilai isiannya harus ikut disimpan sebagai bukti. Ditolak.
 - **Wawancara yang sedang berjalan diselesaikan dengan teks lama**: karyawan tidak terganggu, tetapi jawabannya diproses di tempat atau dilihat pihak yang tidak ia setujui. Ditolak.
 - **Wawancara yang sedang berjalan dikembalikan ke awal saat teksnya berganti**: memakai langkah persetujuan yang sudah ada, tetapi jawabannya hilang atau undangannya sudah berakhir. Ditolak.
+- **Wawancara selesai yang lokasinya tidak cocok lagi ditugaskan ulang**: layar wawancara yang selesai tidak berubah, tetapi karyawannya menjawab semuanya lagi, dan beberapa alur penugasan tidak membolehkannya. Ditolak.
 - **Aplikasi menolak boot bila ada jenis tanpa teks yang cocok**: satu teks yang kurang mematikan seluruh aplikasi, padahal memperbaikinya butuh aplikasi yang hidup. Ditolak; yang tertutup hanya jenis itu.
 
 ## Konsekuensi
@@ -42,7 +43,7 @@ Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog in
 - Memasang versi yang isinya berubah membuat semua karyawan yang wawancaranya sedang berjalan setuju ulang. Memasang ulang teks yang sama, misalnya dari draf menjadi final, tidak.
 - Tiap kalimat di teks persetujuan dipasangkan dengan penjaganya di tabel janji (`docs/ewi/janji-persetujuan.md`), dan test memeriksa bahwa tidak ada kalimat yang terlewat.
 - Pemasangan langsung berlaku untuk semua tenant, jadi dua langkah: periksa dulu, lalu pasang dengan kode konfirmasi dari pemeriksaan itu.
-- Sebelum mengganti pengaturan AI server, versi yang memuat kalimat untuk pengaturan baru harus terpasang. Bila tidak, wawancaranya tertutup.
+- Sebelum mengganti pengaturan AI server, versi yang memuat kalimat untuk pengaturan baru harus terpasang. Bila tidak, wawancaranya tertutup. Wawancaranya tidak perlu ditutup lebih dulu: yang sedang berjalan dan analisis yang belum selesai menunggu karyawannya setuju ulang.
 - Berkas teks dan hash-nya diarsipkan bersama dokumen legal, di luar basis data. Prosedurnya di `docs/ewi/teks-persetujuan.md`.
 - Versi 1 tiap jenis dipasang migrasi, supaya wawancara tidak tertutup setelah deploy. Versi itu masih draf yang menunggu legal, dan tidak tercatat di log audit platform karena tidak dipasang oleh akun.
 - Migrasinya tidak bisa diturunkan setelah ada karyawan yang menyetujui teks di katalog, karena teks itu bukti persetujuannya.
