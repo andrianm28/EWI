@@ -128,6 +128,23 @@ test('Atasan: tombol keputusan yang sudah tercatat nonaktif sampai ada catatan b
   expect(posts.map((p) => p.body)).toEqual([{ decision: 'recommend' }, { decision: 'recommend', note: 'Sudah siap memimpin shift' }, { decision: 'hold' }])
 })
 
+test('Atasan: keputusan yang gagal dikirim bisa dicoba lagi (RV-1.19)', async ({ page }) => {
+  const posts = await mockCp(page, [decision({ actions: ['recommend', 'hold'], blockedReason: null })])
+  await page.route('**/api/dna/career/decisions/e1/supervisor', (r) => r.fulfill({ status: 503, json: { error: { code: 'X', message: 'Layanan sedang gangguan' } } }), { times: 1 })
+  await loginSebagai(page, 'atasan', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  const rekomendasikan = page.getByRole('button', { name: 'Rekomendasikan Ani' })
+  await rekomendasikan.click()
+  await expect(page.getByText('Layanan sedang gangguan')).toBeVisible()
+  await expect(rekomendasikan).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Tunda Ani' })).toBeEnabled()
+  expect(posts).toHaveLength(0)
+  await rekomendasikan.click()
+  await expect(page.getByTestId('cp-dec').getByRole('status')).toHaveText('Rekomendasikan: Ani tercatat.')
+  await expect(page.getByText('Layanan sedang gangguan')).toHaveCount(0)
+})
+
 test('HR tetap bisa menunda walaupun atasan sudah menunda (RV-1.19)', async ({ page }) => {
   const atasan = { decision: 'hold', byName: 'Sari', at: '2026-11-19T09:00:00Z', note: null }
   const posts = await mockCp(page, [decision({ supervisor: atasan, actions: ['hold'], blockedReason: null })],
