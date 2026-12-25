@@ -7,7 +7,7 @@ import { akhirHariWib } from './tanggal'
 
 export interface StateSesi {
   status: string; summaryAt: string | null; restartCount: number; summaryConfirmedAt: string | null; summaryDisputed: boolean
-  turns: { speaker: 'ai' | 'human'; text: string; at: string }[]
+  turns: { speaker: 'ai' | 'human'; text: string; at: string; id?: string }[]
 }
 
 export interface OpsiSesiWawancara {
@@ -22,6 +22,11 @@ export interface OpsiSesiWawancara {
   withdrawnAt?: string
   /** INA 11.2: sesi s1 adalah wawancara ulang ukur dampak (label berakhiran "(ukur dampak)", focusImpact true). */
   ukurDampak?: boolean
+  /**
+   * RV-1.29: jawaban pertama ditolak 409 dengan kode ini. TURN_DUPLICATE meniru kiriman ulang yang sudah tersimpan
+   * (jawaban ikut masuk ke percakapan server); TURN_STALE meniru pertanyaan yang sudah berganti.
+   */
+  tolakJawaban?: 'TURN_DUPLICATE' | 'TURN_STALE'
 }
 
 const TEMUAN_RINGKASAN = [
@@ -62,13 +67,18 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
     if (cocok(req, 'POST /tna/sessions/s1/consent')) {
       terkirim.push({ path: 'consent', body: req.body })
       s.status = 'in_progress'
-      const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '' }
+      const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '', id: '101' }
       s.turns.push(q)
       return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.1', question: q })
     }
     if (cocok(req, 'POST /tna/sessions/s1/turns')) {
-      const body = req.body as { text: string }
+      const body = req.body as { text: string; afterTurnId?: string | null }
       terkirim.push({ path: 'turns', body })
+      if (o.tolakJawaban && terkirim.filter((x) => x.path === 'turns').length === 1) {
+        if (o.tolakJawaban === 'TURN_DUPLICATE') s.turns.push({ speaker: 'human', text: body.text, at: '', id: '102' }, { speaker: 'ai', text: 'Pertanyaan berikutnya dari AI.', at: '', id: '103' })
+        else s.turns.push({ speaker: 'ai', text: 'Pertanyaan baru setelah pindah mode.', at: '', id: '103' })
+        return { status: 409, json: { error: { code: o.tolakJawaban, message: o.tolakJawaban === 'TURN_DUPLICATE' ? 'Jawaban ini sudah tersimpan.' : 'Pertanyaan sudah berganti sebelum jawaban ini terkirim.' } } }
+      }
       s.turns.push({ speaker: 'human', text: body.text, at: '' })
       return data({ question: null, done: true })
     }
