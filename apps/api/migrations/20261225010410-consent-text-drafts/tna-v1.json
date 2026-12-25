@@ -14,7 +14,7 @@
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
-        "**Anda:** seluruh percakapan, dan temuan pelatihan setelah ditinjau HR.",
+        "**Anda:** seluruh percakapan, dan rencana belajar yang dibuat HR dari temuan itu.",
         "**HR:** temuan dari wawancara dan catatan yang Anda tulis untuk HR, bukan percakapan lengkap Anda.",
         "**Atasan langsung:** status wawancara dan temuan yang sudah ditinjau HR, bukan percakapan lengkap Anda.",
         "**Penanggung jawab tindakan perbaikan dan atasannya:** tindakan yang dibuat HR dari temuan itu, termasuk judul temuannya.",

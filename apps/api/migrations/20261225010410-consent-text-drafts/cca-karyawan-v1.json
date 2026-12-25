@@ -14,7 +14,7 @@
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
         "**Anda:** percakapan selama wawancara berlangsung, dan ringkasannya.",
-        "**HR:** hanya angka gabungan seluruh karyawan (paling sedikit 5 orang), bukan jawaban Anda per orang.",
+        "**HR:** status selesai atau belum, dan angka gabungan seluruh karyawan (paling sedikit 5 orang), bukan jawaban Anda per orang.",
         "**Atasan Anda:** hanya status selesai atau belum."
       ] },
       { "type": "ai_location" },

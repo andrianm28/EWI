@@ -66,6 +66,20 @@ Semua PROPOSE FIX di spek: hubungan dokumen, versi, kode teks, `hash`, dan `text
 | 11 | `AI_ALLOW_CROSS_REGION` juga membuka region lain | PROPOSE FIX |
 | 12 | Langkah persetujuan Training Needs lebih tepat dibaca dari `step` | PROPOSE FIX |
 
+## Ulangan · `egm:egm-codebase-details` (1 Blocker, 3 Major, 1 Nit)
+
+Satu ulangan, karena tahap 4b menemukan Blocker. Cakupannya kedelapan teks awal dan bagian spek yang berubah.
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| 1 | Blocker. Kalimat untuk atasan di `lim` belum tepat, karena rata-ratanya dihitung per kompetensi | PROPOSE FIX: teksnya menyebut "per kompetensi" |
+| 2 | Major. Di `dna-posisi`, usulan skor dihitung dari seluruh percakapan setelah wawancara dikirim, bukan dari ringkasan yang diperiksa karyawan | PROPOSE FIX: ditulis di teksnya, termasuk kemungkinan kutipan singkat |
+| 3 | Major. Daftar temuan pelatihan tidak punya menu untuk karyawan saat `learner.home` menyala | PROPOSE FIX: teksnya menyebut rencana belajar, yang terlihat pada semua susunan flag. Menambah tautan di layar DECLINE: isi layar di luar paket ini |
+| 4 | Major. HR juga melihat hitungan karyawan yang selesai, jadi "hanya angka gabungan" tidak tepat | PROPOSE FIX |
+| 5 | Tiga dokumen operator belum menyebut bahwa teks harus dipasang sebelum lokasi AI diganti | PROPOSE FIX untuk `docs/ewi/ai-teks.md`. Dua lainnya milik thread infra dan diteruskan ke sana |
+
+Jatah review spek PR 2 (satu putaran dan satu ulangan) sudah habis.
+
 ## Verifikasi
 
 Setelah perbaikan, kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong.

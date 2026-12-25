@@ -202,14 +202,17 @@ Yang berbeda dari teks di layar sekarang:
 | `tna-suara` | (tidak ada) | "Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Sama, dan penerimanya berbeda dari wawancara ketik |
 | `tna`, `tna-dampak` | "Anda bercakap lewat teks" | "Anda bercakap" | Teks yang sama dibaca karyawan yang memilih suara |
 | `tna`, `tna-dampak` | "AI menyusun ringkasan, temuan, dan rekomendasi" | "AI menyusun temuan dari jawaban Anda. Temuan bisa memuat kutipan singkat dari jawaban Anda." | Hasil wawancara adalah temuan, dan AI diminta menyertakan buktinya. Ringkasan yang diperiksa karyawan berisi temuan yang sama, dan rekomendasi course dibuat di langkah lain |
-| `tna`, `tna-dampak` | "Anda: seluruh percakapan, ringkasan, dan rekomendasi untuk Anda" | "Anda: seluruh percakapan, dan temuan pelatihan setelah ditinjau HR" | Dua hal ini terlihat pada semua susunan flag: transkripnya di halaman sesi, dan temuannya di kartu "Hasil TNA Anda" halaman Training Needs (`/tna`) |
+| `tna`, `tna-dampak` | "Anda: seluruh percakapan, ringkasan, dan rekomendasi untuk Anda" | "Anda: seluruh percakapan, dan rencana belajar yang dibuat HR dari temuan itu" | Dua hal ini terlihat pada semua susunan flag: transkripnya di halaman sesi, dan rencananya di "Rencana belajar", atau di halaman Training Needs bila `learner.home` mati. Daftar temuannya sendiri tidak punya menu saat `learner.home` menyala, jadi tidak dijanjikan |
 | `tna`, `tna-dampak` | "Atasan langsung dan HR: ringkasan dan temuan" | HR: temuan dan catatan untuk HR. Atasan langsung: status wawancara dan temuan yang sudah ditinjau HR | Yang dilihat keduanya berbeda |
 | `tna`, `tna-dampak` | (tidak ada) | "Penanggung jawab tindakan perbaikan dan atasannya: tindakan yang dibuat HR dari temuan itu, termasuk judul temuannya" | Penanggung jawabnya bisa orang lain di organisasi, HR bisa memberi akses baca ke atasannya, dan judul tindakannya berasal dari judul temuan |
 | `tna`, `tna-dampak` | "Tim teknis ETA: …, dan setiap akses tercatat" | "Tim teknis ETA (Elite Academy): hanya untuk memperbaiki masalah teknis" | Kalimat tentang pencatatan masuk bersama RV-2.8 |
 | `cca-*`, `dna-*` | "Anda: seluruh percakapan dan ringkasan" | "Anda: percakapan selama wawancara berlangsung, dan ringkasannya" | Setelah ringkasan dibuat, layarnya hanya menampilkan ringkasan |
 | `lim` | "Anda: seluruh percakapan" | "Anda: percakapan selama wawancara berlangsung" | Setelah selesai, layarnya hanya menampilkan ucapan terima kasih |
+| `cca-karyawan` | "HR: hanya angka gabungan seluruh karyawan" | "HR: status selesai atau belum, dan angka gabungan seluruh karyawan" | HR juga melihat hitungan karyawan yang selesai per tim |
+| `dna-posisi` | "Anda memeriksa ringkasan sebelum dikirim" | Ditambah "Setelah Anda mengirimnya, AI mengusulkan skor per kompetensi dari seluruh percakapan, bukan dari ringkasan itu. HR meninjau usulan skor itu sebelum dipakai." | Skornya dihitung setelah wawancara dikirim, dari transkrip |
+| `dna-posisi` | "HR: usulan skor per kompetensi dan alasan singkatnya" | Ditambah "yang bisa memuat kutipan singkat dari jawaban Anda" | AI diminta menulis bukti dari jawaban karyawan |
 | `cca-pimpinan` | "HR: ringkasan per tema" | "HR: ringkasan per tema dan angka kesepakatan para pimpinan" | HR juga melihat angka itu di kartu Sintesis AI |
-| `lim` | "Atasan Anda: hanya angka gabungan tim" | "Atasan Anda: angka rata-rata tim, bukan percakapan atau alasan skor Anda. Bila baru Anda yang diwawancara di tim itu, angkanya sama dengan skor Anda." | Disamakan dengan yang tampil di layar atasan ([spek B15](b15-impact-measurement.md) bagian 6.5) |
+| `lim` | "Atasan Anda: hanya angka gabungan tim" | "Atasan Anda: angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda. Bila rata-rata sebuah kompetensi baru berasal dari Anda sendiri, angkanya sama dengan skor Anda." | Disamakan dengan yang tampil di layar atasan ([spek B15](b15-impact-measurement.md) bagian 6.5) |
 | `tna-suara` | "…bukan oleh Claude di Singapura seperti wawancara ketik" | Dihapus | Teks suara tidak menyebut lokasi wawancara ketik (spek PR 1 bagian 3.3 butir 7) |
 
 Lama penyimpanan, batas waktu jawaban HR, dan alamat kontak tidak ditulis, karena itu keputusan legal dan HR (RV-2.3).
@@ -372,8 +375,9 @@ Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar s
 - [ ] ubah · `docs/adr/0006-katalog-teks-persetujuan.md`: teks tanpa isian, katalog sudah dipakai; `docs/adr/0005-lokasi-cadangan-gemini-live.md`: pemeriksaan lokasi pindah ke katalog
 - [ ] ubah · `docs/adr/0004-gateway-suara-gemini-live.md`: "teks v1.0" menjadi "versi terbaru `tna-suara` berstatus `final`"
 - [ ] ubah · `docs/designs/b19-wawancara-suara.md` dan `docs/designs/b19b-lokasi-suara-cadangan.md`: catatan di awal dokumen yang menyebut bagian persetujuan suara dan pemeriksaan boot yang digantikan spek ini
-- [ ] ubah · `docs/ewi/database-role-dan-migrasi.md` (pengaman turun), `.env.example` di root (catatan di samping pengaturan AI), `docs/ewi/privasi-audit-pk15.md` (rujukan ke katalog)
+- [ ] ubah · `docs/ewi/database-role-dan-migrasi.md` (pengaman turun), `.env.example` di root dan `docs/ewi/ai-teks.md` (catatan di samping pengaturan AI: pasang teksnya dulu), `docs/ewi/privasi-audit-pk15.md` (rujukan ke katalog)
 - [ ] ubah · `docs/designs/rv-1-4-persetujuan.md`: bagian 0, 3.2, 3.7, dan 9 merujuk ke spek ini
+- Diteruskan ke thread infra, pemilik berkasnya · catatan yang sama di `deploy/vps/.env.example` dan `docs/infra/vps-etavm2.md`
 - Tidak berubah · spek modul lama yang menyebut kode persetujuan sebelumnya (`b6`, `b8`, `b10`, `b15`, `dn1`, `pd-2b`). Itu riwayat rancangan saat modulnya dibuat
 
 ## 8. Risiko dan urutan gabung
@@ -404,3 +408,5 @@ Review spek egm dengan lima reviewer goldfish, 53 temuan (2 Blocker, 29 Major, 2
 | 3 | `egm:egm-design` | 5 Major, 6 Nit | Semua diperbaiki. Dua saran di dalamnya diserahkan ke PR 3 |
 | 4 | `egm:egm-implementation-readiness` | 5 Major, 3 Nit | Semua diperbaiki |
 | 4 | `egm:egm-codebase-details` | 2 Blocker, 5 Major, 5 Nit | Semua diperbaiki. Kedua Blocker adalah kalimat teks awal yang tidak cocok dengan aplikasi |
+
+Satu ulangan dengan `egm:egm-codebase-details`, khusus mencocokkan teks awal dan bagian yang berubah dengan kode: 5 temuan (1 Blocker, 3 Major, 1 Nit), semuanya diperbaiki.

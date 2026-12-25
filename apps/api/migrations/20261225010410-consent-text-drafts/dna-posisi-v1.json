@@ -9,12 +9,13 @@
       { "type": "subheading", "text": "Yang akan terjadi" },
       { "type": "list", "items": [
         "Anda bisa memilih jawaban yang disarankan atau menulis sendiri.",
-        "Setelah itu AI meringkas jawaban Anda. Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali."
+        "Setelah itu AI meringkas jawaban Anda. Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali.",
+        "Setelah Anda mengirimnya, AI mengusulkan skor per kompetensi dari seluruh percakapan, bukan dari ringkasan itu. **HR meninjau usulan skor itu** sebelum dipakai."
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
         "**Anda:** percakapan selama wawancara berlangsung, dan ringkasannya.",
-        "**HR:** usulan skor per kompetensi dan alasan singkatnya, bukan percakapan lengkap.",
+        "**HR:** usulan skor per kompetensi dan alasan singkatnya, yang bisa memuat kutipan singkat dari jawaban Anda, bukan percakapan lengkap.",
         "**Atasan langsung:** status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung."
       ] },
       { "type": "ai_location" },
