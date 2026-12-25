@@ -23,6 +23,9 @@ const FLAGS = Object.freeze({
   DNA_INTERVIEW: 'dna.interview',
   // RV-3.17 (25 Des): HR mengoreksi atau menghapus satu hasil asesmen, tercatat di audit. Butuh dna.development
   DNA_ASSESSMENT_CORRECTION: 'dna.assessment_correction',
+  // RV-3.17 (25 Des): HR menutup, membuka lagi, dan mengarsipkan proyek analisis. Mematikan flag ini tidak membuka proyek
+  // yang sudah ditutup: pekerjaan baru di sana tetap ditolak sampai flag dinyalakan lagi dan HR membukanya
+  PROJECTS_LIFECYCLE: 'projects.lifecycle',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',

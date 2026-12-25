@@ -1645,9 +1645,6 @@ function createLnaStores(sequelize, { cipher } = {}) {
   };
 
   const projectsExtra = {
-    async exists(tenantId, id) {
-      return Boolean(await one('SELECT id FROM lna_projects WHERE tenant_id = :tenantId AND id = :id', { tenantId, id }));
-    },
     /** Status proyek ('draft' | 'active' | 'closed') atau null bila bukan milik tenant. */
     async status(tenantId, id) {
       const row = await one('SELECT status FROM lna_projects WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });

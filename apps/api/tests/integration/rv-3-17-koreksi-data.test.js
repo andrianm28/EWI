@@ -478,3 +478,101 @@ run('RV-3.17 kompetensi pensiun di impor dan pengaktifannya (Postgres)', () => {
     });
   });
 });
+
+run('RV-3.17 daur hidup proyek (Postgres)', () => {
+  let w;
+  const proyek = async (name) => (await w.api('post', '/projects', 'hr', { name })).body.data.id;
+  const ubah = (id, body, who = 'hr') => w.api('patch', `/projects/${id}`, who, body);
+  const daftar = async (query = '') => (await w.api('get', `/projects${query}`, 'hr')).body.data.map((p) => p.name);
+  beforeAll(async () => {
+    w = await dunia('proyek');
+    for (const t of [w.tenant.id, w.lain.id]) await w.flag('projects.lifecycle', true, t);
+  }, 30000);
+  afterAll(() => w.tutup());
+
+  it('T4 proyek yang diarsipkan hilang dari daftar, ada di arsip, dan kembali sesudah Kembalikan; tiap langkah tercatat di audit', async () => {
+    const id = await proyek('Siklus Q3');
+    await proyek('Siklus Q4');
+
+    const tutup = await ubah(id, { status: 'closed' });
+    expect(tutup.status).toBe(200);
+    expect(tutup.body.data).toEqual({ id, name: 'Siklus Q3', status: 'closed', archivedAt: null });
+    expect(await daftar()).toEqual(['Siklus Q4', 'Siklus Q3']);
+    expect(await daftar('?archived=true')).toEqual([]);
+
+    expect((await ubah(id, { archived: true })).body.data).toEqual({ id, name: 'Siklus Q3', status: 'closed', archivedAt: expect.any(String) });
+    expect(await daftar()).toEqual(['Siklus Q4']);
+    expect(await daftar('?archived=true')).toEqual(['Siklus Q3']);
+
+    expect((await ubah(id, { archived: false })).body.data).toEqual({ id, name: 'Siklus Q3', status: 'closed', archivedAt: null });
+    expect(await daftar()).toEqual(['Siklus Q4', 'Siklus Q3']);
+    expect((await ubah(id, { status: 'active' })).body.data).toMatchObject({ status: 'active' });
+
+    const [terbuka, ditutup, arsip, aktif] = [{ status: 'draft', archived: false }, { status: 'closed', archived: false }, { status: 'closed', archived: true }, { status: 'active', archived: false }];
+    const catatan = (from, to) => ({ userId: w.u.hr, action: 'update', meta: { role: 'hr_admin', projectId: id, from, to } });
+    expect(await w.audit('project')).toEqual([catatan(terbuka, ditutup), catatan(ditutup, arsip), catatan(arsip, ditutup), catatan(ditutup, aktif)]);
+  });
+
+  it('T7 proyek yang ditutup menolak pekerjaan baru di tiga tempat dan tidak ditawarkan ke impor, lalu menerimanya lagi sesudah dibuka', async () => {
+    await w.flag('dna.ai_interview', true);
+    const id = await proyek('Siklus lama');
+    const pilihan = async () => (await w.api('get', '/tenant-admin/imports/choices', 'admin')).body.data.projects.map((p) => p.name);
+    const berkas = w.impor('tna', 'tna_performance', ['Employee ID,Email,OKR,Target,Realisasi,Periode', 'KD-ani,,Tiket selesai,10,8,Q4 2026']);
+    const kirim = {
+      jadwalTna: () => w.api('post', `/tna/projects/${id}/interviews`, 'hr', { scope: 'red_only' }),
+      jadwalDna: () => w.api('post', '/dna/sessions', 'hr', { projectId: id, intervieweeIds: [w.u.budi] }),
+      kinerjaJson: () => w.api('post', '/tna/performance/import', 'hr', { period: '2026-Q4', projectId: id, rows: [{ email: 'ani@kd.test', name: 'Tiket selesai', target: 10, actual: 8 }] }),
+      kinerjaBerkas: () => berkas.periksa({ projectId: id }),
+    };
+    expect(await pilihan()).toContain('Siklus lama');
+
+    await ubah(id, { status: 'closed' });
+    const pesan = 'Proyek sudah ditutup, pilih proyek lain';
+    for (const k of ['jadwalTna', 'jadwalDna', 'kinerjaJson']) {
+      const res = await kirim[k]();
+      expect({ k, status: res.status, error: res.body.error }).toEqual({ k, status: 409, error: { code: 'PROJECT_CLOSED', message: pesan } });
+    }
+    const ditolak = await kirim.kinerjaBerkas();
+    expect([ditolak.status, ditolak.body.error.message]).toEqual([400, pesan]);
+    expect(await pilihan()).not.toContain('Siklus lama');
+
+    await ubah(id, { status: 'active' });
+    expect(await pilihan()).toContain('Siklus lama');
+    for (const [k, status] of [['kinerjaBerkas', 200], ['kinerjaJson', 201], ['jadwalTna', 201], ['jadwalDna', 201]]) expect({ k, status: (await kirim[k]()).status }).toEqual({ k, status });
+  });
+
+  it('T7 langkah yang tidak sah 409, isi tidak dikenal 400, proyek asing 404, selain HR dan flag mati 403, audit gagal membatalkan', async () => {
+    const id = await proyek('Siklus uji');
+    const usang = async (body) => {
+      const res = await ubah(id, body);
+      expect({ body, status: res.status, error: res.body.error }).toEqual({ body, status: 409, error: { code: 'INVALID_STATE', message: 'Status proyek sudah berubah. Muat ulang lalu coba lagi.' } });
+    };
+    for (const body of [{ status: 'active' }, { archived: true }, { archived: false }]) await usang(body); // masih terbuka
+    await ubah(id, { status: 'closed' });
+    for (const body of [{ status: 'closed' }, { archived: false }]) await usang(body); // ditutup, belum diarsipkan
+    await ubah(id, { archived: true });
+    for (const body of [{ status: 'closed' }, { status: 'active' }, { archived: true }]) await usang(body); // diarsipkan
+
+    for (const body of [{}, { status: 'draft' }, { archived: 'false' }, { archived: false, status: 'closed' }, { name: 'Ganti' }]) {
+      const res = await ubah(id, body);
+      expect({ body, status: res.status, pesan: res.body.error.message }).toEqual({ body, status: 400, pesan: 'Isi status (active atau closed) atau archived (true atau false)' });
+    }
+    for (const [target, who] of [[id, 'luar'], ['bukan-uuid', 'hr'], ['00000000-0000-4000-8000-000000000000', 'hr']]) {
+      expect((await ubah(target, { archived: false }, who)).status).toBe(404);
+    }
+    for (const who of ['spv', 'ani', 'admin']) {
+      expect((await ubah(id, { archived: false }, who)).status).toBe(403);
+      expect((await w.api('get', '/projects?archived=true', who)).status).toBe(403);
+      expect((await w.api('get', '/projects', who)).status).toBe(200);
+    }
+    await w.flag('projects.lifecycle', false);
+    const mati = [await ubah(id, { archived: false }), await w.api('get', '/projects?archived=true', 'hr')];
+    await w.flag('projects.lifecycle', true);
+    expect(mati.map((r) => [r.status, r.body.error.code])).toEqual([[403, 'FEATURE_DISABLED'], [403, 'FEATURE_DISABLED']]);
+
+    const insert = jest.spyOn(w.stores.audit, 'insert').mockRejectedValueOnce(new Error('audit tidak bisa ditulis'));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try { expect((await ubah(id, { archived: false })).status).toBe(500); } finally { insert.mockRestore(); log.mockRestore(); }
+    expect(await daftar('?archived=true')).toEqual(['Siklus uji']);
+  });
+});

@@ -108,8 +108,8 @@ Tidak ada yang menahan pekerjaan ini. Jawaban sementara tertulis di tiap butir.
 **A6. Menutup dan mengarsipkan proyek**
 
 - **Diketahui:** flag proyek menyala dan satu siklus analisis sudah selesai.
-- **Bila:** HR membuka Kelola TNA, menekan Tutup, lalu Arsipkan.
-- **Maka:** proyek tidak lagi ditawarkan untuk wawancara atau impor baru, lalu hilang dari daftar. HR bisa menampilkan arsip dan mengembalikannya. Proyek berikutnya dibuat di kartu yang sama.
+- **Bila:** HR membuka kartu Proyek di Kelola TNA, menekan Tutup, lalu Arsipkan.
+- **Maka:** proyek tidak lagi ditawarkan untuk wawancara atau impor baru, lalu hilang dari daftar. HR bisa membuka daftar arsip dan mengembalikannya. Proyek berikutnya dibuat di kartu yang sama.
 
 ## 7. Rencana teknis
 
@@ -243,7 +243,7 @@ Proyek yang ditutup, termasuk yang diarsipkan, menolak pekerjaan baru. Dua tempa
 | Jadwal sesi wawancara DNA yang lama, `POST /api/dna/sessions` | Sama |
 | Impor data kinerja, lewat berkas dan lewat JSON `POST /api/tna/performance/import` | 400 dengan pesan yang sama lewat berkas (mesin impor menjawab semua pilihan yang salah dengan 400), 409 lewat JSON |
 
-Pilihan proyek di layar impor (`GET /api/tenant-admin/imports/choices`) tidak memuat proyek yang ditutup. Wawancara yang sudah ditugaskan tetap bisa diselesaikan. Proyek berikutnya dibuat lewat `POST /api/projects` yang sudah ada, supaya HR yang menutup satu-satunya proyek tidak terhenti.
+Pilihan proyek di layar impor (`GET /api/tenant-admin/imports/choices`) dan di jadwal massal TNA yang lama tidak memuat proyek yang ditutup. Wawancara yang sudah ditugaskan tetap bisa diselesaikan. Proyek berikutnya dibuat lewat `POST /api/projects` yang sudah ada, supaya HR yang menutup satu-satunya proyek tidak terhenti.
 
 ### 7.6 Flag dan migrasi
 
@@ -272,7 +272,7 @@ Dengan kedua flag mati dan tanpa kompetensi pensiun, tidak ada elemen baru di la
 
 - **Koreksi hasil asesmen** (halaman baru `/dna/hasil-asesmen?karyawan=<id>`, hanya tampilan HR). HR memilih karyawan dari daftar pilihan lalu menekan "Tampilkan", karena tiap daftar yang dibuka tercatat sebagai baca data individu; yang punya tanggal di masa depan disebut di atas daftar. Karyawan yang dipilih ada di alamat, jadi tetap terpilih sesudah muat ulang. Tabelnya memuat kompetensi beserta jabatan dan jenjangnya, skor, tanggal, asal, dan tanda "Terbaru", "Pensiun", atau "Dikoreksi". Tiap baris punya tombol Koreksi dan Hapus yang membuka dialog. Semua perubahan yang disimpan tetap disebut di halaman sampai HR meninggalkannya, juga sesudah pindah karyawan. Untuk penghapusan yang disebut skor dan tanggalnya, supaya bisa dimasukkan lagi bila keliru. Bila itu hasil terakhirnya, tabel berisi "Belum ada hasil asesmen." dan karyawannya tetap terpilih.
 - **Developmental Needs.** Dua tautan ke halaman itu: di kartu rencana pegawai (langsung ke pegawai itu) dan di tab Ringkasan. Di tab Kamus kompetensi, bila ada kompetensi pensiun, HR melihat baris "Kompetensi pensiun (2)" yang terlipat; isinya daftar dengan tombol "Aktifkan lagi" dan dialog konfirmasi. Konfirmasi perlu karena HR tidak bisa memensiunkannya lagi sendiri; dialognya juga menyebut modul dan course yang perlu diimpor lagi.
-- **Kelola TNA.** Kartu "Proyek" berisi nama, status, dan tombol sesuai tabel 7.5, isian nama dengan tombol "Buat proyek", serta kotak centang yang menambahkan arsip di bawah daftar. Tanpa dialog konfirmasi, karena semua langkah bisa dibalik.
+- **Kelola TNA.** Kartu "Proyek" berisi nama, status, dan tombol sesuai tabel 7.5, isian nama dengan tombol "Buat proyek", serta baris "Proyek yang diarsipkan (1)" yang terlipat di bawah daftar, sama dengan daftar kompetensi pensiun. Tanpa dialog konfirmasi, karena semua langkah bisa dibalik.
 - **Impor data & integrasi** (Admin Organisasi). Keterangan "belum dipakai" (7.2).
 
 ## 8. Alternatif yang ditolak
@@ -293,29 +293,29 @@ Dengan kedua flag mati dan tanpa kompetensi pensiun, tidak ada elemen baru di la
 
 API, Postgres (`apps/api/tests/integration/rv-3-17-koreksi-data.test.js`). T1 sampai T4 adalah bukti selesai paket.
 
-- [ ] T1 Koreksi skor dan tanggal mengubah hasil terbaru, dan audit memuat nilai lama, nilai baru, serta pelaku. `correctedAt` ada di daftar dan di ekspor data karyawan. Hapus mengembalikan hasil sebelumnya dan tercatat beserta alasannya.
-- [ ] T2 Tanggal masa depan ditolak: kolom berkas, isian layar, endpoint JSON, dan koreksi. Hari ini diterima. `older` menyebut baris yang kalah dari hasil lama, dan tidak menyebut baris yang hanya kalah dari baris lain di berkas yang sama.
-- [ ] T3 Kompetensi pensiun tetap pensiun di lima impor: empat menolak barisnya dengan pesan, Paket DACUM melewatinya dengan peringatan dan menyimpan sisanya. Sel modul dan course yang memuat nama aktif dan nama pensiun ditolak; nama yang punya kembaran aktif ditautkan ke yang aktif.
-- [ ] T4 Proyek yang diarsipkan hilang dari `GET /projects`, muncul di `?archived=true`, dan kembali sesudah Kembalikan.
-- [ ] T5 Koreksi: tiap flag mati 403, atasan dan karyawan 403, organisasi lain 404, `from` usang 409, tanpa perubahan 400, alasan di luar daftar 400, audit gagal membatalkan perubahan. Koreksi skor hasil wawancara AI tidak menggeser jamnya. Daftar karyawan memuat akun nonaktif dan akun HR, tidak memuat organisasi lain, dan menghitung tanggal masa depan.
-- [ ] T6 Aktifkan lagi: tercatat di audit, pengesahan kosong, 409 bila tidak pensiun atau ada kembaran aktif, 404 untuk organisasi lain, `retired` dan `hasRetired` hanya untuk HR.
-- [ ] T7 Proyek: yang ditutup menolak jadwal TNA, jadwal sesi, dan impor kinerja, serta tidak ada di pilihan impor. Perpindahan tidak sah 409, isi tidak dikenal 400, organisasi lain 404, flag mati 403, audit tercatat.
+- [x] T1 Koreksi skor dan tanggal mengubah hasil terbaru, dan audit memuat nilai lama, nilai baru, serta pelaku. `correctedAt` ada di daftar dan di ekspor data karyawan. Hapus mengembalikan hasil sebelumnya dan tercatat beserta alasannya.
+- [x] T2 Tanggal masa depan ditolak: kolom berkas, isian layar, endpoint JSON, dan koreksi. Hari ini diterima. `older` menyebut baris yang kalah dari hasil lama, dan tidak menyebut baris yang hanya kalah dari baris lain di berkas yang sama.
+- [x] T3 Kompetensi pensiun tetap pensiun di lima impor: empat menolak barisnya dengan pesan, Paket DACUM melewatinya dengan peringatan dan menyimpan sisanya. Sel modul dan course yang memuat nama aktif dan nama pensiun ditolak; nama yang punya kembaran aktif ditautkan ke yang aktif.
+- [x] T4 Proyek yang diarsipkan hilang dari `GET /projects`, muncul di `?archived=true`, dan kembali sesudah Kembalikan.
+- [x] T5 Koreksi: tiap flag mati 403, atasan dan karyawan 403, organisasi lain 404, `from` usang 409, tanpa perubahan 400, alasan di luar daftar 400, audit gagal membatalkan perubahan. Koreksi skor hasil wawancara AI tidak menggeser jamnya. Daftar karyawan memuat akun nonaktif dan akun HR, tidak memuat organisasi lain, dan menghitung tanggal masa depan.
+- [x] T6 Aktifkan lagi: tercatat di audit, pengesahan kosong, 409 bila tidak pensiun atau ada kembaran aktif, 404 untuk organisasi lain, `retired` dan `hasRetired` hanya untuk HR.
+- [x] T7 Proyek: yang ditutup menolak jadwal TNA, jadwal sesi, dan impor kinerja, serta tidak ada di pilihan impor. Perpindahan tidak sah 409, isi tidak dikenal 400, organisasi lain 404, flag mati 403, audit tercatat.
 
 API, unit:
 
-- [ ] T8 Hasil DNA: tanggal di sekitar tengah malam WIB, dan pilihan kompetensi aktif dan pensiun per posisi karyawan.
-- [ ] T9 Paket DACUM: keempat langkah di 7.3, modul berkode pensiun, kembaran aktif, serta ringkasan dan contoh isinya.
-- [ ] T10 Impor kamus: kembaran aktif didahulukan, dan kode milik kompetensi pensiun ditolak dengan pesannya.
-- [ ] T11 Pengaman turun migrasi menolak bila ada proyek yang diarsipkan atau hasil yang dikoreksi.
+- [x] T8 Hasil DNA: tanggal di sekitar tengah malam WIB, dan pilihan kompetensi aktif dan pensiun per posisi karyawan.
+- [x] T9 Paket DACUM: keempat langkah di 7.3, modul berkode pensiun, kembaran aktif, serta ringkasan dan contoh isinya.
+- [x] T10 Impor kamus: kembaran aktif didahulukan, dan kode milik kompetensi pensiun ditolak dengan pesannya.
+- [x] T11 Pengaman turun migrasi menolak bila ada proyek yang diarsipkan atau hasil yang dikoreksi.
 
 Web, API tiruan (`apps/web/e2e/koreksi-data.spec.ts`):
 
-- [ ] E1 Flag mati atau peran atasan: tautan, halaman koreksi, dan kartu proyek tidak ada, dan tidak ada permintaan ke endpointnya.
-- [ ] E2 Koreksi: karyawan bertanggal masa depan disebut di atas daftar, dialog terbuka dengan nilai sekarang, tanggal dibatasi hari ini, galat server tampil di dialog, sesudah simpan karyawan yang sama tetap terpilih, dan fokus kembali ke tombol baris itu.
-- [ ] E3 Hapus: alasan wajib dipilih, baris hilang, skor dan tanggal yang dihapus dibacakan, dan hasil terakhir yang dihapus menampilkan keadaan kosong.
-- [ ] E4 Aktifkan lagi: dialog konfirmasi, kompetensi pindah dari daftar pensiun, status dibacakan, jabatan yang semua kompetensinya pensiun bisa dibuka.
-- [ ] E5 Proyek: Buat proyek, Tutup, Arsipkan, tampilkan arsip, Kembalikan.
-- [ ] E6 Admin Organisasi: keterangan "belum dipakai" sesudah impor, dengan dan tanpa kalimat koreksi menurut flag.
+- [x] E1 Flag mati atau peran atasan: tautan, halaman koreksi, dan kartu proyek tidak ada, dan tidak ada permintaan ke endpointnya.
+- [x] E2 Koreksi: karyawan bertanggal masa depan disebut di atas daftar, dialog terbuka dengan nilai sekarang, tanggal dibatasi hari ini, galat server tampil di dialog, sesudah simpan karyawan yang sama tetap terpilih, dan fokus kembali ke tombol baris itu.
+- [x] E3 Hapus: alasan wajib dipilih, baris hilang, skor dan tanggal yang dihapus dibacakan, dan hasil terakhir yang dihapus menampilkan keadaan kosong.
+- [x] E4 Aktifkan lagi: dialog konfirmasi, kompetensi pindah dari daftar pensiun, status dibacakan, jabatan yang semua kompetensinya pensiun bisa dibuka.
+- [x] E5 Proyek: Buat proyek, Tutup, Buka lagi, Arsipkan, buka daftar arsip, Kembalikan. Fokus tetap di barisnya, atau pindah ke judul kartu bila barisnya hilang. Galat API tampil di kartu.
+- [x] E6 Admin Organisasi: keterangan "belum dipakai" sesudah impor, dengan dan tanpa kalimat koreksi menurut flag.
 
 Sebelum PR: `npm run lint`, `npm test`, `npm run build`, `npm run e2e`, migrasi naik, turun, naik. Di PR: label `regresi` untuk suite regresi penuh.
 
@@ -347,7 +347,7 @@ API:
 | `apps/api/src/modules/dna/index.js` | Memasang rute koreksi |
 | `apps/api/src/modules/dna/development-routes.js` | Endpoint aktifkan lagi, `retired`, dan `hasRetired` |
 | `apps/api/src/db/stores.js` | Memasang store koreksi; proyek: daftar tanpa arsip, daftar arsip, ubah keadaan |
-| `apps/api/src/db/lna-stores.js` | `reactivateCompetency` hanya untuk yang pensiun, dalam transaksi; `retiredCompetencies` untuk daftar dan tandanya; `corrected_at` di `assessments`; komentar `listCompetencies` |
+| `apps/api/src/db/lna-stores.js` | `reactivateCompetency` hanya untuk yang pensiun, dalam transaksi; `retiredCompetencies` untuk daftar dan tandanya; `corrected_at` di `assessments`; komentar `listCompetencies`; `projectsExtra.exists` dihapus karena tidak dipakai lagi |
 | `apps/api/src/db/dacum-stores.js` | Kolom `retired` di potret kompetensi |
 | `apps/api/src/modules/dacum/package.js` | Lewati kompetensi pensiun dan modulnya dengan peringatan |
 | `apps/api/src/modules/imports/kinds/common.js` | Dua pesan pensiun dan `competencyLinker` (menautkan nama ke kompetensi aktif atau memberi pesan tolaknya), dipakai modul dan katalog |
@@ -378,7 +378,7 @@ Web:
 | `apps/web/src/api/imports.ts`, `apps/web/src/screens/b11-admin/ImportFlow.vue` | `older` di hasil impor dan keterangan "belum dipakai" |
 | `apps/web/e2e/koreksi-data.spec.ts` (baru) | E1 sampai E6 |
 
-Dokumen: `docs/designs/dn1-wawancara-ai-dna.md` (A10 dan catatan terkait), `docs/designs/b4-developmental-needs.md` (5.1 dan bagian 6), `docs/designs/pk-u3-paket-dacum.md` (aturan pencocokan), dan `CONTEXT.md` (Hasil asesmen, Koreksi hasil asesmen, Kompetensi pensiun). Istilah proyek menunggu PRJ-3.
+Dokumen: `docs/designs/dn1-wawancara-ai-dna.md` (A10 dan catatan terkait), `docs/designs/b4-developmental-needs.md` (5.1 dan bagian 6), `docs/designs/pk-u3-paket-dacum.md` (aturan pencocokan), `docs/ewi/poc-dna-tna.md` (daftar endpoint), dan `CONTEXT.md` (Hasil asesmen, Koreksi hasil asesmen, Kompetensi pensiun). Istilah proyek menunggu PRJ-3.
 
 Urutan kerja, satu commit per bagian, tiap commit lolos semua test:
 

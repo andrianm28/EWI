@@ -5,6 +5,7 @@
 // HR wajib memilih siapa yang diwawancarai karena BT-29 belum diputuskan (tidak ada pilihan bawaan).
 import { computed, onMounted, ref } from 'vue'
 import KelolaDataAdmin from '@/components/KelolaDataAdmin.vue'
+import ProjectLifecycle from './ProjectLifecycle.vue'
 import TnaMySessions from './TnaMySessions.vue'
 import { EMPTY, UiButton, UiCard, UiDataTable, UiField, UiKpiCard, UiNote, type UiColumn } from '@/ui'
 import {
@@ -27,6 +28,7 @@ const supervisorGranted = ref(false)
 const plan = ref<PlanItem[]>([])
 const sessions = ref<Session[]>([])
 const projects = ref<Project[]>([])
+const openProjects = computed(() => projects.value.filter((p) => p.status !== 'closed'))
 const error = ref('')
 const notice = ref('')
 
@@ -69,6 +71,7 @@ const jobRoleId = ref('')
 const jobRoles = ref<{ id: string; name: string }[]>([])
 let defaultsApplied = false
 
+const loadProjects = async () => { projects.value = (await lna.projects()).data }
 async function load() {
   error.value = ''
   try {
@@ -83,7 +86,7 @@ async function load() {
     if (showNonTraining.value) tasks.push(lna.nonTrainingFindings().then((r) => (nonTraining.value = r.data)))
     if (nonTrainingOn.value && isHr.value) tasks.push(lna.nonTrainingAccess().then((r) => { grants.value = r.data; supervisors.value = r.supervisors }))
     if (isHr.value) {
-      tasks.push(lna.projects().then((r) => (projects.value = r.data)))
+      tasks.push(loadProjects())
       tasks.push(lna.tnaJobRoles().then((r) => {
         jobRoles.value = r.data
         // Cakupan default mengikuti konfigurasi klien (BT-29), hanya saat pertama dimuat
@@ -168,13 +171,15 @@ const target = (f: Finding) => (f.metricName ? `${f.metricName}: target ${f.targ
     <!-- PK-U4 (D4): data kinerja, karyawan, dan katalog diimpor di Admin › Impor data & integrasi -->
     <KelolaDataAdmin v-if="isHr" target="cfg-kpi" />
 
+    <ProjectLifecycle v-if="isHr && session.hasFlag('projects.lifecycle')" :projects="projects" :reload="loadProjects" />
+
     <UiCard v-if="isHr && !assignmentOn" as="form" class="tna-form" @submit.prevent="schedule">
       <h2 class="tna-h2">Jadwalkan wawancara TNA</h2>
       <UiField id="tna-periode" v-slot="{ attrs }" label="Periode"><input v-bind="attrs" v-model="period" required class="el-input" placeholder="2026-11" /></UiField>
       <UiField id="tna-proyek" v-slot="{ attrs }" label="Proyek">
         <select v-bind="attrs" v-model="projectId" required class="el-input">
           <option value="" disabled>Pilih proyek</option>
-          <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+          <option v-for="p in openProjects" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
       </UiField>
       <fieldset class="tna-fieldset">

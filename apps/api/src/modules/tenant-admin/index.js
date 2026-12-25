@@ -354,7 +354,7 @@ module.exports = {
       ]);
       res.json({
         data: {
-          projects: projects.map((x) => ({ id: x.id, name: x.name })),
+          projects: projects.filter((x) => x.status !== 'closed').map((x) => ({ id: x.id, name: x.name })),
           programs: programs.map((x) => ({ key: x.key, name: x.name })),
           plans: plans.map((x) => ({ id: x.id, name: x.title })),
         },

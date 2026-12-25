@@ -81,7 +81,11 @@ module.exports = {
     return null;
   },
   async context({ stores, tenantId, rows, options }) {
-    if (options.projectId && !(await stores.projectsExtra.exists(tenantId, options.projectId))) return { fatal: 'Proyek tidak ditemukan' };
+    if (options.projectId) {
+      const status = await stores.projectsExtra.status(tenantId, options.projectId);
+      if (!status) return { fatal: 'Proyek tidak ditemukan' };
+      if (status === 'closed') return { fatal: 'Proyek sudah ditutup, pilih proyek lain' };
+    }
     const rules = new Map((await stores.tna.listKpiRules(tenantId)).map((r) => [`${r.metricType}|${r.metricKey}`, r]));
     // C5: tanpa isian Periode, setiap baris wajib membawa periodenya sendiri (ditolak per baris di validate)
     return { find: await employeeFinder(stores, tenantId, rows), rules, fileRules: new Map(), rowPeriodRequired: !v.text(options.period) };

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
-import { loginSebagai } from './support/sesi'
+import { loginSebagai, type Peran } from './support/sesi'
 import { mockApi, cocok, permintaanBelumDimock, responsData, type PermintaanApi, type ResponsApi } from './support/api'
 import { tanggalWib } from './support/tanggal'
+import { papanGapTna } from './support/tna-gap'
 
 // RV-3.17 (docs/designs/rv-3-17-koreksi-data.md bagian 9, E1-E6). API di-mock; aturan yang sama terhadap API sungguhan:
 // apps/api/tests/integration/rv-3-17-koreksi-data.test.js. Tanggal tetap di sini selalu sudah lewat, kecuali 2062.
@@ -400,3 +401,130 @@ test('E4 atasan tidak melihat kompetensi pensiun, dan jabatan tanpa kamus tetap 
   await expect(page.getByText(/pensiun/i)).toHaveCount(0)
   await expect(page.getByTestId('dn-jobs').getByRole('button', { name: /Analis NOC/ })).toBeDisabled()
 })
+
+/** Kelola TNA dengan satu proyek. Seperti API, arsip hanya keluar lewat ?archived=true. */
+async function mockProyek(page: Page, peran: Peran = 'hr') {
+  const st = {
+    proyek: [{ id: 'p1', name: 'Pilot L1', status: 'draft', archived: false }],
+    tulis: [] as unknown[],
+    arsipDiminta: 0,
+    tolakBerikutnya: null as ResponsApi | null,
+  }
+  await mockApi(page, papanGapTna({ peran }).penangan)
+  await mockApi(page, (req) => {
+    if (cocok(req, 'GET /projects')) {
+      const arsip = req.query.get('archived') === 'true'
+      if (arsip) st.arsipDiminta += 1
+      return responsData(st.proyek.filter((p) => p.archived === arsip).map(({ id, name, status }) => ({ id, name, status })))
+    }
+    const ubah = cocok(req, 'PATCH /projects/:id')
+    if (!ubah && !cocok(req, 'POST /projects')) return undefined
+    st.tulis.push([req.path, req.body])
+    if (st.tolakBerikutnya) { const r = st.tolakBerikutnya; st.tolakBerikutnya = null; return r }
+    if (!ubah) {
+      const baru = { id: `p${st.proyek.length + 1}`, name: (req.body as { name: string }).name, status: 'draft', archived: false }
+      st.proyek.unshift(baru)
+      return responsData(baru, 201)
+    }
+    return responsData(Object.assign(st.proyek.find((p) => p.id === ubah.id)!, req.body))
+  })
+  return st
+}
+
+test('E5 HR membuat, menutup, mengarsipkan, lalu mengembalikan proyek', async ({ page }) => {
+  const st = await mockProyek(page)
+  await loginSebagai(page, 'hr', { flags: { 'projects.lifecycle': true } })
+  await page.goto('/tna')
+  const kartu = page.getByRole('region', { name: 'Proyek' })
+  const baris = (nama: string) => kartu.getByRole('listitem').filter({ hasText: nama })
+  const tombol = (nama: string) => kartu.getByRole('button', { name: nama, exact: true })
+  const status = kartu.getByRole('status')
+  // Jadwal massal lama di halaman yang sama hanya menawarkan proyek yang masih terbuka
+  const pilihan = page.getByRole('combobox', { name: 'Proyek' }).getByRole('option')
+  await expect(baris('Pilot L1')).toContainText('Aktif')
+  await expect(pilihan).toHaveText(['Pilih proyek', 'Pilot L1'])
+
+  const nama = kartu.getByLabel('Nama proyek baru')
+  await tombol('Buat proyek').click()
+  await expect(nama).toHaveAccessibleDescription(/Isi nama proyek/)
+  await expect(nama).toBeFocused()
+  expect(st.tulis).toEqual([])
+  await nama.fill('  Gelombang 2 ')
+  await nama.press('Enter')
+  await expect(status).toHaveText('Gelombang 2 dibuat.')
+  await expect(nama).toHaveValue('')
+  await expect(nama).toHaveAccessibleDescription('')
+  await expect(pilihan).toHaveText(['Pilih proyek', 'Gelombang 2', 'Pilot L1'])
+
+  // Tombolnya berganti di tempat, jadi fokus tetap di baris itu
+  await tombol('Tutup Pilot L1').click()
+  await expect(status).toHaveText('Pilot L1 ditutup.')
+  await expect(baris('Pilot L1')).toContainText('Ditutup')
+  await expect(tombol('Buka lagi Pilot L1')).toBeFocused()
+  await expect(pilihan).toHaveText(['Pilih proyek', 'Gelombang 2'])
+  await page.keyboard.press('Enter')
+  await expect(status).toHaveText('Pilot L1 dibuka lagi.')
+  await expect(tombol('Tutup Pilot L1')).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  // Barisnya hilang dari daftar, jadi fokus pindah ke judul kartu
+  await tombol('Arsipkan Pilot L1').click()
+  await expect(status).toHaveText('Pilot L1 diarsipkan.')
+  await expect(kartu.getByRole('heading', { name: 'Proyek' })).toBeFocused()
+  await expect(tombol('Kembalikan Pilot L1')).toBeHidden()
+  await page.reload()
+  await expect(baris('Gelombang 2')).toBeVisible()
+  await expect(tombol('Kembalikan Pilot L1')).toBeHidden()
+  await kartu.getByText('Proyek yang diarsipkan (1)').click()
+  await tombol('Kembalikan Pilot L1').click()
+  await expect(status).toHaveText('Pilot L1 dikembalikan dan masih ditutup.')
+  await expect(baris('Pilot L1')).toContainText('Ditutup')
+  await expect(kartu.getByText(/Proyek yang diarsipkan/)).toHaveCount(0)
+  await expect(kartu.getByRole('heading', { name: 'Proyek' })).toBeFocused()
+  expect(st.tulis).toEqual([
+    ['/projects', { name: 'Gelombang 2' }],
+    ['/projects/p1', { status: 'closed' }], ['/projects/p1', { status: 'active' }], ['/projects/p1', { status: 'closed' }],
+    ['/projects/p1', { archived: true }], ['/projects/p1', { archived: false }],
+  ])
+})
+
+test('E5 galat tampil di kartu proyek, dan tekanan kedua selagi menunggu tidak mengirim apa pun', async ({ page }) => {
+  const st = await mockProyek(page)
+  await loginSebagai(page, 'hr', { flags: { 'projects.lifecycle': true } })
+  await page.goto('/tna')
+  const kartu = page.getByRole('region', { name: 'Proyek' })
+  await kartu.getByRole('button', { name: 'Tutup Pilot L1' }).click()
+  await expect(kartu.getByRole('status')).toHaveText('Pilot L1 ditutup.')
+
+  // Pesan berhasil yang lama hilang, dan langkahnya bisa diulang dari tombol yang sama
+  st.tolakBerikutnya = { status: 409, json: { error: { code: 'INVALID_STATE', message: 'Status proyek sudah berubah. Muat ulang lalu coba lagi.' } } }
+  await kartu.getByRole('button', { name: 'Arsipkan Pilot L1' }).click()
+  await expect(kartu.getByRole('alert')).toContainText('Status proyek sudah berubah')
+  await expect(kartu.getByRole('status')).toHaveText('')
+
+  let lepas = () => {}
+  const tertahan = new Promise<void>((ok) => { lepas = ok })
+  await mockApi(page, async (req) => {
+    if (cocok(req, 'PATCH /projects/:id')) await tertahan
+    return undefined
+  })
+  st.tulis = []
+  await kartu.getByRole('button', { name: 'Arsipkan Pilot L1' }).click()
+  await kartu.getByRole('button', { name: 'Arsipkan Pilot L1' }).click()
+  lepas()
+  await expect(kartu.getByRole('status')).toHaveText('Pilot L1 diarsipkan.')
+  await expect(kartu.getByRole('alert')).toHaveCount(0)
+  expect(st.tulis).toEqual([['/projects/p1', { archived: true }]])
+})
+
+for (const [siapa, peran, flags] of [['flag proyek mati', 'hr', {}], ['atasan', 'atasan', { 'projects.lifecycle': true }]] as const) {
+  test(`E1 kartu proyek tidak ada untuk ${siapa}, dan arsipnya tidak diminta`, async ({ page }) => {
+    const st = await mockProyek(page, peran)
+    await loginSebagai(page, peran, { flags })
+    await page.goto('/tna')
+    await expect(page.getByTestId('tna-findings')).toContainText('Kesulitan analisis insiden')
+    await expect(page.getByRole('region', { name: 'Proyek' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Buat proyek' })).toHaveCount(0)
+    expect(st.arsipDiminta).toBe(0)
+  })
+}
