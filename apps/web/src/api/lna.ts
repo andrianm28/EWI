@@ -206,3 +206,12 @@ export const ASSESSMENT_SOURCE_LABEL: Record<string, string> = {
   manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang ETA',
 }
 export const TIER_LABEL: Record<string, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced' }
+
+/**
+ * RV-1.29: giliran yang dijawab, dikirim bersama jawaban. null bila belum ada giliran; undefined bila giliran terakhir
+ * belum punya id (jawaban karyawan yang baru ditambahkan di layar), sehingga server memakai perilaku lama.
+ */
+export function afterTurnIdOf(turns: readonly { id?: string | number }[]): string | number | null | undefined {
+  if (!turns.length) return null
+  return turns[turns.length - 1]!.id ?? undefined
+}

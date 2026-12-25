@@ -777,7 +777,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
         // ikut terlihat), sama seperti saveSummary. Kunci NO KEY UPDATE tidak menahan pemeriksaan FK saat menyisip.
         return sequelize.transaction(async (transaction) => {
           await select(`SELECT id FROM lna_interview_sessions WHERE tenant_id = :tenantId AND id = :sessionId FOR NO KEY UPDATE`, rep, transaction);
-          const last = await one(`SELECT max(id)::text AS id FROM lna_interview_turns WHERE session_id = :sessionId`, rep, transaction);
+          const last = await one(`SELECT max(t.id)::text AS id FROM lna_interview_turns t
+                                    JOIN lna_interview_sessions s ON s.id = t.session_id
+                                   WHERE s.tenant_id = :tenantId AND t.session_id = :sessionId`, rep, transaction);
           if ((last ? last.id : null) !== opts.guard.afterTurnId) return { error: 'TURN_STALE' };
           const row = await insert(sql, rep, transaction);
           return row ? turnView({ ...row, text, correctedText: null }) : null;

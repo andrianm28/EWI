@@ -24,7 +24,7 @@ Paket menyebut "nomor giliran". Spek ini memakai id giliran (`lna_interview_turn
 | `afterTurnId` tidak dikirim | Perilaku lama, tanpa pemeriksaan urutan. Untuk klien lama, suite regresi, dan skrip demo. |
 | Bukan `null`, bukan string `^[1-9]\d{0,18}$` dalam rentang bigint, dan bukan angka JSON bilangan bulat aman (`Number.isSafeInteger`) | 400 `BAD_REQUEST` |
 | Sama dengan id giliran terakhir sesi | Jawaban diproses seperti biasa |
-| Berbeda, dan giliran sesudah `afterTurnId` adalah jawaban karyawan dengan teks yang sama | 409 `TURN_DUPLICATE`, "Jawaban ini sudah tersimpan." Tidak ada yang tersimpan. |
+| Berbeda, dan giliran sesudah `afterTurnId` adalah jawaban karyawan dengan teks yang sama (teks sekarang atau teks asli sebelum dikoreksi) | 409 `TURN_DUPLICATE`, "Jawaban ini sudah tersimpan." Tidak ada yang tersimpan. |
 | Berbeda, selain itu (pertanyaan berganti, mis. sesudah pindah mode atau ulangi di tab lain) | 409 `TURN_STALE`, "Pertanyaan sudah berganti sebelum jawaban ini terkirim." Tidak ada yang tersimpan. |
 
 Nilai dikanonkan menjadi string sebelum dibandingkan, karena Sequelize mengembalikan `bigint` sebagai string. Aturan ini ada di `apps/api/src/modules/interviews/turn-order.js`.
@@ -41,7 +41,7 @@ Bila store menjawab `{ error: 'TURN_STALE' }`, route membaca giliran lagi hanya 
 `opts.guard.afterTurnId` (bila bukan `undefined`) membuat `addTurn` berjalan dalam satu transaksi:
 
 1. `SELECT id FROM lna_interview_sessions WHERE tenant_id = :tenantId AND id = :sessionId FOR NO KEY UPDATE`. Permintaan kedua menunggu sampai transaksi pertama commit. `NO KEY UPDATE` tidak menahan kunci `FOR KEY SHARE` dari pemeriksaan foreign key saat giliran disisipkan.
-2. `SELECT max(id)::text` giliran sesi. Bila tidak sama dengan `afterTurnId`, kembalikan `{ error: 'TURN_STALE' }`. Pernyataan ini terpisah dari kunci karena di READ COMMITTED tiap pernyataan memakai snapshot baru, sehingga giliran yang baru di-commit transaksi pertama terlihat. Polanya sama dengan `saveSummary`.
+2. `SELECT max(t.id)::text` giliran sesi (JOIN ke sesi dengan `tenant_id`). Bila tidak sama dengan `afterTurnId`, kembalikan `{ error: 'TURN_STALE' }`. Pernyataan ini terpisah dari kunci karena di READ COMMITTED tiap pernyataan memakai snapshot baru, sehingga giliran yang baru di-commit transaksi pertama terlihat. Polanya sama dengan `saveSummary`.
 3. `INSERT … SELECT` yang sama seperti sekarang, dengan penjaga yang sama. `null` bila penjaga gagal.
 
 `max(id)` adalah giliran terakhir karena `turns()` mengurutkan dengan `ORDER BY t.id`.
@@ -58,7 +58,7 @@ Penulis giliran lain dan hubungannya dengan kunci ini:
 ### 2.3 Klien web
 
 - `screens/b6-iv/api.ts` `iv.answer(id, text, afterTurnId?)` dan `api/lna.ts` `lna.answer(key, id, text, afterTurnId?)` mengirim field ini bila diberikan.
-- `afterTurnIdOf(turns)` di `screens/b6-iv/api.ts`: `null` bila daftar kosong, id giliran terakhir, atau `undefined` bila giliran terakhir belum punya id. Kasus terakhir terjadi bila giliran terakhir adalah jawaban karyawan yang ditambahkan layar sendiri (respons tidak membawa id jawaban), yaitu sesudah AI selesai bertanya. Di keadaan itu kotak jawaban sudah tertutup, jadi kembali ke perilaku lama aman.
+- `afterTurnIdOf(turns)` di `api/lna.ts` (diekspor ulang dari `screens/b6-iv/api.ts`): `null` bila daftar kosong, id giliran terakhir, atau `undefined` bila giliran terakhir belum punya id. Kasus terakhir terjadi bila giliran terakhir adalah jawaban karyawan yang ditambahkan layar sendiri (respons tidak membawa id jawaban), yaitu sesudah AI selesai bertanya. Di keadaan itu kotak jawaban sudah tertutup, jadi kembali ke perilaku lama aman.
 - `IvSessionView.vue` (TNA) dan `views/InterviewView.vue` (DNA lama) mengambil nilai itu sebelum menambahkan jawaban ke layar.
 - Saat galat, jawaban dihapus dari layar. Teks dikembalikan ke kotak jawaban **kecuali** untuk `TURN_DUPLICATE`, karena jawaban itu sudah tersimpan dan mengirimnya lagi akan menggandakan.
 - Percakapan dimuat ulang untuk `TURN_DUPLICATE` dan `TURN_STALE`. `IvSessionView.vue` sudah memuat ulang untuk semua 409 lewat `run()`. `InterviewView.vue` tidak punya perilaku itu, jadi memuat ulang daftar giliran sendiri untuk dua kode ini.
@@ -81,6 +81,8 @@ Tidak ada.
 
 Dua reviewer egm (desain, zoom out + pemahaman). Yang diperbaiki di spek dan kode: pindah mode atau ulangi tidak boleh membuang jawaban (kode `TURN_DUPLICATE` dipisah dari `TURN_STALE`), layar DNA lama memuat ulang sendiri, kanonisasi id bigint, store mengembalikan alasan penolakan, daftar penulis giliran, pesan server tidak lagi menyebut perilaku klien, langkah bukti, alasan memakai id. Yang diterima apa adanya: biaya AI ganda pada kiriman bersamaan.
 
+Code review diff (`mattpocock-skills:code-review`, sumbu Standards dan Spec). Diperbaiki: query giliran terakhir ikut memfilter `tenant_id` (CLAUDE.md aturan 2), duplikat juga dikenali bila jawaban tersimpan sudah dikoreksi, muat ulang di layar DNA lama tidak menimpa pesan galat aslinya, `afterTurnIdOf` dipindah ke `api/lna.ts`. Tidak diubah: konstanta bersama untuk kode galat (string kode galat dipakai langsung di seluruh repo), tipe kembalian campuran `addTurn` (pola `{ error }` sudah dipakai `correctTurn`). Tanpa flag: lihat 2.4.
+
 ## 5. Test
 
 API (Postgres, `apps/api/tests/integration/rv-1-29-jawaban-ganda.test.js`):
@@ -90,6 +92,7 @@ API (Postgres, `apps/api/tests/integration/rv-1-29-jawaban-ganda.test.js`):
 - [x] T3 `afterTurnId: null` pada sesi yang sudah punya giliran → 409 `TURN_STALE`.
 - [x] T4 nilai tidak valid (`'abc'`, `-1`, `1.5`, `'0'`, `'007'`, di atas rentang bigint, `true`, objek) → 400.
 - [x] T5 tanpa `afterTurnId` → perilaku lama (200).
+- [x] Unit `tests/unit/turn-order.test.js`: kanonisasi `afterTurnId`, `lastTurnId`, pemilihan kode termasuk jawaban yang dikoreksi.
 - [x] T6 jawaban berbeda untuk pertanyaan yang sudah berganti → 409 `TURN_STALE`; id sebagai angka JSON dan sebagai string sama-sama diterima.
 
 Web e2e (API tiruan):

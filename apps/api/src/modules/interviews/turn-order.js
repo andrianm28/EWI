@@ -31,7 +31,7 @@ const lastTurnId = (turns) => (turns.length ? String(turns[turns.length - 1].id)
 function staleTurn(turns, afterTurnId, answer) {
   const i = afterTurnId === null ? -1 : turns.findIndex((t) => String(t.id) === afterTurnId);
   const next = turns[i + 1];
-  const duplicate = (afterTurnId === null || i >= 0) && next && next.speaker === 'human' && next.text === answer;
+  const duplicate = (afterTurnId === null || i >= 0) && next && next.speaker === 'human' && (next.text === answer || next.originalText === answer);
   return duplicate
     ? new HttpError(409, 'TURN_DUPLICATE', 'Jawaban ini sudah tersimpan.')
     : new HttpError(409, 'TURN_STALE', 'Pertanyaan sudah berganti sebelum jawaban ini terkirim.');

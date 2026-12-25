@@ -1,6 +1,7 @@
 // Klien API wawancara akar masalah (B6). Bentuk data: docs/designs/b6-wawancara-akar-masalah.md bagian 6 dan 15.
 import { api } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
+export { afterTurnIdOf } from '@/api/lna'
 
 export type Step = 'expired' | 'consent' | 'chat' | 'summary' | 'done' | 'closed'
 export type SummaryState = 'confirmed' | 'disputed' | 'unchecked' | 'pending' | 'not_applicable'
@@ -49,15 +50,6 @@ export const iv = {
   getSummary: (id: string) => call<{ data: Summary }>(`/${id}/summary`),
   confirm: (id: string, body: { accurate?: false; note?: string }) => post<{ data: { status: string; summaryState: SummaryState } }>(`/${id}/summary/confirm`, body),
   restart: (id: string) => post<{ data: { status: string; restartCount: number; restartsLeft: number } }>(`/${id}/restart`),
-}
-
-/**
- * RV-1.29: giliran yang dijawab, dikirim bersama jawaban. null bila belum ada giliran; undefined bila giliran terakhir
- * belum punya id (jawaban karyawan yang baru ditambahkan di layar), sehingga server memakai perilaku lama.
- */
-export function afterTurnIdOf(turns: readonly Pick<Turn, 'id'>[]): string | number | null | undefined {
-  if (!turns.length) return null
-  return turns[turns.length - 1]!.id ?? undefined
 }
 
 /** Sama dengan stepOf di server (summary.js), untuk respons tanpa `step`. */

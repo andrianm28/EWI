@@ -3,9 +3,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
-import { lna, type Turn } from '@/api/lna'
+import { afterTurnIdOf, lna, type Turn } from '@/api/lna'
 import { ApiError } from '@/api/client'
-import { afterTurnIdOf } from '@/screens/b6-iv/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -47,7 +46,7 @@ const send = () => run(async () => {
     turns.value.pop()
     const code = e instanceof ApiError ? e.code : ''
     if (code !== 'TURN_DUPLICATE') text.value = answer
-    if (code === 'TURN_DUPLICATE' || code === 'TURN_STALE') turns.value = (await lna.session(key, id)).data.turns ?? []
+    if (code === 'TURN_DUPLICATE' || code === 'TURN_STALE') turns.value = (await lna.session(key, id).catch(() => null))?.data.turns ?? turns.value
     throw e
   }
   if (r.data.question) turns.value.push(r.data.question)
