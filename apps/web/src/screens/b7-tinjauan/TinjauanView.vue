@@ -201,10 +201,14 @@ const training = computed(() => scoped.value.training)
 const delivery = computed(() => solutions.value?.delivery ?? null)
 // PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto"; hanya di layar sampai tombol utama ditekan
 const chosen = ref<ReviewCatalogItem | null>(null)
-interface ShownModule { source: string | null; code: string; name: string; tier: string | null; competency: string | null; catalogItemId?: string; picked?: boolean }
+interface ShownModule { source: string | null; code: string; name: string; tier: string | null; competency: string | null; catalogItemId?: string; picked?: boolean; unknown?: boolean }
 function moduleIn(list: typeof training.value): ShownModule | null {
-  const withCourse = list.find((t) => t.planItem?.catalogItemRef)
-  if (withCourse?.planItem) return { source: withCourse.planItem.catalogSource ?? null, code: withCourse.planItem.catalogItemRef!, name: withCourse.planItem.catalogItemTitle ?? '', tier: null, competency: withCourse.competencyName }
+  // RV-1.20: modul di kartu ikut dipasang ke rencana yang belum punya course. Course yang kodenya tidak ada di katalog
+  // hanya tampil bila semua temuan sudah punya course, supaya kode salah tidak menular ke rencana lain
+  const planned = list.filter((t) => t.planItem?.catalogItemRef)
+  const known = planned.find((t) => t.planItem?.courseInCatalog)
+  const withCourse = known ?? (planned.length === list.length ? planned[0] : undefined)
+  if (withCourse?.planItem) return { source: withCourse.planItem.catalogSource ?? null, code: withCourse.planItem.catalogItemRef!, name: withCourse.planItem.catalogItemTitle ?? '', tier: null, competency: withCourse.competencyName, unknown: !known }
   const rec = list.find((t) => t.recommendation)
   if (rec?.recommendation) {
     const r = rec.recommendation
@@ -223,6 +227,8 @@ function moduleFor(uid: string): ShownModule | null {
   return c ? { source: c.source, code: c.ref, name: c.title, tier: null, competency: trainingOf(uid)[0]?.competencyName ?? null, catalogItemId: c.id, picked: true } : null
 }
 const module_ = computed(() => moduleFor(activeUser.value))
+/** RV-1.20: kode yang tidak ada di katalog tidak tampil di atas tombol untuk saran yang belum dikonfirmasi; saran itu tidak akan memakainya. */
+const showModule = computed(() => training.value.length > 0 && !(module_.value?.unknown && unconfirmed('training').length))
 const moduleMeta = computed(() => {
   const m = module_.value
   if (!m) return ''
@@ -457,7 +463,7 @@ async function handoff() {
               <div v-if="fallback.catalogCount === 0" class="el-muted b7-small b7-gap-s">Katalog belum berisi course. Impor katalog di Admin › Impor data &amp; integrasi.</div>
               <div class="el-muted b7-small b7-gap-s">Rencana dibuat sebagai kebutuhan modul baru, lalu daftar gap per karyawan diunduh untuk LMS atau tim konten internal.</div>
             </template>
-            <div v-else-if="training.length" class="b7-mod">
+            <div v-else-if="showModule" class="b7-mod">
               <template v-if="module_">
                 <span class="el-mono b7-mod__code">{{ module_.code }}</span>
                 <div class="b7-mod__name">{{ module_.name }}</div>

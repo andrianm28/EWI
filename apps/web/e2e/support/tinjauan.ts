@@ -52,6 +52,8 @@ export interface OpsiTinjauan {
    * rencananya dibuat tanpa course, dan penugasan ditolak 409 NEEDS_MODULE sampai course dipasang (PATCH).
    */
   tanpaKatalog?: string[]
+  /** Rencana yang sudah ada saat layar dibuka, per id temuan. RV-1.20: `dikenal: false` = kode course-nya tidak ada di katalog tenant. */
+  rencanaAwal?: Record<string, { course: { source: string; ref: string; title: string }; assignmentStatus: 'sent' | null; dikenal?: boolean }>
   /** Tunda jawaban GET solusi (ms) untuk menguji status memuat. */
   tundaSolusiMs?: number
   /**
@@ -88,7 +90,9 @@ const REKOMENDASI = { source: 'elitementor', ref: 'ST-A2', title: 'RCA & Post-In
 export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkirim: Terkirim[] } {
   const terkirim: Terkirim[] = []
   const temuan = (o.temuan ?? TEMUAN_MOCKUP).map((t) => ({ ...t }))
-  const rencana = new Map<string, { id: string; assignmentStatus: 'sent' | null; course: { source: string; ref: string; title: string } | null }>()
+  const rencana = new Map<string, { id: string; assignmentStatus: 'sent' | null; course: { source: string; ref: string; title: string } | null; dikenal?: boolean }>(
+    Object.entries(o.rencanaAwal ?? {}).map(([id, r]) => [id, { id: `plan-${id.slice(-1)}`, ...r }]),
+  )
   const tanpaKatalog = new Set(o.tanpaKatalog ?? [])
   const delivery = o.delivery ?? { target: 'elitementor', label: 'EliteMentor', assignAvailable: true }
   const rekomendasi = o.rekomendasi === undefined ? REKOMENDASI : o.rekomendasi
@@ -134,7 +138,8 @@ export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkiri
             recommendation: p || tanpaKatalog.has(t.id) ? null : rekomendasi,
             planItem: p ? {
               id: p.id, status: 'new', needsModule: !p.course, catalogSource: p.course?.source ?? null, catalogItemRef: p.course?.ref ?? null,
-              catalogItemTitle: p.course?.title ?? null, assignmentStatus: p.assignmentStatus, assignmentTarget: p.assignmentStatus ? 'elitementor' : null, assignedAt: null,
+              catalogItemTitle: p.course?.title ?? null, courseInCatalog: !!p.course && p.dikenal !== false,
+              assignmentStatus: p.assignmentStatus, assignmentTarget: p.assignmentStatus ? 'elitementor' : null, assignedAt: null,
             } : null,
           }
         }),

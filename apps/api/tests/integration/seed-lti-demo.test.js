@@ -31,6 +31,8 @@ run('seed-lti-demo (Postgres)', () => {
     expect(await q('SELECT count(*)::int AS n FROM lti_tools WHERE tenant_id = $1')).toEqual([{ n: 1 }]);
     expect(await q("SELECT kind, course_ref FROM lti_resource_links WHERE tenant_id = $1 ORDER BY kind")).toEqual([
       { kind: 'offline_training', course_ref: 'IAC-1512' }, { kind: 'plan_item', course_ref: 'SD-B1' }]);
+    // RV-1.20: kode asesmen offline harus course yang ada di katalog, supaya layar HR tidak menandainya salah
+    expect(await q("SELECT external_ref, active FROM lna_catalog_items WHERE tenant_id = $1 AND source = 'elitementor'")).toEqual([{ external_ref: 'IAC-1512', active: true }]);
     expect(await q("SELECT enabled FROM feature_flags WHERE tenant_id = $1 AND key = 'em.lti'")).toEqual([{ enabled: true }]);
     expect(await q('SELECT assignment_status FROM lna_training_plan_items WHERE tenant_id = $1')).toEqual([{ assignment_status: 'sent' }]);
     expect(await q('SELECT count(*)::int AS n FROM ld_participants WHERE tenant_id = $1')).toEqual([{ n: 1 }]);
