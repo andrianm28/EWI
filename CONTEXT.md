@@ -38,6 +38,18 @@ _Avoid_: kebutuhan training (di teks bebas boleh), TNA (TNA adalah submodulnya)
 Temuan yang penyebabnya di luar pelatihan, misalnya SOP, tools, sistem, akses, beban kerja, atau koordinasi.
 _Avoid_: non-training needs, temuan non-pelatihan (istilah teknis lama)
 
+**Prioritas Training Needs**:
+Urutan Training Needs yang ditangani lebih dulu: jumlah orang × **Besar meleset** × **Kepentingan** kompetensinya, lebih tinggi lagi bila kompetensinya **Kompetensi inti**. Di layar: "Pareto 20/80" (dashboard) dan "Prioritas kebutuhan training" (Training Needs). "Prioritas Pareto" di Library berarti modul untuk kebutuhan teratas.
+_Avoid_: ranking gap, Pareto gap (papan gap diurutkan menurut besar gap saja)
+
+**Besar meleset**:
+Seberapa jauh realisasi dari satu target kerja, 0 sampai 100%. Untuk target bertipe tenggat: jumlah hari telat dibanding satu kuartal. Temuan yang jaraknya tidak bisa diukur (tanpa target, tanpa realisasi, target ya/tidak, atau target 0) dihitung 25%, setara satu level asesmen.
+_Avoid_: deviasi, selisih (itu angka dalam satuan targetnya)
+
+**Kepentingan**:
+Angka 1 sampai 5 (5 paling penting) untuk satu kompetensi di kamus: seberapa penting kompetensi itu bagi jabatannya, diisi SME. Kosong berarti belum diisi, dan ELGOS memakai 3 sampai diisi.
+_Avoid_: bobot, prioritas (itu hasil hitungnya)
+
 **Saran AI**:
 Kategori dan teks tindakan perbaikan yang ELGOS usulkan untuk satu Improvement Needs, dari AI atau, bila AI tidak tersedia, dari kata kunci judul (saran aturan). HR boleh mengubahnya sebelum **Persetujuan tindakan**.
 _Avoid_: rekomendasi AI, kategori otomatis
@@ -91,6 +103,10 @@ Teks pengganti yang karyawan tulis untuk jawaban terakhirnya (salah dengar atau 
 _Avoid_: edit transkrip
 
 ### Core Competencies (CCA)
+
+**Kompetensi inti**:
+Kompetensi berjenis inti di kamus, dinilai per karyawan seperti kompetensi jabatan. Berlaku untuk semua jabatan, atau untuk satu jabatan bila kamus melekatkannya ke jabatan itu.
+_Avoid_: Persyaratan kompetensi inti (itu target tingkat perusahaan)
 
 **Persyaratan kompetensi inti**:
 Satu kemampuan yang diturunkan dari visi, misi, atau nilai korporasi tenant, dengan target dan nilai aktual tingkat perusahaan (bukan per karyawan). Selisihnya disebut gap persyaratan, berbeda dari **Gap kompetensi** jabatan.
@@ -175,7 +191,7 @@ _Avoid_: tiket privasi, request DSR
 
 **Modul Pareto**:
 Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
-_Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul Library
+_Avoid_: prioritas Pareto (itu modul Library untuk **Prioritas Training Needs** teratas), modul Library
 
 ### Integrasi EliteMentor (LTI)
 

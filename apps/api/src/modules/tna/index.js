@@ -6,7 +6,7 @@
 // hanya target merah (default, C3) atau semua karyawan di job role tertentu.
 // PK-23 (PM-8 ★ B+C+D+E, PM-6 dijawab 17 Nov): status rencana K-3, permintaan training ditunda di balik flag
 // (BT-31), daftar ringkas non-training untuk HR dan atasan yang diberi akses HR, di balik flag. Undangan 7 hari + pengingat: modules/interviews.
-// Terbuka: BT-30 (rumus Pareto), BT-31 (alur request training), K-1 (LMS).
+// Terbuka: BT-31 (alur request training), K-1 (LMS).
 // PK-18/PK-20 (17 Nov): katalog course statis (Moodle) + aturan toleransi KPI (PM-1 ★ B).
 const crypto = require('crypto');
 const express = require('express');

@@ -82,6 +82,18 @@ describe('setting B7', () => {
     expect(normalize(merge(DEFAULTS, { lms: { elitementorOrganizationId: 42 } })).lms.elitementorOrganizationId).toBe('42');
     expect(normalize(merge(DEFAULTS, { lms: { elitementorOrganizationId: '  ' } })).lms.elitementorOrganizationId).toBeNull();
   });
+  it('pengali kompetensi inti (CCA-B14): bawaan 1,5; di luar 1 sampai 5 kembali ke bawaan', () => {
+    const multiplier = (pareto) => normalize(merge(DEFAULTS, { tna: { pareto } })).tna.pareto.coreMultiplier;
+    expect(multiplier({})).toBe(1.5);
+    expect([1, 2.25, 5].map((coreMultiplier) => multiplier({ coreMultiplier }))).toEqual([1, 2.25, 5]);
+    expect([0, 0.9, 5.1, '2', null, NaN].map((coreMultiplier) => multiplier({ coreMultiplier }))).toEqual(Array(6).fill(1.5));
+  });
+  it('tna.pareto yang salah bentuk memakai bawaan seutuhnya; komponen lain yang diatur organisasi tetap', () => {
+    for (const pareto of [null, 'x', [], 3]) {
+      expect(normalize(merge(DEFAULTS, { tna: { pareto } })).tna.pareto).toEqual({ useMiss: true, useImportance: true, coreMultiplier: 1.5 });
+    }
+    expect(normalize(merge(DEFAULTS, { tna: { pareto: { useMiss: false } } })).tna.pareto).toEqual({ useMiss: false, useImportance: true, coreMultiplier: 1.5 });
+  });
   it('deliveryFor: sumber course rencana menang atas setting tenant', () => {
     const em = normalize(merge(DEFAULTS, {}));
     const lms = normalize(merge(DEFAULTS, { lms: { delivery: 'lms_export', lmsName: 'Moodle Elitery' } }));

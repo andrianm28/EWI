@@ -33,6 +33,14 @@ describe('workbook Paket DACUM', () => {
     expect(pkg.modules[0].items).toEqual([{ kind: 'K', text: 'Isi kontrak SOW' }, { kind: 'S', text: '-Membaca SLA' }]);
   });
 
+  it('Skor Minimal dan Kepentingan yang belum diisi tetap kosong, dan Petunjuk menyebut SME yang mengisinya (RV-3.19)', async () => {
+    const isi = paket();
+    Object.assign(isi.competencies[0], { requiredScore: null, importance: null });
+    const sheets = await readSheets(await writePackage(isi));
+    expect(readPackage(sheets).pkg.competencies.map((c) => [c.requiredScore, c.importance])).toEqual([[null, null], [3, 3]]);
+    expect(sheets.find((s) => s.name === 'Petunjuk').grid.map((r) => r.vals[0]).join('\n')).toMatch(/Skor Minimal .*Kepentingan .*diisi SME\. Kosong berarti belum diisi/);
+  });
+
   it('tidak pernah menulis rumus ke sel', async () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await writePackage(paket()));
