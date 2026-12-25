@@ -5,6 +5,7 @@ const { parseUpload, parseCsv, MAX_ROWS, MAX_COLS, MAX_UNZIPPED_BYTES } = requir
 const { suggestMapping, checkMapping, applyMapping } = require('../../src/modules/imports/mapping');
 const { templateXlsx, templateCsv } = require('../../src/modules/imports/template');
 const { KINDS, getKind } = require('../../src/modules/imports/kinds');
+const { validateRows } = require('../../src/modules/imports/engine');
 
 describe('R3-3 nilai sel Indonesia', () => {
   it('angka dengan koma desimal, ribuan, dan persen', () => {
@@ -201,7 +202,7 @@ describe('B4 impor kamus: kode, rumpun, level program, job function', () => {
     return {
       roles: [role], keyOf, seen: new Set(), existing: new Map([[keyOf({ jobRoleId: 'r1', name: 'Ticket life cycle' }), { id: 'c-old', kind: 'job' }], [keyOf({ jobRoleId: 'r1', name: 'Integritas kerja' }), { id: 'c-core', kind: 'core' }]]),
       jobFunctions: new Map([['r1', new Map([[1, 'jf-1'], [3, 'jf-3']])]]),
-      codeKey: (jobRoleId, code) => `${jobRoleId}|${code.trim().toLowerCase()}`, codes: new Map([['r1|st-b1', 'c-b1']]),
+      codeKey: (jobRoleId, code) => `${jobRoleId}|${code.trim().toLowerCase()}`, codes: new Map([['r1|st-b1', 'c-b1']]), retiredCodes: new Map(),
     };
   };
   const base = { jobRole: 'engineer service delivery', name: 'Automation & IaC' };
@@ -253,13 +254,36 @@ describe('B4 impor kamus: kode, rumpun, level program, job function', () => {
   });
 });
 
+describe('RV-3.17 impor kamus saat ada kompetensi pensiun', () => {
+  const kind = getKind('dna_competencies');
+  const komp = (id, name, code, retired) => ({ id, name, code, retired, kind: 'job', jobRoleId: 'r1', careerLevelId: null, stream: null, programTier: 'basic', stage: null });
+  const periksa = async (kamus, row) => {
+    const dna = { listJobRoles: async () => [{ id: 'r1', name: 'Operator NOC', levels: [] }], listJobFunctions: async () => [], listCompetencies: async () => kamus };
+    const { accepted, rejected } = await validateRows(kind, [{ jobRole: 'Operator NOC', ...row }], { stores: { dna }, tenantId: 't1' });
+    return accepted[0] ? accepted[0].value : rejected[0].reason;
+  };
+  const pensiun = komp('c-pensiun', 'Eskalasi insiden', 'ST-B4', true);
+  const aktif = komp('c-aktif', 'Eskalasi insiden', null, false);
+
+  it('yang aktif didahulukan dari yang pensiun bernama sama, apa pun urutannya di kamus', async () => {
+    for (const kamus of [[pensiun, aktif], [aktif, pensiun]]) {
+      expect(await periksa(kamus, { name: 'eskalasi insiden', programTier: 'intermediate' })).toEqual({ id: 'c-aktif', patch: { programTier: 'intermediate' }, jobFunctionIds: null });
+    }
+  });
+  it('kode milik kompetensi pensiun ditolak untuk kompetensi lain, juga untuk kembaran aktifnya', async () => {
+    const pesan = (kode) => `Kode ${kode} milik kompetensi "Eskalasi insiden" yang sudah dipensiunkan. Pakai kode lain.`;
+    expect(await periksa([pensiun], { name: 'Pemantauan jaringan', code: 'st-b4' })).toBe(pesan('st-b4'));
+    expect(await periksa([pensiun, aktif], { name: 'Eskalasi insiden', code: 'ST-B4' })).toBe(pesan('ST-B4'));
+  });
+});
+
 describe('B5b impor kamus: kolom Tahap (Plan-Evaluate)', () => {
   const kind = getKind('dna_competencies');
   const role = { id: 'r1', name: 'Service Delivery L1', levels: [] };
   const keyOf = (c) => `${c.jobRoleId || ''}|${c.careerLevelId || ''}|${c.name.trim().toLowerCase()}`;
   const makeCtx = (existing = []) => ({
     roles: [role], keyOf, seen: new Set(), existing: new Map(existing.map((c) => [keyOf({ jobRoleId: 'r1', name: c.name }), c])),
-    jobFunctions: new Map([['r1', new Map()]]), codeKey: (j, c) => `${j}|${c.toLowerCase()}`, codes: new Map(),
+    jobFunctions: new Map([['r1', new Map()]]), codeKey: (j, c) => `${j}|${c.toLowerCase()}`, codes: new Map(), retiredCodes: new Map(),
   });
 
   it('field Tahap di balik flag tna.stage_lag, dipetakan dari judul "Tahap"/"POIME"', () => {
@@ -398,9 +422,61 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
     });
   });
 
+  describe('RV-3.17: Hasil DNA manual saat ada kompetensi pensiun', () => {
+    // karyawan: jabatan r1, jenjang l-sr. Tiap kompetensi: [id, jabatan, jenjang, 'pensiun' bila pensiun]
+    const pilih = async (kamus, row = { competency: 'SLA' }) => {
+      const comps = kamus.map(([id, jobRoleId, careerLevelId, status]) => ({ id, name: 'SLA', jobRoleId, careerLevelId, retired: status === 'pensiun' }));
+      const stores = {
+        people: { resolve: async () => [{ id: 'u-sr', employeeId: 'E2', jobRoleId: 'r1', careerLevelId: 'l-sr' }] },
+        dna: { listCompetencies: async () => comps },
+      };
+      const { accepted, rejected } = await validateRows(getKind('dna_results'), [{ employeeId: 'E2', score: 2, ...row }], { stores, tenantId: 't1' });
+      return accepted[0] ? accepted[0].value.competencyId : rejected[0].reason;
+    };
+    const pensiun = expect.stringContaining('Kompetensi "SLA" sudah dipensiunkan');
+    it.each([
+      ['kembaran aktif di posisi yang sama dipakai', [['lama', 'r1', 'l-sr', 'pensiun'], ['baru', 'r1', 'l-sr']], 'baru'],
+      ['yang khusus jenjangnya pensiun, yang berlaku semua jenjang dipakai', [['lama', 'r1', 'l-sr', 'pensiun'], ['umum', 'r1', null]], 'umum'],
+      ['yang berlaku untuk posisinya pensiun: tidak pindah ke jenjang lain', [['lama', 'r1', null, 'pensiun'], ['junior', 'r1', 'l-jr']], pensiun],
+      ['yang berlaku untuk posisinya pensiun: tidak pindah ke jabatan lain', [['lama', 'r1', null, 'pensiun'], ['lain', 'r9', null]], pensiun],
+      ['kompetensi inti pensiun: tidak pindah ke jabatan lain', [['inti', null, null, 'pensiun'], ['lain', 'r9', null]], pensiun],
+      ['jenjang lain di jabatannya pensiun: tidak pindah ke jabatan lain', [['junior', 'r1', 'l-jr', 'pensiun'], ['lain', 'r9', null]], pensiun],
+      ['hanya ada di jabatan lain dan pensiun', [['lain', 'r9', null, 'pensiun']], pensiun],
+      ['yang pensiun di jabatan lain tidak menghalangi yang aktif', [['lain', 'r9', null, 'pensiun'], ['milik', 'r1', 'l-jr']], 'milik'],
+    ])('%s', async (_nama, kamus, hasil) => {
+      expect(await pilih(kamus)).toEqual(hasil);
+      expect(await pilih([...kamus].reverse())).toEqual(hasil);
+    });
+    it('ID Kompetensi yang menunjuk kompetensi pensiun ditolak walau ada kembaran aktif', async () => {
+      expect(await pilih([['lama', 'r1', null, 'pensiun'], ['baru', 'r1', null]], { competencyId: 'lama' })).toEqual(pensiun);
+    });
+  });
+
+  describe('RV-3.17: tanggal wawancara dibandingkan dengan hari ini di WIB, bukan UTC', () => {
+    const kind = getKind('dna_results');
+    const ctx = { find: () => ({ id: 'u1', jobRoleId: 'r1', careerLevelId: null }), comps: [{ id: 'c1', name: 'SLA', jobRoleId: 'r1', careerLevelId: null }] };
+    const cek = (assessedAt) => kind.validate({ employeeId: 'E1', competency: 'SLA', score: 2, assessedAt }, ctx);
+    afterEach(() => jest.useRealTimers());
+    it.each([
+      ['2026-12-25T16:59:59Z', '23.59 WIB tanggal 25', 'ditolak'],
+      ['2026-12-25T17:00:00Z', '00.00 WIB tanggal 26, di UTC masih tanggal 25', 'diterima'],
+    ])('%s (%s): tanggal 26 Desember %s', (kini, _jam, hasil) => {
+      jest.useFakeTimers({ now: new Date(kini) });
+      for (const tanggal of ['2026-12-26', '26/12/2026']) {
+        if (hasil === 'ditolak') expect(cek(tanggal).error).toBe('Tanggal Wawancara 2026-12-26 ada di masa depan');
+        else expect(cek(tanggal).value.assessedAt.toISOString()).toBe('2026-12-26T00:00:00.000Z');
+      }
+      expect(kind.checkOptions({ assessedAt: '2026-12-26' })).toBe(hasil === 'ditolak' ? 'Tanggal Wawancara 2026-12-26 ada di masa depan' : null);
+    });
+    it('sel angka Excel yang membawa jam disimpan tanggalnya saja, supaya jam 18.00 tidak terbaca sebagai besok di WIB', () => {
+      const serial10Nov2026Jam18 = 46336.75;
+      expect(cek(serial10Nov2026Jam18).value.assessedAt.toISOString()).toBe('2026-11-10T00:00:00.000Z');
+    });
+  });
+
   it('T5: Katalog course membawa kolom LMS (moodle bawaan, elitementor); kode sama di LMS berbeda boleh, ganda di LMS sama ditolak', () => {
     const kind = getKind('catalog_courses');
-    const ctx = { byName: new Map([['rca', ['c1']]]), seen: new Set(), targets: ['elitementor', 'moodle'] };
+    const ctx = { linkCompetencies: () => ({ ids: ['c1'] }), seen: new Set(), targets: ['elitementor', 'moodle'] };
     expect(kind.validate({ courseRef: 'SD-1', title: 'RCA', competencies: 'RCA' }, ctx).value.source).toBe('moodle');
     expect(kind.validate({ courseRef: 'SD-1', title: 'RCA EM', competencies: 'RCA', source: 'EliteMentor' }, ctx).value.source).toBe('elitementor');
     expect(kind.validate({ courseRef: 'sd-1', title: 'x', source: 'elitementor' }, ctx).error).toMatch(/lebih dari sekali/);

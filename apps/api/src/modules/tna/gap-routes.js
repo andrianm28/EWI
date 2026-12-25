@@ -7,6 +7,7 @@ const { requireRole, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
+const { assertProjectOpen } = require('../projects');
 const {
   HYPOTHESES, latestScores, competencyGaps, okrGaps, gapKeyOf, linkSessions, findingsByGap, visibility, decorate, summarize, evidenceFor,
   stageLag, largestStage, learnerStageLags, curriculumMismatch, STAGES,
@@ -182,9 +183,7 @@ function gapRouter({ stores, flags, audit }) {
     const { tenantId } = req;
     const now = new Date();
     const input = validateAssignment(req.body, now);
-    const status = await stores.projectsExtra.status(tenantId, input.projectId);
-    if (!status) throw notFound('Proyek tidak ditemukan');
-    if (status === 'closed') throw new HttpError(409, 'PROJECT_CLOSED', 'Proyek sudah ditutup, pilih proyek lain');
+    await assertProjectOpen(stores.projectsExtra, tenantId, input.projectId);
     if (input.jobRoleId && !(await stores.dna.listJobRoles(tenantId)).some((jr) => jr.id === input.jobRoleId)) throw notFound('Jabatan tidak ditemukan');
 
     // Gap harus ada di tenant dan dalam cakupan pemanggil (tabel galat spek B5: 404), dihitung sama dengan papan

@@ -191,7 +191,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
       });
     } catch (e) { next(e); }
   });
-  api.use('/projects', projects.router({ projects: stores.projects }));
+  api.use('/projects', projects.router({ projects: stores.projects, audit, flags }));
   api.use('/admin', flagAdminRouter({ flags, audit }));
   if (stores.userRoles) api.use('/users', roleRoutes({ userRoles: stores.userRoles, audit, flags }));
   api.use('/sessions', sessionRoutes({ sessions, audit }));

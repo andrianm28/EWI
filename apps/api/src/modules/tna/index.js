@@ -16,6 +16,7 @@ const { INTERVIEW_SCOPES, allowedSources } = require('../../core/settings');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { interviewRouter, wrap } = require('../interviews');
+const { assertProjectOpen } = require('../projects');
 const { inviteExpiry } = require('../interviews/invitation');
 const { metricKey, METRIC_TYPES } = require('./performance');
 const { selectInterviewees } = require('./targeting');
@@ -56,7 +57,7 @@ module.exports = {
       const { rows, period, projectId } = req.body || {};
       if (!Array.isArray(rows) || !rows.length || rows.length > 5000) throw badRequest('rows wajib berisi 1-5000 baris');
       if (!period) throw badRequest('period wajib diisi (mis. 2026-Q4)');
-      if (projectId && !(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
+      if (projectId) await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
       const kind = getKind('tna_performance');
       const ctx = { stores, tenantId: req.tenantId, options: { period, projectId } };
       const { accepted, rejected } = await validateRows(kind, rows, ctx);
@@ -120,7 +121,7 @@ module.exports = {
       if (await flags.isEnabled(req.tenantId, FLAGS.TNA_INTERVIEW_ASSIGNMENT)) {
         throw new HttpError(409, 'LEGACY_FLOW_RETIRED', 'Undangan massal sudah diganti penugasan dari gap. Tugaskan wawancara lewat halaman Training Needs.');
       }
-      if (!(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
+      await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
       const conf = await settings.get(req.tenantId);
       const scope = (req.body || {}).scope || conf.tna.interviewScope;
       if (!scope) {

@@ -100,6 +100,20 @@ _Avoid_: kompetensi CC, gap CC per karyawan
 Persyaratan kompetensi inti yang diturunkan dari satu nilai korporasi.
 _Avoid_: perilaku nilai, value item
 
+### Developmental Needs (DNA)
+
+**Hasil asesmen**:
+Skor 0 sampai 4 milik satu karyawan untuk satu kompetensi, beserta tanggal asesmennya. Asalnya impor hasil DNA, wawancara AI, atau penilaian ulang Admin Platform. Bila ada beberapa untuk kompetensi yang sama, yang dihitung hanya **hasil terbaru**: yang tanggal asesmennya paling akhir.
+_Avoid_: nilai, hasil wawancara (itu **Ringkasan temuan**)
+
+**Koreksi hasil asesmen**:
+HR membetulkan skor atau tanggal satu hasil asesmen yang salah dicatat, atau menghapusnya, dan ELGOS mencatat nilai lamanya. Bukan penilaian ulang: asesmen yang diulang masuk sebagai hasil asesmen baru.
+_Avoid_: edit skor, revisi nilai, **Koreksi jawaban** (itu milik karyawan di wawancara)
+
+**Kompetensi pensiun**:
+Kompetensi yang keluar dari kamus jabatannya karena HR menerima usulan atasan untuk memensiunkannya. Tidak dihitung lagi dan tidak menerima data baru lewat impor, tetapi riwayat asesmennya tetap ada; hanya HR yang bisa mengaktifkannya lagi.
+_Avoid_: kompetensi dihapus, kompetensi nonaktif
+
 ### Organisasi karyawan
 
 **Divisi**:
@@ -216,7 +230,7 @@ _Avoid_: jabatan aktif, kamus terimpor
 ### Model kompetensi (DACUM)
 
 **Paket DACUM**:
-Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, tidak pernah menghapus data, dan tidak mengesahkan kamus.
+Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, kecuali bagian milik **Kompetensi pensiun**, yang dilewati. Tidak pernah menghapus data dan tidak mengesahkan kamus.
 _Avoid_: berkas impor kamus, template DACUM
 
 **DACUM mentah**:
