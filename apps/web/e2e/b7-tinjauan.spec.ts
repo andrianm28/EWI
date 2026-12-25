@@ -511,6 +511,39 @@ const FALLBACK = { catalogCount: 3, vendor: { enabled: true, modules: [{ id: MOD
 const tanpaModul = (o: OpsiTinjauan = {}) => ({ temuan: DUA_PELATIHAN, rekomendasi: null, fallback: FALLBACK, ...o })
 const pilihan = (page: Page) => page.getByRole('group', { name: 'Cara melengkapi modul' })
 
+// --- RV-1.20 (spek: docs/designs/rv-1-20-kode-course.md, butir 7): course di kartu dipasang ke rencana yang belum punya
+// course, jadi kode salah yang terlanjur terkirim untuk satu karyawan tidak boleh menular ke karyawan lain. ---
+const KODE_SALAH = { source: 'elitementor', ref: 'SD-BASlC', title: 'Course dengan kode salah' }
+const dimasTerkirimSalah = { [T_DRAF]: { course: KODE_SALAH, assignmentStatus: 'sent' as const, dikenal: false } }
+
+test('RV-1.20 kode salah yang sudah terkirim: karyawan lain mendapat rekomendasi, bukan kode itu', async ({ page }) => {
+  await setup(page, { temuan: DUA_PELATIHAN, rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('RCA & Post-Incident Report')
+  await expect(solusi).not.toContainText(KODE_SALAH.title)
+})
+
+test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, rencana karyawan lain memakai course pilihan HR', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({ rencanaAwal: dimasTerkirimSalah }))
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))).toEqual([`plan ${T_PELATIHAN}`, 'course plan-3', 'assign plan-3'])
+  expect(sent.find((x) => x.path === 'course plan-3')?.body).toEqual({ catalogItemId: KATALOG_PARETO[0]!.id })
+})
+
+test('RV-1.20 semua rencana sudah punya course: kartu tetap menampilkan course yang terkirim', async ({ page }) => {
+  await setup(page, { temuan: [DUA_PELATIHAN[0]!], rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText(KODE_SALAH.title)
+  await expect(solusi.getByRole('note')).toHaveText('Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.')
+})
+
 test('PK-U1 flag mati: tanpa modul tetap tampilan lama', async ({ page }) => {
   await setup(page, { temuan: DUA_PELATIHAN, rekomendasi: null })
   await page.goto(ALAMAT)

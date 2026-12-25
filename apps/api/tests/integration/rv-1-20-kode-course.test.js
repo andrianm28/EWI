@@ -257,4 +257,17 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       expect((await hrPlan(elsewhere, 'hrLain')).catalogItemRef).toBe('LEPAS-1');
     });
   });
+
+  it('layar Tinjauan HR diberi tahu course rencana mana yang ada di katalog', async () => {
+    const planned = async (ref) => {
+      const f = await stores.tna.insertFinding(tenant.id, { projectId, userId: u.ani, category: 'training', title: `Temuan ${ref}`, reviewStatus: 'approved' });
+      await plan(ref, { findingId: f.id });
+      return f.id;
+    };
+    const known = await planned('SD-BASIC');
+    const unknown = await planned('SD-BASlC');
+    const { training } = (await request(app).get('/api/tna/review/solutions').set(as('hr'))).body.data;
+    const courseInCatalog = (findingId) => training.find((x) => x.findingId === findingId).planItem.courseInCatalog;
+    expect([courseInCatalog(known), courseInCatalog(unknown)]).toEqual([true, false]);
+  });
 });

@@ -1184,7 +1184,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                          (p.catalog_item_ref IS NULL AND p.origin <> 'learner_request') AS "needsModule",
                                          p.catalog_source AS "catalogSource", p.catalog_item_ref AS "catalogItemRef",
                                          p.catalog_item_title AS "catalogItemTitle", p.assignment_status AS "assignmentStatus",
-                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt"
+                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt",
+                                         EXISTS (SELECT 1 FROM lna_catalog_items ci WHERE ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source
+                                                    AND ci.external_ref = p.catalog_item_ref AND ci.active) AS "courseInCatalog"
                                     FROM lna_training_plan_items p
                                    WHERE p.tenant_id = :tenantId AND p.finding_id IN (:ids) AND p.status <> 'rejected'
                                    ORDER BY p.finding_id, p.created_at DESC`, { tenantId, ids: findings.map((x) => x.findingId) });

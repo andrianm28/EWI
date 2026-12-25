@@ -203,7 +203,10 @@ const delivery = computed(() => solutions.value?.delivery ?? null)
 const chosen = ref<ReviewCatalogItem | null>(null)
 interface ShownModule { source: string | null; code: string; name: string; tier: string | null; competency: string | null; catalogItemId?: string; picked?: boolean }
 function moduleIn(list: typeof training.value): ShownModule | null {
-  const withCourse = list.find((t) => t.planItem?.catalogItemRef)
+  // RV-1.20: modul di kartu ikut dipasang ke rencana yang belum punya course. Course yang kodenya tidak ada di katalog
+  // hanya tampil bila semua temuan sudah punya course, supaya kode salah tidak menular ke rencana lain
+  const planned = list.filter((t) => t.planItem?.catalogItemRef)
+  const withCourse = planned.find((t) => t.planItem?.courseInCatalog !== false) ?? (planned.length === list.length ? planned[0] : undefined)
   if (withCourse?.planItem) return { source: withCourse.planItem.catalogSource ?? null, code: withCourse.planItem.catalogItemRef!, name: withCourse.planItem.catalogItemTitle ?? '', tier: null, competency: withCourse.competencyName }
   const rec = list.find((t) => t.recommendation)
   if (rec?.recommendation) {
