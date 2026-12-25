@@ -73,12 +73,15 @@ async function load({ keepSummary = false } = {}) {
   if (!summary.value && stepOf(r) === 'summary' && summaryOn.value && r.transcriptVisible !== false) summary.value = (await iv.getSummary(id.value)).data
 }
 async function run(fn: () => Promise<void>, fallback: string) {
+  const runFor = id.value
   busy.value = true; error.value = ''
   try { await fn() } catch (e) {
+    // Selagi server belum menjawab, karyawan sudah membuka wawancara lain: galatnya bukan milik wawancara itu
+    if (id.value !== runFor) return
     error.value = e instanceof ApiError ? e.message : fallback
     // Sesi berubah di tempat lain (ringkasan sudah dibuat, diulang, atau ditutup): tampilkan keadaan terbaru
     if (e instanceof ApiError && e.status === 409) await load().catch(() => {})
-  } finally { busy.value = false; working.value = '' }
+  } finally { if (id.value === runFor) { busy.value = false; working.value = '' } }
 }
 onMounted(() => run(load, 'Sesi wawancara tidak bisa dimuat'))
 // Pindah dari /iv/a ke /iv/b memakai komponen yang sama: muat sesi baru
@@ -96,7 +99,13 @@ const agreeAgain = (p: AgreePayload) => run(async () => {
   const again = switchAgain
   switchAgain = null
   // Sebelum dimuat ulang, supaya panel suara tidak tampil dan meminta mikrofon lagi
-  try { await again?.() } finally { await load() }
+  try { await again?.() } catch (e) {
+    await load()
+    // Yang gagal pertanyaan AI berikutnya: giliran terakhir milik karyawan di sini bukan tanda AI selesai bertanya
+    aiDone.value = s.value?.aiDone === true
+    throw e
+  }
+  await load()
 }, 'Persetujuan gagal disimpan')
 const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
@@ -126,12 +135,12 @@ async function switchToText(notice: string, allowBack: boolean) {
   voiceNotice.value = notice
   canReturnToVoice.value = allowBack
 }
-/** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). again = diulang setelah setuju ulang. */
-const toText = (notice = '', allowBack = false, again = true) => run(async () => {
+/** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
+const toText = (notice = '', allowBack = false) => run(async () => {
   releaseMic()
   caption.value = null
   try { await switchToText(notice, allowBack) } catch (e) {
-    if (again && e instanceof ApiError && e.code === 'CONSENT_VERSION_OUTDATED') switchAgain = () => switchToText(notice, allowBack)
+    if (e instanceof ApiError && e.code === 'CONSENT_VERSION_OUTDATED') switchAgain = () => switchToText(notice, allowBack)
     throw e
   }
 }, 'Gagal pindah ke mode ketik')
@@ -151,8 +160,9 @@ function onVoiceEnded(reason: string, message?: string) {
   if (reason === 'done') { aiDone.value = true; return }
   if (reason === 'time') return toText('Batas waktu wawancara suara habis. Lanjutkan dengan mengetik.', false)
   if (reason === 'provider') return toText(`${withoutTypeHint(message || '') || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
-  // Tanpa diulang: bila suaranya ditolak karena teks persetujuannya berganti, suara itu dibuka lagi setelah karyawan setuju
-  if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false, false)
+  if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
+  // Modenya tetap suara: setelah karyawan setuju ulang, panelnya tampil dan membuka suara itu lagi
+  if (reason === 'outdated') return run(async () => { await load(); error.value = message || '' }, 'Sesi wawancara tidak bisa dimuat')
   // Tab lain yang sekarang memegang sesi suara: jangan pindah mode (akan menghentikan tab itu); tawarkan lanjut di sini
   if (reason === 'superseded') { voiceElsewhere.value = true; return undefined }
   if (reason === 'session_changed' || reason === 'withdrawn') return run(load, 'Sesi wawancara tidak bisa dimuat')

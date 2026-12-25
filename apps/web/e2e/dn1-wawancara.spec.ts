@@ -122,10 +122,10 @@ test('HR menugaskan atasan lewat dialog (fokus kembali), menilai ulang, lalu men
 
 /**
  * Mock peserta: satu jabatan, sesi wawancara dengan state. Bawaan: atasan, validasi kamus. tertahan = wawancara karyawan yang
- * sudah selesai dengan teks lokasi Singapura, dan usulan skornya menunggu setuju ulang.
+ * sudah selesai dengan teks lokasi Singapura, dan usulan skornya menunggu setuju ulang. pilihan = jawaban yang disarankan AI.
  */
-async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee'; teks?: () => ConsentText | null; competencies?: { covered: number; total: number }; tertahan?: boolean } = {}) {
-  const { tier = 'leader', teks = () => teksPersetujuan('dna-validasi'), competencies = { covered: 3, total: 3 }, tertahan = false } = o
+async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee'; teks?: () => ConsentText | null; competencies?: { covered: number; total: number }; tertahan?: boolean; pilihan?: string[] } = {}) {
+  const { tier = 'leader', teks = () => teksPersetujuan('dna-validasi'), competencies = { covered: 3, total: 3 }, tertahan = false, pilihan = [] } = o
   const kodeTerkirim: unknown[] = []
   const persetujuan = persetujuanTiruan(teks, tertahan ? teksPersetujuan('dna-posisi') : null)
   const st = { status: tertahan ? 'completed' : 'assigned', turns: [] as Record<string, unknown>[], summary: tertahan, decided: false }
@@ -140,7 +140,7 @@ async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee'; teks?:
       createdAt: '2026-12-08T03:00:00Z',
     } : null,
   })
-  const ask = () => { const q = { role: 'ai', theme: LEADER_THEMES[answers()], text: `Pertanyaan ${answers() + 1}?`, options: [] }; st.turns.push(q); return { position: answers() + 1, ...q } }
+  const ask = () => { const q = { role: 'ai', theme: LEADER_THEMES[answers()], text: `Pertanyaan ${answers() + 1}?`, options: pilihan }; st.turns.push(q); return { position: answers() + 1, ...q } }
   await mockApi(page, (req) => {
     const data = (d: unknown, status = 200) => ({ status, json: { data: d } })
     if (cocok(req, 'GET /dna/development/overview')) return data(OVERVIEW)
@@ -193,6 +193,21 @@ for (const [tier, peran, jenis, competencies, fakta, khas] of [
     expect(kodeTerkirim).toEqual([{ consentVersion: `${jenis}-v1.1` }, { consentVersion: `${jenis}-v1.2` }])
   })
 }
+
+test('RV-1.4: karyawan memilih jawaban yang disarankan, lalu menulis jawabannya sendiri', async ({ page }) => {
+  await mockPeserta(page, { tier: 'employee', teks: () => teksPersetujuan('dna-posisi'), pilihan: ['Sering', 'Kadang', 'Belum pernah'] })
+  await loginSebagai(page, 'karyawan', { flags: FLAGS })
+  await page.goto('/dna/wawancara/a-1')
+  const sesi = page.getByTestId('dn-sesi')
+  await sesi.getByRole('checkbox').check()
+  await sesi.getByRole('button', { name: 'Mulai wawancara' }).click()
+  await sesi.getByRole('group', { name: 'Pilihan jawaban' }).getByRole('button', { name: 'Kadang' }).click()
+  const jawaban = sesi.getByTestId('dn-turn-participant')
+  await expect(jawaban).toHaveText('AndaKadang')
+  await sesi.getByRole('textbox', { name: 'Jawaban' }).fill('Saya memimpin analisis insiden.')
+  await sesi.getByRole('button', { name: 'Kirim' }).click()
+  await expect(jawaban.last()).toHaveText('AndaSaya memimpin analisis insiden.')
+})
 
 test('RV-1.4: teks berganti selagi mengisi: karyawan setuju ulang, lalu melanjutkan percakapan yang sama', async ({ page }) => {
   const berlaku: { teks: ConsentText | null } = { teks: teksPersetujuan('dna-posisi') }

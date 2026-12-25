@@ -184,7 +184,7 @@ test('RV-1.4: wawancara lain dibuka: jawaban yang belum terkirim tidak terbawa',
   await expect(page.getByLabel('Jawaban')).toHaveValue('')
 })
 
-test('RV-1.4: jawaban ditolak setelah wawancara lain dibuka: tidak muncul di kotak jawabannya', async ({ page }) => {
+test('RV-1.4: jawaban ditolak setelah wawancara lain dibuka: jawaban dan galatnya tidak muncul di sana', async ({ page }) => {
   let teks = teksPersetujuan('tna')
   const sent = await setup(page, { state: BERJALAN, teks: () => teks })
   let jawab = () => {}
@@ -199,7 +199,8 @@ test('RV-1.4: jawaban ditolak setelah wawancara lain dibuka: tidak muncul di kot
   await expect(page.getByText('Pertanyaan di wawancara kedua.')).toBeVisible()
   jawab()
   expect((await ditolak).status()).toBe(409)
-  await expect(page.getByRole('alert')).toBeVisible()
+  await page.evaluate('new Promise((lanjut) => { setTimeout(lanjut, 200) })') // layar selesai mengolah penolakannya
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByLabel('Jawaban')).toHaveValue('')
   expect(sent.map((x) => x.path)).toEqual(['turns'])
 })
@@ -236,6 +237,7 @@ for (const [gap, sesi, kalimat] of [
   ['undangan tanpa topik', { detail: { ...TANPA_TOPIK, ...MELESET } }, 'Asisten AI akan menyebut KPI Anda yang belum tercapai beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.'],
   ['undangan tanpa topik, tanpa target yang meleset', { detail: TANPA_TOPIK }, 'Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda.'],
   ['ukur dampak (INA 11.2)', { ukurDampak: true }, 'Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada kompetensi "Analisis insiden" sejak itu.'],
+  ['ukur dampak target kerja', { ukurDampak: true, detail: { ...KPI, focusLabel: 'Waktu respons (ukur dampak)' } }, 'Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada target kerja KPI "Waktu respons" sejak itu.'],
 ] as [string, Opts, string][]) {
   test(`persetujuan menyebut topik sesuai jenis gap: ${gap}`, async ({ page }) => {
     await setup(page, sesi)

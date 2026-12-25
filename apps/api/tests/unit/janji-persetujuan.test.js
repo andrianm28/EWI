@@ -87,6 +87,8 @@ describe('aturan pemeriksa tabel janji', () => {
     ['judul test yang berganti', { berkas: { 'berhenti.test.js': "  it('karyawan berhenti sebentar', async () => {" } }, ['Test 1 tidak ada di berhenti.test.js: "karyawan berhenti lalu melanjutkan"']],
     ['judul yang hanya ada di komentar', { berkas: { 'berhenti.test.js': "  // it: 'karyawan berhenti lalu melanjutkan'," } }, ['Test 1 tidak ada di berhenti.test.js: "karyawan berhenti lalu melanjutkan"']],
     ['test yang dilewati', { berkas: { 'berhenti.test.js': "  it.skip('karyawan berhenti lalu melanjutkan', async () => {" } }, ['Test 1 tidak ada di berhenti.test.js: "karyawan berhenti lalu melanjutkan"']],
+    ['test dengan beberapa contoh yang dilewati', { berkas: { 'hr.test.js': "  it.each([1])('HR melihat namanya', () => {});\n  it.skip.each([\n    ['skor'],\n  ])('HR melihat %s, bukan percakapannya', async (x) => {" } }, ['Test 2 tidak ada di hr.test.js: "HR melihat %s, bukan percakapannya"']],
+    ['test yang dijadikan komentar', { berkas: { 'berhenti.test.js': "  // it('karyawan berhenti lalu melanjutkan', async () => {" } }, ['Test 1 tidak ada di berhenti.test.js: "karyawan berhenti lalu melanjutkan"']],
     ['berkas test yang dipindah', { berkas: { 'hr.test.js': null } }, ['Test 2 tidak ada di hr.test.js: "HR melihat %s, bukan percakapannya"']],
     ['kalimat fakta sesi yang berganti di layar', { berkas: { 'layar.spec.ts': "    fakta: 'Asisten AI mengajukan 3 pertanyaan.'," } }, ['Tidak ditemukan di layar.spec.ts: "Asisten AI mengajukan … pertanyaan tentang …."']],
     ['penjaga kalimat fakta sesi yang tidak ada', { tabel: ganti('`layar.spec.ts` | Test 1 |', '`layar.spec.ts` | Test 9 |') }, ['Test 9 tidak ada: "Asisten AI mengajukan … pertanyaan tentang …."']],

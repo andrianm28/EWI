@@ -14,6 +14,8 @@ const forbidden = (m) => new VoiceError('VOICE_FORBIDDEN', m, 403, 4403);
 const disabled = () => new VoiceError('FEATURE_DISABLED', 'Wawancara suara belum diaktifkan untuk organisasi Anda', 403, 4403);
 const unavailable = () => new VoiceError('VOICE_UNAVAILABLE', 'Wawancara suara belum tersedia di server ini', 503, 4403);
 const invalid = (m = 'Sesi wawancara tidak dalam keadaan untuk wawancara suara') => new VoiceError('INVALID_STATE', m, 409, 4409);
+/** Teks utamanya berganti. Kodenya sendiri, supaya layar meminta setuju ulang, bukan mengajak mengetik. */
+const outdated = () => new VoiceError('CONSENT_VERSION_OUTDATED', 'Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.', 409, 4409);
 
 /** Batas waktu suara sesi (6.3) sudah lewat? */
 const voiceTimeOver = (s, limitMs, now = Date.now()) => Boolean(s.voiceStartedAt) && now - new Date(s.voiceStartedAt).getTime() >= limitMs;
@@ -43,7 +45,7 @@ function createVoiceEligibility({ stores, flags, entitlements, sessions, policy,
     if (s.status !== 'in_progress' || s.consentWithdrawnAt || s.summaryAt || s.aiDoneAt) throw invalid();
     if (!s.voiceConsentAt || s.mode !== 'voice') throw invalid('Persetujuan suara belum diberikan atau sesi di mode ketik');
     if (checkConsentText) {
-      if (!(await consentTexts.stillAgreed(s.consentVersion))) throw invalid('Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.');
+      if (!(await consentTexts.stillAgreed(s.consentVersion))) throw outdated();
       if (!(await hasVoiceConsent(s))) throw invalid('Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.');
     }
     if (epoch !== undefined && s.voiceEpoch !== epoch) throw invalid('Wawancara suara dibuka di tab atau perangkat lain');

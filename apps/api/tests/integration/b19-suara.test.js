@@ -358,11 +358,11 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
 
     const pesan = 'Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.';
     const t = await ticket('kiki', sid);
-    expect([t.status, t.body.error.code, t.body.error.message]).toEqual([409, 'INVALID_STATE', pesan]);
+    expect([t.status, t.body.error.code, t.body.error.message]).toEqual([409, 'CONSENT_VERSION_OUTDATED', pesan]);
     const c = connect(port, sid);
     await c.opened;
     c.send({ type: 'auth', ticket: tiketLama });
-    expect(await c.wait((m) => m.type === 'error')).toMatchObject({ code: 'INVALID_STATE', message: pesan });
+    expect(await c.wait((m) => m.type === 'error')).toMatchObject({ code: 'CONSENT_VERSION_OUTDATED', message: pesan });
     expect((await c.closedP()).code).toBe(4409);
 
     // Setuju ulang hanya untuk teks utama: persetujuan suaranya masih berlaku, dan wawancaranya tetap di mode suara

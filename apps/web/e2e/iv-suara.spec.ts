@@ -11,6 +11,9 @@ import { persetujuanTiruan, teksPersetujuan, tolakPersetujuan } from './support/
 
 const FLAGS = { 'tna.interview_summary': true, 'voice.realtime': true }
 
+/** Pesan tiket dan gateway suara saat teks persetujuan utamanya berganti. */
+const SUARA_DITOLAK = 'Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.'
+
 /** 'tunggu' = jendela izin browser terbuka sampai test memanggil window.izinkan(). */
 type Izin = 'boleh' | 'tolak' | 'tunggu'
 
@@ -58,7 +61,7 @@ function penangan(teks: () => ConsentText | null, teksSuara: () => ConsentText |
     }
     if (cocok(req, 'POST /tna/sessions/s1/voice/ticket')) {
       terkirim.push({ path: 'ticket', body: null })
-      if (persetujuan.tolakLangkah()) return { status: 409, json: { error: { code: 'INVALID_STATE', message: 'Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.' } } }
+      if (persetujuan.tolakLangkah()) return { status: 409, json: { error: { code: 'CONSENT_VERSION_OUTDATED', message: SUARA_DITOLAK } } }
       return data({ ticket: 'tiket-uji', path: '/api/voice/sessions/s1/stream', expiresIn: 60 })
     }
     if (cocok(req, 'POST /tna/sessions/s1/voice/switch')) {
@@ -123,7 +126,7 @@ async function gateway(page: Page, turns: Record<string, unknown>[], { gagal = f
       }
     })
   })
-  return { diterima, putus: () => soket?.close({ code: 1011 }) }
+  return { diterima, putus: () => soket?.close({ code: 1011 }), kirim: (m: Record<string, unknown>) => soket?.send(JSON.stringify(m)) }
 }
 
 interface Opsi {
@@ -375,7 +378,7 @@ test('RV-1.4: sambungan suara terputus saat teksnya berganti: setelah setuju ula
   expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'switch', 'consent', 'switch', 'switch', 'ticket'])
 })
 
-test('RV-1.4: pindah ke mengetik gagal sesudah setuju ulang: sesinya tetap dimuat ulang bersama galatnya', async ({ page }) => {
+test('RV-1.4: pindah ke mengetik gagal sesudah setuju ulang: galatnya tampil, dan kotak jawabannya tetap ada', async ({ page }) => {
   let teks = teksPersetujuan('tna')
   const { penangan: p } = await setup(page, 'boleh', { teks: () => teks })
   // Seperti di API: modenya sudah berpindah, lalu AI gagal menyusun pertanyaan berikutnya
@@ -385,12 +388,17 @@ test('RV-1.4: pindah ke mengetik gagal sesudah setuju ulang: sesinya tetap dimua
     return r?.status === 409 ? r : { status: 502, json: { error: { code: 'AI_UNAVAILABLE', message: 'AI sedang tidak tersedia. Coba lagi.' } } }
   })
   await setujuSuara(page)
-  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  const panel = page.getByTestId('panel-suara')
+  await expect(panel.getByRole('status')).toHaveText('Mendengarkan')
+  await panel.getByRole('button', { name: 'Selesai menjawab' }).click()
+  await expect(page.getByTestId('turn-human')).toBeVisible()
   teks = teksPersetujuan('tna', 2)
   await page.getByRole('button', { name: 'Ketik saja' }).click()
   await setujuUlang(page)
   await expect(page.getByRole('alert')).toContainText('AI sedang tidak tersedia. Coba lagi.')
+  // Giliran terakhir milik karyawan, tetapi AI belum selesai bertanya: pertanyaan berikutnya yang gagal dibuat
   await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('iv-ai-selesai')).toHaveCount(0)
 })
 
 test('RV-1.4: tiket suara ditolak karena teksnya berganti: suaranya dibuka lagi setelah setuju ulang', async ({ page }) => {
@@ -406,12 +414,37 @@ test('RV-1.4: tiket suara ditolak karena teksnya berganti: suaranya dibuka lagi 
   await diminta(1)
   teks = teksPersetujuan('tna', 2)
   await page.evaluate('window.izinkan()')
+  await expect(page.getByRole('alert')).toContainText(SUARA_DITOLAK)
   await setujuUlang(page)
   await diminta(2)
   await page.evaluate('window.izinkan()')
   await expect(status).toHaveText('Mendengarkan')
-  expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'ticket', 'switch', 'consent', 'ticket'])
+  expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'ticket', 'consent', 'ticket'])
 })
+
+// Dua sebab suara dihentikan gateway: teksnya berganti (suaranya dibuka lagi), atau hal lain selagi teksnya juga berganti (mengetik)
+for (const [sebab, galat, lanjut] of [
+  ['teksnya berganti: suaranya dibuka lagi setelah setuju ulang', { code: 'CONSENT_VERSION_OUTDATED', message: SUARA_DITOLAK }, 'suara'],
+  ['fiturnya dimatikan, dan teksnya juga berganti: setelah setuju ulang, mengetik tanpa tiket atau mikrofon baru', { code: 'FEATURE_DISABLED', message: 'Wawancara suara belum diaktifkan untuk organisasi Anda.' }, 'ketik'],
+] as const) {
+  test(`RV-1.4: suara dihentikan karena ${sebab}`, async ({ page }) => {
+    let teks = teksPersetujuan('tna')
+    const { terkirim, gw } = await setup(page, 'boleh', { teks: () => teks })
+    await setujuSuara(page)
+    const status = page.getByTestId('panel-suara').getByRole('status')
+    await expect(status).toHaveText('Mendengarkan')
+    teks = teksPersetujuan('tna', 2)
+    gw.kirim({ type: 'error', ...galat })
+    await setujuUlang(page)
+    if (lanjut === 'suara') await expect(status).toHaveText('Mendengarkan')
+    else {
+      await expect(page.getByText('Wawancara suara belum diaktifkan untuk organisasi Anda. Lanjutkan dengan mengetik.', { exact: true })).toBeVisible()
+      await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
+    }
+    expect(terkirim.map((t) => t.path)).toEqual(lanjut === 'suara' ? ['consent', 'ticket', 'consent', 'ticket'] : ['consent', 'ticket', 'switch', 'consent', 'switch'])
+    expect(await page.evaluate('window.mintaMikrofon')).toBe(lanjut === 'suara' ? 2 : 1)
+  })
+}
 
 test('RV-1.4: "Ketik saja" yang ditolak di satu wawancara tidak diulang saat setuju ulang di wawancara lain', async ({ page }) => {
   let teks = teksPersetujuan('tna')

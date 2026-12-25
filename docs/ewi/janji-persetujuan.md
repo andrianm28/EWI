@@ -35,7 +35,7 @@ Urutannya: tujuan wawancara, jalannya, siapa yang melihat apa, hak karyawan, lok
 | Wawancara ini bukan penilaian kinerja. | `dna-posisi` | Prosedur 2 |
 | Wawancara ini bukan penilaian kinerja Anda. | `dna-validasi` | Prosedur 2 |
 | Hasilnya dibandingkan dengan data kinerja untuk menilai dampak program pelatihan, bukan dasar penilaian kinerja Anda, dan tidak dipakai untuk sanksi atau keputusan promosi. | `lim` | Test 10, Menunggu PR #96, Prosedur 2 |
-| Anda bisa memilih jawaban yang disarankan atau menulis sendiri. | `cca-karyawan`, `cca-pimpinan`, `dna-posisi`, `dna-validasi` | Test 1, Test 12, Test 13 |
+| Anda bisa memilih jawaban yang disarankan atau menulis sendiri. | `cca-karyawan`, `cca-pimpinan`, `dna-posisi`, `dna-validasi` | Test 1, Test 12, Test 13, Test 70 |
 | Anda bisa memilih salah satu jawaban atau menulis sendiri. | `lim` | Test 9, Test 14 |
 | Anda bercakap dengan asisten AI. | `tna`, `tna-dampak` | Test 6 |
 | Anda bisa berhenti dan melanjutkan nanti. | `tna`, `tna-dampak` | Test 15, Test 16 |
@@ -168,6 +168,8 @@ Tanda `%s` dan `%j` di judul diisi saat test berjalan, satu test untuk tiap nila
 | 66 | `apps/api/tests/integration/persetujuan-ulang.test.js` | %s: kode teksnya berganti, percakapannya utuh, dan wawancaranya lanjut di langkah semula |
 | 67 | `apps/api/tests/integration/persetujuan-ulang.test.js` | %s: menunggu persetujuan karyawannya, lalu dinilai sendiri setelah ia setuju |
 | 68 | `apps/api/tests/integration/persetujuan-ulang.test.js` | %s: di server yang tidak punya teks yang berlaku, langkah persetujuannya tertutup |
+| 69 | `apps/api/tests/unit/interview-summary.test.js` | prompt wawancara TNA tanpa target meleset dan tanpa topik menggali pekerjaan dan kompetensi jabatan karyawan |
+| 70 | `apps/web/e2e/dn1-wawancara.spec.ts` | RV-1.4: karyawan memilih jawaban yang disarankan, lalu menulis jawabannya sendiri |
 
 ## 3. Kalimat yang ditulis layarnya sendiri
 
@@ -180,9 +182,10 @@ Kalimat ini tampil di atas teks persetujuan dan berbeda di tiap wawancara, jadi 
 | Asisten AI akan membahas target kerja … "…" dan pekerjaan Anda yang terkait. | `apps/web/e2e/iv.spec.ts` | Test 61 |
 | Asisten AI akan menyebut KPI Anda yang belum tercapai beserta target dan realisasinya. | `apps/web/e2e/iv.spec.ts` | Test 6, Test 17 |
 | Bila angkanya salah, sampaikan saat wawancara. | `apps/web/e2e/iv.spec.ts` | Bukan janji: ajakan kepada karyawan |
-| Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda. | `apps/web/e2e/iv.spec.ts` | Test 62 |
+| Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda. | `apps/web/e2e/iv.spec.ts` | Test 62, Test 69 |
 | Ini wawancara ulang setelah tindakan perbaikan selesai. | `apps/web/e2e/iv.spec.ts` | Test 8 |
 | Asisten AI akan menanyakan apa yang berubah pada kompetensi "…" sejak itu. | `apps/web/e2e/iv.spec.ts` | Test 63 |
+| Asisten AI akan menanyakan apa yang berubah pada target kerja … "…" sejak itu. | `apps/web/e2e/iv.spec.ts` | Test 63 |
 | Asisten AI mengajukan … pertanyaan, sekitar … menit. | `apps/web/e2e/cca-wawancara.spec.ts` | Test 1, Test 5 |
 | Jabatan: …. | `apps/web/e2e/dn1-wawancara.spec.ts` | Bukan janji: nama jabatan yang kamusnya dibahas |
 | … dari … modul di kamus jabatan ini dibahas. | `apps/web/e2e/dn1-wawancara.spec.ts` | Test 64 |

@@ -36,6 +36,12 @@ function competencyBlock(competencies) {
 const IMPACT_GOAL = 'mengukur dampak tindakan perbaikan yang sudah selesai pada topik di bawah, dan sisa kendalanya';
 const IMPACT_START_RULE = '- Ini wawancara ulang setelah tindakan perbaikan selesai. Di pertanyaan pertama, sebut hal itu lalu tanyakan apa yang berubah dalam pekerjaan karyawan sejak tindakan itu; berikutnya gali apa yang masih menghambat.';
 
+// Tanpa target meleset dan tanpa topik (seluruh anggota Job Role ikut TNA): layar persetujuan menjanjikan pekerjaan
+// karyawan dan kompetensi jabatannya yang dibahas, baik dengan mengetik maupun suara
+const NO_TARGET_GOAL = 'memahami kendala kerja dan kebutuhan belajar karyawan ini';
+const NO_TARGET_START_RULE = '- Tidak ada target meleset: gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan di atas.';
+const NO_TARGET_DONE = 'kendala dan kebutuhan belajar utama sudah jelas';
+
 function triggerBlock(triggers, focus = null) {
   // B6 (A10, D5): sesi untuk gap kompetensi atau OKR tanpa target meleset milik karyawan ini memakai topik fokus
   if (!triggers.length && focus && focus.label) {
@@ -79,15 +85,20 @@ ${COMMON_RULES}
 Balas hanya dengan teks pertanyaan berikutnya, tanpa awalan, tanpa tanda kutip, tanpa penjelasan.`;
   }
   const focus = !triggers.length && context.focus && context.focus.label ? context.focus : null;
+  const noTargets = !triggers.length && !focus;
   const startRule = focus && focus.impact
     ? IMPACT_START_RULE
     : focus
     ? '- Mulai dari pengalaman kerja terakhir terkait topik, gali bagian yang sulit, ketersediaan panduan/alat, dan kesempatan praktik.'
+    : noTargets
+    ? NO_TARGET_START_RULE
     : '- Mulai dari target yang meleset, satu per satu. Tanyakan penyebab menurut karyawan, lalu gali apakah ia tahu cara mengerjakannya.';
   const goal = focus && focus.impact
     ? IMPACT_GOAL
     : focus
     ? 'memahami kendala karyawan ini pada topik di bawah'
+    : noTargets
+    ? NO_TARGET_GOAL
     : 'memahami mengapa target kerja karyawan ini belum tercapai';
   const heading = focus ? 'Topik yang dibahas:' : 'Target milik karyawan ini yang belum tercapai (boleh Anda sebut nama dan angkanya):';
   return `Anda adalah pewawancara ELGOS (Elite Learning & Growth Operating System) untuk Training Needs Analysis (TNA).
@@ -103,7 +114,7 @@ ${competencyBlock(competencies)}
 ${COMMON_RULES}
 ${startRule}
 - Bila karyawan menyebut kendala operasional (SOP, tools, sistem, akses), gali singkat satu pertanyaan lalu kembali ke topik.
-- Sisa kuota pertanyaan: ${remaining}. Bila penyebab setiap target sudah jelas atau kuota habis, balas hanya dengan ${DONE_TOKEN}.
+- Sisa kuota pertanyaan: ${remaining}. Bila ${noTargets ? NO_TARGET_DONE : 'penyebab setiap target sudah jelas'} atau kuota habis, balas hanya dengan ${DONE_TOKEN}.
 
 Balas hanya dengan teks pertanyaan berikutnya, tanpa awalan, tanpa tanda kutip, tanpa penjelasan.`;
 }
@@ -147,7 +158,7 @@ function voiceSystemPrompt({ context, maxQuestions, askedCount, minAnswers = 3, 
     ? `\nPercakapan sebelumnya (lanjutkan dari pertanyaan berikutnya, tanpa menyapa ulang):\n${transcriptBlock(transcript)}\n`
     : '';
   return `Anda adalah pewawancara suara ELGOS (Elite Learning & Growth Operating System) untuk Training Needs Analysis (TNA).
-Tujuan: ${focus && focus.impact ? IMPACT_GOAL : focus ? 'memahami kendala karyawan ini pada topik di bawah' : 'memahami mengapa target kerja karyawan ini belum tercapai'}, lalu membedakan
+Tujuan: ${focus && focus.impact ? IMPACT_GOAL : focus ? 'memahami kendala karyawan ini pada topik di bawah' : noTargets ? NO_TARGET_GOAL : 'memahami mengapa target kerja karyawan ini belum tercapai'}, lalu membedakan
 penyebab yang bisa diatasi dengan pelatihan (pengetahuan atau keterampilan) dari penyebab non-pelatihan (SOP, tools, sistem, akses, beban kerja, koordinasi).
 
 ${heading}
@@ -163,8 +174,8 @@ ${COMMON_RULES}
 ${focus && focus.impact && !transcript.length ? IMPACT_START_RULE : ''}
 - Panggil alat catat_topik_selesai dengan kode target atau kompetensi saat penyebabnya sudah jelas.
 - Ajukan paling sedikit ${minAnswers} pertanyaan dan dengarkan jawabannya sebelum mengucapkan penutup atau memanggil akhiri_wawancara. Satu jawaban hampir tidak pernah cukup; gali dengan pertanyaan lanjutan (contoh, sejak kapan, apa yang sudah dicoba, dukungan apa yang dibutuhkan).
-${noTargets ? '- Tidak ada target meleset: gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan di atas.' : ''}
-- Sisa kuota pertanyaan: ${remaining}. Bila ${noTargets ? 'kendala dan kebutuhan belajar utama sudah jelas' : 'penyebab setiap target sudah jelas'} (dan minimal ${minAnswers} jawaban) atau kuota habis, ucapkan penutup singkat lalu panggil alat akhiri_wawancara.
+${noTargets ? NO_TARGET_START_RULE : ''}
+- Sisa kuota pertanyaan: ${remaining}. Bila ${noTargets ? NO_TARGET_DONE : 'penyebab setiap target sudah jelas'} (dan minimal ${minAnswers} jawaban) atau kuota habis, ucapkan penutup singkat lalu panggil alat akhiri_wawancara.
 ${resume}`;
 }
 

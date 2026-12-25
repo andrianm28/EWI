@@ -123,6 +123,14 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
     `SELECT resource, meta FROM audit_logs WHERE tenant_id = :t AND user_id = :siapa AND resource LIKE '%interview_consent' ORDER BY id`, { siapa: w.siapa },
   )).map(({ resource, meta }) => ({ resource, consentVersion: meta.consentVersion, textHash: meta.textHash, replaces: meta.replaces }));
 
+  /** Waktu persetujuan yang tersimpan di baris wawancaranya. Jawaban API hanya memuatnya untuk Training Needs dan wawancara ulang. */
+  const waktuSetuju = async ({ siapa }) => (await sel(
+    `SELECT consent_at FROM lna_interview_sessions WHERE tenant_id = :t AND interviewee_id = :siapa
+     UNION ALL SELECT consent_at FROM cca_assignments WHERE tenant_id = :t AND assignee_id = :siapa
+     UNION ALL SELECT consent_at FROM dna_assignments WHERE tenant_id = :t AND assignee_id = :siapa
+     UNION ALL SELECT consent_at FROM lim_reinterviews WHERE tenant_id = :t AND user_id = :siapa`, { siapa },
+  ))[0].consent_at.getTime();
+
   beforeAll(async () => {
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
     stores = createStores(db, { encryption: cfg().encryption });
@@ -204,12 +212,14 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       const w = await mulai(modul, jawab(1));
       const { consentAt, consentVersion, ...asal } = await buka(server.singapura, w);
       const { consentText } = await buka(server.global, w);
+      const disetujui = await waktuSetuju(w);
 
       const res = await kirim(server.global, w, 'consent', { consentVersion: `${versi}.4` });
       expect([res.status, res.body.data?.question]).toEqual([200, null]);
       const sesudah = await buka(server.global, w);
       expect(sesudah).toMatchObject(asal);
       expect(sesudah).not.toHaveProperty('reconsent');
+      expect(await waktuSetuju(w)).toBeGreaterThan(disetujui);
       if (modul === 'tna') {
         expect(res.body.data).toEqual({ status: 'in_progress', consentVersion: 'tna-v1.4', question: null });
         expect([consentVersion, sesudah.consentVersion]).toEqual(['tna-v1.1', 'tna-v1.4']);
@@ -230,6 +240,15 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect((await kirim(server.global, w, 'consent', { consentVersion: 'tna-v1.4' })).status).toBe(200);
       expect(await buka(server.global, w)).toMatchObject({ step: 'summary', summaryState: 'pending' });
       expect(await ringkasan()).toEqual(sebelum);
+    });
+
+    it.each([['cca karyawan', 'cca-karyawan-v1.4'], ['dna karyawan', 'dna-posisi-v1.4']])('%s: ringkasan yang sudah dibuat tampil lagi', async (modul, consentVersion) => {
+      const w = await mulai(modul, SAMPAI_TERKIRIM[modul].slice(0, -1));
+      const asal = await buka(server.singapura, w);
+      expect(asal).toMatchObject({ step: 'summary', summary: { themes: expect.any(Array) } });
+      expect(await buka(server.global, w)).toMatchObject({ step: 'consent', reconsent: true });
+      expect((await kirim(server.global, w, 'consent', { consentVersion })).status).toBe(200);
+      expect(await buka(server.global, w)).toEqual(asal);
     });
 
     it('tna: undangan yang sudah berakhir tidak menghalangi, dan cara menjawabnya tidak ikut dipilih ulang', async () => {
@@ -372,7 +391,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       ['cca karyawan', 'summary/confirm', 'Ringkasan belum dibuat atau wawancara sudah dikirim'],
       ['dna karyawan', 'summary/confirm', 'Ringkasan belum dibuat atau wawancara sudah dikirim'],
       ['lim', 'turns', 'Wawancara ini tidak sedang berjalan'],
-    ])('%s yang sudah terkirim dijawab seperti biasa, bukan diminta memperbarui persetujuan', async (modul, langkah, pesan) => {
+    ])('%s yang sudah terkirim dijawab seperti biasa, tanpa diminta setuju ulang', async (modul, langkah, pesan) => {
       const w = await mulai(modul, SAMPAI_TERKIRIM[modul]);
       expect(galat(await kirim(server.global, w, langkah, JAWABAN))).toEqual([409, 'INVALID_STATE', pesan]);
     });
