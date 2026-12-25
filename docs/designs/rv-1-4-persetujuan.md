@@ -2,7 +2,7 @@
 
 Status: spek final dan sudah dibangun. Spek ini melewati dua putaran review egm, dan kodenya satu review perubahan (triase di bagian 10). Perbedaan kecil antara rancangan dan kode sudah disamakan di sini dan dicatat di `docs/designs/egm/rv-1-4/`. Sumber: rencana perbaikan temuan review independen 24 Des 2026, paket RV-1.4 (dokumen internal, tidak disalin ke repo).
 
-Base: branch `claude/project-thread-e9ajwy` (PR #89, belum digabung). PR ini dibuka sebagai draf dengan base itu dan dipindah ke branch integrasi `claude/project-thread-scbrmb` setelah PR #90 dan #89 digabung.
+Base: branch `claude/project-thread-e9ajwy` (PR #89, belum digabung). PR ini (#102) dibuka sebagai draf dengan base itu dan dipindah ke branch integrasi `claude/project-thread-scbrmb` setelah PR #90 dan #89 digabung.
 
 Kode rujukan di dokumen ini:
 
@@ -17,7 +17,7 @@ Paket RV-1.4 dikerjakan dalam tiga PR bertumpuk. Spek ini merinci PR 1. PR 2 dan
 
 | PR | Isi | Yang berubah bagi karyawan |
 | --- | --- | --- |
-| 1 (spek ini) | Katalog teks persetujuan: tabel yang hanya bisa ditambah, hash isi, kalimat lokasi AI yang dipilih menurut pengaturan server, API baca, dan API pasang untuk Admin Platform. Hanya memuat dua jenis latihan | Tidak ada. Belum ada alur yang memakai katalog |
+| 1 (spek ini, #102) | Katalog teks persetujuan: tabel yang hanya bisa ditambah, hash isi, kalimat lokasi AI yang dipilih menurut pengaturan server, API baca, dan API pasang untuk Admin Platform. Hanya memuat dua jenis latihan | Tidak ada. Belum ada alur yang memakai katalog |
 | 2 | Empat layar persetujuan mengambil teks dari katalog; jenis yang sungguhan dan draf teksnya ditambahkan | Kalimat lokasi AI sesuai pengaturan server |
 | 3 | Persetujuan ulang untuk sesi yang berjalan dengan teks lama, jenis sendiri untuk wawancara ukur dampak, tabel klaim, dan kode lama dipensiunkan | Sesi lama diminta setuju ulang |
 

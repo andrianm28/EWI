@@ -1,6 +1,6 @@
 # ADR 0006 · Teks persetujuan disimpan di katalog yang hanya bisa ditambah; server memilih kalimat lokasi AI-nya
 
-- Status: **Diusulkan** (25 Des 2026, paket RV-1.4; menunggu review Andrian)
+- Status: **Diusulkan** (25 Des 2026, paket RV-1.4, PR #102; menunggu review Andrian)
 - Spek: `docs/designs/rv-1-4-persetujuan.md`
 
 Teks persetujuan wawancara AI ditulis di lima layar dan kode versinya di tiga berkas lain. Akibatnya teks dari legal hanya
