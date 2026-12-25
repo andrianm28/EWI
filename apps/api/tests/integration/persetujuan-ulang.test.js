@@ -400,7 +400,10 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
   describe('hasil yang belum dinilai saat lokasi AI-nya berganti', () => {
     const tunggu = ({ locals }) => Promise.all([locals.analysis.drain(), locals.dnaInterview.drain()]);
     const sapu = async ({ locals }) => { await locals.analysis.sweep(); await locals.dnaInterview.sweep(); };
-    /** Pekerjaan AI sesudah wawancara tiap modul: yang dilihat HR, cara HR mengulangnya, dan memundurkan jam terakhirnya. */
+    /**
+     * Pekerjaan AI sesudah wawancara tiap modul: yang dilihat HR, cara HR mengulangnya, memundurkan jam terakhirnya, dan
+     * syarat pekerjaan yang diulang penyapu di rilis sebelum setuju ulang (4d0a9e07), kapan pun jamnya.
+     */
     const HASIL = {
       tna: {
         async lihat(w) {
@@ -408,7 +411,10 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
           return { selesai: status === 'done', galat: lastError, percobaan: attempts, jumlah: result?.findings ?? 0 };
         },
         ulang: (app, w) => kirim(app, w, 'analysis/retry', {}, hr),
-        mundurkan: (w, lama) => sel('UPDATE lna_analysis_jobs SET locked_until = locked_until - CAST(:lama AS interval) WHERE session_id = :id RETURNING id', { id: w.id, lama }),
+        mundurkan: (w, lama) => sel(`UPDATE lna_analysis_jobs SET locked_until = locked_until - CAST(:lama AS interval),
+          finished_at = finished_at - CAST(:lama AS interval) WHERE session_id = :id RETURNING id`, { id: w.id, lama }),
+        diulangRilisLama: (w) => sel(`SELECT id FROM lna_analysis_jobs WHERE session_id = :id
+          AND (status = 'queued' OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND attempts < 3))`, { id: w.id }),
         tertahan: { selesai: false, galat: 'CONSENT_LOCATION_CHANGED', percobaan: 0, jumlah: 0 },
         dinilai: { selesai: true, galat: null, percobaan: 1, jumlah: 1 },
       },
@@ -420,6 +426,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
         },
         ulang: (app, w) => kirim(app, w, 'score', {}, hr),
         mundurkan: (w, lama) => sel('UPDATE dna_assignments SET updated_at = updated_at - CAST(:lama AS interval) WHERE id = :id RETURNING id', { id: w.id, lama }),
+        diulangRilisLama: (w) => sel("SELECT id FROM dna_assignments WHERE id = :id AND status = 'completed' AND scored_at IS NULL AND scoring_error IS NULL", { id: w.id }),
         tertahan: { selesai: false, galat: 'CONSENT_LOCATION_CHANGED', jumlah: 0 },
         dinilai: { selesai: true, galat: null, jumlah: 1 },
       },
@@ -484,6 +491,13 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(await lihat(w)).toEqual(dinilai);
     });
 
+    // Kedua rilis memakai basis data yang sama. Rilis lama tidak memeriksa persetujuan, jadi yang tertahan tidak boleh tampak siap diulang.
+    it.each(['tna', 'dna karyawan'])('%s: yang tertahan tidak diulang rilis sebelum setuju ulang, bila rilis itu dipasang kembali', async (modul) => {
+      const { lihat, tertahan, diulangRilisLama } = HASIL[modul];
+      const w = await terkirimLaluPindah(modul);
+      expect([await lihat(w), await diulangRilisLama(w)]).toEqual([tertahan, []]);
+    });
+
     it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4']])('%s: yang gagal karena AI-nya terganggu, lalu lokasinya berganti, juga menunggu persetujuan karyawannya', async (modul, code) => {
       const { lihat, ulang, dinilai } = HASIL[modul];
       const w = await terkirimSaatAiMati(modul);
@@ -492,6 +506,18 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(await buka(server.global, w)).toMatchObject({ step: 'done', reconsent: true, consentText: { code } });
       expect((await kirim(server.global, w, 'consent', { consentVersion: code })).status).toBe(200);
       await tunggu(server.global);
+      expect(await lihat(w)).toEqual(dinilai);
+    });
+
+    it.each(['tna', 'dna karyawan'])('%s: hanya yang tertahan yang diperiksa tiap jam; yang gagal karena AI-nya terganggu menunggu HR mengulangnya', async (modul) => {
+      const { lihat, ulang, mundurkan, dinilai } = HASIL[modul];
+      const w = await terkirimSaatAiMati(modul);
+      panggilanAi.length = 0;
+      await mundurkan(w, '1 hour');
+      await sapu(server.singapura);
+      expect([panggilanAi, await lihat(w)]).toEqual([[], expect.objectContaining({ selesai: false, galat: 'AI_UNAVAILABLE' })]);
+      expect((await ulang(server.singapura, w)).status).toBeLessThan(300);
+      await tunggu(server.singapura);
       expect(await lihat(w)).toEqual(dinilai);
     });
 

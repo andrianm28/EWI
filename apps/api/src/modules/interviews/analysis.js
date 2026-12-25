@@ -6,7 +6,7 @@
 // - Model dinilai dua kali. Kesepakatan kedua penilaian menjadi dasar angka keyakinan.
 // - Temuan TNA disimpan sebagai draf dan baru terlihat setelah direview HR (PD-14 ★A, PM-5 ★A).
 const { buildContext, aiContext, callAi } = require('./ai-calls');
-const { LOCATION_CHANGED, RECHECK_SECONDS } = require('../../core/consent-texts/reconsent');
+const { LOCATION_CHANGED } = require('../../core/consent-texts/reconsent');
 
 const DEFAULT_CONFIDENCE = 0.5;
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -97,7 +97,7 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, consentTexts, logger 
       }
       // RV-1.4: AI server ini tidak berada di lokasi yang disetujui karyawan -> tertahan sampai ia setuju ulang
       if (!(await consentTexts.locationAgreed(session.consentVersion))) {
-        await stores.analysis.fail(tenantId, job, { code: LOCATION_CHANGED, retryInSeconds: RECHECK_SECONDS, counted: false });
+        await stores.analysis.hold(tenantId, job);
         return { skipped: true, code: LOCATION_CHANGED };
       }
       const saved = await analyze(job, session);
