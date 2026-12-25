@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Sesi wawancara akar masalah (mockup layar `iv`): Undangan → Persetujuan → Wawancara → Ringkasan → Selesai.
 // Spek: docs/designs/b6-wawancara-akar-masalah.md bagian 4 (aturan A2–A12) dan 15 (kontrak layar).
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
+import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDialog, UiErrorSummary, UiField, UiNote, UiStatus, UiStepper } from '@/ui'
@@ -17,12 +17,13 @@ import { ivCrumbs } from './crumbs'
 import './iv.css'
 import '../b5-tna/tna.css'
 
+const props = defineProps<{ id: string }>()
+/** Tetap selama layar ini terpasang: wawancara lain mendapat pemasangannya sendiri (IvSessionPage.vue). */
+const id = toRef(props, 'id')
 const session = useSessionStore()
 // Paritas P3/P8 R15 (mockup baris 549): induk jadi tautan hanya bila menu Training Needs ada (crumbs.ts)
 const crumbs = computed(() => ivCrumbs(session))
-const route = useRoute()
 const router = useRouter()
-const id = computed(() => route.params.id as string)
 const summaryOn = computed(() => session.hasFlag('tna.interview_summary'))
 // Ubah jawaban (V5) bagian dari B19, ikut flag voice.realtime (spek bagian 2)
 const voiceFlagOn = computed(() => session.hasFlag('voice.realtime'))
@@ -59,10 +60,7 @@ const voiceHere = () => { voiceElsewhere.value = false; panelKey.value += 1 }
 const releaseMic = () => { voiceStream.value?.getTracks().forEach((t) => t.stop()); voiceStream.value = null }
 
 async function load({ keepSummary = false } = {}) {
-  const loadFor = id.value
-  const r = (await iv.session(loadFor)).data
-  // Selagi server belum menjawab, karyawan sudah membuka wawancara lain
-  if (id.value !== loadFor) return
+  const r = (await iv.session(id.value)).data
   s.value = r
   // Mikrofon hanya dipakai di langkah Wawancara
   if (stepOf(r) !== 'chat') releaseMic()
@@ -77,19 +75,14 @@ async function load({ keepSummary = false } = {}) {
   if (!summary.value && stepOf(r) === 'summary' && summaryOn.value && r.transcriptVisible !== false) summary.value = (await iv.getSummary(id.value)).data
 }
 async function run(fn: () => Promise<void>, fallback: string) {
-  const runFor = id.value
   busy.value = true; error.value = ''
   try { await fn() } catch (e) {
-    // Selagi server belum menjawab, karyawan sudah membuka wawancara lain: galatnya bukan milik wawancara itu
-    if (id.value !== runFor) return
     error.value = e instanceof ApiError ? e.message : fallback
     // Sesi berubah di tempat lain (ringkasan sudah dibuat, diulang, atau ditutup): tampilkan keadaan terbaru
     if (e instanceof ApiError && e.status === 409) await load().catch(() => {})
-  } finally { if (id.value === runFor) { busy.value = false; working.value = '' } }
+  } finally { busy.value = false; working.value = '' }
 }
 onMounted(() => run(load, 'Sesi wawancara tidak bisa dimuat'))
-// Pindah dari /iv/a ke /iv/b memakai komponen yang sama: muat sesi baru
-watch(id, () => { releaseMic(); switchAgain = null; s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; answer.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
 
 const steps = computed(() => [
   { key: 'undangan', label: 'Undangan' }, { key: 'persetujuan', label: 'Persetujuan' }, { key: 'wawancara', label: 'Wawancara' },
@@ -111,11 +104,9 @@ const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
   // Mikrofon dipegang layar ini sejak sebelum persetujuannya dikirim, supaya ikut mati bila halamannya ditinggalkan
   voiceStream.value = p.stream ?? null
-  const agreedFor = id.value
   let r
-  try { r = (await iv.consent(agreedFor, p.consentVersion, voice)).data } catch (e) { releaseMic(); throw e }
-  // Selagi server belum menjawab, karyawan bisa sudah pindah ke wawancara lain
-  if (!s.value || id.value !== agreedFor) return
+  try { r = (await iv.consent(id.value, p.consentVersion, voice)).data } catch (e) { releaseMic(); throw e }
+  if (!s.value) return
   // Mode teks: pertanyaan pertama datang di respons persetujuan. Mode suara: AI menyapa lewat panel suara.
   s.value = { ...s.value, status: 'in_progress', step: s.value.step ? 'chat' : undefined, turns: r.question ? [r.question] : [], mode: voice ? 'voice' : 'text', hasVoiceConsent: Boolean(voice) || s.value.hasVoiceConsent }
   aiDone.value = false
@@ -184,22 +175,23 @@ const editTurn = (t: Turn, text: string, done: (ok: boolean) => void) => run(asy
     done(true)
   } catch (e) { done(false); throw e }
 }, 'Jawaban gagal diubah')
-onBeforeUnmount(releaseMic)
+/** Karyawan sudah membuka halaman lain: langkah yang masih berjalan tidak memindahkannya, dan yang ditolak tidak diulang. */
+let left = false
+onBeforeUnmount(() => { left = true; switchAgain = null; releaseMic() })
 
 function send(text: string) {
   if (!s.value) return
-  const sentFor = id.value
   const list = s.value.turns ?? (s.value.turns = [])
   const afterTurnId = afterTurnIdOf(list)
   list.push({ speaker: 'human', text, at: new Date().toISOString() })
   run(async () => {
     let r
-    try { r = (await iv.answer(sentFor, text, afterTurnId)).data } catch (e) {
+    try { r = (await iv.answer(id.value, text, afterTurnId)).data } catch (e) {
       // AI gagal, langkahnya ditolak, atau pertanyaan sudah berganti: jawaban tidak tersimpan, kembalikan ke kotak teks untuk
       // dikirim ulang. RV-1.29: TURN_DUPLICATE berarti jawaban ini sudah tersimpan; jangan dikembalikan supaya tidak terkirim
       // dua kali. Penolakan 409 membuat run() memuat ulang percakapan.
       list.pop()
-      if (id.value === sentFor && !(e instanceof ApiError && e.code === 'TURN_DUPLICATE')) answer.value = text
+      if (!(e instanceof ApiError && e.code === 'TURN_DUPLICATE')) answer.value = text
       throw e
     }
     if (r.question) list.push(r.question)
@@ -260,7 +252,7 @@ async function doAsk() {
 }
 const complete = () => run(async () => {
   await iv.complete(id.value)
-  await router.push({ name: 'iv' })
+  if (!left) await router.push({ name: 'iv' })
 }, 'Wawancara gagal dikirim')
 
 const confidence = (c: number | null) => (c === null ? null : Math.round(c * 100))

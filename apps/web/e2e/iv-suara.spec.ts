@@ -486,29 +486,80 @@ for (const [sebab, galat, lanjut] of [
   })
 }
 
-test('RV-1.4: "Ketik saja" yang ditolak di satu wawancara tidak diulang saat setuju ulang di wawancara lain', async ({ page }) => {
-  let teks = teksPersetujuan('tna')
-  const { terkirim } = await setup(page, 'boleh', { teks: () => teks, mulai: '/iv/s0' })
-  const lain = persetujuanTiruan(() => teksPersetujuan('tna', 2), teksPersetujuan('tna'))
-  await mockApi(page, (req) => {
-    if (cocok(req, 'GET /tna/sessions/s0')) return data({ id: 's0', status: 'in_progress', ...lain.sesi('chat'), turns: [{ speaker: 'ai', text: 'Pertanyaan di wawancara lain.', at: '' }], transcriptVisible: true })
-    if (cocok(req, 'POST /tna/sessions/s0/consent')) return lain.setuju((req.body as { consentVersion: string }).consentVersion) ?? data({ status: 'in_progress', question: null })
-    return undefined
+test('RV-1.4: wawancara lain dibuka sesudah suaranya terputus: pesannya dan tombol Kembali ke suara tidak muncul di sana', async ({ page }) => {
+  await setup(page, 'boleh', { mulai: '/iv/s0', gagal: true })
+  await mockApi(page, (req) => (cocok(req, 'GET /tna/sessions/s0')
+    ? data({ id: 's0', status: 'in_progress', step: 'chat', turns: [{ speaker: 'ai', text: 'Pertanyaan di wawancara lain.', at: '' }], transcriptVisible: true, voiceAvailable: true, hasVoiceConsent: true })
+    : undefined))
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByRole('link', { name: /Analisis insiden/ }).click()
+  await setujuSuara(page)
+  await expect(page.getByRole('button', { name: 'Kembali ke suara' })).toBeVisible()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Pertanyaan di wawancara lain.')).toBeVisible()
+  await expect(page.getByText(/Wawancara suara sedang tidak tersedia/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Kembali ke suara' })).toHaveCount(0)
+})
+
+test('RV-1.4: "Ketik saja" dibalas setelah wawancara lain dibuka: pertanyaannya tidak muncul di sana', async ({ page }) => {
+  await setup(page, 'boleh', { mulai: '/iv/s0' })
+  let jawab = () => {}
+  const ditahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => {
+    if (cocok(req, 'GET /tna/sessions/s0')) return data({ id: 's0', status: 'in_progress', step: 'chat', turns: [{ speaker: 'ai', text: 'Pertanyaan di wawancara lain.', at: '' }], transcriptVisible: true })
+    if (!cocok(req, 'POST /tna/sessions/s1/voice/switch')) return undefined
+    await ditahan
+    return data({ mode: 'text', question: { id: 9, speaker: 'ai', text: 'Sejak kapan tools itu lambat?', at: '' }, done: false })
   })
   await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
   await page.getByRole('link', { name: /Analisis insiden/ }).click()
   await setujuSuara(page)
   await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
-  teks = teksPersetujuan('tna', 2)
+  const dijawab = page.waitForResponse('**/api/tna/sessions/s1/voice/switch')
   await page.getByRole('button', { name: 'Ketik saja' }).click()
-  await expect(page.getByTestId('consent')).toBeVisible()
   await page.evaluate('history.go(-2)')
-  await expect(page).toHaveURL(/\/iv\/s0$/)
-  await setujuUlang(page)
   await expect(page.getByText('Pertanyaan di wawancara lain.')).toBeVisible()
-  // Pindah mode di s0 tidak di-mock, jadi permintaannya juga akan menggagalkan pemeriksaan di afterEach
-  expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'switch'])
+  jawab()
+  await (await dijawab).finished()
+  await page.waitForTimeout(300)
+  await expect(page.getByTestId('turn-ai')).toHaveCount(1)
+  await expect(page.getByTestId('turn-ai')).toContainText('Pertanyaan di wawancara lain.')
 })
+
+for (const kapan of ['sebelum', 'sesudah']) {
+  test(`RV-1.4: "Ketik saja" yang ditolak ${kapan} wawancara lain dibuka tidak diulang saat setuju ulang di sana`, async ({ page }) => {
+    let teks = teksPersetujuan('tna')
+    const { terkirim } = await setup(page, 'boleh', { teks: () => teks, mulai: '/iv/s0' })
+    const lain = persetujuanTiruan(() => teksPersetujuan('tna', 2), teksPersetujuan('tna'))
+    let jawab = () => {}
+    const ditahan = new Promise<void>((selesai) => { jawab = selesai })
+    if (kapan === 'sebelum') jawab()
+    await mockApi(page, async (req) => {
+      if (cocok(req, 'GET /tna/sessions/s0')) return data({ id: 's0', status: 'in_progress', ...lain.sesi('chat'), turns: [{ speaker: 'ai', text: 'Pertanyaan di wawancara lain.', at: '' }], transcriptVisible: true })
+      if (cocok(req, 'POST /tna/sessions/s0/consent')) return lain.setuju((req.body as { consentVersion: string }).consentVersion) ?? data({ status: 'in_progress', question: null })
+      if (cocok(req, 'POST /tna/sessions/s1/voice/switch')) await ditahan
+      return undefined
+    })
+    await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+    await page.getByRole('link', { name: /Analisis insiden/ }).click()
+    await setujuSuara(page)
+    await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+    teks = teksPersetujuan('tna', 2)
+    const ditolak = page.waitForResponse('**/api/tna/sessions/s1/voice/switch')
+    await page.getByRole('button', { name: 'Ketik saja' }).click()
+    if (kapan === 'sebelum') await expect(page.getByTestId('consent')).toBeVisible()
+    await page.evaluate('history.go(-2)')
+    await expect(page).toHaveURL(/\/iv\/s0$/)
+    await expect(page.getByTestId('consent')).toBeVisible()
+    jawab()
+    await (await ditolak).finished()
+    await page.waitForTimeout(300)
+    await setujuUlang(page)
+    await expect(page.getByText('Pertanyaan di wawancara lain.')).toBeVisible()
+    // Pindah mode di s0 tidak di-mock, jadi permintaannya juga akan menggagalkan pemeriksaan di afterEach
+    expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'switch'])
+  })
+}
 
 test('RV-1.4: wawancara lain dibuka selagi setuju ulang dikirim: "Ketik saja" yang tadi ditolak tidak dijalankan di sana', async ({ page }) => {
   let teks = teksPersetujuan('tna')

@@ -134,7 +134,7 @@ Layar Training Needs berubah lebih banyak:
 
 - Setelah setuju ulang, sesinya dimuat ulang dari server. Sebelum PR ini, layarnya menyusun sendiri keadaan "baru mulai" setelah karyawan setuju, dan mengosongkan percakapannya. Itu tetap dipakai untuk persetujuan pertama.
 - Jawaban yang sedang diketik disimpan di `IvSessionView.vue`, bukan lagi di `PercakapanWawancara.vue`, supaya tidak hilang saat langkahnya berganti. Isinya dikosongkan saat wawancara dimulai dari awal dan saat karyawan membuka wawancara lain. Ketiga layar lain sudah menyimpannya di tempat yang bertahan.
-- Bila karyawan membuka wawancara lain selagi permintaan sebelumnya belum dijawab server, sesi, jawaban yang ditolak, dan galat dari permintaan itu tidak ditampilkan di sana.
+- Tiap wawancara mendapat pemasangan layarnya sendiri (`IvSessionPage.vue`), seperti ketiga layar lain. Jadi balasan server yang terlambat, dialog yang terbuka, dan pesan dari wawancara yang ditinggalkan tidak muncul di wawancara lain, dan karyawannya tidak dipindahkan ke daftar wawancara.
 - Selama `reconsent`, baris kecil "log audit: …" di bawah kartu wawancara menulis "persetujuan perlu diperbarui", bukan "persetujuan belum" atau "persetujuan tercatat".
 
 ### 3.4 `POST …/consent` untuk setuju ulang
@@ -307,7 +307,6 @@ Kalimat "setiap akses tercatat", yang dulu tampil di layar Training Needs, sudah
 - `[⏳ DITERIMA]` Permintaan ke AI yang sedang berjalan saat teksnya berganti diselesaikan. Yang diperiksa permintaan berikutnya. Percakapan suara yang sudah tersambung juga diselesaikan dengan teks lama, paling lama sampai batas waktu wawancaranya (3.5).
 - `[⏳ DITERIMA]` Mengganti nama model atau penyedia AI tanpa mengganti teksnya tidak terdeteksi, karena cakupan hanya memuat lokasi. Untuk keadaan itu, panduan operator bagian 5 tetap menyuruh menutup wawancara, menyelesaikan analisis yang tersisa, lalu memasang teks barunya.
 - `[⏳ DITERIMA]` Bila karyawan setuju ulang tepat saat penyapu memeriksa hasil yang sama, hasil itu bisa tetap tertahan sampai pemeriksaan berikutnya, paling lama sekitar satu jam. Sesudah itu diproses sendiri, tanpa langkah lagi dari karyawannya.
-- `[⏳ DITERIMA]` Di layar Training Needs, hasil langkah lain yang baru dijawab server setelah karyawan membuka wawancara lain masih bisa tampil di sana sampai halamannya dimuat ulang, misalnya ringkasan yang selesai dibuat. Keadaan itu sudah ada sebelum PR ini, dan hanya terjadi bila ia berpindah dengan riwayat browser, bukan lewat daftar wawancara.
 - `[⏳ DITERIMA]` Karyawan dan HR tidak diberi tahu bahwa sebuah wawancara menunggu setuju ulang. Statusnya tetap "berjalan" atau "selesai", dan karyawannya melihat teksnya begitu membuka wawancara.
 
 ## 6. Test
