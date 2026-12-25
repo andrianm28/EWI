@@ -132,7 +132,7 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
     const kind = await kindOf(req, req.params.kind);
     const filename = String(req.query.filename || '').slice(0, 255);
     if (!Buffer.isBuffer(req.body)) throw badRequest('Kirim isi file sebagai body (bukan JSON) dengan ?filename=nama.xlsx');
-    const { headers, rows } = await parseUpload(req.body, filename);
+    const { headers, rows } = await parseUpload(req.body, filename, { fields: kind.fields });
     const mapping = suggestMapping(headers, kind.fields);
     const b = await stores.imports.create(req.tenantId, {
       id: crypto.randomUUID(), submodule, kind: kind.key, filename, headers, rows, mapping, rowCount: rows.length, createdBy: req.user.id,
