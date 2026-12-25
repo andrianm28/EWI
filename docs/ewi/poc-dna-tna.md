@@ -55,7 +55,7 @@ Visibilitas (RG-3) berlaku di semua endpoint data karyawan: learner dirinya, ata
 | RG-1c alur wawancara SME/DACUM | `POST /api/dna/dacum/sessions` -> 501 `DECISION_PENDING` | `src/modules/dna` |
 | RG-1e kandidat promosi untuk atasan | Default sejak B16: HR dan atasan (`['hr_admin','supervisor']`, mengikuti mockup final 19 Nov) untuk Career & Promotion; endpoint lama tetap khusus HR | `settings.dna.promotionVisibleTo` |
 | RG-1g kekhususan klien | Disimpan di `tenants.settings` | `src/core/settings` |
-| BT-30 rumus Pareto | Rumus ★ (meleset × orang × kepentingan), komponen bisa dimatikan | `settings.tna.pareto` |
+| BT-30 rumus Pareto | Sejak RV-3.19: besar meleset × jumlah orang × kepentingan, dikali 1,5 untuk kompetensi inti (CCA-B14). Rincian: [rv-3-19-prioritas-pelatihan.md](../designs/rv-3-19-prioritas-pelatihan.md) | `settings.tna.pareto` (`useMiss`, `useImportance`, `coreMultiplier`) |
 | BT-31 alur request training | HR dan atasan sama-sama bisa mengubah status | `PATCH /api/tna/plan-items/:id` |
 | K-1 jalur LMS | Adapter EliteMentor masih stub kosong; Moodle dilayani katalog statis hasil impor (PK-18). Sinkron API Moodle menyusul setelah pilot (PO-1 ★ B) | `src/integrations/catalog`, `settings.lms.targets` (default `elitementor`, `moodle`) |
 | PM-1 definisi target meleset | ★ B dipakai: arah + toleransi per KPI, kosong = 0 (setara A) | `src/modules/tna/performance.js`, `lna_kpi_rules` |

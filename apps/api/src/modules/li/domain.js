@@ -41,7 +41,7 @@ function recommendedSource(module, devStreams = []) {
 }
 
 /**
- * paretoRows: keluaran rankTrainingNeeds (urut skor menurun). Kompetensi prioritas = kumulatif <= 80%,
+ * paretoRows: keluaran rankFindings (urut skor menurun). Kompetensi prioritas = kumulatif <= 80%,
  * ditambah peringkat 1. Kunci baris (competencyId) di LI adalah nama kompetensi yang dinormalkan, karena satu
  * kompetensi bisa punya beberapa baris kamus (per jenjang). Return Map(kunci -> { rank, share, cumulativeShare, label }).
  */

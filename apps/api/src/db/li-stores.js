@@ -158,13 +158,15 @@ function createLiStores(sequelize) {
     },
     /**
      * Gap training per karyawan x kompetensi untuk Pareto LI. Tanpa judul/detail temuan (data individu terenkripsi):
-     * hanya kunci kompetensi (nama dinormalkan), bobot, dan target/realisasi. Sama dengan /api/tna/pareto, hanya temuan
-     * yang sudah ditinjau HR (approved/edited) yang dihitung. Temuan tanpa kompetensi dihitung terpisah.
+     * hanya kunci kompetensi (nama dinormalkan), jenis, kepentingan, dan target/realisasi beserta tipe nilainya. Sama
+     * dengan /api/tna/pareto, hanya temuan yang sudah ditinjau HR (approved/edited) yang dihitung. Temuan tanpa kompetensi
+     * dihitung terpisah.
      */
     async listTrainingGaps(tenantId, scope, { jobRoleId } = {}) {
       const rep = { tenantId, reviewed: REVIEWED };
       let sql = `SELECT f.user_id AS "userId", ${competencyKeySql('c')} AS "competencyKey", c.name AS "competencyName",
-                        c.importance, pr.target::float AS target, pr.actual::float AS actual, pr.direction, pr.tolerance::float AS tolerance
+                        c.kind AS "competencyKind", c.importance, pr.value_type AS "valueType",
+                        pr.target::float AS target, pr.actual::float AS actual, pr.direction, pr.tolerance::float AS tolerance
                    FROM lna_findings f
                    LEFT JOIN lna_competencies c ON c.id = f.competency_id AND c.tenant_id = f.tenant_id
                    LEFT JOIN lna_performance_records pr ON pr.id = f.performance_record_id AND pr.tenant_id = f.tenant_id
