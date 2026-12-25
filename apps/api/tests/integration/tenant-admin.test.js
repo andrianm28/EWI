@@ -577,12 +577,23 @@ run('Admin Tenant B11 (Postgres)', () => {
         expect(await status('adminD')).toEqual(belum);
       });
 
-      it('SSO butuh jalur API, dan sync-back butuh rahasia webhook di server', async () => {
+      it('SSO butuh jalur API; sync-back butuh organisasi yang dipetakan, rahasia webhook di server, dan Learning Delivery yang terbuka', async () => {
         await setFlags(A.id, { 'em.sso': true, 'em.webhook_sync': true });
         expect(await status('admin')).toEqual({ status: 'terkonfigurasi', organizationMapped: true, lti: false, sso: true, webhookSync: false });
+
         const hanyaWebhook = createApp({ config: makeConfig({ APP_BASE_URL: 'https://elgos.test', ELITEMENTOR_WEBHOOK_SECRET: `rahasia-${slugA}` }), stores, mailer });
-        expect(await status('admin', hanyaWebhook)).toEqual({ status: 'belum_dikonfigurasi', organizationMapped: true, lti: false, sso: false, webhookSync: true });
-        await setFlags(A.id, { 'em.sso': false, 'em.webhook_sync': false });
+        const tertutup = { status: 'belum_dikonfigurasi', organizationMapped: true, lti: false, sso: false, webhookSync: false };
+        // organisasi A tidak berlangganan Learning Delivery, jadi event-nya diabaikan (ld/sync.js)
+        await setFlags(A.id, { 'module.ld': true });
+        expect(await status('admin', hanyaWebhook)).toEqual(tertutup);
+        await setFlags(A.id, { 'em.sso': false, 'em.webhook_sync': false, 'module.ld': false });
+
+        await setFlags(D.id, { 'em.sso': true, 'em.webhook_sync': true, 'module.ld': true });
+        expect(await status('adminD', hanyaWebhook)).toEqual({ ...tertutup, organizationMapped: false });
+        await q('UPDATE tenants SET elitementor_organization_id = 78 WHERE id = :t');
+        expect(await status('adminD', hanyaWebhook)).toEqual({ ...tertutup, webhookSync: true });
+        await setFlags(D.id, { 'module.ld': false });
+        expect(await status('adminD', hanyaWebhook)).toEqual(tertutup);
       });
     });
   });

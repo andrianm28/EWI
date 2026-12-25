@@ -178,7 +178,7 @@ Audit: `create`/`update` resource `tenant_admin.job_role`.
 ```
 
 - Jalur API siap bila konfigurasi server (env `ELITEMENTOR_*`) punya `baseUrl`, `tokenUrl`, `clientId`, `clientSecret` **dan** tenant punya `elitementor_organization_id`. Jalur LTI siap (`lti = true`) bila flag `em.lti` menyala, kunci platform ada, dan tenant punya tool LTI yang aktif. `status = terkonfigurasi` bila salah satu jalur siap (sejak RV-1.19; sebelumnya hanya jalur API). Hanya boolean yang dikirim; nilai secret, URL, dan id organisasi tidak pernah dikirim.
-- `sso` = flag `em.sso` dan jalur API siap. `webhookSync` = flag `em.webhook_sync`, tenant punya `elitementor_organization_id`, dan server punya `ELITEMENTOR_WEBHOOK_SECRET` (sejak RV-1.19; sebelumnya keduanya hanya mengikuti flag).
+- `sso` = flag `em.sso` dan jalur API siap. `webhookSync` = flag `em.webhook_sync`, tenant punya `elitementor_organization_id`, server punya `ELITEMENTOR_WEBHOOK_SECRET`, dan Learning Delivery terbuka (langganan dan `module.ld`), karena tanpa itu event-nya diabaikan (sejak RV-1.19; sebelumnya keduanya hanya mengikuti flag).
 - `lms.targets` dari `settings.lms.targets` (bawaan `["elitementor", "moodle"]` dari `core/settings`). `gapExport` selalu `true` sebagai keterangan K4 ("LMS perusahaan: ekspor gap bila EliteMentor tidak dipakai"); fitur ekspornya milik B8/B13, tidak dibangun di sini.
 - `[⚠️ BELUM TERVERIFIKASI]` "Terkonfigurasi" bukan hasil uji panggil ke EliteMentor. Uji sambungan sungguhan butuh kontrak FR-EM yang belum ada (`integrations/elitementor/client.js` belum punya endpoint).
 

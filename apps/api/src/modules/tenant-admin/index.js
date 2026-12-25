@@ -9,7 +9,7 @@ const { denyEmployeeContent } = require('../../core/rbac');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
 const { RATE, sendPendingInvites } = require('../../core/auth/email-link');
 const { importRouter, configKind } = require('../imports');
-const { requireSubmodule, submoduleOpenForAdmin } = require('../../core/entitlement/guard');
+const { requireSubmodule, submoduleActive, submoduleOpenForAdmin } = require('../../core/entitlement/guard');
 const { getKind } = require('../imports/kinds');
 const { IMPORT_STEPS, IMPORT_AREAS, PACKAGE_KIND, PACKAGE_STEPS } = require('./import-steps');
 const { dacumRouter } = require('../dacum/routes');
@@ -316,8 +316,10 @@ module.exports = {
             elitementor: {
               status: apiReady || ltiTool ? 'terkonfigurasi' : 'belum_dikonfigurasi', organizationMapped, lti: Boolean(ltiTool),
               sso: sso && apiReady,
-              // rute webhook hanya terpasang bila server punya rahasianya, dan event dicocokkan lewat id organisasi (ld/sync.js)
-              webhookSync: webhookSync && organizationMapped && Boolean(elitementor.webhookSecret),
+              // rute webhook hanya terpasang bila server punya rahasianya; ld/sync.js mencocokkan event lewat id organisasi dan
+              // mengabaikannya bila Learning Delivery tertutup
+              webhookSync: webhookSync && organizationMapped && Boolean(elitementor.webhookSecret)
+                && (await submoduleActive({ entitlements, flags }, req.tenantId, 'ld')),
             },
             lms: { targets: conf.lms.targets, gapExport: true },
           },
