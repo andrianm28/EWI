@@ -6,7 +6,7 @@ Base: branch `claude/project-thread-e9ajwy` (PR #89, belum digabung). PR ini dib
 
 Kode rujukan di dokumen ini:
 
-- `P0-2`, `P1-23`, `B-1`, `C-1`, `LEG-2`, `CR-ST3`, `CR-SP3`, `OC-1.4`: nomor temuan di review independen.
+- `P0-2`, `P1-23`, `B-1`, `B-6`, `B-7`, `C-1`, `C-9`, `F-01`, `H-01`, `LEG-2`, `CR-ST3`, `CR-SP3`, `OC-1.4`, `DK-6`, `LK-13`: nomor temuan di review independen.
 - `RV-x.y`: nomor paket di rencana perbaikan. Paket yang disebut di sini dijelaskan di tempat pemakaiannya.
 - `egm`: plugin review spek yang dipakai repo ini. Laporannya di `docs/designs/egm/rv-1-4/`.
 - `[⚠️ BELUM TERVERIFIKASI]`: asumsi yang belum dikonfirmasi. `[⏳ DITERIMA]`: kekurangan yang sengaja diterima.
@@ -27,12 +27,12 @@ PR 1 tidak menambah flag, tidak mengubah alur persetujuan yang ada, dan tidak me
 
 Lima layar menampilkan teks persetujuan yang ditulis langsung di berkas Vue: `apps/web/src/screens/b6-iv/PersetujuanTna.vue`, `b10-core-competencies/InterviewSession.vue`, `b4-dna/DnaInterviewSession.vue`, `b15-lim/ReinterviewSession.vue`, dan `b9-ina/ActionVerificationView.vue`. Kode versinya ditulis terpisah di `apps/web/src/content/consent.ts`, `apps/web/src/api/ina.ts`, dan `apps/api/src/core/consent/index.js`. Akibatnya:
 
-1. **Kalimat lokasi AI tidak terikat pada pengaturan server (P0-2, B-1, C-1).** Empat layar menulis "diproses oleh model AI Claude melalui Amazon Web Services di Singapura", dan teks suara di `PersetujuanTna.vue` ikut menyebut "Claude di Singapura". Lokasi sebenarnya ditentukan pengaturan server: `loadAiConfig` (`apps/api/src/config/env.js`) mencatatnya sebagai `config.ai.processing`, yaitu `in-region:<region>` atau `cross-region:<profil>`. Profil adalah kelompok region yang dipakai AWS Bedrock bersama, misalnya `global`. Tidak ada kode yang membandingkan nilai itu dengan teks. Persetujuan suara sudah punya pembanding untuk lokasi Google Cloud (`VOICE_CONSENT_LOCATIONS` dan pemeriksaan saat boot di `env.js`); teks ketik belum.
-2. **Kode versi tidak membuktikan teks yang disetujui (P1-23, CR-ST3, LEG-2).** Yang disimpan saat karyawan setuju hanya kode versi dan waktunya (`POST /:id/consent` di `apps/api/src/modules/interviews/index.js`). Isi teks untuk kode itu tidak tersimpan di mana pun selain di berkas Vue pada commit tertentu. Satu kode `tna-consent-id-v1.1` dipakai empat varian teks (`topikPersetujuan` di `apps/web/src/screens/b6-iv/topik.ts`), padahal aturan di `core/consent/index.js` berbunyi "Setiap perubahan isi menaikkan versi".
-3. **Mengubah teks berarti mengubah kode di banyak tempat dan membangun ulang (CR-SP3, OC-1.4).** Teks final dari legal tidak bisa dipasang tanpa commit, build, dan deploy baru. Commit baru mengubah SHA kandidat rilis yang sedang diuji, sehingga pengujian harus diulang.
+1. **Kalimat lokasi AI tidak terikat pada pengaturan server (P0-2, B-1, C-1, F-01, H-01, LEG-2, DK-6).** Empat layar menulis "diproses oleh model AI Claude melalui Amazon Web Services di Singapura", dan teks suara di `PersetujuanTna.vue` ikut menyebut "Claude di Singapura". Lokasi sebenarnya ditentukan pengaturan server: `loadAiConfig` (`apps/api/src/config/env.js`) mencatatnya sebagai `config.ai.processing`, yaitu `in-region:<region>` atau `cross-region:<profil>`. Profil adalah kelompok region yang dipakai AWS Bedrock bersama, misalnya `global`. Tidak ada kode yang membandingkan nilai itu dengan teks. Persetujuan suara sudah punya pembanding untuk lokasi Google Cloud (`VOICE_CONSENT_LOCATIONS` dan pemeriksaan saat boot di `env.js`); teks ketik belum.
+2. **Kode versi tidak membuktikan teks yang disetujui (P1-23, B-7, CR-SP3, CR-ST3).** Yang disimpan saat karyawan setuju hanya kode versi dan waktunya (`POST /:id/consent` di `apps/api/src/modules/interviews/index.js`). Isi teks untuk kode itu tidak tersimpan di mana pun selain di berkas Vue pada commit tertentu. Satu kode `tna-consent-id-v1.1` dipakai empat varian teks (`topikPersetujuan` di `apps/web/src/screens/b6-iv/topik.ts`), padahal aturan di `core/consent/index.js` berbunyi "Setiap perubahan isi menaikkan versi".
+3. **Mengubah teks berarti mengubah kode di banyak tempat dan membangun ulang (LK-13).** Teks final dari legal tidak bisa dipasang tanpa commit, build, dan deploy baru. Commit baru mengubah SHA kandidat rilis yang sedang diuji, sehingga pengujian harus diulang.
 4. **Tidak ada aturan yang mewajibkan kalimat lokasi AI.** Layar verifikasi tindakan (`ActionVerificationView.vue`) tidak punya kalimat itu.
 
-PR 1 menyediakan mekanisme untuk keempat butir. Bagi karyawan, butir 1 dan 3 tertutup setelah PR 2, butir 2 setelah PR 3, dan butir 4 setelah RV-3.26 (paket untuk layar verifikasi tindakan dan Asisten ELGOS, yaitu chat bantuan di aplikasi).
+PR 1 menyediakan mekanisme untuk keempat butir. Bagi karyawan, butir 1 dan 3 tertutup setelah PR 2, butir 2 setelah PR 3, dan butir 4 setelah RV-3.26 (paket untuk layar verifikasi tindakan dan Asisten ELGOS, yaitu chat bantuan di aplikasi). Temuan lain di paket ini (OC-1.4, B-6, C-9) menyangkut isi teksnya, dan dikerjakan di PR 2, PR 3, dan RV-2.3.
 
 ## 2. Tujuan dan bukan tujuan
 
@@ -562,6 +562,7 @@ Yang juga perlu ditangani PR 2:
 
 - **Draf awal lewat migrasi data**, supaya wawancara tidak tertutup setelah deploy. Migrasi menyimpan bentuk kanonik dan hash sebagai nilai tetap (test memastikan `prepare()` menghasilkan nilai yang sama), dan menulis log audit platform tanpa pelaku. Kolom "Pelaku" di layar log menampilkan "Akun dihapus" untuk baris seperti itu dan perlu disesuaikan.
 - **Pengaman turun** di `undo-guard.js`: `down` ditolak bila ada versi sungguhan yang dipasang lewat API atau persetujuan yang menunjuk versi di katalog. Untuk itu tabel mendapat kolom `source` yang membedakan versi dari API dan dari migrasi. Jenis latihan tidak dihitung.
+- **Isi draf.** Kalimat fakta selain lokasi AI dicocokkan dengan sistem saat drafnya ditulis; yang tidak punya mekanisme tidak dibawa ke katalog (OC-1.4, B-6). Tabel klaim lengkapnya di PR 3.
 - **Memulihkan versi lama.** Setelah basis data dipulihkan dari backup, versi yang tidak punya kalimat untuk pengaturan server sekarang ditolak saat dipasang lagi, dan hanya tersisa di arsip (3.10 langkah 6). Untuk jenis yang sungguhan, PR 2 memutuskan apakah arsip cukup, atau perlu cara memasangnya kembali sebagai riwayat.
 - **Log galat saat boot** untuk tiap jenis yang `status`-nya `no_version` atau `no_matching_location`.
 - **Pemeriksaan boot suara** di `env.js` membaca konstanta di kode, jadi lokasi suara baru masih butuh ubah kode sampai pemeriksaan itu membaca katalog.
