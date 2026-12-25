@@ -243,6 +243,15 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       expect((await hrPlan(id)).needsModule).toBe(true);
     });
 
+    it('course yang kompetensinya sudah pensiun tetap bisa dinonaktifkan, dan rencananya dilepas (RV-3.17)', async () => {
+      const [[{ id: competencyId }]] = await q(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'job', 'Topik usang') RETURNING id`, { t: tenant.id });
+      await importCourses('USANG-1,Topik usang,Topik usang,elitementor,aktif');
+      const id = await plan('USANG-1');
+      await q('UPDATE lna_competencies SET retired_at = now() WHERE id = :competencyId', { competencyId });
+      expect(await importCourses('USANG-1,Topik usang,Topik usang,elitementor,nonaktif', 'SD-BASIC,Service Delivery - Basic,,elitementor,aktif')).toMatchObject({ rejectedCount: 0, plansReleased: 1 });
+      expect((await hrPlan(id)).needsModule).toBe(true);
+    });
+
     it('audit gagal: rencana tidak jadi dilepas, dan impor yang diulang melepasnya dengan jejak audit', async () => {
       await course('GAGAL-1');
       const id = await plan('GAGAL-1');

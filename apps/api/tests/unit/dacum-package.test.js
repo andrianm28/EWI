@@ -341,6 +341,16 @@ describe('RV-3.17: paket yang memuat kompetensi pensiun', () => {
     return planPackage(pkg, snapshotAda({ competencies: kamusAda, modules: new Map() }));
   };
 
+  it('angka kosong di baris yang dilewati tidak ikut dihitung di peringatan "Belum diisi" (RV-3.19)', () => {
+    const { pkg, errors } = read(paketDasar({
+      kamus: [['Kode', 'Kompetensi', 'Level Program', 'Skor Minimal', 'Kepentingan'], ['ST-B4', 'Eskalasi insiden', 'basic', '', ''], ['ST-B9', 'Topik baru', 'basic', 3, '']],
+      modul: [['Kode Modul', 'Tipe Butir', 'Butir']],
+    }));
+    expect(errors).toEqual([]);
+    const r = planPackage(pkg, snapshotAda({ competencies: [pensiun], modules: new Map() }));
+    expect(r.warnings.map((w) => w.message)).toEqual([pesanPensiun, expect.stringMatching(/^Belum diisi: Kepentingan di 1 kompetensi\. /)]);
+  });
+
   it('baris dan modulnya dilewati dengan peringatan, tidak dihitung, dan sisa paket tetap direncanakan', () => {
     const r = rencana([pensiun], [['ST-B4', 'eskalasi insiden', '', 'basic', '99'], ['ST-B9', 'Topik baru', '', 'basic', '']], [['ST-B4', 'K', 'Alur'], ['ST-B4', 'S', 'Menulis'], ['ST-B9', 'K', 'Butir']]);
     expect(r.errors).toEqual([]); // job function 99 tidak ada, tetapi barisnya dilewati
