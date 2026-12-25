@@ -176,8 +176,8 @@ const editTurn = (t: Turn, text: string, done: (ok: boolean) => void) => run(asy
   } catch (e) { done(false); throw e }
 }, 'Jawaban gagal diubah')
 /** Karyawan sudah membuka halaman lain: langkah yang masih berjalan tidak memindahkannya, dan yang ditolak tidak diulang. */
-let left = false
-onBeforeUnmount(() => { left = true; switchAgain = null; releaseMic() })
+let gone = false
+onBeforeUnmount(() => { gone = true; switchAgain = null; releaseMic() })
 
 function send(text: string) {
   if (!s.value) return
@@ -252,7 +252,7 @@ async function doAsk() {
 }
 const complete = () => run(async () => {
   await iv.complete(id.value)
-  if (!left) await router.push({ name: 'iv' })
+  if (!gone) await router.push({ name: 'iv' })
 }, 'Wawancara gagal dikirim')
 
 const confidence = (c: number | null) => (c === null ? null : Math.round(c * 100))
