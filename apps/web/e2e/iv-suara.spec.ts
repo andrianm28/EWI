@@ -526,6 +526,27 @@ test('RV-1.4: "Ketik saja" dibalas setelah wawancara lain dibuka: pertanyaannya 
   await expect(page.getByTestId('turn-ai')).toContainText('Pertanyaan di wawancara lain.')
 })
 
+test('RV-1.19: "Ketik saja", lalu wawancara lain dibuka selagi percakapannya dimuat ulang: percakapan itu tidak muncul di sana', async ({ page }) => {
+  await setup(page, 'boleh', { mulai: '/iv/s0' })
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByRole('link', { name: /Analisis insiden/ }).click()
+  await setujuSuara(page)
+  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  let jawab = () => {}
+  const ditahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => { if (cocok(req, 'GET /tna/sessions/s1')) await ditahan; return undefined })
+  const dimuatUlang = page.waitForRequest('**/api/tna/sessions/s1')
+  const dijawab = page.waitForResponse('**/api/tna/sessions/s1')
+  await page.getByRole('button', { name: 'Ketik saja' }).click()
+  await dimuatUlang
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+  jawab()
+  await (await dijawab).finished()
+  await page.waitForTimeout(300)
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+})
+
 for (const kapan of ['sebelum', 'sesudah']) {
   test(`RV-1.4: "Ketik saja" yang ditolak ${kapan} wawancara lain dibuka tidak diulang saat setuju ulang di sana`, async ({ page }) => {
     let teks = teksPersetujuan('tna')
