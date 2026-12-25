@@ -123,6 +123,18 @@ Satu perusahaan klien beserta seluruh datanya di ELGOS; data satu tenant tidak p
 _Avoid_: klien, org. Di teks layar tenant ditulis **organisasi** (keputusan user 13 Des 2026); di kode, rute, flag, dan DB tetap `tenant`.
 Jangan tertukar dengan **Organisasi** di bagian Divisi/Departemen (struktur organisasi di dalam satu tenant).
 
+**Profil flag**:
+Daftar tertulis nilai setiap flag fitur (menyala atau mati) untuk satu keperluan, lengkap dengan alasan dan pemilik tiap nilai. Tenant dinilai sesuai profil bila setiap fitur benar-benar menyala atau mati seperti profil itu (saklar darurat ikut dihitung) dan hak akses komersialnya membuka setiap modul yang menyala di profil.
+_Avoid_: preset, konfigurasi flag, daftar flag demo
+
+**Profil tahap ukur**:
+Profil flag untuk tahap ukur pilot: hanya fungsi 1 sampai 5 skrip UAT (impor, dashboard dan papan gap, penugasan, wawancara teks, tinjauan HR lewat antrean) yang menyala, tanpa keputusan tentang orang.
+_Avoid_: profil pilot, profil produksi
+
+**Profil uji ulang**:
+Profil tahap ukur ditambah flag yang dibutuhkan langkah fungsi 6 sampai 9 skrip UAT (Improvement Needs, belajar di EliteMentor, promosi, Asisten). Dipakai di stack uji, bukan di organisasi pilot.
+_Avoid_: profil UAT, profil lengkap
+
 **Admin Platform** (label layar sejak 13 Des 2026; dulu **Super Admin**, kode `eta_admin`):
 Orang tim ETA yang mengelola semua tenant dari konsol platform: membuat tenant, menyalakan modul, dan mengatur konfigurasi platform. Tidak melihat isi jawaban wawancara karyawan.
 _Avoid_: Super Admin (label lama, disangka admin tertinggi di sisi klien), Admin ETA, superuser
