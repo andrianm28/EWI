@@ -9,6 +9,7 @@ Kategori menurut `egm-resolve`: **PROPOSE FIX** (diperbaiki; di spek untuk putar
 | 1 | pemahaman, zoom out, desain, kesiapan implementasi, kecocokan dengan kode | 67 | 1 |
 | 2 (jatah ulangan) | pemahaman, desain, kesiapan implementasi | 38 | 1 |
 | Review perubahan | standar repo, kesesuaian dengan spek, kecocokan dengan kode, kesiapan implementasi | 34 | 1 |
+| Ulangan atas prosedur | kesiapan implementasi | 15 | 6 |
 
 ## Putaran 1
 
@@ -120,3 +121,21 @@ Dijalankan setelah kode, test, dan dokumen selesai (commit `7381e66`). Dua lensa
 | Nama `AUDIT_TABLES` sekarang mencakup tabel yang bukan log audit | DECLINE: kode bersama; arti daftarnya ditulis di komentarnya |
 | Label baris log di web memakai percabangan per jenis | DECLINE: pola yang sudah ada di `PlatformView.vue` |
 | Pernyataan INSERT dan hash contoh ditulis ulang di beberapa berkas test | DECLINE: tiap suite berdiri sendiri |
+
+## Ulangan atas prosedur
+
+Satu reviewer baru (`egm:egm-implementation-readiness`) membaca prosedur yang sudah ditulis ulang sebagai operator, karena temuan berat di review perubahan ada di sana. Tidak ada Blocker. Enam temuan Major semuanya tentang keadaan di luar "teks latihan di satu server": beberapa server, teks final, dan pemulihan. Tidak ada temuan pada kode.
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| 1 | Major. Berkas dikirim ke legal sebelum diperiksa server, padahal memperbaikinya mengubah hash | PROPOSE FIX: periksa sebagai draf dulu, baru ke legal; spek 3.10 langkah 3 dan 4 |
+| 2 | Major. Daftar periksa tidak memuat `version`, `legalStatus`, dan `legalReference`, yang tidak ikut di-hash | PROPOSE FIX |
+| 3 | Major. Alamat dan token satu terminal hanya menunjuk satu server | PROPOSE FIX: satu jendela terminal per server |
+| 4 | Major. Syarat sebelum teks final pertama tidak dirujuk dari langkah memasang | PROPOSE FIX: dirujuk di bagian 3 langkah 3. Menyebut berkas skrip servernya DECLINE: daftar itu milik pemilik infra dan disampaikan langsung ke sana |
+| 5 | Major. `publishedAt: null` juga muncul untuk versi yang memang belum pernah dipasang di server itu | PROPOSE FIX: arsip mencatat server penerimanya, dan hanya itu yang dipulihkan |
+| 6 | Major. Lokasi suara baru membuat API menolak menyala walau teksnya sudah terpasang | PROPOSE FIX: peringatan di bagian 5; kodenya pekerjaan PR 2 |
+| 7–13 | Nomor urut bila server tertinggal, nomor yang sama di semua server, tidak ada `confirm` bila sudah terpasang, `NOT_FOUND` dan jawaban yang bukan JSON, arti kode lokasi, tab tempat token berada, letak masalah yang mulai dari 0 | PROPOSE FIX |
+| 14 | Spek 3.10 langkah 9: jenis yang tidak dipakai tidak perlu `active` | PROPOSE FIX |
+| 15 | Spek 6.2 butir 5: pesan untuk `legalReference` tidak diperiksa test | PROPOSE FIX: kalimat spek dipersempit |
+
+Setelah perbaikan, semua perintah di prosedur dijalankan lagi di stack lokal, termasuk urutan draf ke final, versi yang sudah terpasang, jawaban yang bukan JSON, pemulihan dari backup, dan suara mati.

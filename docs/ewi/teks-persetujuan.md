@@ -12,7 +12,7 @@ Tiga hal yang berbeda dari mengubah teks biasa:
 
 ## 1. Menyiapkan terminal
 
-Butuh terminal bash atau zsh dengan `curl`, `jq`, dan `sha256sum` (di macOS boleh `shasum -a 256`).
+Kerjakan bagian ini untuk tiap server tujuan, masing-masing di jendela terminal sendiri, dan biarkan semua jendelanya terbuka. Alamat dan token hanya berlaku di jendela itu. Terminalnya bash atau zsh dengan `curl`, `jq`, dan `sha256sum` (di macOS boleh `shasum -a 256`).
 
 1. Tempel dua baris ini. Ganti alamatnya dengan server tujuan, tanpa garis miring di akhir:
 
@@ -28,7 +28,7 @@ Butuh terminal bash atau zsh dengan `curl`, `jq`, dan `sha256sum` (di macOS bole
    read -rs TOKEN
    ```
 
-4. Kembali ke tab ELGOS, buka Console di alat pengembang browser, dan jalankan `copy(sessionStorage.getItem('ewi.token'))`. Ketik sendiri bila browser menolak tempelan. Token sesi Anda sekarang ada di papan klip.
+4. Di tab tempat Anda masuk, buka Console di alat pengembang browser dan jalankan `copy(sessionStorage.getItem('ewi.token'))`. Ketik sendiri bila browser menolak tempelan. Token sesi Anda sekarang ada di papan klip. Token hanya ada di tab itu; link masuk dari email membuka tab baru.
 5. Tempel di terminal, lalu tekan Enter. Token tidak tampil di layar. Token ini sama dengan login Anda: jangan disimpan di berkas dan jangan dikirim ke siapa pun.
 6. Lihat isi katalog:
 
@@ -36,9 +36,7 @@ Butuh terminal bash atau zsh dengan `curl`, `jq`, dan `sha256sum` (di macOS bole
    katalog
    ```
 
-   `serverScopes` adalah pengaturan AI server ini, `versions` semua versi yang pernah terbit, dan `kinds` teks yang berlaku untuk tiap jenis. Bila jawabannya `error`, lihat bagian 4.
-
-Ulangi bagian ini untuk tiap server tujuan, dan catat `serverScopes` serta versi terbarunya. Keduanya dipakai di bagian 2.
+   `serverScopes` adalah pengaturan AI server ini, `versions` semua versi yang pernah terbit, dan `kinds` teks yang berlaku untuk tiap jenis. Catat `serverScopes` dan nomor versi terbaru; keduanya dipakai di bagian 2. Bila jawabannya `error`, lihat bagian 4.
 
 ## 2. Menulis dokumen
 
@@ -47,7 +45,7 @@ Satu versi adalah satu berkas JSON. Mulailah dengan menyalin contoh di `apps/api
 | Kunci | Isi |
 |---|---|
 | `kind` | Jenis persetujuan: `uji` atau `uji-suara` |
-| `sequence` | Nomor urut versi. Satu lebih besar dari versi terbaru jenis itu di semua server tujuan |
+| `sequence` | Nomor urut versi. Satu lebih besar dari nomor terbesar jenis itu di antara semua server tujuan |
 | `legalStatus` | `draft` bila belum diperiksa legal, `final` bila sudah |
 | `legalReference` | Nomor atau tanggal dokumen persetujuan legal. Hanya untuk `final` |
 | `text.blocks` | Isi teks menurut urutan tampil. `heading`, `subheading`, dan `paragraph` memakai `text`, `list` memakai `items`. Blok `ai_location` tanpa isi, tepat satu, menandai tempat kalimat lokasi AI |
@@ -57,6 +55,7 @@ Satu versi adalah satu berkas JSON. Mulailah dengan menyalin contoh di `apps/api
 Aturan menulis:
 
 - `scopes` harus **sama persis** dengan `serverScopes` server. Untuk `uji` contohnya `in-region:ap-southeast-1` atau `cross-region:global`. Untuk `uji-suara` contohnya `asia-south1`, atau `asia-south1,us-central1` bila ada lokasi cadangan.
+- Arti lokasi yang sering dipakai: `ap-southeast-1` Singapura, `asia-south1` Mumbai di India, `us-central1` Amerika Serikat, dan `global` pusat data di berbagai negara.
 - Tulis kalimat lokasi untuk pengaturan semua server tujuan, dan untuk pengaturan lain yang mungkin dipakai nanti. Satu kalimat boleh dipakai beberapa pengaturan.
 - Lokasi AI hanya ditulis di `aiLocations`, dan hanya untuk jenis itu sendiri. Teks suara tidak menyebut lokasi wawancara ketik, dan sebaliknya.
 - Tebal ditulis `**seperti ini**`. Baris baru, tab, spasi khusus dari Word, dan kurung kurawal ditolak.
@@ -70,7 +69,7 @@ Aturan menulis:
    jq -cjS '{kind, text}' uji-v1.json | sha256sum
    ```
 
-   Untuk teks final, kirim berkas dan hash ini ke legal supaya hash-nya tercantum di dokumen persetujuan mereka. Nomor urut, status, dan rujukan legal tidak ikut dihitung, jadi hash tidak berubah saat draf menjadi final.
+   Nomor urut, status, dan rujukan legal tidak ikut dihitung, jadi hash tidak berubah saat draf menjadi final.
 
 2. **Periksa di semua server tujuan** sebelum memasang di server mana pun. Langkah ini tidak menyimpan apa pun:
 
@@ -81,41 +80,46 @@ Aturan menulis:
    Pastikan di tiap server:
 
    - `server` adalah server yang Anda tuju.
-   - `hash` sama dengan hasil langkah 1, dan untuk teks final sama dengan yang tercantum di dokumen legal.
+   - `version`, `legalStatus`, dan `legalReference` benar. Ketiganya tidak ikut di-hash, dan tidak bisa diubah setelah terpasang.
+   - `hash` sama dengan hasil langkah 1.
    - `aiLocation` benar untuk `serverScope`. Kalimat inilah yang akan dibaca karyawan di server ini.
    - `replaces` adalah teks yang akan digantikan (`null` bila belum ada).
-   - `warnings` kosong, atau setiap isinya memang disengaja.
+   - `warnings` kosong, atau setiap isinya memang disengaja. Dua yang wajar: `sequence: melompat` di server yang nomor terbarunya tertinggal dari server lain, dan `legalStatus: … sudah final` selama dokumennya masih menunggu legal.
+
+   Bila `publishedAt` terisi dan `confirm` tidak ada, versi ini sudah terpasang di server itu.
 
    Bila suara mati di server itu (`VOICE_PROVIDER=none`), `serverScope`, `aiLocation`, `currentCode`, dan `replaces` untuk `uji-suara` selalu `null`, dan server tidak bisa memeriksa cakupannya. Bandingkan sendiri `texts[].scopes` dengan `VOICE_LOCATION` yang akan dipakai.
 
-3. **Pasang** berkas yang sama dengan kode `confirm` dari hasil periksa di server itu:
+3. **Untuk teks final, minta pengesahan legal** setelah dokumennya lolos periksa sebagai `draft` di semua server. Kirim berkas dan hash-nya, supaya hash itu tercantum di dokumen persetujuan mereka. Setelah disahkan, ganti `legalStatus` menjadi `final`, isi `legalReference`, dan ulangi langkah 1 dan 2. Hash-nya harus sama dengan yang tercantum di dokumen legal. Untuk teks final yang pertama di sebuah server, selesaikan juga dua hal di awal bagian 5.
+4. **Pasang** di tiap server, dengan berkas yang sama dan kode `confirm` dari hasil periksa di server itu:
 
    ```bash
    katalog '?confirm=3f0c9a51be72' --data-binary @uji-v1.json
    ```
 
-   `created: true` berarti terpasang, dan `currentCode` adalah kode teks yang sekarang berlaku. Mengulang perintah yang sama aman: jawabannya `created: false`.
+   `created: true` berarti terpasang, dan `currentCode` adalah kode teks yang sekarang berlaku. Mengulang perintah yang sama aman: jawabannya `created: false`. `version`, `legalStatus`, dan `hash` harus sama di semua server.
 
-4. **Pasang di server lain** dengan berkas yang sama dan kode `confirm` dari server itu. `version`, `legalStatus`, dan `hash` harus sama di semua server.
-5. **Arsipkan** berkas JSON dan hash-nya bersama dokumen legal, di luar basis data.
+5. **Arsipkan** berkas JSON, hash-nya, dan daftar server yang menerimanya, bersama dokumen legal dan di luar basis data. Daftar server itu dipakai saat basis data dipulihkan dari backup.
 
 Setiap pemasangan tampil di **Konfigurasi platform › Log audit platform**.
 
 ## 4. Bila ditolak
 
-Cari `error.code` di jawabannya. Tidak ada yang tersimpan pada semua keadaan ini.
+Cari `error.code` di jawabannya. Tidak ada yang tersimpan pada semua keadaan ini. Memperbaiki isi teks mengubah hash-nya, jadi teks yang sudah disahkan legal harus disahkan lagi.
 
 | `error.code` | Artinya | Tindakan |
 |---|---|---|
-| `BAD_REQUEST` | Dokumen belum sah | `details` menyebut letak dan sebab setiap masalah. Perbaiki semuanya, lalu periksa lagi |
+| `BAD_REQUEST` | Dokumen belum sah | `details` menyebut letak dan sebab setiap masalah. Nomor letaknya mulai dari 0: `text.blocks[3]` adalah blok keempat. Perbaiki semuanya, lalu periksa lagi |
 | `INTERNAL` dengan pesan tentang JSON | Berkasnya bukan JSON yang sah | Jalankan `jq empty` atas berkas itu; pesannya menyebut baris yang salah |
 | `INTERNAL` "Terjadi kesalahan" | Server gagal menyimpan | Coba lagi. Bila tetap gagal, periksa log aplikasi |
 | `CONSENT_TEXT_SCOPE_MISSING` | Tidak ada kalimat lokasi untuk pengaturan AI server ini | Tambah kalimat lokasi dengan `scopes` yang sama dengan nilai di dalam kurung pada pesannya. Bila nomor ini sudah terpasang di server lain, pakai nomor baru dan pasang juga di sana |
-| `CONSENT_TEXT_NOT_NEWER` | Nomor urut sudah dipakai atau terlewati | Untuk teks baru, pakai nomor yang lebih besar dari versi yang disebut di pesannya |
+| `CONSENT_TEXT_NOT_NEWER` | Nomor urut sudah dipakai atau terlewati | Untuk teks baru, pakai nomor yang lebih besar dari versi yang disebut di pesannya, dan nomor yang sama di semua server |
 | `CONSENT_TEXT_NOT_CHECKED` | Belum diperiksa di server ini, atau ada yang berubah sejak diperiksa | Ulangi langkah periksa, baca lagi hasilnya, lalu pakai `confirm` yang baru |
 | `UNAUTHORIZED`, `SESSION_IDLE`, atau `ROLE_VIEW_CHANGED` | Token tidak berlaku lagi | Masuk lagi dan ulangi langkah 3 sampai 5 di bagian 1 |
 | `ROLE_FORBIDDEN` | Akun yang dipakai bukan Admin Platform | Masuk dengan akun Admin Platform |
 | `FEATURE_DISABLED` | Konsol platform belum dinyalakan untuk organisasi akun ini | Nyalakan flag `platform.console` dengan perintah di bawah, lalu ulangi |
+| `NOT_FOUND` | Rilis di server itu belum punya katalog teks | Tunggu sampai rilisnya terpasang |
+| Tidak ada; yang tampil `jq: parse error` atau pesan `curl` | Jawabannya bukan dari API: alamatnya salah atau servernya sedang tidak melayani | Periksa isi `ALAMAT`, dan pastikan ELGOS di alamat itu terbuka di browser |
 
 ```bash
 curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"enabled":true}' | jq .
@@ -123,7 +127,7 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 ## 5. Keadaan khusus
 
-**Sebelum memasang teks final yang pertama.** Dua hal ini dikerjakan pemilik infra server itu:
+**Sebelum teks final yang pertama di sebuah server.** Dua hal ini dikerjakan pemilik infra server itu:
 
 - Daftar tabel hanya-tambah di skrip hak basis data server sama dengan `AUDIT_TABLES` di `apps/api/src/db/app-role.js`.
 - `serverScopes` sesuai kenyataan. Nilainya dibaca dari konfigurasi server. Bila `BEDROCK_MODEL_ID` berupa ARN application inference profile, cakupannya berasal dari isian `BEDROCK_PROFILE_SCOPE`, jadi cocokkan dengan region di `models` pada jawaban perintah ini:
@@ -132,7 +136,7 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
   aws bedrock get-inference-profile --inference-profile-identifier <isi BEDROCK_MODEL_ID> --region <isi BEDROCK_REGION>
   ```
 
-**Draf disahkan legal tanpa perubahan.** Pasang teks yang sama dengan nomor berikutnya, `legalStatus: "final"`, dan `legalReference`. Hash-nya tidak berubah.
+**Draf yang sudah terpasang disahkan legal tanpa perubahan.** Pasang teks yang sama dengan nomor berikutnya, `legalStatus: "final"`, dan `legalReference`. Hash-nya tidak berubah.
 
 **Teks yang terpasang ternyata salah.** Pasang versi baru yang sudah diperbaiki. Bila perbaikannya belum siap, pasang lagi isi versi sebelumnya dengan nomor baru. Hash-nya sama dengan yang dulu disetujui legal.
 
@@ -143,7 +147,9 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 - `no_matching_location`: versi terbarunya tidak punya kalimat untuk pengaturan server ini, jadi tidak ada teks yang berlaku.
 - `channel_off`: suara mati di server ini.
 
-**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang. Periksa berkas arsip satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
+Untuk suara, lokasi selain `asia-south1` dan `us-central1` masih butuh perubahan kode. Tanpa itu API menolak menyala dengan pengaturan barunya.
+
+**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang. Ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
 
 - `publishedAt` terisi: versinya masih ada, lanjut ke berkas berikutnya.
 - `publishedAt` `null`: pasang lagi, baru lanjut ke berkas berikutnya.
