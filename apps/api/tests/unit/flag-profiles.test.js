@@ -94,6 +94,12 @@ describe('validateProfile', () => {
     expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true } }))).toEqual([]);
   });
 
+  test('dna.assessment_correction butuh dna.development: endpoint dan layar koreksi ada di balik gerbang Developmental Needs', () => {
+    expect(validateProfile(profilUji({ 'module.dna': { nilai: true }, 'dna.assessment_correction': { nilai: true } }))).toEqual([
+      'dna.assessment_correction butuh dna.development menyala',
+    ]);
+  });
+
   test('tna.new_module_options butuh tna.catalog_fallback dan module.li: tombolnya hanya ada di pilihan tanpa modul dan membuka Learning Intervention', () => {
     expect(validateProfile(profilUji({ 'module.tna': { nilai: true }, 'tna.new_module_options': { nilai: true } }))).toEqual([
       'tna.new_module_options butuh tna.catalog_fallback menyala', 'tna.new_module_options butuh module.li menyala',

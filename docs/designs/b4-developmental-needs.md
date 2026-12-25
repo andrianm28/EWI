@@ -92,7 +92,7 @@ Tidak ada tabel untuk rencana pengembangan: rencana dihitung dari kamus dan ases
 ### 5.1 Tambahan DN-1 (8 Des): wawancara AI dan pensiun kompetensi
 
 - Kartu Agen AI "Buka wawancara AI" membuka `/dna/wawancara` (wawancara AI khusus Developmental Needs, flag `dna.interview`), bukan lagi wawancara Core Competencies (catatan C7 di `demo-25nov-aksi-mockup.md`).
-- Kompetensi bisa **dipensiunkan** (`lna_competencies.retired_at`) lewat usulan atasan yang diterima HR (K7). Kompetensi pensiun tidak ikut kamus, kurikulum, tahap, rencana, overview, gap per karyawan, status kamus, dan konteks AI (`listJobCompetencies`, `competenciesForPosition`, `dictionaryCounts`, `assessedCompetencyCount`, `listCompetencies({ activeOnly })`). Asesmen lamanya tetap tersimpan. Impor kamus dengan nama yang sama mengaktifkannya lagi (pengesahannya direset).
+- Kompetensi bisa **dipensiunkan** (`lna_competencies.retired_at`) lewat usulan atasan yang diterima HR (K7). Kompetensi pensiun tidak ikut kamus, kurikulum, tahap, rencana, overview, gap per karyawan, status kamus, dan konteks AI (`listJobCompetencies`, `competenciesForPosition`, `dictionaryCounts`, `assessedCompetencyCount`, `listCompetencies({ activeOnly })`). Asesmen lamanya tetap tersimpan. Impor tidak mengaktifkannya lagi; HR melakukannya di tab Kamus kompetensi, dan pengesahannya direset (`rv-3-17-koreksi-data.md` 7.3 dan 7.4).
 - Tab Kamus kompetensi (HR) menampilkan usulan perubahan kamus dari wawancara atasan; tab Kebutuhan pengembangan pegawai (HR) menampilkan usulan skor dari wawancara karyawan. Rincian: `docs/designs/dn1-wawancara-ai-dna.md`.
 
 ## 6. Endpoint
@@ -103,13 +103,14 @@ Semua di bawah `/api/dna` (auth + tenant + `requireSubmodule('dna')` + `requireF
 
 | Metode | Path | Peran | Respons `data` |
 | --- | --- | --- | --- |
-| GET | `/development/overview?jobRoleId=` | HR, atasan | `{ jobs: [{ id, name, division, dictionary: 'available'\|'none', competencyCount }], selectedJobRoleId, kpi: { employees, jobFunctions, competencies, jobsWithDictionary, jobsTotal }, stageDistribution: [{ stage, count, percent }], dictionary: { tool1, tool2, tool3, competencyCount, approvedCount, approved, assessedCompetencyCount } }` |
-| GET | `/job-roles/:id/dictionary?jobFunctionId=&tier=` | HR, atasan | `{ jobRole: { id, name }, jobFunctions: [{ id, order, name, competencyCount }], competencies: [{ id, code, name, stream, programTier, requiredScore, approvedAt, jobFunctionIds }], dictionary: {…A7} }` |
+| GET | `/development/overview?jobRoleId=` | HR, atasan | `{ jobs: [{ id, name, division, dictionary: 'available'\|'none', competencyCount, hasRetired (hanya untuk HR) }], selectedJobRoleId, kpi: { employees, jobFunctions, competencies, jobsWithDictionary, jobsTotal }, stageDistribution: [{ stage, count, percent }], dictionary: { tool1, tool2, tool3, competencyCount, approvedCount, approved, assessedCompetencyCount } }` |
+| GET | `/job-roles/:id/dictionary?jobFunctionId=&tier=` | HR, atasan | `{ jobRole: { id, name }, jobFunctions: [{ id, order, name, competencyCount }], competencies: [{ id, code, name, stream, programTier, requiredScore, approvedAt, jobFunctionIds }], retired: [{ id, code, name, careerLevelName }] (hanya untuk HR), dictionary: {…A7} }` |
 | POST | `/job-roles/:id/job-functions` | HR | body `{ name, order?, competencyIds? }` → 201 `{ id, jobRoleId, order, name, competencyIds }` |
 | PATCH | `/job-functions/:id` | HR | body `{ name?, order? }` → job function |
 | DELETE | `/job-functions/:id` | HR | 204; pemetaannya ikut terhapus |
 | PUT | `/job-functions/:id/competencies` | HR | body `{ competencyIds: [] }` mengganti seluruh pemetaan dalam satu transaksi → job function |
 | PATCH | `/competencies/:id` | HR | body sebagian dari `{ name, definition, code, stream, programTier, requiredScore, importance }` → kompetensi; pengesahan direset (`approvedAt: null`) |
+| POST | `/competencies/:id/reactivate` | HR | kompetensi pensiun aktif lagi → `{ id, name }`; pengesahan direset (`rv-3-17-koreksi-data.md` 7.4) |
 | POST | `/job-roles/:id/dictionary/approve` | HR | `{ approved: <jumlah baris yang baru disahkan> }` |
 | GET | `/job-roles/:id/curriculum` | HR, atasan | `{ jobRole, tiers: [{ tier, count, modules: [{ id, code, name, stream }] }], untiered: <jumlah> }` |
 | GET | `/development/employees?jobRoleId=` | HR, atasan | `[{ id, name, stage, met, assessed, total, focus: [] }]` |

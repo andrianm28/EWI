@@ -87,7 +87,7 @@ Profil yang sudah diturunkan ditolak bila:
 3. flag di `WAJIB_MATI` (`ina.ai_verification`, `voice.realtime`) menyala;
 4. flag menyala tetapi prasyaratnya mati. `PRASYARAT` adalah daftar **minimal** dari komentar `FLAGS` dan router yang
    memasangnya, bukan daftar lengkap semua ketergantungan: flag `dna.*` dan `promotion.recommendation` (router `/dna/career`,
-   `modules/dna/index.js`) butuh `module.dna`; `dna.dacum_package` dan `dna.interview` butuh `dna.development`;
+   `modules/dna/index.js`) butuh `module.dna`; `dna.dacum_package`, `dna.interview`, dan `dna.assessment_correction` butuh `dna.development`;
    `dna.dacum_agent` butuh `dna.dacum_package`; flag `tna.*` butuh `module.tna`; `tna.review_per_employee` butuh
    `tna.review_workspace`; `ina.dashboard` butuh `module.ina`; `ina.ai_verification` dan `ina.workflow` butuh
    `ina.dashboard`; `ina.impact_interview` dan `ina.evidence_file` butuh `ina.workflow`; `cca.interview` butuh

@@ -47,4 +47,4 @@ function computeGap({ competencies, assessments }) {
   };
 }
 
-module.exports = { computeGap, latestByCompetency, DEFAULT_TARGET };
+module.exports = { computeGap, latestByCompetency, when, DEFAULT_TARGET };

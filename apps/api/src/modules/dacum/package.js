@@ -4,7 +4,7 @@
 // planPackage: paket + keadaan jabatan saat ini -> rencana tulis + ringkasan + galat + peringatan.
 const v = require('../imports/values');
 const { suggestMapping } = require('../imports/mapping');
-const { TIER_CHOICES } = require('../imports/kinds/common');
+const { TIER_CHOICES, retiredError, retiredCodeError } = require('../imports/kinds/common');
 const COMP = require('../imports/kinds/competencies').CHOICES;
 const LI = require('../imports/kinds/li-modules').CHOICES;
 
@@ -257,6 +257,37 @@ const counter = () => ({ created: 0, updated: 0, unchanged: 0 });
 const COMPARED = ['name', 'definition', 'indicators', 'requiredScore', 'importance', 'stream', 'programTier', 'stage'];
 
 /**
+ * RV-3.17: pisahkan baris kamus dan modul yang menunjuk kompetensi pensiun. Dilewati dengan peringatan, bukan galat: satu
+ * galat membatalkan seluruh paket, sedangkan workbook klien tidak tahu keputusan pensiun di ELGOS.
+ * known: kompetensi jabatan ini (retired = pensiun). levelByName: jenjang yang sudah ada.
+ * Return { competencies, modules } yang diproses, skipped (baris kamus yang dilewati), dan warnings.
+ */
+function skipRetired(pkg, known, levelByName) {
+  const out = { competencies: [], modules: [], skipped: [], warnings: [] };
+  const retired = known.filter((c) => c.retired); const active = known.filter((c) => !c.retired);
+  const withCode = (rows, code) => rows.find((x) => x.code && upper(x.code) === upper(code));
+  const names = new Map(); // kode baris yang dilewati -> nama kompetensi pensiunnya
+  for (const c of pkg.competencies) {
+    // jenjang baru atau tidak dikenal tidak mungkin milik kompetensi yang sudah ada
+    const level = c.careerLevel ? levelByName.get(lower(c.careerLevel)) : { id: null };
+    const sameName = (rows) => level && rows.find((x) => lower(x.name) === lower(c.name) && (x.careerLevelId || null) === level.id);
+    const owner = withCode(retired, c.code);
+    const found = owner || (!withCode(active, c.code) && !sameName(active) && sameName(retired));
+    if (!found) { out.competencies.push(c); continue; }
+    names.set(upper(c.code), found.name);
+    out.skipped.push(c);
+    const codeOnly = owner && (lower(owner.name) !== lower(c.name) || sameName(active));
+    out.warnings.push({ sheet: 'Kamus', row: c.row, message: codeOnly ? retiredCodeError(c.code, owner.name) : retiredError(found.name) });
+  }
+  for (const m of pkg.modules) {
+    const name = names.get(m.code) || (withCode(retired, m.code) || {}).name;
+    if (name) out.warnings.push({ sheet: 'Modul', row: m.row, message: `Modul ${m.code} dilewati. ${retiredError(name)}` });
+    else out.modules.push(m);
+  }
+  return out;
+}
+
+/**
  * pkg: hasil readPackage tanpa galat. snap: keadaan jabatan (stores.dacum.snapshot).
  * Return { plan, summary, errors, warnings, sample }.
  */
@@ -326,14 +357,18 @@ function planPackage(input, snap) {
   }
   const fnKnown = (n) => fnByOrder.has(n) || pkg.jobFunctions.some((f) => f.order === n);
 
-  // --- Kompetensi ---
-  const byCode = new Map(snap.competencies.filter((c) => c.code).map((c) => [lower(c.code), c]));
+  // --- Kompetensi --- (RV-3.17: aturan di bawah hanya melihat kompetensi aktif)
+  const { skipped, warnings: retiredWarnings, ...kept } = skipRetired(pkg, snap.competencies, levelByName);
+  pkg = { ...pkg, ...kept };
+  warnings.push(...retiredWarnings);
+  const active = snap.competencies.filter((c) => !c.retired);
+  const byCode = new Map(active.filter((c) => c.code).map((c) => [lower(c.code), c]));
   // nama + jenjang (T4: satu kompetensi bernama sama per jenjang)
   const nameKey = (name, levelId) => `${lower(name)}|${levelId || ''}`;
-  const byName = new Map(snap.competencies.map((c) => [nameKey(c.name, c.careerLevelId), c]));
+  const byName = new Map(active.map((c) => [nameKey(c.name, c.careerLevelId), c]));
   const levelName = (id) => (existing.find((l) => l.id === id) || {}).name;
   let assessedChanged = 0;
-  const status = new Map();
+  const status = new Map(skipped.map((c) => [c, 'dilewati']));
   for (const c of pkg.competencies) {
     const before = errors.length;
     let levelId = null;
@@ -397,7 +432,7 @@ function planPackage(input, snap) {
   if (pkg.modules.length && snap.liEnabled === false) {
     err('Modul', null, 'Library modul butuh modul Learning Intervention yang aktif untuk organisasi ini');
   } else {
-    const compByCode = new Map([...snap.competencies.filter((c) => c.code).map((c) => [upper(c.code), c]), ...pkg.competencies.map((c) => [upper(c.code), c])]);
+    const compByCode = new Map([...active.filter((c) => c.code).map((c) => [upper(c.code), c]), ...pkg.competencies.map((c) => [upper(c.code), c])]);
     for (const m of pkg.modules) {
       const comp = compByCode.get(m.code);
       const name = m.name || (comp && comp.name) || null;
@@ -423,7 +458,7 @@ function planPackage(input, snap) {
     }
   }
 
-  const sample = pkg.competencies.slice(0, 10).map((c) => ({ code: c.code, name: c.name, programTier: c.programTier, status: status.get(c) || 'galat' }));
+  const sample = input.competencies.slice(0, 10).map((c) => ({ code: c.code, name: c.name, programTier: c.programTier, status: status.get(c) || 'galat' }));
   return { plan, summary, errors, warnings, sample };
 }
 

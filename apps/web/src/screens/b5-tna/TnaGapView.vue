@@ -57,7 +57,10 @@ async function load() {
 }
 
 // Formulir penugasan
-const projects = ref<Project[]>([])
+const projects = ref<Project[] | null>(null)
+// RV-3.17: HR bisa menutup semua proyek; daftar kosong diberi jalan keluarnya
+const projectHint = computed(() => (session.hasFlag('projects.lifecycle') && projects.value?.length === 0
+  ? 'Belum ada proyek yang terbuka. HR membuat atau membukanya lagi di Kelola TNA.' : undefined))
 const jobRoles = ref<{ id: string; name: string }[]>([])
 const projectId = ref('')
 const mode = ref<'affected' | 'all_job_role'>('affected')
@@ -235,7 +238,7 @@ const cols: UiColumn[] = [
       <UiDialog v-if="assignOn" :open="assignOpen" title="Tugaskan wawancara akar masalah" @close="assignOpen = false">
         <UiErrorSummary :errors="dialogErrors" />
         <form aria-label="Tugaskan wawancara" class="tna-form" novalidate @submit.prevent="assign">
-          <UiField id="tna-project" label="Proyek" :error="fieldError('tna-project')">
+          <UiField id="tna-project" label="Proyek" :hint="projectHint" :error="fieldError('tna-project')">
             <template #default="{ attrs }">
               <select v-bind="attrs" v-model="projectId" class="el-input">
                 <option value="" disabled>Pilih proyek</option>

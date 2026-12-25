@@ -91,8 +91,8 @@ Setiap galat di lembar mana pun → simpan ditolak (all-or-nothing).
 | Jabatan | nama | dibuat | dipakai; Divisi/Deskripsi berbeda = peringatan, tidak diubah |
 | Jenjang | nama | **hanya ditambah di atas jenjang tertinggi**: `level_order = max + 1, +2, …` urut paket | Program Wajib berbeda → diubah + peringatan. **Galat** bila jenjang baru diletakkan di antara/di bawah jenjang lama, atau urutan jenjang lama di paket berbeda dari DB |
 | Job function | No | dibuat | nama berbeda → diubah + peringatan; **galat** bila nama baru sudah dipakai JF lain (tukar nama) |
-| Kompetensi | Kode (huruf kecil), lalu nama + jenjang bila kompetensi lama belum berkode. Nama unik per (nama, jenjang) di paket (T4: satu kompetensi bernama sama per jenjang) | dibuat, sumber `dacum` | kolom berbeda di antara: nama, definisi, indikator, skor, kepentingan, rumpun, level program, tahap, kode (bila cocok lewat nama) → diubah, **pengesahan direset** (A7), versi naik; peringatan menyebut jumlah kompetensi yang sudah punya asesmen. **Galat** bila Jenjang/Jenis di paket berbeda dari DB atau kode baru dipakai kompetensi lain. Sumber tidak diubah. Kolom Job Function diisi → pemetaan diganti |
-| Modul LI | Kode Modul (huruf besar), per tenant | dibuat, tertaut ke jabatan + kompetensi | nama/level/rumpun/tujuan/butir diganti isi paket; tautan **ditambah** untuk jabatan ini dan kompetensinya, tautan ke jabatan/kompetensi lain **dipertahankan**. Modul yang juga tertaut ke jabatan lain → peringatan "butirnya ikut berubah untuk jabatan X" |
+| Kompetensi | Kode (huruf kecil), lalu nama + jenjang bila kompetensi lama belum berkode. Nama unik per (nama, jenjang) di paket (T4: satu kompetensi bernama sama per jenjang) | dibuat, sumber `dacum` | kolom berbeda di antara: nama, definisi, indikator, skor, kepentingan, rumpun, level program, tahap, kode (bila cocok lewat nama) → diubah, **pengesahan direset** (A7), versi naik; peringatan menyebut jumlah kompetensi yang sudah punya asesmen. **Galat** bila Jenjang/Jenis di paket berbeda dari DB atau kode baru dipakai kompetensi lain. Sumber tidak diubah. Kolom Job Function diisi → pemetaan diganti. Baris yang menunjuk kompetensi pensiun dilewati dengan peringatan (`rv-3-17-koreksi-data.md` 7.3) |
+| Modul LI | Kode Modul (huruf besar), per tenant | dibuat, tertaut ke jabatan + kompetensi | nama/level/rumpun/tujuan/butir diganti isi paket; tautan **ditambah** untuk jabatan ini dan kompetensinya, tautan ke jabatan/kompetensi lain **dipertahankan**. Modul yang juga tertaut ke jabatan lain → peringatan "butirnya ikut berubah untuk jabatan X". Modul milik kompetensi pensiun atau baris kamus yang dilewati ikut dilewati |
 
 Peringatan tidak memblokir. Pratinjau menampilkan semua galat dan peringatan.
 
@@ -135,7 +135,7 @@ Modul `apps/api/src/modules/dacum/`:
 // Snapshot (stores.dacum.snapshot)
 { jobRole: { id, name, division, description, levels: [{ id, name, levelOrder, requiredProgramTier }] } | null,
   jobFunctions: [{ id, order, name }], competencies: [{ id, code, name, kind, careerLevelId, definition, indicators,
-  requiredScore, importance, stream, programTier, stage, assessed }], 
+  requiredScore, importance, stream, programTier, stage, assessed, retired }], 
   modules: Map(code -> { id, jobRoles: [{ id, name }] }) }
 // Plan (dijalankan applyPlan berurutan; ref = kunci entitas yang dibuat di transaksi yang sama)
 { jobRole: { create: {...} } | { id },
@@ -145,7 +145,7 @@ Modul `apps/api/src/modules/dacum/`:
   modules: [{ code, name, level, stream, objective, items, competencyCode }],
   }
 // summary: { jobRole: 'baru'|'ada', levels|jobFunctions|competencies|modules: { created, updated, unchanged }, items }
-// errors/warnings: [{ sheet, row|null, message }]; sample: 10 kompetensi pertama { code, name, programTier, status }
+// errors/warnings: [{ sheet, row|null, message }]; sample: 10 kompetensi pertama { code, name, programTier, status }; status 'dilewati' = pensiun
 ```
 
 ### 6.2 Pengenal form ETA (layout v2.x)

@@ -323,3 +323,71 @@ describe('angka SME yang belum diisi (RV-3.19)', () => {
     });
   });
 });
+
+describe('RV-3.17: paket yang memuat kompetensi pensiun', () => {
+  const kompetensi = (over) => ({ id: 'c-lain', code: null, name: 'Lain', kind: 'job', careerLevelId: null, definition: null, indicators: [], requiredScore: 3, importance: 3, stream: null, programTier: 'basic', stage: null, jobFunctionIds: [], assessed: false, retired: false, ...over });
+  const pensiun = kompetensi({ id: 'c-pensiun', code: 'ST-B4', name: 'Eskalasi insiden', retired: true });
+  const pesanPensiun = 'Kompetensi "Eskalasi insiden" sudah dipensiunkan. Hapus dari berkas, atau minta HR mengaktifkannya lagi di Developmental Needs, tab Kamus kompetensi.';
+  const pesanKode = (kode) => `Kode ${kode} milik kompetensi "Eskalasi insiden" yang sudah dipensiunkan. Pakai kode lain.`;
+  const pesanModul = (kode) => `Modul ${kode} dilewati. ${pesanPensiun}`;
+  const rencana = (kamusAda, kamus, modul = []) => {
+    const { pkg, errors } = read(paketDasar({
+      jenjang: [['Jenjang'], ['Junior'], ['Senior']],
+      // kedua angka diisi supaya peringatan di test ini hanya soal kompetensi pensiun
+      kamus: [['Kode', 'Kompetensi', 'Jenjang', 'Level Program', 'Job Function', 'Skor Minimal', 'Kepentingan'], ...kamus.map((k) => [...k, 3, 3])],
+      modul: [['Kode Modul', 'Tipe Butir', 'Butir'], ...modul],
+    }));
+    expect(errors).toEqual([]);
+    return planPackage(pkg, snapshotAda({ competencies: kamusAda, modules: new Map() }));
+  };
+
+  it('baris dan modulnya dilewati dengan peringatan, tidak dihitung, dan sisa paket tetap direncanakan', () => {
+    const r = rencana([pensiun], [['ST-B4', 'eskalasi insiden', '', 'basic', '99'], ['ST-B9', 'Topik baru', '', 'basic', '']], [['ST-B4', 'K', 'Alur'], ['ST-B4', 'S', 'Menulis'], ['ST-B9', 'K', 'Butir']]);
+    expect(r.errors).toEqual([]); // job function 99 tidak ada, tetapi barisnya dilewati
+    expect(r.warnings).toEqual([
+      { sheet: 'Kamus', row: 2, message: pesanPensiun },
+      { sheet: 'Modul', row: 2, message: pesanModul('ST-B4') },
+    ]);
+    expect(r.summary).toMatchObject({ competencies: { created: 1, updated: 0, unchanged: 0 }, modules: { created: 1, updated: 0, unchanged: 0 }, items: 1, pendingApproval: 1 });
+    expect(r.plan.competencies.create.map((c) => c.code)).toEqual(['ST-B9']);
+    expect(r.plan.modules.map((m) => m.code)).toEqual(['ST-B9']);
+    expect(r.sample.map((c) => [c.code, c.status])).toEqual([['ST-B4', 'dilewati'], ['ST-B9', 'baru']]);
+  });
+
+  it('kode milik kompetensi pensiun untuk nama lain, atau saat ada kembaran aktif: dilewati dengan pesan kode', () => {
+    const aktif = kompetensi({ id: 'c-aktif', name: 'Eskalasi insiden' });
+    expect(rencana([pensiun], [['st-b4', 'Topik lain', '', 'basic', '']]).warnings).toEqual([{ sheet: 'Kamus', row: 2, message: pesanKode('st-b4') }]);
+    expect(rencana([pensiun, aktif], [['ST-B4', 'Eskalasi insiden', '', 'basic', '']]).warnings).toEqual([{ sheet: 'Kamus', row: 2, message: pesanKode('ST-B4') }]);
+  });
+
+  it('kode baru dengan nama dan jenjang milik kompetensi pensiun: baris dan modul berkode baru itu dilewati', () => {
+    const junior = { ...pensiun, careerLevelId: 'l1' };
+    const r = rencana([junior], [['ST-J8', 'Eskalasi insiden', 'Junior', 'basic', ''], ['ST-S8', 'Eskalasi insiden', 'Senior', 'basic', '']], [['ST-J8', 'K', 'Alur'], ['ST-S8', 'K', 'Alur']]);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([
+      { sheet: 'Kamus', row: 2, message: pesanPensiun },
+      { sheet: 'Modul', row: 2, message: pesanModul('ST-J8') },
+    ]);
+    expect(r.plan.competencies.create.map((c) => c.code)).toEqual(['ST-S8']);
+  });
+
+  it('jenjang yang tidak dikenal tetap galat, bukan dianggap kompetensi pensiun', () => {
+    const r = rencana([pensiun], [['ST-B8', 'Eskalasi insiden', 'Manajer', 'basic', '']]);
+    expect(r.errors).toEqual([{ sheet: 'Kamus', row: 2, message: 'Jenjang "Manajer" tidak ada di lembar Jenjang' }]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('kembaran aktif dipakai: kode baru melekat ke yang aktif, dan yang aktif boleh memakai nama milik yang pensiun', () => {
+    const aktif = kompetensi({ id: 'c-aktif', name: 'Eskalasi insiden' });
+    const kode = rencana([pensiun, aktif], [['ST-B8', 'Eskalasi insiden', '', 'basic', '']]);
+    expect(kode).toMatchObject({ errors: [], warnings: [], plan: { competencies: { update: [{ id: 'c-aktif', patch: { code: 'ST-B8' } }] } } });
+    const nama = rencana([pensiun, { ...aktif, name: 'Eskalasi', code: 'ST-B8' }], [['ST-B8', 'Eskalasi insiden', '', 'basic', '']]);
+    expect(nama).toMatchObject({ errors: [], warnings: [], plan: { competencies: { update: [{ id: 'c-aktif', patch: { name: 'Eskalasi insiden' } }] } } });
+  });
+
+  it('modul berkode milik kompetensi pensiun dilewati juga bila kamusnya tidak memuat kode itu', () => {
+    const r = rencana([pensiun], [['ST-B9', 'Topik baru', '', 'basic', '']], [['ST-B4', 'K', 'Alur']]);
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([{ sheet: 'Modul', row: 2, message: pesanModul('ST-B4') }]);
+  });
+});

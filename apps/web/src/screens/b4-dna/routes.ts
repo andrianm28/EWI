@@ -33,6 +33,11 @@ export default [
     path: '/dna/wawancara/:id', name: 'dna-aiv-sesi', component: () => import('./DnaInterviewSessionView.vue'), props: true,
     meta: { views: ['atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
   },
+  // RV-3.17: koreksi dan hapus hasil asesmen, hanya HR
+  {
+    path: '/dna/hasil-asesmen', name: 'dna-asesmen', component: () => import('./AssessmentCorrectionView.vue'),
+    meta: { views: ['hr'], submodule: 'dna', flags: ['dna.development', 'dna.assessment_correction'], menuKey: 'dna', title: 'Koreksi hasil asesmen' },
+  },
   {
     path: '/m/dna', name: 'dna-poc', component: () => import('@/views/DnaView.vue'),
     meta: { submodule: 'dna', menuKey: 'dna', title: 'Developmental Needs · data dan asesmen' },

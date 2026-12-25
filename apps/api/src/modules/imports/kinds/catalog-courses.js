@@ -3,7 +3,7 @@
 // Impor ulang dengan Kode Course yang sama memperbarui course dan mengganti pemetaannya.
 // Setelah disimpan, rencana training 'perlu modul' yang kompetensinya kini punya course langsung terisi.
 const v = require('../values');
-const { TIER_CHOICES } = require('./common');
+const { TIER_CHOICES, competencyLinker } = require('./common');
 const { createSettingsService, DEFAULTS } = require('../../../core/settings');
 
 const ACTIVE_CHOICES = { active: ['aktif', 'ya', 'tampil', 'visible', '1', 'true'], inactive: ['nonaktif', 'tidak aktif', 'tidak', 'disembunyikan', 'hidden', '0', 'false'] };
@@ -37,18 +37,13 @@ module.exports = {
     { key: 'active', header: 'Status', aliases: ['aktif', 'visible', 'status course'], example: 'aktif', help: 'aktif (default) atau nonaktif. Course nonaktif tidak diusulkan ke rencana training. Course EliteMentor yang nonaktif juga dilepas dari rencana yang belum ditugaskan, jadi rencananya kembali perlu modul.' },
   ],
   async context({ stores, tenantId }) {
-    const comps = await stores.dna.listCompetencies(tenantId);
-    const byName = new Map();
-    for (const c of comps) {
-      const k = c.name.trim().toLowerCase();
-      byName.set(k, [...(byName.get(k) || []), c.id]);
-    }
+    const comps = await stores.dna.listCompetencies(tenantId, { withRetiredFlag: true });
     const courses = new Map();
     for (const c of await stores.catalog.listItems(tenantId)) {
       const k = refKey(c.source, c.ref);
       courses.set(k, [...(courses.get(k) || []), c]);
     }
-    return { byName, courses, seen: new Set(), targets: await lmsTargets(stores, tenantId) };
+    return { linkCompetencies: competencyLinker(comps, (s) => s.trim().toLowerCase()), courses, seen: new Set(), targets: await lmsTargets(stores, tenantId) };
   },
   validate(row, ctx) {
     const courseRef = v.text(row.courseRef); const title = v.text(row.title);
@@ -78,14 +73,10 @@ module.exports = {
     const url = v.text(row.url) || null;
     if (url && !/^https?:\/\/\S+$/i.test(url)) return { error: 'Tautan harus diawali http:// atau https://' };
     const names = v.text(row.competencies).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
-    const competencyIds = [];
-    for (const n of names) {
-      const ids = ctx.byName.get(n.toLowerCase());
-      if (!ids) return { error: `Kompetensi "${n}" belum ada di kamus (impor Kamus kompetensi dulu)` };
-      competencyIds.push(...ids);
-    }
+    const linked = ctx.linkCompetencies(names);
+    if (linked.error) return linked;
     ctx.seen.add(seenKey);
-    return { value: { source, ref: courseRef, title, url, category: v.text(row.category) || null, programTier, active: active === 'active', competencyIds: [...new Set(competencyIds)] } };
+    return { value: { source, ref: courseRef, title, url, category: v.text(row.category) || null, programTier, active: active === 'active', competencyIds: linked.ids } };
   },
   async commit({ stores, tenantId, values, batchId, audit }) {
     let created = 0; let updated = 0;

@@ -25,10 +25,38 @@ function employeeError(row) {
 
 const NOT_FOUND = 'Karyawan tidak ditemukan di organisasi ini (impor Data Karyawan dulu)';
 
+/** RV-3.17: impor tidak pernah menulis ke, menautkan ke, atau mengaktifkan kompetensi pensiun; hanya HR yang mengaktifkannya. */
+const retiredError = (name) => `Kompetensi "${name}" sudah dipensiunkan. Hapus dari berkas, atau minta HR mengaktifkannya lagi di Developmental Needs, tab Kamus kompetensi.`;
+/** RV-3.17: kode tidak dilepas saat pensiun; bila dipakai kompetensi lain, skor lama terbaca sebagai skor kompetensi itu. */
+const retiredCodeError = (code, name) => `Kode ${code} milik kompetensi "${name}" yang sudah dipensiunkan. Pakai kode lain.`;
+
+/**
+ * RV-3.17: penaut nama kompetensi untuk modul dan katalog. Satu nama menaut ke semua kompetensi aktif bernama itu, bisa di
+ * beberapa jabatan. Nama yang hanya dimiliki kompetensi pensiun, atau yang tidak ada di kamus, menolak seluruh selnya.
+ * Return fungsi names -> { ids } atau { error }.
+ */
+function competencyLinker(comps, keyOf) {
+  const active = new Map(); const retired = new Map();
+  for (const c of comps) {
+    const k = keyOf(c.name);
+    if (c.retired) retired.set(k, c.name);
+    else active.set(k, [...(active.get(k) || []), c.id]);
+  }
+  return (names) => {
+    const ids = new Set();
+    for (const n of names) {
+      const k = keyOf(n);
+      if (!active.has(k)) return { error: retired.has(k) ? retiredError(retired.get(k)) : `Kompetensi "${n}" belum ada di kamus (impor Kamus kompetensi dulu)` };
+      active.get(k).forEach((id) => ids.add(id));
+    }
+    return { ids: [...ids] };
+  };
+}
+
 const TIER_CHOICES = {
   basic: ['b', 'dasar', 'program dasar', 'learning program basic'],
   intermediate: ['i', 'menengah', 'program menengah', 'learning program intermediate'],
   advanced: ['a', 'advance', 'lanjutan', 'mahir', 'program lanjutan', 'learning program advanced'],
 };
 
-module.exports = { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND, TIER_CHOICES };
+module.exports = { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND, retiredError, retiredCodeError, competencyLinker, TIER_CHOICES };

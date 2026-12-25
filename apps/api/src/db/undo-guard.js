@@ -87,6 +87,11 @@ const GUARDS = {
     ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
     ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
   ]),
+  // turun = tanda koreksi hilang (skor tidak lagi cocok dengan teks buktinya tanpa penjelasan) dan arsip muncul lagi (RV-3.17)
+  '20261225080000-rv-3-17-koreksi-data.js': rowsCheck([
+    ['hasil asesmen yang dikoreksi HR', 'SELECT count(*)::int AS n FROM lna_assessments WHERE corrected_at IS NOT NULL'],
+    ['proyek yang diarsipkan', 'SELECT count(*)::int AS n FROM lna_projects WHERE archived_at IS NOT NULL'],
+  ]),
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */

@@ -16,6 +16,7 @@ const WAJIB_MATI = Object.freeze(['ina.ai_verification', 'voice.realtime']);
 // Prasyarat MINIMAL dari komentar FLAGS dan router yang memasang fiturnya (spek bagian 5), bukan daftar lengkap.
 const PRASYARAT_KHUSUS = Object.freeze({
   'promotion.recommendation': ['module.dna'], // router /dna/career (modules/dna/index.js)
+  'dna.assessment_correction': ['dna.development'],
   'dna.dacum_package': ['dna.development'],
   'dna.interview': ['dna.development'],
   'dna.dacum_agent': ['dna.dacum_package'],

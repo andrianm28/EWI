@@ -52,6 +52,11 @@
       "alasan": "Wawancara AI DNA POC ditahan sejak cadence 11 Nov (C2)",
       "pemilik": "Andrian"
     },
+    "dna.assessment_correction": {
+      "nilai": false,
+      "alasan": "RV-3.17 (PR #104): koreksi hasil asesmen oleh HR belum ditinjau dan belum diuji di staging. Butuh dna.development",
+      "pemilik": "Andrian"
+    },
     "dna.dacum_agent": {
       "nilai": false,
       "alasan": "Agen AI pengubah DACUM mentah di luar skrip; jalur form ETA tidak butuh AI",
@@ -176,6 +181,11 @@
       "nilai": false,
       "alasan": "Konsol Admin Platform tidak dinyalakan di organisasi pilot",
       "pemilik": "Andrian"
+    },
+    "projects.lifecycle": {
+      "nilai": false,
+      "alasan": "RV-3.17 (PR #104): menutup dan mengarsipkan proyek menunggu keputusan PRJ-3, karena wawancara ulang untuk mengukur dampak menolak proyek yang ditutup",
+      "pemilik": "Pak Eji"
     },
     "promotion.recommendation": {
       "nilai": false,
