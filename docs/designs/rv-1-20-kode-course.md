@@ -75,6 +75,14 @@ SELECT t.slug, c.source, array_agg(c.external_ref ORDER BY c.external_ref) AS ko
 
 Organisasi demo perlu seed demo dijalankan ulang (`SEED=force` di staging), karena rencana demonya memakai `SD-I1` dan `SD-B1`, yang sebelum paket ini tidak ada di katalog demo. Di dev, `dev.sh up` sudah menjalankan `seed:lti-demo`, yang menambahkan `IAC-1512` untuk pelatihan offline demo.
 
+## Bila digabung dengan PR #99
+
+PR #99 memilih course per temuan di Tinjauan HR dan menggantikan `moduleIn` (butir 7). PR yang digabung belakangan mengikuti aturan ini:
+
+- `TinjauanView.vue`: pakai versi PR #99. Butir 7 pindah ke `course-per-temuan.ts`: di `coursesFor`, course rencana yang `courseInCatalog`-nya `false` tidak dipinjamkan ke temuan tanpa kompetensi. Git tidak menandai langkah ini sebagai bentrok, jadi jangan terlewat.
+- `lna-stores.js`: pakai `LEFT JOIN` milik PR #99, dengan `COALESCE(ci.active, false) AS "courseInCatalog"`.
+- `e2e/support/tinjauan.ts`: pakai opsi dari kedua PR. Dua test RV-1.20 di `b7-tinjauan.spec.ts` ikut disesuaikan, karena kartu PR #99 menampilkan course tiap temuan dan meminta klik kedua untuk course yang belum pernah tampil.
+
 ## Temuan yang ditutup
 
 P1-38 (sebagian), E-01 (sebagian).
