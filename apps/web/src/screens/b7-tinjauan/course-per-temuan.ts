@@ -27,16 +27,18 @@ function onlyCourse(list: TrainingSolution[]): ShownCourse | null {
 
 /**
  * Course per temuan untuk semua temuan pelatihan di gap. Urutan: milik temuan itu sendiri, pilihan HR untuk kompetensinya,
- * lalu (hanya bila HR tidak bisa memilih course, `canPick` false) temuan tanpa kompetensi meminjam satu-satunya course
- * orang itu, selain itu satu-satunya course di gap (UAT E-02). Temuan berkompetensi tidak pernah meminjam course lain.
+ * lalu (hanya bila HR tidak bisa memilih course, `canPick` false) meminjam satu-satunya course orang itu, selain itu
+ * satu-satunya course di gap (UAT E-02). Temuan berkompetensi hanya meminjam dari temuan dengan kompetensi yang sama.
  */
 export function coursesFor(gap: TrainingSolution[], picks: Picks, canPick: boolean): Map<string, ShownCourse | null> {
   // RV-1.20: course yang kodenya tidak ada di katalog tetap tampil untuk temuannya sendiri, tetapi tidak dipinjamkan
   const lendable = gap.filter((x) => !x.planItem?.catalogItemRef || x.planItem.courseInCatalog)
   const borrowed = (t: TrainingSolution): ShownCourse | null => {
-    if (canPick || competencyKey(t.competencyName)) return null
-    const mine = lendable.filter((x) => x.userId === t.userId)
-    const c = onlyCourse(mine.some(ownCourse) ? mine : lendable)
+    if (canPick) return null
+    const key = competencyKey(t.competencyName)
+    const pool = key ? lendable.filter((x) => competencyKey(x.competencyName) === key) : lendable
+    const mine = pool.filter((x) => x.userId === t.userId)
+    const c = onlyCourse(mine.some(ownCourse) ? mine : pool)
     return c && { ...c, borrowed: true }
   }
   const picked = (t: TrainingSolution): ShownCourse | null => {
