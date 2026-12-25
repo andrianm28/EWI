@@ -4,7 +4,9 @@
 const v = require('../values');
 const { todayJakarta } = require('../../ld/domain');
 const { latestByCompetency } = require('../../dna/gap');
-const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND } = require('./common');
+const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND, retiredError } = require('./common');
+
+const UNKNOWN = 'Kompetensi tidak ada di kamus kompetensi organisasi ini';
 
 /** RV-3.17: yang dihitung adalah hasil terbaru, jadi skor bertanggal masa depan menang atas semua koreksinya. */
 function futureDateError(when) {
@@ -13,23 +15,27 @@ function futureDateError(when) {
 }
 
 /**
- * T4: dari kompetensi bernama sama, pilih yang berlaku untuk posisi karyawan. Urutan: jabatan karyawan dengan jenjang
- * karyawan, lalu jabatan karyawan tanpa jenjang, lalu kompetensi tanpa jabatan; satu-satunya kandidat selalu dipakai.
- * Lebih dari satu di tingkat yang sama -> null (ambigu). Tidak ada di tiga tingkat itu: satu-satunya kandidat di
- * jabatan karyawan (apa pun jenjangnya) dipakai, seperti sebelum T4.
+ * T4 dan RV-3.17: dari kompetensi bernama sama, pilih yang berlaku untuk karyawan u. Langkahnya: yang berlaku untuk
+ * posisinya (jabatan dan jenjangnya, lalu jabatannya tanpa jenjang, lalu tanpa jabatan), lalu jenjang lain di jabatannya,
+ * lalu jabatan lain. Langkah pertama yang berisi menentukan: satu yang aktif dipakai, lebih dari satu ambigu, dan bila
+ * hanya ada yang pensiun baris ditolak, supaya skornya tidak menempel ke kompetensi jabatan lain.
+ * Return { comp } atau { error }.
  */
 function pickForPosition(all, u) {
-  if (all.length === 1) return all[0];
-  if (!u) return null;
-  const tiers = [
-    all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId && c.careerLevelId && c.careerLevelId === u.careerLevelId),
-    all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId && !c.careerLevelId),
-    all.filter((c) => !c.jobRoleId),
+  const inRole = (c) => c.jobRoleId === u.jobRoleId;
+  const steps = [
+    [(c) => inRole(c) && c.careerLevelId === u.careerLevelId, (c) => inRole(c) && !c.careerLevelId, (c) => !c.jobRoleId],
+    [inRole],
+    [() => true],
   ];
-  for (const t of tiers) { if (t.length === 1) return t[0]; if (t.length > 1) return null; }
-  // Review: satu-satunya kompetensi bernama ini di jabatan karyawan tetap dipakai (perilaku sebelum T4)
-  const inRole = all.filter((c) => c.jobRoleId && c.jobRoleId === u.jobRoleId);
-  return inRole.length === 1 ? inRole[0] : null;
+  for (const tiers of steps) {
+    const groups = tiers.map((t) => all.filter(t));
+    const active = groups.map((g) => g.filter((c) => !c.retired)).find((g) => g.length);
+    if (active) return active.length === 1 ? { comp: active[0] } : { error: 'Nama kompetensi dipakai beberapa jabatan atau jenjang; isi ID Kompetensi atau lengkapi jabatan dan jenjang karyawan' };
+    const [retired] = groups.flat();
+    if (retired) return { error: retiredError(retired.name) };
+  }
+  return { error: UNKNOWN };
 }
 
 module.exports = {
@@ -58,7 +64,7 @@ module.exports = {
     return when ? futureDateError(when) : 'Tanggal wawancara tidak valid';
   },
   async context({ stores, tenantId, rows }) {
-    const comps = await stores.dna.listCompetencies(tenantId);
+    const comps = await stores.dna.listCompetencies(tenantId, { withRetiredFlag: true });
     return { find: await employeeFinder(stores, tenantId, rows), comps };
   },
   validate(row, ctx, options = {}) {
@@ -66,18 +72,21 @@ module.exports = {
     const score = v.integer(row.score);
     if (!(score >= 0 && score <= 4)) return { error: 'Skor harus bilangan bulat 0-4' };
     const u = ctx.find(row);
-    let comp = null;
-    if (!v.blank(row.competencyId)) comp = ctx.comps.find((c) => c.id === v.text(row.competencyId));
-    else {
+    let comp;
+    if (!v.blank(row.competencyId)) {
+      comp = ctx.comps.find((c) => c.id === v.text(row.competencyId));
+      if (!comp) return { error: UNKNOWN };
+      if (comp.retired) return { error: retiredError(comp.name) };
+      if (!u) return { error: NOT_FOUND };
+    } else {
       const name = v.text(row.competency).toLowerCase();
       const all = ctx.comps.filter((c) => c.name.trim().toLowerCase() === name);
       // temuan UAT 10 Des (T4): karyawan dicari dulu, supaya "tidak ditemukan" tidak tertutup galat nama ganda
       if (!u && all.length) return { error: NOT_FOUND };
-      comp = pickForPosition(all, u);
-      if (!comp && all.length > 1) return { error: 'Nama kompetensi dipakai beberapa jabatan atau jenjang; isi ID Kompetensi atau lengkapi jabatan dan jenjang karyawan' };
+      const picked = pickForPosition(all, u);
+      if (picked.error) return picked;
+      comp = picked.comp;
     }
-    if (!comp) return { error: 'Kompetensi tidak ada di kamus kompetensi organisasi ini' };
-    if (!u) return { error: NOT_FOUND };
     const when = v.blank(row.assessedAt) ? (options.assessedAt ? v.date(options.assessedAt) : null) : v.date(row.assessedAt);
     if (!v.blank(row.assessedAt) && !when) return { error: 'Tanggal Wawancara tidak valid' };
     const future = when && futureDateError(when); if (future) return { error: future };

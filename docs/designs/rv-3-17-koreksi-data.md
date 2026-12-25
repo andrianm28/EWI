@@ -271,7 +271,7 @@ Arah turun menghapus keduanya. `db/undo-guard.js` menolak turun selama masih ada
 Dengan kedua flag mati dan tanpa kompetensi pensiun, tidak ada elemen baru di layar mana pun. Yang bisa terlihat hanya baris impor yang kini ditolak atau dilewati, dan keterangan "belum dipakai" di hasil impor.
 
 - **Koreksi hasil asesmen** (halaman baru `/dna/hasil-asesmen?karyawan=<id>`, hanya tampilan HR). HR memilih karyawan dari daftar pilihan lalu menekan "Tampilkan", karena tiap daftar yang dibuka tercatat sebagai baca data individu; yang punya tanggal di masa depan disebut di atas daftar. Karyawan yang dipilih ada di alamat, jadi tetap terpilih sesudah muat ulang. Tabelnya memuat kompetensi beserta jabatan dan jenjangnya, skor, tanggal, asal, dan tanda "Terbaru", "Pensiun", atau "Dikoreksi". Tiap baris punya tombol Koreksi dan Hapus yang membuka dialog. Semua perubahan yang disimpan tetap disebut di halaman sampai HR meninggalkannya, juga sesudah pindah karyawan. Untuk penghapusan yang disebut skor dan tanggalnya, supaya bisa dimasukkan lagi bila keliru. Bila itu hasil terakhirnya, tabel berisi "Belum ada hasil asesmen." dan karyawannya tetap terpilih.
-- **Developmental Needs.** Dua tautan ke halaman itu: di kartu rencana pegawai (langsung ke pegawai itu) dan di tab Ringkasan. Di tab Kamus kompetensi, bila ada kompetensi pensiun, HR melihat daftar "Kompetensi pensiun" dengan tombol "Aktifkan lagi" dan dialog konfirmasi. Konfirmasi perlu karena HR tidak bisa memensiunkannya lagi sendiri; dialognya juga menyebut modul dan course yang perlu diimpor lagi.
+- **Developmental Needs.** Dua tautan ke halaman itu: di kartu rencana pegawai (langsung ke pegawai itu) dan di tab Ringkasan. Di tab Kamus kompetensi, bila ada kompetensi pensiun, HR melihat baris "Kompetensi pensiun (2)" yang terlipat; isinya daftar dengan tombol "Aktifkan lagi" dan dialog konfirmasi. Konfirmasi perlu karena HR tidak bisa memensiunkannya lagi sendiri; dialognya juga menyebut modul dan course yang perlu diimpor lagi.
 - **Kelola TNA.** Kartu "Proyek" berisi nama, status, dan tombol sesuai tabel 7.5, isian nama dengan tombol "Buat proyek", serta kotak centang yang menambahkan arsip di bawah daftar. Tanpa dialog konfirmasi, karena semua langkah bisa dibalik.
 - **Impor data & integrasi** (Admin Organisasi). Keterangan "belum dipakai" (7.2).
 
@@ -347,13 +347,13 @@ API:
 | `apps/api/src/modules/dna/index.js` | Memasang rute koreksi |
 | `apps/api/src/modules/dna/development-routes.js` | Endpoint aktifkan lagi, `retired`, dan `hasRetired` |
 | `apps/api/src/db/stores.js` | Memasang store koreksi; proyek: daftar tanpa arsip, daftar arsip, ubah keadaan |
-| `apps/api/src/db/lna-stores.js` | `reactivateCompetency` hanya untuk yang pensiun, dalam transaksi; jabatan yang punya kompetensi pensiun; `corrected_at` di `assessments`; komentar `listCompetencies` |
+| `apps/api/src/db/lna-stores.js` | `reactivateCompetency` hanya untuk yang pensiun, dalam transaksi; `retiredCompetencies` untuk daftar dan tandanya; `corrected_at` di `assessments`; komentar `listCompetencies` |
 | `apps/api/src/db/dacum-stores.js` | Kolom `retired` di potret kompetensi |
 | `apps/api/src/modules/dacum/package.js` | Lewati kompetensi pensiun dan modulnya dengan peringatan |
-| `apps/api/src/modules/imports/kinds/common.js` | Dua pesan pensiun dan `competenciesByName` (yang aktif dan yang pensiun per nama), dipakai modul dan katalog |
+| `apps/api/src/modules/imports/kinds/common.js` | Dua pesan pensiun dan `competencyLinker` (menautkan nama ke kompetensi aktif atau memberi pesan tolaknya), dipakai modul dan katalog |
 | `apps/api/src/modules/imports/kinds/dna-results.js` | Tanggal masa depan, aturan pensiun, dan `older` |
 | `apps/api/src/modules/imports/kinds/competencies.js` | Tolak nama dan kode milik kompetensi pensiun; hapus pengaktifan |
-| `apps/api/src/modules/imports/kinds/li-modules.js`, `catalog-courses.js` | Memakai pencarian dari `common.js` |
+| `apps/api/src/modules/imports/kinds/li-modules.js`, `catalog-courses.js` | Memakai `competencyLinker` |
 | `apps/api/src/modules/imports/kinds/performance.js` | Tolak proyek yang ditutup |
 | `apps/api/src/modules/projects/index.js` | `PATCH /:id`, `?archived=true`, dan pemeriksaan "proyek masih terbuka" untuk dipakai rute lain |
 | `apps/api/src/app.js` | Memberi `audit` dan `flags` ke router proyek |

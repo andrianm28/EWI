@@ -4,6 +4,7 @@ const request = require('supertest');
 const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
+const { writePackage } = require('../../src/modules/dacum/workbook');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -52,11 +53,11 @@ async function dunia(label) {
     const r = request(app)[method](`/api${path}`).set({ Authorization: `Bearer ${tok[who]}` });
     return body === undefined ? r : r.send(body);
   };
+  const unggah = (path, who, isi) => request(app).post(`/api${path}`).set({ Authorization: `Bearer ${tok[who]}`, 'Content-Type': 'application/octet-stream' }).send(isi);
   /** Impor berkas CSV lewat layar Admin Organisasi: unggah, periksa, simpan. */
   const impor = (submodul, jenis, baris) => {
     const root = `/tenant-admin/imports/${submodul}`;
-    const batch = request(app).post(`/api${root}/${jenis}?filename=${jenis}.csv`)
-      .set({ Authorization: `Bearer ${tok.admin}`, 'Content-Type': 'application/octet-stream' }).send(Buffer.from(`${baris.join('\n')}\n`)).then((r) => r.body.data.id);
+    const batch = unggah(`${root}/${jenis}?filename=${jenis}.csv`, 'admin', Buffer.from(`${baris.join('\n')}\n`)).then((r) => r.body.data.id);
     return {
       periksa: async (options) => api('post', `${root}/batches/${await batch}/preview`, 'admin', { options }),
       simpan: async (options) => api('post', `${root}/batches/${await batch}/commit`, 'admin', { options }),
@@ -73,7 +74,7 @@ async function dunia(label) {
     });
     await db.close();
   };
-  return { app, stores, tenant, lain, u, sql, tambahAkun, flag, api, impor, audit, tutup };
+  return { stores, tenant, lain, u, sql, tambahAkun, flag, api, unggah, impor, audit, tutup };
 }
 
 run('RV-3.17 koreksi hasil asesmen (Postgres)', () => {
@@ -323,5 +324,157 @@ run('RV-3.17 koreksi hasil asesmen (Postgres)', () => {
     expect(ekspor).toMatchObject({ score: 2, source: 'ai_interview', assessedAt: '2026-11-10T13:15:00.000Z' });
     const catatan = (await w.audit('dna.assessment', 'update')).find((a) => a.meta.objectIds[0] === id);
     expect(catatan.meta.self).toBe(true);
+  });
+});
+
+run('RV-3.17 kompetensi pensiun di impor dan pengaktifannya (Postgres)', () => {
+  let w; let jabatan; const kompetensi = {};
+  const pensiun = (nama) => `Kompetensi "${nama}" sudah dipensiunkan. Hapus dari berkas, atau minta HR mengaktifkannya lagi di Developmental Needs, tab Kamus kompetensi.`;
+  const kamus = async () => (await w.api('get', `/dna/job-roles/${jabatan.id}/dictionary`, 'hr')).body.data;
+  const namaKamus = async () => (await kamus()).competencies.map((c) => c.name);
+  beforeAll(async () => {
+    w = await dunia('pensiun');
+    jabatan = (await w.api('post', '/dna/job-roles', 'hr', { name: 'Operator NOC' })).body.data;
+    const isi = await w.api('post', '/dna/competencies/bulk', 'hr', { items: [
+      { kind: 'job', jobRoleId: jabatan.id, name: 'Eskalasi insiden', code: 'ST-B4', programTier: 'basic' },
+      { kind: 'job', jobRoleId: jabatan.id, name: 'Analisis log', code: 'ST-B1', programTier: 'basic' },
+    ] });
+    for (const c of isi.body.data) kompetensi[c.name] = c.id;
+    await w.sql('UPDATE lna_competencies SET retired_at = now() WHERE id = :id', { id: kompetensi['Eskalasi insiden'] });
+    await w.sql('UPDATE users SET job_role_id = :j WHERE id = :id', { j: jabatan.id, id: w.u.ani });
+  });
+  afterAll(() => w.tutup());
+
+  it('T3 impor kamus menolak kompetensi pensiun dan tidak mengaktifkannya; baris lain tersimpan', async () => {
+    const simpan = await w.impor('dna', 'dna_competencies', [
+      'Job Role,Kompetensi,Kode,Level Program',
+      'Operator NOC,eskalasi insiden,ST-B4,basic',
+      'Operator NOC,Pemantauan jaringan,ST-B7,basic',
+    ]).simpan();
+    expect(simpan.body.data.result).toMatchObject({ imported: 1, rejected: [{ row: 2, reason: pensiun('Eskalasi insiden') }] });
+    expect(await namaKamus()).toEqual(['Analisis log', 'Pemantauan jaringan']);
+  });
+
+  it('T3 impor hasil DNA menolak skor untuk kompetensi pensiun, lewat nama dan lewat ID', async () => {
+    const simpan = await w.impor('dna', 'dna_results', [
+      'Email,Kompetensi,ID Kompetensi,Skor',
+      'ani@kd.test,eskalasi insiden,,3',
+      `ani@kd.test,,${kompetensi['Eskalasi insiden']},3`,
+      'ani@kd.test,Analisis log,,3',
+    ]).simpan();
+    expect(simpan.body.data.result).toMatchObject({ imported: 1, rejected: [{ row: 2, reason: pensiun('Eskalasi insiden') }, { row: 3, reason: pensiun('Eskalasi insiden') }] });
+  });
+
+  it('T3 impor modul dan katalog menolak nama yang hanya dimiliki kompetensi pensiun, dan menautkan kembaran aktifnya', async () => {
+    const lama = (await w.api('post', '/dna/competencies', 'hr', { kind: 'job', jobRoleId: jabatan.id, name: 'Dokumentasi tiket' })).body.data.id;
+    await w.sql('UPDATE lna_competencies SET retired_at = now() WHERE id = :id', { id: lama });
+    const baru = (await w.api('post', '/dna/competencies', 'hr', { kind: 'job', jobRoleId: jabatan.id, name: 'Dokumentasi tiket' })).body.data.id;
+
+    const modul = await w.impor('li', 'li_modules', [
+      'Kode Modul,Nama Modul,Level,Kompetensi,Tipe Butir,Butir',
+      'NOC-1,Eskalasi,basic,Analisis log; Eskalasi  Insiden,K,Alur eskalasi', // spasi ganda dan huruf besar: tetap dikenali
+      'NOC-1,,,,S,Menulis eskalasi',
+      'NOC-2,Dokumentasi,basic,Analisis log; Dokumentasi tiket,K,Isi tiket',
+    ]).simpan();
+    expect(modul.body.data.result).toMatchObject({ imported: 1, modules: 1, rejected: [{ row: 2, reason: pensiun('Eskalasi insiden') }, { row: 3, reason: pensiun('Eskalasi insiden') }] });
+    expect((await w.api('get', '/li/modules', 'hr')).body.data.map((m) => m.code)).toEqual(['NOC-2']);
+    const tautan = await w.sql('SELECT competency_id AS id FROM li_module_competencies WHERE tenant_id = :t', { t: w.tenant.id });
+    expect(tautan.map((x) => x.id).sort()).toEqual([kompetensi['Analisis log'], baru].sort());
+
+    const katalog = await w.impor('tna', 'catalog_courses', [
+      'Kode Course,Judul Course,Kompetensi',
+      'C-1,Eskalasi,Analisis log; Eskalasi insiden',
+      'C-2,Dokumentasi,Dokumentasi tiket',
+    ]).simpan();
+    expect(katalog.body.data.result).toMatchObject({ imported: 1, rejected: [{ row: 2, reason: pensiun('Eskalasi insiden') }] });
+    const [course] = (await w.api('get', '/tna/catalog', 'hr')).body.data;
+    expect(course).toMatchObject({ ref: 'C-2', competencies: [{ id: baru }] });
+  });
+
+  it('T3 Paket DACUM melewati kompetensi pensiun dan modulnya dengan peringatan, lalu menyimpan sisanya', async () => {
+    const komp = (code, name) => ({ code, name, kind: 'job', programTier: 'basic' });
+    const modul = (code) => ({ code, name: `Modul ${code}`, level: 'basic', items: [{ kind: 'K', text: `Butir ${code}` }] });
+    const paket = await writePackage({
+      jobRole: { name: 'Operator NOC' }, levels: [{ name: 'Junior', programTier: 'basic' }],
+      competencies: [komp('ST-B4', 'Eskalasi insiden'), komp('ST-B2', 'Membaca dasbor')], modules: [modul('ST-B4'), modul('ST-B2')],
+    });
+    const { batch, preview } = (await w.unggah('/tenant-admin/dacum-package?filename=paket.xlsx', 'admin', paket)).body.data;
+    expect(preview).toMatchObject({ canCommit: true, errors: [], warnings: [
+      { sheet: 'Kamus', row: 2, message: pensiun('Eskalasi insiden') },
+      { sheet: 'Modul', row: 2, message: 'Modul ST-B4 dilewati karena kompetensi "Eskalasi insiden" sudah dipensiunkan' },
+    ] });
+    await w.api('post', `/tenant-admin/dacum-package/${batch.id}/commit`, 'admin', {}).expect(200);
+    expect(await namaKamus()).toContain('Membaca dasbor');
+    expect(await namaKamus()).not.toContain('Eskalasi insiden');
+    const kode = (await w.api('get', '/li/modules', 'hr')).body.data.map((m) => m.code);
+    expect(kode).toContain('ST-B2');
+    expect(kode).not.toContain('ST-B4');
+  });
+
+  describe('T6 HR mengaktifkan lagi kompetensi pensiun', () => {
+    let peran; let id;
+    const aktifkan = (who = 'hr', target = id) => w.api('post', `/dna/competencies/${target}/reactivate`, who, {});
+    const jabatanDi = async (who) => (await w.api('get', '/dna/development/overview', who)).body.data.jobs.find((j) => j.id === peran.id);
+    const kamusDi = async (who) => (await w.api('get', `/dna/job-roles/${peran.id}/dictionary`, who)).body.data;
+    beforeAll(async () => {
+      peran = (await w.api('post', '/dna/job-roles', 'hr', { name: 'Analis NOC', levels: [{ name: 'Junior' }] })).body.data;
+      id = (await w.api('post', '/dna/competencies', 'hr', { kind: 'job', jobRoleId: peran.id, careerLevelId: peran.levels[0].id, name: 'Topologi lama', code: 'AN-1' })).body.data.id;
+      await w.sql('UPDATE lna_competencies SET retired_at = now(), approved_at = now(), approved_by = :hr WHERE id = :id', { id, hr: w.u.hr });
+    });
+
+    it('HR melihat apa yang pensiun, juga di jabatan yang tidak punya kompetensi lain; atasan tidak', async () => {
+      expect(await jabatanDi('hr')).toMatchObject({ dictionary: 'none', hasRetired: true });
+      expect((await kamusDi('hr')).retired).toEqual([{ id, code: 'AN-1', name: 'Topologi lama', careerLevelName: 'Junior' }]);
+      expect(await jabatanDi('spv')).not.toHaveProperty('hasRetired');
+      expect(await kamusDi('spv')).not.toHaveProperty('retired');
+    });
+
+    it('ditolak: kembaran aktif 409, organisasi lain dan id asing 404, selain HR dan flag mati 403', async () => {
+      const kembar = (await w.api('post', '/dna/competencies', 'hr', { kind: 'job', jobRoleId: peran.id, careerLevelId: peran.levels[0].id, name: ' topologi LAMA' })).body.data.id;
+      const ada = await aktifkan();
+      expect(ada.status).toBe(409);
+      expect(ada.body.error).toEqual({ code: 'CONFLICT', message: 'Sudah ada kompetensi aktif dengan nama yang sama di jabatan dan jenjang ini' });
+      await w.sql('DELETE FROM lna_competencies WHERE id = :kembar', { kembar });
+      for (const [who, target] of [['luar', id], ['hr', 'bukan-uuid'], ['hr', '00000000-0000-4000-8000-000000000000']]) expect((await aktifkan(who, target)).status).toBe(404);
+      for (const who of ['spv', 'ani', 'admin']) expect((await aktifkan(who)).status).toBe(403);
+      await w.flag('dna.development', false);
+      const mati = await aktifkan();
+      await w.flag('dna.development', true);
+      expect([mati.status, mati.body.error.code]).toEqual([403, 'FEATURE_DISABLED']);
+    });
+
+    it('audit gagal: kompetensi tetap pensiun', async () => {
+      const insert = jest.spyOn(w.stores.audit, 'insert').mockRejectedValueOnce(new Error('audit tidak bisa ditulis'));
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+      try { expect((await aktifkan()).status).toBe(500); } finally { insert.mockRestore(); log.mockRestore(); }
+      expect((await kamusDi('hr')).retired).toHaveLength(1);
+    });
+
+    it('berhasil: masuk kamus tanpa pengesahan, tercatat di audit, dan tidak bisa diaktifkan dua kali', async () => {
+      const res = await aktifkan();
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ id, name: 'Topologi lama' });
+      const sesudah = await kamusDi('hr');
+      expect(sesudah).toMatchObject({ retired: [], competencies: [{ id, approvedAt: null }] });
+      expect(await jabatanDi('hr')).toMatchObject({ dictionary: 'available', hasRetired: false });
+      expect(await w.audit('dna.dictionary')).toEqual([{ userId: w.u.hr, action: 'update', meta: { role: 'hr_admin', event: 'reactivate', jobRoleId: peran.id, competencyId: id } }]);
+
+      const lagi = await aktifkan();
+      expect(lagi.status).toBe(409);
+      expect(lagi.body.error).toEqual({ code: 'CONFLICT', message: 'Kompetensi ini sudah aktif' });
+    });
+
+    it('nama yang sama di jenjang lain atau di jabatan lain bukan kembaran', async () => {
+      const buat = async (name, jobRoleId, careerLevelId) => (await w.api('post', '/dna/competencies', 'hr', { kind: 'job', jobRoleId, careerLevelId, name })).body.data.id;
+      const pensiunkan = (x) => w.sql('UPDATE lna_competencies SET retired_at = now() WHERE id = :x', { x });
+      const junior = await buat('Rotasi jaga', peran.id, peran.levels[0].id);
+      const umum = await buat('Rotasi jaga', peran.id);
+      const lain = await buat('Rotasi jaga', jabatan.id);
+      await pensiunkan(junior);
+      expect((await aktifkan('hr', junior)).status).toBe(200); // umum aktif, tetapi berlaku untuk semua jenjang
+      await pensiunkan(umum);
+      expect((await aktifkan('hr', umum)).status).toBe(200); // lain aktif, tetapi di jabatan lain
+      expect(lain).toEqual(expect.any(String));
+    });
   });
 });

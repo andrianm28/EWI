@@ -9,7 +9,7 @@ function createDacumStores(sequelize) {
   const dacum = {
     /**
      * Keadaan jabatan bernama `name` (tanpa huruf besar/kecil) dan modul LI tenant.
-     * Return { jobRole | null, jobFunctions, competencies (dengan jobFunctionIds + assessed), modules: Map(kode -> { id, jobRoles }) }.
+     * Return { jobRole | null, jobFunctions, competencies (juga yang pensiun; dengan jobFunctionIds, assessed, retired), modules: Map(kode -> { id, jobRoles }) }.
      */
     async snapshot(tenantId, name, { transaction, lock = false } = {}) {
       const [role] = await select(`SELECT id, name, division, description FROM lna_job_roles
@@ -33,6 +33,7 @@ function createDacumStores(sequelize) {
                  WHERE tenant_id = :tenantId AND job_role_id = :roleId ORDER BY fn_order`, rep, transaction),
         select(`SELECT c.id, c.code, c.name, c.kind, c.career_level_id AS "careerLevelId", c.definition, c.indicators,
                        c.required_score AS "requiredScore", c.importance, c.stream, c.program_tier AS "programTier", c.stage,
+                       c.retired_at IS NOT NULL AS retired,
                        COALESCE((SELECT array_agg(m.job_function_id) FROM lna_job_function_competencies m
                                   WHERE m.competency_id = c.id AND m.tenant_id = c.tenant_id), '{}') AS "jobFunctionIds",
                        EXISTS (SELECT 1 FROM lna_assessments a WHERE a.competency_id = c.id AND a.tenant_id = c.tenant_id) AS assessed

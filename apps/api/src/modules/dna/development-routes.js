@@ -31,6 +31,8 @@ function developmentRoutes(r, { stores, audit, flags }) {
   const on = b4Flag(flags);
   const hr = requireRole(ROLES.HR_ADMIN);
   const viewer = requireRole(ROLES.HR_ADMIN, ROLES.SUPERVISOR);
+  // RV-3.17: kompetensi pensiun hanya disebut ke HR, satu-satunya yang bisa mengaktifkannya lagi
+  const seesRetired = (req) => req.user.role === ROLES.HR_ADMIN;
 
   /** Job role di path: harus UUID dan milik tenant, selain itu 404 (A12). */
   async function roleFromPath(req) {
@@ -98,6 +100,10 @@ function developmentRoutes(r, { stores, audit, flags }) {
   // --- Ringkasan ---
   r.get('/development/overview', on, viewer, wrap(async (req, res) => {
     const jobs = await jobsWithDictionary(req.tenantId);
+    if (seesRetired(req)) {
+      const withRetired = new Set((await stores.dna.retiredCompetencies(req.tenantId)).map((c) => c.jobRoleId));
+      for (const j of jobs) j.hasRetired = withRetired.has(j.id);
+    }
     const job = await pickJobRole(req, jobs);
     const base = { jobs, selectedJobRoleId: job ? job.id : null };
     const totals = { jobsWithDictionary: jobs.filter((j) => j.dictionary === 'available').length, jobsTotal: jobs.length };
@@ -139,9 +145,25 @@ function developmentRoutes(r, { stores, audit, flags }) {
         jobRole: { id: role.id, name: role.name },
         jobFunctions: jobFunctions.map((f) => ({ id: f.id, order: f.order, name: f.name, competencyCount: f.competencyIds.length })),
         competencies: rows,
+        ...(seesRetired(req) ? { retired: (await stores.dna.retiredCompetencies(req.tenantId, role.id)).map(({ id, code, name, careerLevelName }) => ({ id, code, name, careerLevelName })) } : {}),
         dictionary: { ...dictionaryStatus({ jobFunctions, competencies }), assessedCompetencyCount },
       },
     });
+  }));
+
+  // RV-3.17: satu-satunya jalan mengaktifkan lagi kompetensi pensiun, karena impor menolaknya
+  r.post('/competencies/:id/reactivate', on, hr, wrap(async (req, res) => {
+    const id = lowerId(req.params.id);
+    const all = isUuid(id) ? await stores.dna.listCompetencies(req.tenantId, { withRetiredFlag: true }) : [];
+    const c = all.find((x) => x.id === id);
+    if (!c) throw notFound('Kompetensi tidak ditemukan');
+    if (c.retired && all.some((x) => !x.retired && x.jobRoleId === c.jobRoleId && x.careerLevelId === c.careerLevelId && sameText(x.name, c.name))) {
+      throw conflict('Sudah ada kompetensi aktif dengan nama yang sama di jabatan dan jenjang ini');
+    }
+    const done = await stores.dna.reactivateCompetency(req.tenantId, id, ({ transaction }) => audit.record(req, 'update', 'dna.dictionary',
+      { event: 'reactivate', jobRoleId: c.jobRoleId, competencyId: id }, { transaction }));
+    if (!done) throw conflict('Kompetensi ini sudah aktif');
+    res.json({ data: { id, name: c.name } });
   }));
 
   r.post('/job-roles/:id/job-functions', on, hr, wrap(async (req, res) => {

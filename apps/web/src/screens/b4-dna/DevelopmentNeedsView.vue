@@ -7,6 +7,7 @@ import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
 import { useRoute } from 'vue-router'
 import DictionaryProposals from './DictionaryProposals.vue'
+import RetiredCompetencies from './RetiredCompetencies.vue'
 import ScoreProposals from './ScoreProposals.vue'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type PlanModule, type Stage } from './api'
@@ -99,6 +100,12 @@ async function approve() {
   await Promise.all([loadOverview(id), loadDictionary()])
 }
 
+// RV-3.17: sesudah kompetensi pensiun diaktifkan lagi, isi dan pengesahan kamus berubah
+async function reloadDictionary() {
+  approvedMessage.value = ''
+  await Promise.all([loadOverview(jobId.value), loadDictionary()])
+}
+
 onMounted(async () => { await loadOverview(); loading.value = false; if (tab.value !== 'dash') await loadTab() })
 watch(tab, loadTab)
 watch([jobFunctionId, tier], loadDictionary)
@@ -152,7 +159,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         <span class="el-muted" style="font-weight:500">Jabatan:</span>
         <button
           v-for="j in overview.jobs" :key="j.id" type="button" class="dn-job" :class="{ 'dn-job--on': j.id === jobId }"
-          :disabled="j.dictionary === 'none'" :aria-pressed="j.id === jobId" @click="pickJob(j.id)"
+          :disabled="j.dictionary === 'none' && !j.hasRetired" :aria-pressed="j.id === jobId" @click="pickJob(j.id)"
         >
           {{ j.name }}
           <UiChip :tone="j.dictionary === 'available' ? 'success' : 'neutral'">{{ j.dictionary === 'available' ? 'Kamus tersedia' : 'Belum tersedia' }}</UiChip>
@@ -209,6 +216,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
           <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
           <div v-if="dictionary" class="dn-kamus">
+            <RetiredCompetencies :items="dictionary.retired ?? []" :job-role-name="dictionary.jobRole.name" :reload="reloadDictionary" />
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
               <p v-if="!dictionary.jobFunctions.length" class="el-muted">Belum ada job function. Tambahkan lewat impor job function.</p>

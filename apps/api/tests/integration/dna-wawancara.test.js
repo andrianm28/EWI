@@ -9,7 +9,7 @@ const { createStubProvider } = require('../../src/ai/stub-provider');
 const { AI_ERRORS } = require('../../src/ai/errors');
 const { makeConfig, sessionSigner } = require('../helpers');
 const { getKind } = require('../../src/modules/imports/kinds');
-const { validateRows, commitRows } = require('../../src/modules/imports/engine');
+const { validateRows } = require('../../src/modules/imports/engine');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const LEADER_CONSENT = 'dna-validasi-consent-id-v1.0';
@@ -270,7 +270,7 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     await send('post', `/job-roles/${role.id}/dictionary/approve`, {}, 'hr');
   });
 
-  it('usulan atas kompetensi yang sudah dihapus: 409 PROPOSAL_STALE; impor ulang nama pensiun mengaktifkannya (A5, A10)', async () => {
+  it('usulan atas kompetensi yang sudah dihapus: 409 PROPOSAL_STALE; impor ulang nama pensiun ditolak dan kompetensinya tetap pensiun (A5, A10 sejak RV-3.17)', async () => {
     const tmp = (await send('post', '/competencies', { kind: 'job', jobRoleId: role.id, name: 'Sementara' }, 'hr')).body.data;
     await stores.dnaInterview.insertDictionaryProposals(tenant.id, leaderB, role.id, [
       { kind: 'change', competencyId: tmp.id, programTier: 'basic', requiredScore: 2, reason: 'x' },
@@ -289,12 +289,10 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     const kind = getKind('dna_competencies');
     const ctx = { stores, tenantId: tenant.id, options: { jobRoleId: role.id } };
     const { accepted, rejected } = await validateRows(kind, [{ jobRole: 'Service Desk L1', name: 'Dokumentasi tiket' }], ctx);
-    expect(rejected).toEqual([]);
-    await commitRows(kind, accepted, { ...ctx, batchId: null, user: { id: u.hr } });
+    expect(accepted).toEqual([]);
+    expect(rejected.map((r) => r.reason)).toEqual([expect.stringContaining('Kompetensi "Dokumentasi tiket" sudah dipensiunkan')]);
     const dict = (await get(`/job-roles/${role.id}/dictionary`, 'hr')).body.data;
-    expect(dict.competencies.map((x) => x.name)).toContain('Dokumentasi tiket');
-    // pensiunkan lagi supaya langkah berikutnya memakai kamus yang sama
-    await db.query('UPDATE lna_competencies SET retired_at = now() WHERE id = :id', { replacements: { id: c['SD-04'].id } });
+    expect(dict.competencies.map((x) => x.name)).not.toContain('Dokumentasi tiket');
   });
 
   let empAni;

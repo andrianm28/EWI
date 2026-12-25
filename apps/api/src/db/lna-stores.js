@@ -311,8 +311,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     /**
      * DN-1 (A10): activeOnly menyaring kompetensi pensiun (pembaca DNA/B4). Bawaan tetap semua kompetensi, karena modul
-     * lain (Library, intervensi, impor katalog, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag
-     * menambah kolom `retired` (impor kamus: nama yang sama mengaktifkannya lagi).
+     * lain (Library, intervensi, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag menambah kolom
+     * `retired` (RV-3.17: impor menolak kompetensi pensiun, HR mengaktifkannya lagi).
      */
     async listCompetencies(tenantId, { jobRoleId, careerLevelId, activeOnly = false, withRetiredFlag = false } = {}) {
       const rep = { tenantId };
@@ -358,10 +358,26 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return insert(`UPDATE lna_competencies SET ${set.join(', ')}, version = version + 1, approved_at = NULL, approved_by = NULL
                       WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, rep, transaction);
     },
-    /** DN-1 (A10): aktifkan lagi kompetensi pensiun; pengesahannya direset karena kamus berubah. */
-    async reactivateCompetency(tenantId, id) {
-      return insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
-                      WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, { tenantId, id });
+    /**
+     * DN-1 (A10), RV-3.17: aktifkan lagi kompetensi pensiun; pengesahannya dikosongkan karena kamus berubah. fn({ transaction })
+     * berjalan di transaksi yang sama (audit); galatnya membatalkan pengaktifan. Return false bila tidak sedang pensiun.
+     */
+    async reactivateCompetency(tenantId, id, fn) {
+      return sequelize.transaction(async (transaction) => {
+        const row = await insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
+                                   WHERE tenant_id = :tenantId AND id = :id AND retired_at IS NOT NULL RETURNING id`, { tenantId, id }, transaction);
+        if (row) await fn({ transaction });
+        return Boolean(row);
+      });
+    },
+    /** RV-3.17: kompetensi jabatan yang pensiun, urut nama. Tanpa jobRoleId = semua jabatan. */
+    async retiredCompetencies(tenantId, jobRoleId = null) {
+      return select(`SELECT c.id, c.job_role_id AS "jobRoleId", c.code, c.name, cl.name AS "careerLevelName"
+                       FROM lna_competencies c
+                       LEFT JOIN lna_career_levels cl ON cl.id = c.career_level_id AND cl.tenant_id = c.tenant_id
+                      WHERE c.tenant_id = :tenantId AND c.kind = 'job' AND c.retired_at IS NOT NULL
+                        AND (CAST(:jobRoleId AS uuid) IS NULL OR c.job_role_id = :jobRoleId)
+                      ORDER BY c.name, c.code`, { tenantId, jobRoleId });
     },
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });

@@ -76,6 +76,48 @@ async function mockDna(page: Page) {
   })
 }
 
+/** Kamus dua jabatan: jr1 punya satu kompetensi aktif dan dua pensiun; satu-satunya kompetensi jr2 pensiun. API hanya menyebut yang pensiun ke HR. */
+async function mockKamus(page: Page, { hr = true } = {}) {
+  const komp = (id: string, name: string, code: string | null = null, careerLevelName: string | null = null) => ({ id, name, code, careerLevelName })
+  const st = {
+    jabatan: [
+      { id: 'jr1', name: 'Engineer Service Delivery', aktif: [komp('c1', 'Analisis log', 'ST-B2')], pensiun: [komp('p1', 'Dokumentasi tiket'), komp('p2', 'Eskalasi insiden', 'ST-B4', 'L1')] },
+      { id: 'jr2', name: 'Analis NOC', aktif: [], pensiun: [komp('p3', 'Topologi lama', 'AN-1')] },
+    ],
+    aktifkan: [] as string[],
+    tolakBerikutnya: null as ResponsApi | null,
+  }
+  const status = (n: number) => ({ status: n ? 'available' : 'none', tool1: n > 0, tool2: false, tool3: false, competencyCount: n, approvedCount: 0, approved: false, assessedCompetencyCount: 0 })
+  await mockApi(page, (req) => {
+    if (cocok(req, 'GET /dna/development/overview')) {
+      const pilih = st.jabatan.find((j) => j.id === (req.query.get('jobRoleId') ?? 'jr1'))!
+      return responsData({
+        jobs: st.jabatan.map((j) => ({ id: j.id, name: j.name, division: null, dictionary: j.aktif.length ? 'available' : 'none', competencyCount: j.aktif.length, ...(hr ? { hasRetired: j.pensiun.length > 0 } : {}) })),
+        selectedJobRoleId: pilih.id, stageDistribution: [], dictionary: status(pilih.aktif.length),
+        kpi: { employees: 0, jobFunctions: 0, competencies: pilih.aktif.length, jobsWithDictionary: st.jabatan.filter((j) => j.aktif.length).length, jobsTotal: 2 },
+      })
+    }
+    const kamus = cocok(req, 'GET /dna/job-roles/:id/dictionary')
+    if (kamus) {
+      const j = st.jabatan.find((x) => x.id === kamus.id)!
+      return responsData({
+        jobRole: { id: j.id, name: j.name }, jobFunctions: [], dictionary: status(j.aktif.length), ...(hr ? { retired: j.pensiun } : {}),
+        competencies: j.aktif.map((c) => ({ id: c.id, code: c.code, name: c.name, stream: null, programTier: 'basic', requiredScore: 3, approvedAt: null, jobFunctionIds: [] })),
+      })
+    }
+    const aktifkan = cocok(req, 'POST /dna/competencies/:id/reactivate')
+    if (!aktifkan) return undefined
+    if (st.tolakBerikutnya) { const r = st.tolakBerikutnya; st.tolakBerikutnya = null; return r }
+    st.aktifkan.push(aktifkan.id!)
+    const j = st.jabatan.find((x) => x.pensiun.some((c) => c.id === aktifkan.id))!
+    const c = j.pensiun.find((x) => x.id === aktifkan.id)!
+    j.pensiun = j.pensiun.filter((x) => x !== c)
+    j.aktif.push(c)
+    return responsData({ id: c.id, name: c.name })
+  })
+  return st
+}
+
 const tabel = (page: Page, nama: string) => page.getByRole('table', { name: `Hasil asesmen ${nama}` })
 
 test('E1 HR membuka koreksi dari Ringkasan dan dari rencana pegawai', async ({ page }) => {
@@ -287,3 +329,74 @@ for (const [keadaan, koreksi, older, pesan] of [
     await expect(langkah.getByRole('status')).toHaveText('')
   })
 }
+
+test('E4 HR mengaktifkan lagi kompetensi pensiun lewat dialog konfirmasi', async ({ page }) => {
+  const st = await mockKamus(page)
+  await loginSebagai(page, 'hr', { flags: { 'dna.development': true } })
+  await page.goto('/dna?tab=kamus')
+  const pensiun = page.getByRole('region', { name: 'Kompetensi pensiun' })
+  const kamus = page.getByRole('table', { name: 'Kamus kompetensi' })
+  await expect(kamus).toContainText('Analisis log')
+  await expect(kamus).not.toContainText('Eskalasi insiden')
+  const tombol = pensiun.getByRole('button', { name: 'Aktifkan lagi Eskalasi insiden, ST-B4, L1' })
+  await expect(tombol).toBeHidden()
+  await pensiun.getByText('Kompetensi pensiun (2)').click()
+
+  // Konfirmasi menyebut akibatnya; Batal adalah fokus awal dan tidak mengirim apa pun
+  await tombol.click()
+  const dialog = page.getByRole('dialog', { name: 'Aktifkan lagi Eskalasi insiden?' })
+  await expect(dialog).toContainText('skor lamanya dihitung lagi')
+  await expect(dialog).toContainText('Sahkan kamus')
+  await expect(dialog).toContainText('perlu diimpor lagi')
+  await expect(dialog).toContainText('usulan atasan')
+  await expect(dialog.getByRole('button', { name: 'Batal' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(tombol).toBeFocused()
+  expect(st.aktifkan).toEqual([])
+
+  // Galat API tampil di dialog, dan daftarnya tidak berubah
+  st.tolakBerikutnya = { status: 409, json: { error: { code: 'CONFLICT', message: 'Sudah ada kompetensi aktif dengan nama yang sama di jabatan dan jenjang ini' } } }
+  await tombol.click()
+  await dialog.getByRole('button', { name: 'Aktifkan lagi' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Sudah ada kompetensi aktif dengan nama yang sama')
+  await dialog.getByRole('button', { name: 'Aktifkan lagi' }).click()
+
+  await expect(dialog).toBeHidden()
+  // Tombol barisnya hilang, jadi fokus pindah ke pesan hasil
+  await expect(pensiun.locator(':focus')).toHaveText('Eskalasi insiden aktif lagi. Sahkan kamus supaya ikut dihitung di Training Needs.')
+  expect(st.aktifkan).toEqual(['p2'])
+  await expect(kamus).toContainText('Eskalasi insiden')
+  await expect(pensiun.getByText('Kompetensi pensiun (1)')).toBeVisible()
+  await expect(tombol).toHaveCount(0)
+})
+
+test('E4 jabatan yang semua kompetensinya pensiun bisa dibuka HR, dan kamusnya tersedia lagi sesudah diaktifkan', async ({ page }) => {
+  await mockKamus(page)
+  await loginSebagai(page, 'hr', { flags: { 'dna.development': true } })
+  await page.goto('/dna?tab=kamus')
+  const jabatan = page.getByTestId('dn-jobs').getByRole('button', { name: /Analis NOC/ })
+  await expect(jabatan).toContainText('Belum tersedia')
+  await jabatan.click()
+  const pensiun = page.getByRole('region', { name: 'Kompetensi pensiun' })
+  await pensiun.getByText('Kompetensi pensiun (1)').click()
+  await pensiun.getByRole('button', { name: 'Aktifkan lagi Topologi lama, AN-1' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Aktifkan lagi' }).click()
+  await expect(pensiun.locator(':focus')).toHaveText(/^Topologi lama aktif lagi\./)
+  await expect(pensiun.getByText(/Kompetensi pensiun \(/)).toHaveCount(0)
+  await expect(jabatan).toContainText('Kamus tersedia')
+
+  // Pesan itu milik jabatan ini saja
+  await page.getByTestId('dn-jobs').getByRole('button', { name: /Engineer Service Delivery/ }).click()
+  await expect(page.getByRole('table', { name: 'Kamus kompetensi' })).toContainText('Analisis log')
+  await expect(page.getByText(/aktif lagi\./)).toHaveCount(0)
+})
+
+test('E4 atasan tidak melihat kompetensi pensiun, dan jabatan tanpa kamus tetap tidak bisa dibuka', async ({ page }) => {
+  await mockKamus(page, { hr: false })
+  await loginSebagai(page, 'atasan', { flags: { 'dna.development': true } })
+  await page.goto('/dna?tab=kamus')
+  await expect(page.getByRole('table', { name: 'Kamus kompetensi' })).toContainText('Analisis log')
+  await expect(page.getByText(/pensiun/i)).toHaveCount(0)
+  await expect(page.getByTestId('dn-jobs').getByRole('button', { name: /Analis NOC/ })).toBeDisabled()
+})

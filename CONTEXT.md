@@ -110,6 +110,10 @@ _Avoid_: nilai, hasil wawancara (itu **Ringkasan temuan**)
 HR membetulkan skor atau tanggal satu hasil asesmen yang salah dicatat, atau menghapusnya, dan ELGOS mencatat nilai lamanya. Bukan penilaian ulang: asesmen yang diulang masuk sebagai hasil asesmen baru.
 _Avoid_: edit skor, revisi nilai, **Koreksi jawaban** (itu milik karyawan di wawancara)
 
+**Kompetensi pensiun**:
+Kompetensi yang keluar dari kamus jabatannya karena HR menerima usulan atasan untuk memensiunkannya. Tidak dihitung lagi dan tidak menerima data baru lewat impor, tetapi riwayat asesmennya tetap ada; hanya HR yang bisa mengaktifkannya lagi.
+_Avoid_: kompetensi dihapus, kompetensi nonaktif
+
 ### Organisasi karyawan
 
 **Divisi**:
