@@ -5,6 +5,7 @@ const { QueryTypes } = require('sequelize');
 const { competencyKeySql } = require('./competency-key');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
+const { createRenewConsent } = require('./renew-consent');
 const { createLiStores } = require('./li-stores');
 const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
@@ -742,6 +743,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                       WHERE tenant_id = :tenantId AND id = :id AND status = 'scheduled' AND consent_withdrawn_at IS NULL
                       RETURNING id, status, mode`, { tenantId, id, consentAt, consentVersion, mode: voice ? 'voice' : 'text', voiceConsentVersion: voice ? voiceConsentVersion : null, voice });
     },
+    /** RV-1.4: setuju ulang. Menarik persetujuan tidak mengubah status wawancara yang selesai, jadi penandanya ikut diperiksa. */
+    renewConsent: createRenewConsent(sequelize, 'lna_interview_sessions', { onlyIf: 'consent_withdrawn_at IS NULL' }),
     /**
      * Satu pintu penyimpanan giliran. Giliran hanya tersimpan selama sesi masih berjalan (B8: sesi bisa dihentikan
      * saat AI menyusun pertanyaan).
@@ -1877,17 +1880,19 @@ function createLnaStores(sequelize, { cipher } = {}) {
                          OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts)
                       ORDER BY created_at LIMIT :limit`, { maxAttempts, limit });
     },
-    async fail(tenantId, job, { code, retryInSeconds, final }) {
+    /** counted = false: tidak dihitung sebagai percobaan, jadi jatah mengulangnya tidak habis selama hasilnya tertahan (RV-1.4). */
+    async fail(tenantId, job, { code, retryInSeconds, final, counted = true }) {
       await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = :code, finished_at = now(),
+                                    attempts = CASE WHEN :counted THEN attempts ELSE attempts - 1 END,
                                     locked_until = CASE WHEN :final THEN NULL ELSE now() + make_interval(secs => :retry) END
                               WHERE tenant_id = :tenantId AND id = :id AND status = 'running' AND attempts = :attempts`,
-      { replacements: { tenantId, id: job.id, attempts: job.attempts, code, retry: retryInSeconds, final: Boolean(final) } });
+      { replacements: { tenantId, id: job.id, attempts: job.attempts, code, retry: retryInSeconds, final: Boolean(final), counted } });
     },
-    async requeue(tenantId, sessionId) {
+    async requeue(tenantId, sessionId, { transaction } = {}) {
       return insert(`UPDATE lna_analysis_jobs SET status = 'queued', attempts = 0, locked_until = NULL, last_error = NULL
                       WHERE tenant_id = :tenantId AND session_id = :sessionId AND status = 'failed'
                         AND NOT EXISTS (SELECT 1 FROM lna_interview_sessions s WHERE s.id = lna_analysis_jobs.session_id AND s.consent_withdrawn_at IS NOT NULL)
-                      RETURNING ${JOB_COLS}`, { tenantId, sessionId });
+                      RETURNING ${JOB_COLS}`, { tenantId, sessionId }, transaction);
     },
     /** Kunci baris job; lanjut hanya bila job masih milik percobaan ini (pekerja lain tidak mengambil alih). */
     async lockOwned(job, transaction) {

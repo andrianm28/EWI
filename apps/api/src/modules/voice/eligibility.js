@@ -19,8 +19,8 @@ const invalid = (m = 'Sesi wawancara tidak dalam keadaan untuk wawancara suara')
 const voiceTimeOver = (s, limitMs, now = Date.now()) => Boolean(s.voiceStartedAt) && now - new Date(s.voiceStartedAt).getTime() >= limitMs;
 
 function createVoiceEligibility({ stores, flags, entitlements, sessions, policy, provider, timeLimitMs, consentTexts }) {
-  /** Persetujuan suara sesi ini masih menunjuk teks yang berlaku. Teks yang berganti menutup suara, bukan mengetik. */
-  const hasVoiceConsent = async (s) => Boolean(s.voiceConsentAt) && s.voiceConsentVersion === (await consentTexts.current(VOICE_CONSENT_KIND))?.code;
+  /** Persetujuan suara sesi ini masih berlaku. Teks suara yang isinya berganti menutup suara, bukan mengetik. */
+  const hasVoiceConsent = async (s) => Boolean(s.voiceConsentAt) && consentTexts.stillAgreed(s.voiceConsentVersion);
 
   /**
    * claims: klaim login ({ id, tenantId, role, sid, rv, ... }). epoch: hanya gateway (harus sama dengan voice_epoch).
@@ -42,7 +42,10 @@ function createVoiceEligibility({ stores, flags, entitlements, sessions, policy,
     if (!s || s.submodule !== 'tna' || s.intervieweeId !== claims.id) throw invalid('Sesi wawancara tidak ditemukan');
     if (s.status !== 'in_progress' || s.consentWithdrawnAt || s.summaryAt || s.aiDoneAt) throw invalid();
     if (!s.voiceConsentAt || s.mode !== 'voice') throw invalid('Persetujuan suara belum diberikan atau sesi di mode ketik');
-    if (checkConsentText && !(await hasVoiceConsent(s))) throw invalid('Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.');
+    if (checkConsentText) {
+      if (!(await consentTexts.stillAgreed(s.consentVersion))) throw invalid('Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.');
+      if (!(await hasVoiceConsent(s))) throw invalid('Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.');
+    }
     if (epoch !== undefined && s.voiceEpoch !== epoch) throw invalid('Wawancara suara dibuka di tab atau perangkat lain');
     if (voiceTimeOver(s, timeLimitMs(s))) throw invalid('Batas waktu wawancara suara sudah habis. Lanjutkan dengan mengetik.');
     return s;

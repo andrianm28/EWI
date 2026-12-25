@@ -3,6 +3,7 @@
 // rantai bukti per karyawan, keyakinan, rekomendasi aturan). Spek: docs/designs/b15-impact-measurement.md bagian 12.
 // Transkrip hanya untuk karyawan itu (T-6); HR membaca skor dan alasan. Pola sesi mengikuti B10 (modules/cca/interview.js).
 const { badRequest, notFound, HttpError } = require('../../core/errors');
+const { consentFields, reconsent } = require('../../core/consent-texts/reconsent');
 const { callAiOr502 } = require('../interviews/ai-calls');
 const rules = require('./reinterview-rules');
 
@@ -30,6 +31,9 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
     if (plan.status !== 'active') throw new HttpError(409, 'PLAN_ARCHIVED', 'Rencana pengukuran ini sudah diarsipkan oleh HR.');
     return { plan, pairs, current };
   }
+
+  /** RV-1.4: karyawan harus menyetujui teks yang berlaku sekarang sebelum jawabannya diproses lagi. */
+  const needsReconsent = async (ri) => ri?.status === 'in_progress' && !(await consentTexts.stillAgreed(ri.consentVersion));
 
   function stepOf(current, pairs, answers) {
     if (current && current.status === 'in_progress') return answers >= rules.questionPlan(current.competencyIds).length ? 'scoring' : 'chat';
@@ -92,10 +96,9 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
     const answers = answersOf(turns);
     const names = new Map(comps.map((c) => [c.id, c.name]));
     const upcoming = shown ? comps.map((c) => c.name) : rules.snapshot(pairs.map((p) => ({ competencyId: p.competencyId, name: p.name }))).map((c) => c.name);
-    const step = stepOf(current, pairs, answers);
+    const again = await needsReconsent(current);
     res.json({ data: {
-      step,
-      ...(step === 'consent' && { consentText: await consentTexts.current('lim') }),
+      ...(await consentFields(consentTexts, { kind: 'lim', step: stepOf(current, pairs, answers), reconsent: again })),
       competencies: upcoming,
       turns: turns.map(publicTurn(names)),
       answerCount: answers,
@@ -105,6 +108,13 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
 
   r.post('/me/reinterviews/:planId/consent', gate, wrap(async (req, res) => {
     const { plan, pairs, current } = await mine(req);
+    if (await needsReconsent(current)) {
+      await reconsent(req, {
+        consentTexts, audit, store: stores.lim, kind: 'lim', session: current, sent: (req.body || {}).consentVersion,
+        resource: 'lim.reinterview_consent', meta: { planId: plan.id, reinterviewId: current.id },
+      });
+      return res.json({ data: { question: null } });
+    }
     if ((current && current.status === 'in_progress') || !pairs.length) throw invalidState('Persetujuan sudah diberikan atau tidak ada kompetensi yang dijadwalkan');
     const { code: consentVersion, textHash } = await consentTexts.agree('lim', (req.body || {}).consentVersion);
     // triase 12.7 #10: masih peserta rencana (karyawan aktif, periode + jabatan rencana)
@@ -124,6 +134,7 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
   r.post('/me/reinterviews/:planId/turns', gate, wrap(async (req, res) => {
     const { current: ri } = await mine(req);
     if (!ri || ri.status !== 'in_progress') throw invalidState('Wawancara ini tidak sedang berjalan');
+    await consentTexts.requireAgreed(ri.consentVersion);
     const body = req.body || {};
     const [comps, turns] = await Promise.all([stores.lim.competenciesByIds(req.tenantId, ri.competencyIds), stores.lim.listReinterviewTurns(req.tenantId, ri.id)]);
     const total = rules.questionPlan(ri.competencyIds).length;

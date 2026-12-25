@@ -15,6 +15,7 @@ const PCM = Buffer.alloc(3200).toString('base64');
 const TEKS = 'tna-v1.1';
 const TEKS_SUARA = 'tna-suara-v1.1';
 const KODE_LAMA = 'tna-voice-consent-id-v0.3';
+const TEKS_LOKASI_LAIN = 'tna-v1.2';
 
 /** Klien WS kecil: kumpulkan pesan, tunggu pesan dengan syarat tertentu, dan kode tutup. */
 function connect(port, sid, { origin = `http://127.0.0.1:${port}` } = {}) {
@@ -57,6 +58,8 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
   const kodeSuara = async (sid) => (await q('SELECT voice_consent_version AS v FROM lna_interview_sessions WHERE id = :sid', { sid }))[0].v;
   /** Teks suara yang disetujui sesi ini bukan lagi yang berlaku. */
   const teksSuaraBerganti = (sid) => db.query('UPDATE lna_interview_sessions SET voice_consent_version = :v WHERE id = :sid', { replacements: { v: KODE_LAMA, sid } });
+  /** Teks utama yang disetujui sesi ini bukan lagi yang berlaku: isinya menyebut lokasi AI lain. */
+  const teksUtamaBerganti = (sid) => db.query('UPDATE lna_interview_sessions SET consent_version = :v WHERE id = :sid', { replacements: { v: TEKS_LOKASI_LAIN, sid } });
 
   async function addUser(t, key, role) {
     const [[row]] = await db.query(
@@ -109,7 +112,7 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     };
     tenant = await mk('a'); other = await mk('b');
     await flag(tenant.id, 'voice.realtime', true);
-    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi', 'ira', 'juni']) await addUser(tenant.id, k, 'learner');
+    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi', 'ira', 'juni', 'kiki', 'lina']) await addUser(tenant.id, k, 'learner');
     await addUser(tenant.id, 'eta', 'eta_admin');
     await addUser(other.id, 'luar', 'learner');
     const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B19') RETURNING id`, { replacements: { t: tenant.id } });
@@ -286,6 +289,44 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
       // Pemeriksaan berkalanya memang berjalan: hal lain yang membuat sesi tidak layak tetap menghentikannya
       await flag(tenant.id, 'voice.realtime', false);
       try { expect(await c.wait((m) => m.type === 'error')).toMatchObject({ code: 'FEATURE_DISABLED' }); } finally { await flag(tenant.id, 'voice.realtime', true); }
+    } finally { await cepat.tutup(); }
+  });
+
+  it('teks utama berganti: tiket dan sambungan baru ditolak; setuju teks yang berlaku membukanya lagi', async () => {
+    const sid = await voiceReady('kiki');
+    const tiketLama = (await ticket('kiki', sid)).body.data.ticket;
+    await teksUtamaBerganti(sid);
+
+    const pesan = 'Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan.';
+    const t = await ticket('kiki', sid);
+    expect([t.status, t.body.error.code, t.body.error.message]).toEqual([409, 'INVALID_STATE', pesan]);
+    const c = connect(port, sid);
+    await c.opened;
+    c.send({ type: 'auth', ticket: tiketLama });
+    expect(await c.wait((m) => m.type === 'error')).toMatchObject({ code: 'INVALID_STATE', message: pesan });
+    expect((await c.closedP()).code).toBe(4409);
+
+    // Setuju ulang hanya untuk teks utama: persetujuan suaranya masih berlaku, dan wawancaranya tetap di mode suara
+    const setuju = await request(app).post(`${base(sid)}/consent`).set(as('kiki')).send({ consentVersion: TEKS });
+    expect([setuju.status, setuju.body.data]).toEqual([200, { status: 'in_progress', consentVersion: TEKS, question: null }]);
+    const { c: lagi } = await openStream('kiki', sid);
+    await lagi.wait((m) => m.type === 'ready');
+    lagi.send({ type: 'stop' });
+    expect(await lagi.wait((m) => m.type === 'ended')).toEqual({ type: 'ended', reason: 'stopped' });
+  });
+
+  it('teks utama berganti saat percakapan berjalan: percakapan itu tidak terputus oleh pemeriksaan berkala', async () => {
+    const cepat = await pasangServer({ voiceLimits: { recheckMs: 20 } });
+    try {
+      const sid = await voiceReady('lina');
+      const { c } = await openStream('lina', sid, cepat);
+      await c.wait((m) => m.type === 'turn' && m.turn.speaker === 'ai');
+      await teksUtamaBerganti(sid);
+      await new Promise((r) => setTimeout(r, 200)); // sekitar sepuluh pemeriksaan
+      answer(c);
+      await c.wait((m) => m.type === 'turn' && m.turn.text.startsWith('Pertanyaan 2'));
+      expect(c.msgs.filter((m) => m.type === 'ended' || m.type === 'error')).toEqual([]);
+      expect((await ticket('lina', sid, cepat)).status).toBe(409);
     } finally { await cepat.tutup(); }
   });
 
