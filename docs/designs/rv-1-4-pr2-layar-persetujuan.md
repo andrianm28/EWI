@@ -93,6 +93,8 @@ Teks di katalog tidak punya isian. Fakta yang berbeda tiap sesi ditampilkan apli
 
 Dari enam kalimat Training Needs, empat sama dengan yang sekarang. Dua kalimat untuk sesi tanpa target yang meleset ditambahkan, karena pada sesi itu AI tidak menerima angka target. Keduanya dipilih bila `triggerRecordIds` di jawaban sesi kosong. `topikPersetujuan` hanya mengembalikan kalimat ini, tanpa kalimat tujuan.
 
+Kalimat undangan di "Hasil saya" berubah dengan alasan yang sama. HR bisa mengundang semua karyawan di satu jabatan, jadi undangannya menyebut `kompetensi "Analisis insiden" di jabatan Anda` atau `target kerja KPI "Waktu respons"`, tanpa "yang skornya di bawah target jabatan" dan "yang belum tercapai".
+
 Teks dari katalog tampil utuh di bawahnya, jadi yang di-hash sama persis dengan teks yang dibaca, dan tidak ada nilai isian yang harus ikut dicatat. Kalimat tujuan di teks `tna` menjadi umum ("memahami apa yang menghambat pekerjaan Anda"). Pemakaian target dan realisasi ditulis umum di teksnya, supaya ikut disetujui (3.7). Keputusan user 15 Des 2026 tetap berlaku: langkah persetujuan menyebut topik sesuai jenis gap.
 
 ### 3.3 Katalog: teks yang berlaku dan persetujuannya

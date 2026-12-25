@@ -186,3 +186,4 @@ Jatah review perubahan PR 2 (satu putaran dan satu ulangan) sudah habis.
 | Sumber | Temuan | Keputusan |
 | --- | --- | --- |
 | Uji gabungan dengan PR #92 (PR #98) | Teks `tna` dan `tna-suara` menulis AI memakai "kompetensi yang skornya di bawah target jabatan". HR bisa mengundang semua karyawan di satu jabatan, jadi kalimat itu tidak benar untuk karyawan yang skornya sudah memenuhi target atau belum dinilai | Diperbaiki test-first. Keduanya sekarang menyebut topik wawancara, daftar kompetensi jabatan, dan, bila ada, target kerja karyawan yang belum tercapai. Berkas versi 1 dan hash-nya diganti, karena belum pernah dirilis ke server mana pun. PR #92 menjadi syarat gabung 5 |
+| Uji gabungan dengan PR #92 (PR #98) | Undangan di "Hasil saya" menulis "kompetensi … yang skornya di bawah target jabatan" dan "target kerja … yang belum tercapai", dengan masalah yang sama | Diperbaiki test-first di `topikUndangan` (`b6-iv/topik.ts`) |

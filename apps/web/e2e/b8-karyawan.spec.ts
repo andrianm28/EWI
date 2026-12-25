@@ -64,9 +64,12 @@ test('undangan menyebut topik sesuai jenis gap: kompetensi, OKR, KPI (uji ulang 
     ],
   })
   const undangan = page.getByTestId('my-invitations')
-  await expect(undangan).toContainText('ada 1 wawancara singkat tentang kompetensi "Root Cause Analysis" yang skornya di bawah target jabatan.')
-  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja OKR "Resolusi tiket L1 tepat waktu" yang belum tercapai.')
-  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja KPI "First Contact Resolution (%)" yang belum tercapai.')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang kompetensi "Root Cause Analysis" di jabatan Anda.')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja OKR "Resolusi tiket L1 tepat waktu".')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja KPI "First Contact Resolution (%)".')
+  // HR bisa mengundang semua karyawan di satu jabatan, jadi undangan tidak menyimpulkan skor atau target karyawan ini
+  await expect(undangan).not.toContainText('di bawah target')
+  await expect(undangan).not.toContainText('belum tercapai')
   await expect(undangan).not.toContainText('(KPI) Anda')
   await expect(undangan).toContainText('Hasilnya dipakai untuk menyusun rencana belajar, bukan untuk penilaian kinerja.')
 })

@@ -26,11 +26,13 @@ export function kalimatUndangan(t: TopikSesi): { isi: string; kegunaan: string }
   return { isi: `ada 1 wawancara singkat tentang ${topikUndangan(t)}`, kegunaan: 'Hasilnya dipakai untuk menyusun rencana belajar, bukan untuk penilaian kinerja.' }
 }
 
-/** Frasa setelah "wawancara singkat tentang …" di Hasil saya. */
-export function topikUndangan(t: TopikSesi): string {
-  if (t.focusKind === 'competency' && t.focusLabel) return `kompetensi "${t.focusLabel}" yang skornya di bawah target jabatan`
-  if (t.focusKind === 'okr' && t.focusLabel) return `target kerja ${jenisTarget(t)} "${t.focusLabel}" yang belum tercapai`
-  return 'target kerja (KPI) Anda yang belum tercapai'
+/**
+ * Frasa setelah "wawancara singkat tentang …" di Hasil saya. HR bisa mengundang semua karyawan di satu jabatan, jadi undangan
+ * bertopik tidak menyimpulkan skor atau target karyawan ini.
+ */
+function topikUndangan(t: TopikSesi): string {
+  if (!bertopik(t)) return 'target kerja (KPI) Anda yang belum tercapai'
+  return t.focusKind === 'okr' ? namaTopik(t) : `${namaTopik(t)} di jabatan Anda`
 }
 
 /** RV-1.4: kalimat di atas teks persetujuan, yaitu apa yang dibahas asisten AI di sesi ini. Tujuan dan ketentuannya ada di teks katalog. */
