@@ -2,9 +2,12 @@
 // RV-1.14: terapkan profil flag ke satu tenant, atau bandingkan isi database dengan profil. Spek:
 // docs/designs/rv-1-14-profil-flag.md bagian 6. Profil ada di src/core/flags/profiles/.
 //
-//   node scripts/flag-profile.js bandingkan <profil> <slug-tenant> [--json]   # keluar 1 bila tidak sesuai
+//   node scripts/flag-profile.js bandingkan <profil> <slug-tenant> [--json]   # keluar 0 sesuai, 1 berbeda, 2 galat
 //   node scripts/flag-profile.js terapkan <profil> <slug-tenant> --periksa    # uji tanpa menyimpan
 //   node scripts/flag-profile.js terapkan <profil> <slug-tenant> --oleh "<nama operator>" --konfirmasi <slug-tenant>
+//
+// Kode keluar: 0 berhasil/sesuai, 1 bandingkan menemukan beda atau modul tanpa hak akses, 2 galat (argumen, koneksi, tenant).
+// terapkan hanya mengubah flag; entitlement dan kill switch tidak diubah, jadi sesudahnya laporan hak akses dicetak.
 //
 // Memakai DATABASE_URL dan DB_SCHEMA yang sama dengan API. Di server hanya dijalankan thread infra (aturan 23).
 require('dotenv').config();
@@ -21,7 +24,11 @@ function parseArgs(argv) {
   const pos = []; const opt = {};
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (VALUE_OPTS.includes(a)) { opt[a.slice(2)] = argv[i + 1]; i += 1; } else if (BOOL_OPTS.includes(a)) opt[a.slice(2)] = true;
+    if (VALUE_OPTS.includes(a)) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${a} butuh nilai`);
+      opt[a.slice(2)] = v; i += 1;
+    } else if (BOOL_OPTS.includes(a)) opt[a.slice(2)] = true;
     else if (a.startsWith('--')) throw new Error(`Opsi tidak dikenal: ${a}\n${USAGE}`);
     else pos.push(a);
   }
@@ -92,6 +99,10 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     const r = await terapkan(db, args);
     console.log(`${r.dryRun ? '[PERIKSA, tidak disimpan] ' : ''}Profil ${args.profil} ke tenant ${args.slug}: ${r.changes.length} flag diubah`);
     for (const c of r.changes) console.log(`  ${c.key.padEnd(26)} ${onOff(c.dari)} -> ${onOff(c.ke)}`);
+    // Review diff: flag modul bisa menyala tanpa entitlement; beri tahu operator di sini, bukan hanya di bandingkan
+    const cek = await bandingkan(db, { ...args, env });
+    for (const k of cek.tanpaHakAkses) console.log(`  HAK AKSES  ${k} menyala, tetapi entitlement tenant tidak membuka modulnya`);
+    for (const p of cek.peringatan) console.log(`  PERINGATAN ${p}`);
     return 0;
   });
 }

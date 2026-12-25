@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { FLAGS } = require('./index');
-const { SUBMODULES, FULL_SUITE_ONLY } = require('../entitlement');
+const { submodulesFor } = require('../entitlement');
 
 const DIR = path.join(__dirname, 'profiles');
 const PROFILES = Object.freeze(['tahap-ukur', 'uji-ulang']);
@@ -33,7 +33,7 @@ const PRASYARAT_KHUSUS = Object.freeze({
 function prasyarat(key) {
   const out = [];
   const prefix = key.split('.')[0];
-  if ((prefix === 'dna' || prefix === 'tna') && !key.startsWith('module.')) out.push(`module.${prefix}`);
+  if (prefix === 'dna' || prefix === 'tna') out.push(`module.${prefix}`);
   return [...out, ...(PRASYARAT_KHUSUS[key] || [])];
 }
 
@@ -69,13 +69,6 @@ function validateProfile(profile) {
   return errors;
 }
 
-/** Submodul yang dibuka entitlement (aturan core/entitlement: full_suite membuka semua, li/ld/lim hanya lewat full_suite). */
-function openSubmodules(products) {
-  const set = new Set(products || []);
-  if (set.has('full_suite')) return [...SUBMODULES, ...FULL_SUITE_ONLY];
-  return SUBMODULES.filter((s) => set.has(s));
-}
-
 /**
  * Bandingkan profil dengan isi database satu tenant.
  * tenantFlags: { key: boolean } dari feature_flags (baris kosong = mati); killSwitches: { key: true } yang aktif;
@@ -89,7 +82,7 @@ function compareProfile(profile, { tenantFlags = {}, killSwitches = {}, products
     const efektif = tenant && !killSwitch;
     return { key, profil, tenant, killSwitch, efektif, sama: efektif === profil };
   });
-  const open = openSubmodules(products);
+  const open = submodulesFor(products);
   const tanpaHakAkses = rows
     .filter((r) => r.profil && r.key.startsWith('module.') && !open.includes(r.key.slice('module.'.length)))
     .map((r) => r.key);
@@ -109,6 +102,8 @@ async function applyProfile(db, { tenantId, profile, dryRun = false, operator = 
   if (errors.length) throw new Error(`Profil ${profile.nama} tidak sah: ${errors.join('; ')}`);
   await db.query('BEGIN');
   try {
+    // Mengunci baris tenant: dua penerapan profil tidak tumpang tindih. Saklar konsol Admin Platform (setTenantFlag) tidak
+    // mengambil kunci ini; penerapan profil dijalankan thread infra di jendela tanpa perubahan konsol (spek bagian 6).
     const t = (await db.query('SELECT id FROM tenants WHERE id = $1 FOR UPDATE', [tenantId])).rows[0];
     if (!t) throw new Error('Tenant tidak ditemukan');
     const current = Object.fromEntries((await db.query('SELECT key, enabled FROM feature_flags WHERE tenant_id = $1', [tenantId]))

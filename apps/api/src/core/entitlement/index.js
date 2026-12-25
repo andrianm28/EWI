@@ -8,13 +8,18 @@ const SUBMODULES = Object.freeze(['cca', 'dna', 'tna', 'ina']);
 // (CHECK entitlements.product tidak diubah). Paket lain yang menambah modul cukup menambah kuncinya di sini.
 const FULL_SUITE_ONLY = Object.freeze(['li', 'ld', 'lim']);
 
+/** Submodul yang dibuka daftar produk entitlement aktif (full_suite membuka semua; li/ld/lim hanya lewat full_suite). */
+function submodulesFor(products) {
+  const set = new Set(products || []);
+  if (set.has('full_suite')) return [...SUBMODULES, ...FULL_SUITE_ONLY];
+  return SUBMODULES.filter((s) => set.has(s));
+}
+
 /** store: { getActiveEntitlements(tenantId, now) -> Promise<Array<{ product: string }>> } */
 function createEntitlementService(store, clock = () => new Date()) {
   async function submodules(tenantId) {
     const rows = (await store.getActiveEntitlements(tenantId, clock())) || [];
-    const products = new Set(rows.map((r) => r.product));
-    if (products.has('full_suite')) return [...SUBMODULES, ...FULL_SUITE_ONLY];
-    return SUBMODULES.filter((s) => products.has(s));
+    return submodulesFor(rows.map((r) => r.product));
   }
   /** Produk entitlement aktif (mis. ['full_suite'] atau ['dna', 'tna']), terurut. Modul 2–5 memeriksa produk ini. */
   async function products(tenantId) {
@@ -30,4 +35,4 @@ function createEntitlementService(store, clock = () => new Date()) {
   };
 }
 
-module.exports = { SUBMODULES, FULL_SUITE_ONLY, createEntitlementService };
+module.exports = { SUBMODULES, FULL_SUITE_ONLY, submodulesFor, createEntitlementService };
