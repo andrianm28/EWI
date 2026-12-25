@@ -690,7 +690,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
           </div>
           <UiErrorSummary :errors="viewErrors" />
           <!-- MoM putaran 2 (spek 11.2): wawancara ulang karyawan asal temuan untuk mengukur dampak -->
-          <div v-if="viewing.impactAvailable" class="ina__sub">
+          <div v-if="viewing.impactAvailable || viewing.impact" class="ina__sub">
             <h3 class="el-h3">Ukur dampak</h3>
             <p v-if="viewing.impact" class="el-muted" data-testid="ina-dampak">Wawancara ukur dampak: {{ IMPACT_LABEL[viewing.impact.status] }}</p>
             <template v-if="canRequestImpact(viewing)">

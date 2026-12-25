@@ -4,6 +4,7 @@
 .b7-small { font-size: 12px; }
 .b7-gap-xs { margin-top: 4px; }
 .b7-gap-s { margin-top: 8px; }
+.b7-gap-below { margin-bottom: 12px; }
 .b7-gap-m { margin-top: 12px; }
 .b7-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .b7-end { margin-left: auto; }
@@ -15,6 +16,7 @@
 .b7-finding { padding: 12px 0; border-bottom: 1px solid var(--el-outline-variant); }
 .b7-finding__text { margin-bottom: 8px; }
 .b7-mod { border: 1px solid var(--el-outline-variant); border-radius: 12px; padding: 12px 14px; background: var(--el-surface-card); margin: 12px 0; }
+.b7-mods { list-style: none; margin: 0; padding: 0; }
 .b7-mod__code { font-size: 12px; color: var(--el-on-surface-variant); }
 .b7-mod__name { font-weight: 500; }
 .b7-explain { margin: 8px 0 12px; }

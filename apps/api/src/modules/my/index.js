@@ -106,9 +106,9 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
   r.post('/elitementor/launch', wrap(async (req, res) => {
     if (!lti) throw forbidden('FEATURE_DISABLED', 'EliteMentor lewat LTI belum diaktifkan untuk organisasi Anda');
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
-    const { url, binder } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });
+    const { url, ...launch } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });
     res.set('Cache-Control', 'no-store');
-    res.append('Set-Cookie', binderCookie(binder, appBaseUrl || ''));
+    res.append('Set-Cookie', binderCookie(launch, appBaseUrl || ''));
     res.json({ data: { url } });
   }));
 

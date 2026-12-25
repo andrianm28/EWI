@@ -322,6 +322,25 @@ test('MoM putaran 2: HR mengunduh berkas bukti dan memicu wawancara ulang ukur d
   expect(posted).toEqual([{}, {}])
 })
 
+test('Ukur dampak pada akun karyawan nonaktif: status wawancara yang sudah ada tetap tampil, tombolnya tidak', async ({ page }) => {
+  const action = {
+    ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done', completionSeen: true,
+    impact: { sessionId: 's-9', status: 'abandoned' }, impactAvailable: false,
+    completion: { note: 'SOP baru dibagikan.', evidenceUrl: null, evidenceFile: null, completedByName: 'Atasan Contoh', completedAt: '2026-12-15T08:00:00Z' },
+  }
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r)
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0, completedForHr: 0 } })
+    if (path === '/actions') return json(r, { data: [action], kpis: { ...KPIS, done: 1 }, meta: { level: 'manage', hiddenIndividual: 0, pending: 0 } })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina?lihat=a-1')
+  const ringkasan = page.getByTestId('ina-ringkasan')
+  await expect(ringkasan.getByTestId('ina-dampak')).toHaveText('Wawancara ukur dampak: Dibatalkan')
+  await expect(ringkasan.getByRole('button', { name: 'Wawancara ulang untuk ukur dampak' })).toHaveCount(0)
+})
+
 test('HR: tindakan pending yang ditolak bisa dibuka lagi; pemilik lama tetap tampil di tindakan yang disetujui', async ({ page }) => {
   let ditolak: Record<string, unknown> = { ...structuredClone(PENDING), status: 'rejected' }
   const lama = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: null, ownerUserId: 'u-x', ownerName: 'Mantan Atasan', ownerEligible: false }

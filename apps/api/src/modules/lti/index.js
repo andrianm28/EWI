@@ -17,11 +17,12 @@ const {
 const TICKET_TTL_MS = 5 * 60 * 1000;
 const AGS_AUDIENCE = 'elgos-lti-ags';
 const AGS_TOKEN_TTL = 3600;
-const COOKIE = 'elgos_lti';
 const COOKIE_PATH = '/api/lti/authorize';
 const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sha256 = (v) => crypto.createHash('sha256').update(String(v), 'utf8').digest('hex');
+/** Cookie pengikat bernama per tiket, supaya dua peluncuran berdekatan (klik ulang) tidak saling menimpa. */
+const cookieName = (ticket) => `elgos_lti_${sha256(ticket).slice(0, 16)}`;
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const notConfigured = () => new HttpError(503, 'LTI_NOT_CONFIGURED', 'Integrasi EliteMentor (LTI) belum dikonfigurasi di server ini');
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,7 +47,7 @@ function createLtiService({ stores, flags, key, config, secret }) {
       if (!key || !(await enabled(tenantId))) return null;
       return stores.lti.activeToolForTenant(tenantId);
     },
-    /** Mulai peluncuran untuk karyawan req.user. Return { url, cookie } (cookie dipasang router). */
+    /** Mulai peluncuran untuk karyawan req.user. Return { url, ticket, binder, link } (cookie dipasang router lewat binderCookie). */
     async startLaunch({ tenantId, userId, linkId }) {
       if (!key) throw notConfigured();
       if (!(await enabled(tenantId))) throw forbidden('FEATURE_DISABLED', 'EliteMentor lewat LTI belum diaktifkan untuk organisasi Anda');
@@ -61,7 +62,7 @@ function createLtiService({ stores, flags, key, config, secret }) {
       await stores.lti.createTicket({
         tenantId, userId, linkId: link.id, toolId: tool.id, ticketHash: sha256(ticket), binderHash: sha256(binder), expiresAt: new Date(Date.now() + TICKET_TTL_MS),
       });
-      return { url: loginUrl({ tool, issuer, sub, ticket, base }), binder, link };
+      return { url: loginUrl({ tool, issuer, sub, ticket, base }), ticket, binder, link };
     },
     /** authorize: validasi + konsumsi tiket, bangun id_token. Return { redirectUri, idToken, state } atau melempar { userError }. */
     async authorize(params, binder) {
@@ -120,10 +121,11 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
 
   const authorize = wrap(async (req, res) => {
     const params = req.method === 'POST' ? (req.body || {}) : req.query;
-    const out = await service.authorize(params, cookieValue(req, COOKIE));
+    const cookie = cookieName(params.lti_message_hint);
+    const out = await service.authorize(params, cookieValue(req, cookie));
     res.set('Cache-Control', 'no-store');
     res.set('Referrer-Policy', 'no-referrer');
-    res.append('Set-Cookie', `${COOKIE}=; Path=${COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite=Lax${base.startsWith('https') ? '; Secure' : ''}`);
+    res.append('Set-Cookie', `${cookie}=; Path=${COOKIE_PATH}; Max-Age=0; HttpOnly; SameSite=Lax${base.startsWith('https') ? '; Secure' : ''}`);
     if (out.error) {
       res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
       return res.status(400).type('html').send(errorPage(base));
@@ -228,8 +230,8 @@ function ltiAssignmentAdapter({ stores, service }) {
 }
 
 /** Header Set-Cookie pengikat peluncuran (HttpOnly, hanya dikirim ke authorize). */
-function binderCookie(binder, base) {
-  return `${COOKIE}=${encodeURIComponent(binder)}; Path=${COOKIE_PATH}; Max-Age=${TICKET_TTL_MS / 1000}; HttpOnly; SameSite=Lax${String(base).startsWith('https') ? '; Secure' : ''}`;
+function binderCookie({ ticket, binder }, base) {
+  return `${cookieName(ticket)}=${encodeURIComponent(binder)}; Path=${COOKIE_PATH}; Max-Age=${TICKET_TTL_MS / 1000}; HttpOnly; SameSite=Lax${String(base).startsWith('https') ? '; Secure' : ''}`;
 }
 
 module.exports = { createLtiService, ltiPublicRouter, ltiAssignmentAdapter, binderCookie, AGS_AUDIENCE };
