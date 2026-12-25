@@ -110,7 +110,9 @@ const toText = (notice = '', allowBack = false) => run(async () => {
   if (!s.value) return
   s.value.mode = 'text'
   if (r.question) (s.value.turns ?? (s.value.turns = [])).push(r.question)
-  voiceNotice.value = notice
+  // RV-1.19: pertanyaan AI sudah habis, jadi tidak ada yang perlu diketik lagi
+  if (r.done) aiDone.value = true
+  voiceNotice.value = r.done ? '' : notice
   canReturnToVoice.value = allowBack
 }, 'Gagal pindah ke mode ketik')
 const backToVoice = () => run(async () => {
@@ -248,7 +250,7 @@ const audit = computed(() => {
           </div>
           <div class="iv-actions iv-mt">
             <template v-if="summaryOn">
-              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
+              <UiButton v-if="aiDone && hasAnswer" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
             </template>
             <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="complete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
           </div>

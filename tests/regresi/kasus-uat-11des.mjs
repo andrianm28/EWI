@@ -243,7 +243,8 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
       'Kalau ada contoh laporan dan pelatihan 5 Whys, saya rasa saya bisa menulis laporan yang lengkap.',
       'Itu saja yang bisa saya ceritakan.',
     ]
-    for (const [i, j] of jawaban.entries()) {
+    // RV-1.19: tombol ringkasan baru ada setelah AI selesai bertanya, jadi jawab terus sampai kotaknya hilang (paling banyak 8 pertanyaan)
+    for (let i = 0; i <= 8; i++) {
       const kotak = p.getByPlaceholder('Ketik jawaban Anda').filter({ visible: true })
       if (!(await kotak.count())) {
         U.catat(`AI berhenti bertanya setelah ${i} jawaban`)
@@ -251,7 +252,7 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
         await U.ada(p.getByTestId('iv-ai-selesai'), 'pesan "AI sudah selesai bertanya" saat kotak jawaban hilang (T10)')
         break
       }
-      await kotak.fill(j)
+      await kotak.fill(jawaban[i] ?? jawaban.at(-1))
       await U.S.klik(p.getByRole('button', { name: 'Kirim', exact: true }))
       await p.waitForTimeout(1200)
     }

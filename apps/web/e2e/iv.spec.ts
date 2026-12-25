@@ -80,6 +80,20 @@ test('AI selesai bertanya lebih cepat: kotak jawaban hilang dan pesan langkah be
     .toHaveText('AI sudah selesai bertanya. Klik Lihat ringkasan temuan untuk memeriksa jawaban Anda, lalu kirim ke HR.')
 })
 
+test('tombol ringkasan baru ada setelah AI selesai bertanya, bukan sejak jawaban pertama (RV-1.19)', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns: [
+    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir Anda.', at: '' }, { speaker: 'human', text: 'Saya belum pernah dilatih eskalasi.', at: '' },
+    { speaker: 'ai', text: 'Siapa yang biasanya membantu Anda?', at: '' },
+  ] } })
+  await page.goto('/iv/s1')
+  const ringkasan = page.getByRole('button', { name: 'Lihat ringkasan temuan' })
+  await expect(page.getByLabel('Jawaban')).toBeVisible()
+  await expect(ringkasan).toHaveCount(0)
+  await page.getByLabel('Jawaban').fill('Rekan satu tim.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(ringkasan).toBeVisible()
+})
+
 test('alur lengkap: persetujuan, jawaban, ringkasan, kirim ke HR', async ({ page }) => {
   const sent = await setup(page, { flags: SUMMARY_ON })
   await page.goto('/iv/s1')

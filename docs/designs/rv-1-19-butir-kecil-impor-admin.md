@@ -115,7 +115,7 @@ Aturannya: setiap pengingat Improvement Needs yang tampil punya baris dengan ang
 
 Saat flag `tna.interview_summary` menyala, tombol "Lihat ringkasan temuan" hanya tampil bila AI sudah selesai bertanya dan ada jawaban. Ini mengganti keputusan layar B6 ("tautan sekunder setelah minimal satu jawaban") dan mengikuti mockup final, yang juga menampilkannya sesudah semua pertanyaan selesai. Tombol "Akhiri wawancara" saat flag ringkasan mati tidak berubah.
 
-Supaya tidak ada jalan buntu dari mode suara: bila karyawan pindah ke mengetik saat pertanyaan sudah habis, `POST /:id/voice/switch` mengembalikan `question: null` tanpa keterangan, dan layar menampilkan kotak jawaban tanpa pertanyaan. Jawabannya kini membawa `done`. Nilainya `true` hanya bila pertanyaan berikutnya memang dibutuhkan dan tidak ada lagi. Layar lalu menandai AI selesai, dan pesan "lanjutkan dengan mengetik" tidak ditampilkan.
+Supaya tidak ada jalan buntu dari mode suara: bila karyawan pindah ke mengetik saat pertanyaan sudah habis, `POST /:id/voice/switch` mengembalikan `question: null` tanpa keterangan, dan layar menampilkan kotak jawaban tanpa pertanyaan. Jawabannya kini membawa `done`. Nilainya `true` hanya bila sudah ada jawaban, dan pertanyaan berikutnya memang dibutuhkan tetapi tidak ada lagi. Layar lalu menandai AI selesai, dan pesan "lanjutkan dengan mengetik" tidak ditampilkan.
 
 ### 8. Tombol keputusan atasan yang sudah tercatat (web)
 
@@ -183,7 +183,7 @@ E2E dengan API tiruan, minimal satu per butir:
 - [x] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
 - [x] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
 - [x] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`; tombol baris yang difokus dengan keyboard tidak tertutup pengingat.
-- [ ] E7 `iv.spec.ts`: sesudah jawaban pertama yang masih dilanjutkan AI, tombol ringkasan belum ada; sesudah AI selesai, ada. `iv-suara.spec.ts`: pindah ke mengetik saat pertanyaan habis → tombol ringkasan ada, kotak jawaban tidak.
+- [x] E7 `iv.spec.ts`: sesudah jawaban pertama yang masih dilanjutkan AI, tombol ringkasan belum ada; sesudah AI selesai, ada. `iv-suara.spec.ts`: sambungan suara putus saat pertanyaan habis → tombol ringkasan ada; kotak jawaban, ajakan mengetik, dan "Kembali ke suara" tidak ada.
 - [ ] E8 `b16-cp.spec.ts`: sesudah direkomendasikan, "Rekomendasikan" nonaktif, fokus tetap di tombol, dan klik tidak mengirim apa pun; "Tunda" tetap aktif; catatan baru mengaktifkannya lagi; HR tetap bisa menunda walaupun atasan menunda.
 
 API:
@@ -193,9 +193,9 @@ API:
 - [x] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
 - [x] A4 `integration/tinjauan-katalog-fallback.test.js`: `vendor.enabled` hanya benar bila flag baru dan Learning Intervention menyala.
 - [x] A6 `unit/dashboard.test.js`: modul atau flag tertutup → kunci tidak dikirim dan store tidak dipanggil; atasan tidak menerima `ina_completed`. `integration/dashboard.test.js`: angkanya sama dengan `/ina/access/me` untuk HR dan atasan.
-- [ ] A7 `integration/b19-suara.test.js`: pindah ke teks saat pertanyaan habis → `done: true`; saat pertanyaan masih ada atau sudah di mode teks → `done: false`.
+- [x] A7 `integration/b19-suara.test.js`: pindah ke teks saat pertanyaan habis → `done: true`; saat pertanyaan masih ada atau sudah di mode teks → `done: false`.
 
-Regresi (`tests/regresi`): AT-08 menekan "Rekomendasikan" di baris Budi, bukan tombol pertama di tabel. Kasus itu tetap hijau di stack baru, tetapi gagal bila dijalankan dua kali di stack yang sama, karena tombolnya sudah nonaktif. Teks langkah UAT-1c mengikuti nama baru.
+Regresi (`tests/regresi`): AT-08 menekan "Rekomendasikan" di baris Budi, bukan tombol pertama di tabel. Kasus itu tetap hijau di stack baru, tetapi gagal bila dijalankan dua kali di stack yang sama, karena tombolnya sudah nonaktif. Teks langkah UAT-1c mengikuti nama baru. UAT-4 menjawab sampai AI selesai bertanya, karena tombol ringkasan tidak ada lagi sebelum itu.
 
 ## Berkas
 
@@ -206,7 +206,7 @@ API (`apps/api/`):
 - [x] Ubah `src/modules/dashboard/index.js`
 - [x] Ubah `src/modules/imports/kinds/dna-results.js`
 - [x] Ubah `src/modules/ina/access.js`
-- [ ] Ubah `src/modules/interviews/index.js`
+- [x] Ubah `src/modules/interviews/index.js`
 - [x] Ubah `src/modules/tenant-admin/index.js`
 - [x] Ubah `src/modules/tna/review-workspace.js`
 - [ ] Ubah `tests/unit/{dashboard,imports}.test.js`, `tests/integration/{b19-suara,dashboard,tenant-admin,tinjauan-katalog-fallback}.test.js`
@@ -217,7 +217,7 @@ Web (`apps/web/`):
 - [x] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `JobsView.vue`, `importSteps.ts`
 - [x] Ubah `src/ui/format.ts`, `src/ui/index.ts` (`formatList`)
 - [x] Ubah `src/screens/b3-dashboard/DashboardView.vue`
-- [ ] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`
+- [x] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`
 - [ ] Ubah `src/screens/b16-cp/CareerPromotionView.vue`
 - [ ] Ubah `e2e/{admin-tenant,b16-cp,b7-tinjauan,dashboard,iv,iv-suara}.spec.ts`
 - [x] Ubah `e2e/__snapshots__/dashboard-hr-terang.png`, `e2e/__snapshots__/dashboard-hr-gelap.png`

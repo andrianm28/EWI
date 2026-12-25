@@ -190,6 +190,20 @@ test('ended provider (gateway gagal) -> teks dengan pesan dan Kembali ke suara',
   expect(terkirim.filter((t) => t.path === 'switch').map((t) => t.body)).toEqual([{ to: 'text' }, { to: 'voice' }])
 })
 
+test('sambungan suara putus saat pertanyaan AI sudah habis -> langsung ke ringkasan, tanpa ajakan mengetik (RV-1.19)', async ({ page }) => {
+  const { gw } = await setup(page)
+  await mockApi(page, (req) => (cocok(req, 'POST /tna/sessions/s1/voice/switch') ? data({ mode: 'text', question: null, done: true }) : undefined))
+  await setujuSuara(page)
+  await page.getByTestId('panel-suara').getByRole('button', { name: 'Selesai menjawab' }).click()
+  await expect(page.getByTestId('turn-human')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Lihat ringkasan temuan' })).toHaveCount(0)
+  gw.putus()
+  await expect(page.getByRole('button', { name: 'Lihat ringkasan temuan' })).toBeVisible()
+  await expect(page.getByLabel('Jawaban', { exact: true })).toHaveCount(0)
+  await expect(page.getByText(/dengan mengetik/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Kembali ke suara' })).toHaveCount(0)
+})
+
 test('dibuka di tab lain (superseded): tidak pindah mode, tawarkan Lanjutkan di sini', async ({ page }) => {
   const { terkirim } = await setup(page, 'boleh', { pesanAuth: { type: 'ended', reason: 'superseded' } })
   await setujuSuara(page)

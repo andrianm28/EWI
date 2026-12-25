@@ -206,22 +206,35 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     // giliran AI utuh sudah ada, jadi tidak ada pertanyaan teks baru
     const sw = await request(app).post(`${base(sid)}/voice/switch`).set(as('eka')).send({ to: 'text' });
     expect(sw.status).toBe(200);
-    expect(sw.body.data).toEqual({ mode: 'text', question: null });
+    expect(sw.body.data).toEqual({ mode: 'text', question: null, done: false });
     expect(await c.wait((m) => m.type === 'ended')).toEqual({ type: 'ended', reason: 'switched' });
     expect((await request(app).post(`${base(sid)}/turns`).set(as('eka')).send({ text: 'jawab teks' })).status).toBe(200);
     // sudah di mode teks: 200 tanpa perubahan, tidak ada pertanyaan baru (7.1)
     const before = (await request(app).get(`${base(sid)}/transcript`).set(as('eka'))).body.data.length;
     const again = await request(app).post(`${base(sid)}/voice/switch`).set(as('eka')).send({ to: 'text' });
-    expect(again.body.data).toEqual({ mode: 'text', question: null });
+    expect(again.body.data).toEqual({ mode: 'text', question: null, done: false });
     expect((await request(app).get(`${base(sid)}/transcript`).set(as('eka'))).body.data.length).toBe(before);
     // sesi kosong: pindah ke teks membuat pertanyaan pertama
     const sid2 = await voiceReady('fani');
     const sw2 = await request(app).post(`${base(sid2)}/voice/switch`).set(as('fani')).send({ to: 'text' });
     expect(sw2.body.data.mode).toBe('text');
-    expect(sw2.body.data.question).toMatchObject({ speaker: 'ai', mode: 'text' });
+    expect(sw2.body.data).toMatchObject({ question: { speaker: 'ai', mode: 'text' }, done: false });
     // kembali ke suara
     const back = await request(app).post(`${base(sid2)}/voice/switch`).set(as('fani')).send({ to: 'voice' });
     expect(back.body.data).toEqual({ mode: 'voice' });
+  });
+
+  it('RV-1.19: pindah ke teks saat jatah pertanyaan habis dan jawaban terakhir sudah masuk memberi tahu bahwa AI selesai', async () => {
+    const sid = await voiceReady('eka');
+    const { questionLimit } = (await request(app).get(base(sid)).set(as('eka'))).body.data;
+    for (let i = 1; i <= questionLimit; i += 1) {
+      await stores.interviews.addTurn(tenant.id, sid, 'ai', `Pertanyaan ${i}`, { mode: 'voice' });
+      await stores.interviews.addTurn(tenant.id, sid, 'human', `Jawaban ${i}`, { mode: 'voice' });
+    }
+    const sw = await request(app).post(`${base(sid)}/voice/switch`).set(as('eka')).send({ to: 'text' });
+    expect(sw.status).toBe(200);
+    expect(sw.body.data).toEqual({ mode: 'text', question: null, done: true });
+    expect((await request(app).post(`${base(sid)}/summary`).set(as('eka')).send({})).status).toBe(201);
   });
 
   it('B19b: persetujuan suara versi lama (v0.2, hanya Mumbai) tidak lagi berlaku; setuju ulang v0.3 menimpanya', async () => {

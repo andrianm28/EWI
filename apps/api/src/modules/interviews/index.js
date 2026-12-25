@@ -360,7 +360,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
         return res.json({ data: { mode: 'voice' } });
       }
       // Sudah di mode teks: 200 tanpa perubahan (7.1)
-      if (s.mode === 'text') return res.json({ data: { mode: 'text', question: null } });
+      if (s.mode === 'text') return res.json({ data: { mode: 'text', question: null, done: false } });
       {
         // Hentikan sesi suara dulu supaya giliran terbukanya tersimpan dengan epoch lama (6.1), baru epoch dinaikkan
         await stopVoice(s.id, 'switched');
@@ -372,15 +372,19 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const turns = await stores.interviews.turns(req.tenantId, s.id);
       const last = turns[turns.length - 1];
       let question = null;
+      let done = false;
       if (!last || last.speaker !== 'ai' || last.interrupted) {
         const transcript = turns.filter((t) => !(t.speaker === 'ai' && t.interrupted));
         const q = await nextQuestion(req.tenantId, s, transcript);
         if (q) {
           question = await stores.interviews.addTurn(req.tenantId, s.id, 'ai', q, { guard: { restartCount: s.restartCount, mode: 'text' } });
           if (!question) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
+        } else {
+          // RV-1.19: tidak ada pertanyaan lagi dan sudah ada jawaban, jadi layar lanjut ke ringkasan (sama dengan done di /turns)
+          done = turns.some((t) => t.speaker === 'human');
         }
       }
-      return res.json({ data: { mode: 'text', question } });
+      return res.json({ data: { mode: 'text', question, done } });
     }));
   }
 
