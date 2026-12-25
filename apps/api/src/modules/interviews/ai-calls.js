@@ -46,7 +46,8 @@ async function recordUsage({ stores, aiConfig, tenantId, session }, usage) {
         latencyMs: u.latencyMs, costUsd: estimateCost(u, aiConfig),
       });
     } catch (e) {
-      console.error('Gagal mencatat pemakaian AI:', e.message);
+      // RV-1.12: hanya kode/nama galat; pesan galat database bisa memuat SQL dan nilainya
+      console.error(`Gagal mencatat pemakaian AI: ${e.code || e.name}`);
     }
   }
 }
