@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { test, expect, type Page } from '@playwright/test'
 import { loginSebagai, navigasi, type Peran } from './support/sesi'
@@ -15,8 +14,6 @@ import { penanganHasilSaya } from './support/hasil-saya'
 type Entri = { nilai: boolean }
 type Berkas = { turunan?: string; flag: Record<string, Entri> }
 const FOLDER = fileURLToPath(new URL('../../api/src/core/flags/profiles/', import.meta.url))
-// Daftar flag dari registri API, bukan jumlah tetap: PR yang menambah flag tidak perlu mengubah berkas ini
-const { FLAGS } = createRequire(import.meta.url)('../../api/src/core/flags/index.js') as { FLAGS: Record<string, string> }
 const baca = (nama: string): Berkas => JSON.parse(readFileSync(`${FOLDER}${nama}.json`, 'utf8')) as Berkas
 
 /** Semua flag profil (turunan digabung dengan induknya) sebagai nilai /me/access. */
@@ -36,10 +33,9 @@ async function masukDenganProfil(page: Page, peran: Peran, profil: string) {
 const DI_LUAR_SKRIP_HR = ['Improvement Needs', 'Career & Promotion', 'Core Competencies', 'Learning Impact Measurement', 'Learning Delivery']
 const asisten = (page: Page) => page.getByRole('button', { name: 'Buka Asisten ELGOS' })
 
-test('profil tahap ukur memuat setiap flag terdaftar dengan tepat sebelas menyala', () => {
-  const flags = flagProfil('tahap-ukur')
-  expect(Object.keys(flags).sort()).toEqual(Object.values(FLAGS).sort())
-  expect(Object.values(flags).filter(Boolean)).toHaveLength(11)
+// Kelengkapan daftar flag dijaga test unit API (flag-profiles.test.js), jadi PR yang menambah flag tidak perlu mengubah berkas ini
+test('profil tahap ukur menyalakan tepat sebelas flag', () => {
+  expect(Object.values(flagProfil('tahap-ukur')).filter(Boolean)).toHaveLength(11)
 })
 
 test('tahap ukur, HR: Dashboard utama, bukan Beranda lama; fitur di luar skrip dan Asisten tidak tampil', async ({ page }) => {

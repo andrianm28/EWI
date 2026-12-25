@@ -85,7 +85,7 @@
     "em.module_start": {
       "nilai": false,
       "alasan": "Mendarat langsung di modul (PR #95) belum diuji dengan peluncuran sungguhan, dan pasangannya di EliteMentor belum terpasang. Butuh em.lti",
-      "pemilik": "Pak Eji"
+      "pemilik": "Andrian"
     },
     "em.sso": {
       "nilai": false,

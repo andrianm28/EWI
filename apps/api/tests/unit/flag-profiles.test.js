@@ -88,6 +88,11 @@ describe('validateProfile', () => {
       'promotion.recommendation butuh module.dna menyala', 'ina.evidence_file butuh ina.workflow menyala',
     ]));
   });
+
+  test('em.module_start butuh em.lti: pendaratan di modul hanya ada di peluncuran EliteMentor lewat LTI', () => {
+    expect(validateProfile(profilUji({ 'em.module_start': { nilai: true } }))).toEqual(['em.module_start butuh em.lti menyala']);
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true } }))).toEqual([]);
+  });
 });
 
 describe('compareProfile', () => {
