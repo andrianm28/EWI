@@ -63,6 +63,7 @@ kompetensi gap ini paling atas, jadi modul prioritas Pareto yang sudah punya cou
 
 > Diubah 25 Des (`perbaikan-review-25des-pr89.md` bagian 3): `kursus` kini dihitung **per temuan**, bukan satu untuk seluruh gap, dan pilihan HR berlaku per
 > kompetensi. Tabel ini berlaku bila semua temuan memakai satu course; keadaan campuran ada di spek itu.
+> Di kode: `module_` menjadi `coursesFor`, `chosen` menjadi `picks`, `allSent` menjadi `trainingDone`. `needsAttach` juga berlaku saat fallback mati.
 
 `fallback` = server mengirim `solutions.fallback` (flag `tna.catalog_fallback` menyala). `kursus` = `module_` di
 `TinjauanView.vue`, berurutan: course rencana yang sudah terpasang → rekomendasi server → pilihan HR (`chosen`).
@@ -133,7 +134,7 @@ EliteMentor (`409 COURSE_NOT_IN_TARGET`).
 
 Kontrak: `createCatalogService.match({ tenantId, targets, competency, tier, moduleSources })`. Untuk tiap sumber,
 adapter dipanggil `findForCompetency({ tenantId, competency, tier, viaModules: moduleSources.includes(source) })` dan
-mengembalikan `[{ id?, ref, title, url }]`; `match` menambah `catalogItemId` (= `id`) bila ada. `memoryAdapter`
+mengembalikan `[{ id?, ref, title, url, programTier? }]`; `match` menambah `catalogItemId` (= `id`) bila ada. `memoryAdapter`
 mengabaikan `viaModules`. Kunci nama kompetensi satu definisi di `apps/api/src/db/competency-key.js`
 (`competencyKeySql`), dipakai juga oleh Library.
 
@@ -157,7 +158,10 @@ temuan yang rencananya belum punya course (4.2), dan tombol utama memasangnya. D
 
 ### 4.2 `GET /api/tna/review/solutions`
 
-Flag mati: respons persis seperti sekarang.
+> Diubah 25 Des: rekomendasi untuk rencana tanpa course kini dihitung juga saat flag mati, dan `planItem.catalogItemTier` membawa tingkat course terpasang
+> (`perbaikan-review-25des-pr89.md` bagian 2).
+
+Flag mati: selain itu, respons seperti sekarang.
 
 Flag menyala:
 

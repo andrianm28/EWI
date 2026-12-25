@@ -1,6 +1,6 @@
 # Perbaikan hasil review 25 Des di atas PR #89
 
-Status: spek sebelum kode, direvisi setelah review egm (25 Des 2026, bagian 10). Base: `claude/project-thread-e9ajwy` (PR #89). Menutup temuan review PR86-1, PR86-2,
+Status: sudah dikerjakan; direvisi setelah review egm (bagian 10) dan code review (bagian 11), 25 Des 2026. Base: `claude/project-thread-e9ajwy` (PR #89). Menutup temuan review PR86-1, PR86-2,
 PR86-3 (bagian course milik orang lain), PR86-8, PR87-1, PR87-2, PR87-3, PR87-9, PR88-1, PR89-2, PR89-3, dan PR86-7 (nama di dokumen).
 Tanpa migrasi, tanpa flag baru (bagian 7).
 
@@ -73,13 +73,14 @@ Kartu dan tombol solusi memakai hasil yang sama:
 | Keadaan | Yang tampil |
 | --- | --- |
 | semua temuan memakai satu course | persis seperti sekarang (mockup tidak berubah) |
-| beberapa course | satu blok per course, urut kemunculan, meta ditambah "n temuan" |
+| beberapa course | satu blok per course, urut kemunculan, meta ditambah "n temuan". Pilihan HR satu blok per kompetensi, supaya bisa diganti satu per satu; tingkatnya tidak tampil karena dialog tidak menerimanya |
 | ada temuan tanpa course, `fallback` menyala | blok course (bila ada), lalu pilihan PK-U1. Bila ada course lain atau lebih dari satu kompetensi, teksnya menyebut "untuk {kompetensi}"; lebih dari satu kompetensi = satu tombol "Ambil dari modul Pareto: {kompetensi}" masing-masing |
 | ada temuan tanpa course, `fallback` mati | blok course (bila ada), lalu "Belum ada modul yang cocok di katalog… Rencana dibuat sebagai kebutuhan modul baru." |
 
 Tombol utama saat `fallback` menyala: tidak tampil bila tidak ada satu course pun (seperti sekarang). Bila semua course yang ada sudah diproses dan tinggal
 temuan tanpa course, catatan "Course yang tersedia sudah ditugaskan ke EliteMentor." (LMS sendiri: "Rencana untuk course yang tersedia sudah dibuat.")
-menggantikan tombol. Status pemilih karyawan tetap "Solusi belum jalan", karena pilihan melengkapi modul masih menunggu HR. "Unduh daftar gap" membuat
+menggantikan tombol. Dengan penugasan langsung, status pemilih karyawan tetap "Solusi belum jalan", karena pilihan melengkapi modul masih menunggu HR; di LMS sendiri
+statusnya selesai begitu semua temuan punya rencana, seperti sebelumnya. "Unduh daftar gap" membuat
 rencana untuk temuan yang belum punya course dari server, termasuk yang course-nya baru dipilih HR di layar; pilihan itu tetap tampil dan dipasang oleh
 tombol utama. Rencana tanpa course yang kini punya course di kartu selalu bisa dipasangi lewat tombol utama, juga saat `fallback` mati.
 
