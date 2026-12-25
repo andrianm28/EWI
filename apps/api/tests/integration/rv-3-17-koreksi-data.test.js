@@ -400,6 +400,29 @@ run('RV-3.17 kompetensi pensiun di impor dan pengaktifannya (Postgres)', () => {
     expect(course).toMatchObject({ ref: 'C-2', competencies: [{ id: baru }] });
   });
 
+  it('T3 course tetap bisa dinonaktifkan sesudah kompetensinya pensiun, tanpa menautkan yang pensiun', async () => {
+    const usang = (await w.api('post', '/dna/competencies', 'hr', { kind: 'job', jobRoleId: jabatan.id, name: 'Protokol usang' })).body.data.id;
+    const impor = async (...baris) => (await w.impor('tna', 'catalog_courses', ['Kode Course,Judul Course,Kompetensi,Status', ...baris]).simpan()).body.data.result;
+    const course = async (ref) => (await w.api('get', '/tna/catalog', 'hr')).body.data.find((c) => c.ref === ref);
+    await impor('C-3,Protokol,Protokol usang; Analisis log,aktif', 'C-4,Protokol lama,Protokol usang,aktif', 'C-5,Protokol baru,Protokol usang,aktif');
+    expect(await course('C-4')).toMatchObject({ active: true, competencies: [{ id: usang }] });
+    await w.sql('UPDATE lna_competencies SET retired_at = now() WHERE id = :id', { id: usang });
+
+    const sesudah = await impor(
+      'C-1,Log,Analisis log,aktif',
+      'C-3,Protokol,Protokol usang; Analisis log,nonaktif',
+      'C-4,Protokol lama,protokol usang,nonaktif',
+      'C-5,Protokol baru,Protokol usang,aktif',
+      'C-6,Salah ketik,Protokol usagn,nonaktif', // tidak dikenal, bukan pensiun: tetap ditolak
+    );
+    expect(sesudah).toMatchObject({ imported: 3, rejected: [
+      { row: 5, reason: pensiun('Protokol usang') },
+      { row: 6, reason: 'Kompetensi "Protokol usagn" belum ada di kamus (impor Kamus kompetensi dulu)' },
+    ] });
+    expect(await course('C-3')).toMatchObject({ active: false, competencies: [{ id: kompetensi['Analisis log'] }] });
+    expect(await course('C-4')).toMatchObject({ active: false, competencies: [] });
+  });
+
   it('T3 Paket DACUM melewati kompetensi pensiun dan modulnya dengan peringatan, lalu menyimpan sisanya', async () => {
     const komp = (code, name) => ({ code, name, kind: 'job', programTier: 'basic', requiredScore: 3, importance: 3 });
     const modul = (code) => ({ code, name: `Modul ${code}`, level: 'basic', items: [{ kind: 'K', text: `Butir ${code}` }] });

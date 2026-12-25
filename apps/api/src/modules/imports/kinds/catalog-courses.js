@@ -73,7 +73,8 @@ module.exports = {
     const url = v.text(row.url) || null;
     if (url && !/^https?:\/\/\S+$/i.test(url)) return { error: 'Tautan harus diawali http:// atau https://' };
     const names = v.text(row.competencies).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
-    const linked = ctx.linkCompetencies(names);
+    // RV-3.17: kompetensi yang pensiun tidak menahan course-nya dinonaktifkan; menolak barisnya membuat course tetap aktif
+    const linked = ctx.linkCompetencies(names, { skipRetired: active === 'inactive' });
     if (linked.error) return linked;
     ctx.seen.add(seenKey);
     return { value: { source, ref: courseRef, title, url, category: v.text(row.category) || null, programTier, active: active === 'active', competencyIds: linked.ids } };

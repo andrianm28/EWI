@@ -1,7 +1,7 @@
 # RV-3.17 Koreksi data: hasil asesmen, kompetensi pensiun, dan proyek
 
 - **Penulis:** Claude, thread "Buka jalur koreksi data asesmen"
-- **Status:** Draf, menunggu review Andrian
+- **Status:** Dibangun di draft PR #104, menunggu review Andrian. Triase review ada di `docs/designs/egm-review/rv-3-17/`.
 - **Tanggal:** 2026-12-25
 - **Paket:** RV-3.17 dari rencana perbaikan review independen 24 Des (berkas proyek, di luar repo). Menutup P1-17, D-07, dan D-20, serta sebagian D-10 (kompetensi pensiun). Isi temuannya dirangkum di bagian 2.
 - **Dasar kode:** `claude/project-thread-e9ajwy` (PR #89) untuk sementara, karena paket RV-1.1 yang menggabungkannya ke `scbrmb` belum selesai.
@@ -177,7 +177,7 @@ Aturan ini menggantikan bagian A10 di spek DN-1 yang mengaktifkan kompetensi lew
 | Kamus kompetensi | Nama, jabatan, dan jenjang | Baris ditolak (sekarang: diaktifkan lagi) |
 | Hasil DNA | ID, atau nama lalu posisi karyawan | Baris ditolak (sekarang: skor tersimpan tetapi tidak dihitung) |
 | Library modul (KSA) | Nama saja; semua kompetensi bernama itu ditautkan | Yang aktif ditautkan. Bila satu nama di sel itu hanya punya yang pensiun, seluruh modul ditolak. |
-| Katalog course | Nama saja, sama seperti modul | Yang aktif ditautkan. Bila satu nama di sel itu hanya punya yang pensiun, baris ditolak. |
+| Katalog course | Nama saja, sama seperti modul | Yang aktif ditautkan. Bila satu nama di sel itu hanya punya yang pensiun, baris ditolak. Kecuali baris berstatus nonaktif: nama yang pensiun dilewati dan barisnya disimpan, supaya course itu tetap bisa dinonaktifkan. |
 | Paket DACUM | Kode; bila kodenya belum dikenal, nama dan jenjang, di jabatan paket itu. Kode modul sama dengan kode kompetensinya. | Baris kamus dan modulnya dilewati dengan peringatan |
 
 Dua aturan berlaku untuk semuanya:
@@ -298,7 +298,7 @@ API, Postgres (`apps/api/tests/integration/rv-3-17-koreksi-data.test.js`). T1 sa
 
 - [x] T1 Koreksi skor dan tanggal mengubah hasil terbaru, dan audit memuat nilai lama, nilai baru, serta pelaku. `correctedAt` ada di daftar dan di ekspor data karyawan. Hapus mengembalikan hasil sebelumnya dan tercatat beserta alasannya.
 - [x] T2 Tanggal masa depan ditolak: kolom berkas, isian layar, endpoint JSON, dan koreksi. Hari ini diterima, besok ditolak. `older` menyebut baris yang kalah dari hasil lama, dan tidak menyebut baris yang hanya kalah dari baris lain di berkas yang sama.
-- [x] T3 Kompetensi pensiun tetap pensiun di lima impor: empat menolak barisnya dengan pesan, Paket DACUM melewatinya dengan peringatan dan menyimpan sisanya. Sel modul dan course yang memuat nama aktif dan nama pensiun ditolak; nama yang punya kembaran aktif ditautkan ke yang aktif.
+- [x] T3 Kompetensi pensiun tetap pensiun di lima impor: empat menolak barisnya dengan pesan, Paket DACUM melewatinya dengan peringatan dan menyimpan sisanya. Sel modul dan course yang memuat nama aktif dan nama pensiun ditolak, kecuali di course yang dinonaktifkan; nama yang punya kembaran aktif ditautkan ke yang aktif.
 - [x] T4 Proyek yang diarsipkan hilang dari `GET /projects`, muncul di `?archived=true`, dan kembali sesudah Kembalikan. Tiap langkah, termasuk membuat proyek, tercatat di audit.
 - [x] T5 Koreksi: tiap flag mati 403, atasan dan karyawan 403, organisasi lain 404, `from` usang 409, tanpa perubahan 400, alasan di luar daftar 400, audit gagal membatalkan perubahan. Koreksi skor hasil wawancara AI tidak menggeser jamnya. Daftar karyawan memuat akun nonaktif dan akun HR, tidak memuat organisasi lain, dan menghitung tanggal masa depan.
 - [x] T6 Aktifkan lagi: tercatat di audit, pengesahan kosong, 409 bila tidak pensiun atau ada kembaran aktif, 404 untuk organisasi lain, `retired` dan `hasRetired` hanya untuk HR.
@@ -405,4 +405,4 @@ Enam reviewer egm membaca spek ini dalam empat putaran tahap (zoom-out, pemahama
 
 Triase lengkap, termasuk yang ditolak dan alasannya, ada di `docs/designs/egm-review/rv-3-17/spek.md`.
 
-Sesudah ketiga bagian selesai, empat reviewer membaca seluruh diff: standar dan spek (`mattpocock-skills:code-review`), kecocokan kode dan kesiapan implementasi (egm). Tidak ada temuan berat. Perbaikannya ada di commit keempat, dan triasenya di `docs/designs/egm-review/rv-3-17/diff.md`.
+Sesudah ketiga bagian selesai, empat reviewer membaca seluruh diff: standar dan spek (`mattpocock-skills:code-review`), kecocokan kode dan kesiapan implementasi (egm). Tidak ada temuan berat. Perbaikannya ada di commit keempat, dan triasenya di `docs/designs/egm-review/rv-3-17/diff.md`. Berkas itu juga mencatat satu temuan dari uji gabungan dengan PR lain, sesudah PR dibuka.
