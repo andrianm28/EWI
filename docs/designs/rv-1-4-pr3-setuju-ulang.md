@@ -335,7 +335,7 @@ Store di memori dipakai karena versi 2 dari jenis yang dibaca karyawan tidak bis
 
 Server dengan lokasi AI berbeda dirakit dari variabel lingkungan, seperti di `persetujuan-dari-katalog.test.js`.
 
-1. **Tiap rute di tabel 3.2**, satu baris tabel test untuk tiap rute: ditolak 409 `CONSENT_VERSION_OUTDATED`, tidak ada giliran, ringkasan, atau status yang berubah, dan AI tidak dipanggil. Rute yang sama diterima di server Singapura. Langkah yang dikecualikan di 3.2 tetap jalan, dan wawancara yang sudah terkirim tetap dijawab "sudah dikirim" di Core Competencies dan Developmental Needs.
+1. **Tiap rute di tabel 3.2**, satu baris tabel test untuk tiap rute: ditolak 409 `CONSENT_VERSION_OUTDATED`, tidak ada giliran, ringkasan, atau status yang berubah, dan AI tidak dipanggil. Rute yang sama diterima di server Singapura. Langkah yang dikecualikan di 3.2 tetap jalan, dan wawancara yang sudah terkirim tetap dijawab "sudah dikirim" di Core Competencies dan Developmental Needs. Jawaban Training Needs yang sudah tersimpan lalu dikirim ulang dijawab `TURN_DUPLICATE`.
 2. **Respons sesi**: karyawan menerima `step` `consent`, `reconsent`, dan teks server itu beserta percakapannya. HR dan atasan menerima langkah yang sebenarnya, tanpa `reconsent`.
 3. **Setuju ulang** di keempat modul: kode dan waktunya berganti, percakapannya utuh, ringkasan yang sudah dibuat tampil lagi, log audit memuat `textHash` dan `replaces`, dan langkah semula kembali. Undangan yang sudah berakhir tidak menghalangi, dan `mode` yang ikut dikirim diabaikan. Persetujuan yang masih berlaku, kode yang salah, dan kode yang tidak dikirim ditolak. Dari dua permintaan bersamaan, satu yang diterima. Bila log auditnya gagal ditulis, kodenya tidak berganti.
 4. **Kode lama dan sesi tanpa kode** diminta setuju ulang di server Singapura juga, dan keduanya bisa menyelesaikannya.
@@ -386,7 +386,7 @@ Review perubahan menambah tiga penjaga lagi:
 5. Wawancara Training Needs dan Developmental Needs yang selesai dan tertahan: blok persetujuan tampil bersama percakapan atau ringkasannya, tanpa kalimat fakta sesi, dan catatan "terkirim" kembali setelah karyawan setuju.
 6. "Ketik saja" yang ditolak karena teksnya berganti: setelah setuju ulang, wawancaranya di mode mengetik, dan tiket suara serta mikrofon tidak diminta lagi. Mikrofonnya juga dilepas bila yang ditolak "Lihat ringkasan temuan".
 7. Tiket atau sambungan suara yang ditolak karena teks utamanya berganti: langkah persetujuan langsung tampil bersama pesannya. Bila pindah ke mengetik gagal sesudah setuju ulang, galatnya tampil dan kotak jawabannya tetap ada.
-8. Isi, jawaban, dan galat dari wawancara yang sudah ditinggalkan tidak muncul di wawancara lain yang sedang dibuka, juga bila yang ditolak tiket suaranya. "Ketik saja" yang ditolak di satu wawancara tidak dijalankan di wawancara lain, juga bila wawancara lain itu dibuka selagi setuju ulangnya dikirim.
+8. Dari wawancara yang sudah ditinggalkan, tidak ada yang muncul di wawancara lain yang sedang dibuka: isi, jawaban, galat (juga bila yang ditolak tiket suaranya), dialog konfirmasi, ringkasan, dan pesan suara yang terputus. Karyawannya juga tidak dipindahkan ke daftar wawancara. "Ketik saja" yang ditolak di satu wawancara tidak dijalankan di wawancara lain, juga bila wawancara lain itu dibuka selagi setuju ulangnya dikirim.
 
 ## 7. Daftar perubahan file
 
@@ -401,10 +401,12 @@ Kode API ada di `apps/api/src`, test API di `apps/api/tests`, layar di `apps/web
 - [x] ubah · `ai/prompts.js`: tujuan wawancara Training Needs untuk karyawan tanpa target yang meleset dan tanpa topik (6.3)
 - [x] baru · `unit/consent-text-catalog.test.js`, `integration/persetujuan-ulang.test.js`
 - [x] ubah · `integration/b19-suara.test.js` (6.2 nomor 8), dan tiga test yang wawancaranya tanpa kode yang berlaku: `ai-review`, `interview-summary`, `poc-dna-tna`
+- [x] ubah · `integration/galat-ai-wawancara.test.js` milik PR #93: log penyapu diperiksa dengan pekerjaan tiruan, karena penyapu di berkas test lain bisa lebih dulu mengambil pekerjaannya
 
 **Fase 2, layar**, dengan `modern-web-guidance`. Yang bertambah di tampilan hanya catatan di atas teks, label tombol, dan blok persetujuan di layar hasil.
 
 - [x] ubah · `TeksPersetujuan.vue` (komponen); `b6-iv/PersetujuanTna.vue`, `b6-iv/IvSessionView.vue`, `b6-iv/PercakapanWawancara.vue`, `b6-iv/PanelSuara.vue` (3.5), `b10-core-competencies/InterviewSession.vue`, `b4-dna/DnaInterviewSession.vue`, `b15-lim/ReinterviewSession.vue`
+- [x] baru · `b6-iv/IvSessionPage.vue`; ubah · `b6-iv/routes.ts` (3.3)
 - [x] ubah · tipe respons sesinya: `apps/web/src/api/consent-texts.ts` (yang dipakai bersama), `apps/web/src/api/cca.ts`, `apps/web/src/api/dna-interview.ts`, `b6-iv/api.ts`, `b15-lim/api.ts`
 - [x] ubah · API tiruan `support/wawancara.ts` dan `support/teks-persetujuan.ts`; e2e `iv`, `iv-suara`, `cca-wawancara`, `dn1-wawancara`, `lim-wawancara-ulang`
 
@@ -460,3 +462,4 @@ Setelah kodenya selesai, seluruh perubahan PR ini direview lagi (26 Des 2026), d
 | `egm-codebase-details` | 2 Major, 13 Nit | Semua ditanggapi. Yang mengubah kode: tujuan wawancara ketik untuk karyawan tanpa target dan tanpa topik |
 | `egm-implementation-readiness` | 1 Blocker, 12 Major, 8 Nit | Semua ditanggapi. Blocker-nya: hasil yang tertahan diulang lagi bila server dikembalikan ke rilis lama. Sekarang tidak (3.6) |
 | Ulangan oleh dua agen egm baru | 14 Major, 16 Nit | 28 diperbaiki, 2 milik pemilik infra. Yang mengubah kode: isi wawancara yang ditinggalkan tidak lagi muncul di wawancara lain (6.4 nomor 8) |
+| Uji gabungan dengan PR lain, oleh thread lain | 8 celah, 1 test yang bisa gagal acak | Semua diperbaiki sesudah PR #93, #94, dan #97 masuk, karena sebagian baru muncul saat bertemu PR ini. Kiriman ulang dikenali lebih dulu (3.2), dan tiap wawancara mendapat pemasangan layarnya sendiri (3.3) |
