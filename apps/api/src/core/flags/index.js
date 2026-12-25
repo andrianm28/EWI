@@ -82,6 +82,8 @@ const FLAGS = Object.freeze({
   // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
   // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
+  // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
+  EM_MODULE_START: 'em.module_start',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));
