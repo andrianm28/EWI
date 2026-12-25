@@ -1,35 +1,40 @@
 <script setup lang="ts">
-// Persetujuan wawancara TNA (PM-9, teks legal v1.0) dengan perilaku mockup: tombol selalu aktif, tanpa centang muncul ringkasan galat.
-// B19: bila suara tersedia, fieldset "Cara menjawab" (Ketik bawaan / Suara) dengan persetujuan suara terpisah (v0.3 draf, B19b: Mumbai atau cadangan AS).
+// Persetujuan wawancara TNA (PM-9) dengan perilaku mockup: tombol selalu aktif, tanpa centang muncul ringkasan galat.
+// RV-1.4: teks dan kodenya datang dari katalog bersama jawaban sesi; layar ini hanya menambah topik sesinya dan cara menjawab.
+// B19: bila teks persetujuan suara ada, fieldset "Cara menjawab" (Ketik bawaan / Suara) dengan persetujuan suara terpisah.
 import { computed, ref } from 'vue'
+import type { ConsentText } from '@/api/consent-texts'
+import TeksPersetujuan from '@/components/TeksPersetujuan.vue'
 import { UiButton, UiErrorSummary } from '@/ui'
 import type { AgreePayload, Mode } from './api'
 import { MIC_CONSTRAINTS } from './audio'
 import { topikPersetujuan, type TopikSesi } from './topik'
 import './iv.css'
 
-const props = defineProps<{ version: string; busy?: boolean; voiceAvailable?: boolean; voiceVersion?: string | null; topik?: TopikSesi }>()
-const teks = computed(() => topikPersetujuan(props.topik ?? {}))
+const props = defineProps<{ text?: ConsentText | null; voiceText?: ConsentText | null; busy?: boolean; topik: TopikSesi }>()
 const emit = defineEmits<{ agree: [payload: AgreePayload]; later: [] }>()
-const agreed = ref(false)
+/** Kode teks yang dicentang; '' bila belum. */
+const agreed = ref('')
+const voiceAgreed = ref('')
 const mode = ref<Mode>('text')
-const voiceAgreed = ref(false)
+/** Pilihan Suara hanya berlaku selama teks persetujuannya ada; bila teksnya hilang setelah sesi dimuat ulang, kembali ke Ketik. */
+const byVoice = computed(() => mode.value === 'voice' && Boolean(props.voiceText))
 const checking = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
 
 async function next() {
   const list: { message: string; fieldId?: string }[] = []
-  if (!agreed.value) list.push({ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'iv-consent' })
-  if (mode.value === 'voice' && !voiceAgreed.value) list.push({ message: 'Centang persetujuan suara, atau pilih Ketik', fieldId: 'iv-voice-consent' })
+  if (agreed.value !== props.text?.code) list.push({ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'iv-consent' })
+  if (byVoice.value && voiceAgreed.value !== props.voiceText?.code) list.push({ message: 'Centang persetujuan suara, atau pilih Ketik', fieldId: 'iv-voice-consent' })
   errors.value = list
   // UiErrorSummary mengambil fokus dan dibacakan; tautannya membawa ke kotak centang
   if (list.length) return
-  if (mode.value !== 'voice' || !props.voiceVersion) return emit('agree', { mode: 'text' })
+  if (!byVoice.value) return emit('agree', { mode: 'text', consentVersion: agreed.value })
   // Izin mikrofon diminta di sini; stream diteruskan ke panel suara supaya izin tidak diminta dua kali
   checking.value = true
   try {
     const stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS)
-    emit('agree', { mode: 'voice', voiceConsentVersion: props.voiceVersion, stream })
+    emit('agree', { mode: 'voice', consentVersion: agreed.value, voiceConsentVersion: voiceAgreed.value, stream })
   } catch {
     mode.value = 'text'
     errors.value = [{ message: 'Mikrofon tidak bisa dipakai (izin ditolak atau tidak ada mikrofon). Pilihan kembali ke Ketik; Anda bisa melanjutkan dengan mengetik.', fieldId: 'iv-mode-text' }]
@@ -40,63 +45,24 @@ async function next() {
 <template>
   <section class="iv-consent" data-testid="consent">
     <UiErrorSummary :errors="errors" />
-      <h2 class="iv-h2">Persetujuan sebelum mulai</h2>
-      <p>
-        Wawancara ini membantu perusahaan {{ teks.tujuan }} dan dukungan apa yang Anda butuhkan,
-        misalnya pelatihan, alat kerja, atau perbaikan proses. Wawancara ini <strong>bukan penilaian kinerja</strong> dan tidak dipakai
-        untuk sanksi atau keputusan promosi.
-      </p>
-      <h3 class="iv-h3">Yang akan terjadi</h3>
-      <ul class="iv-bullets">
-        <li>Anda bercakap lewat teks dengan asisten AI. Anda bisa berhenti dan melanjutkan nanti.</li>
-        <li>{{ teks.dibahas }}</li>
-        <li>Setelah selesai, AI menyusun ringkasan, temuan, dan rekomendasi. <strong>Tim HR meninjau hasil itu</strong> sebelum dipakai.</li>
-      </ul>
-      <h3 class="iv-h3">Siapa melihat apa</h3>
-      <ul class="iv-bullets">
-        <li><strong>Anda:</strong> seluruh percakapan, ringkasan, dan rekomendasi untuk Anda.</li>
-        <li><strong>Atasan langsung dan HR:</strong> ringkasan dan temuan, bukan percakapan lengkap Anda.</li>
-        <li><strong>Tim teknis ETA:</strong> hanya untuk memperbaiki masalah teknis, dan setiap akses tercatat.</li>
-      </ul>
-      <p>
-        Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Singapura, disimpan terenkripsi,
-        dan tidak dipakai untuk melatih model AI.
-      </p>
-      <h3 class="iv-h3">Hak Anda</h3>
-      <ul class="iv-bullets">
-        <li>Ikut wawancara ini sukarela. Menolak atau berhenti <strong>tidak berdampak</strong> pada penilaian atau status kerja Anda.</li>
-        <li>Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus dengan menghubungi HR.</li>
-        <li>Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain.</li>
-      </ul>
-      <label class="el-check">
-        <input id="iv-consent" v-model="agreed" type="checkbox" data-testid="consent-check">
-        <span>Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.</span>
-      </label>
-      <fieldset v-if="voiceAvailable && voiceVersion" class="iv-mode" data-testid="mode-jawab">
+    <p>{{ topikPersetujuan(topik) }}</p>
+    <TeksPersetujuan id="iv-consent" v-model="agreed" :text="text" title-class="iv-h2" data-testid="consent-check">
+      <fieldset v-if="voiceText" class="iv-mode" data-testid="mode-jawab">
         <legend>Cara menjawab</legend>
         <div class="iv-mode__options">
           <label class="el-check"><input id="iv-mode-text" v-model="mode" type="radio" name="iv-mode" value="text"><span>Ketik</span></label>
           <label class="el-check"><input id="iv-mode-voice" v-model="mode" type="radio" name="iv-mode" value="voice"><span>Suara</span></label>
         </div>
-        <template v-if="mode === 'voice'">
-          <p id="iv-voice-consent-text">
-            Dengan suara, AI bertanya dengan suara dan Anda menjawab lewat mikrofon. Selama wawancara suara, suara dan percakapan
-            Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India, atau, bila wilayah itu sedang tidak
-            tersedia, wilayah Amerika Serikat, bukan oleh Claude di Singapura seperti wawancara ketik. <strong>ELGOS tidak menyimpan rekaman suara</strong>, hanya teks percakapannya, yang disimpan
-            terenkripsi. Anda bisa pindah ke mengetik kapan saja.
-          </p>
-          <label class="el-check">
-            <input id="iv-voice-consent" v-model="voiceAgreed" type="checkbox" aria-describedby="iv-voice-consent-text" data-testid="voice-consent-check">
-            <span>Saya setuju suara saya diproses seperti dijelaskan di atas.</span>
-          </label>
-          <p class="el-muted iv-small">{{ voiceVersion }}</p>
-        </template>
+        <TeksPersetujuan
+          v-if="mode === 'voice'" id="iv-voice-consent" v-model="voiceAgreed" :text="voiceText"
+          aria-describedby="iv-voice-consent-text" data-testid="voice-consent-check"
+        />
       </fieldset>
       <div class="iv-actions">
         <UiButton :disabled="busy || checking" @click="next">Lanjut ke wawancara</UiButton>
         <UiButton variant="outlined" @click="emit('later')">Tidak sekarang</UiButton>
       </div>
-      <p class="el-muted iv-small">{{ version }}</p>
+    </TeksPersetujuan>
   </section>
 </template>
 

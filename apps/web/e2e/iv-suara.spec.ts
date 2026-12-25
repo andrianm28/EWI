@@ -1,27 +1,29 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test'
+import type { ConsentText } from '../src/api/consent-texts'
 import { loginSebagai } from './support/sesi'
 import { mockApi, permintaanBelumDimock, responsData as data, cocok, type Penangan } from './support/api'
 import { sesiWawancara } from './support/wawancara'
+import { teksPersetujuan, tolakPersetujuan } from './support/teks-persetujuan'
 
 // B19 wawancara suara di layar `iv`: pilihan Suara di Persetujuan, panel suara dengan caption dan giliran, Ubah,
 // Ketik saja, dan pindah otomatis ke teks saat sambungan suara gagal. API di-mock; WebSocket di-mock page.routeWebSocket.
 // Spek: docs/designs/b19-wawancara-suara.md bagian 2, 7, 10, 11. Alur sungguhan: apps/api/tests/integration/b19-suara.test.js.
 
 const FLAGS = { 'tna.interview_summary': true, 'voice.realtime': true }
-const VOICE_VERSION = 'tna-voice-consent-id-v0.3'
 
-/** Mikrofon palsu (osilator) atau izin ditolak, dipasang sebelum halaman dimuat. */
+/** Mikrofon palsu (osilator) atau izin ditolak, dipasang sebelum halaman dimuat. `mintaMikrofon` menghitung permintaan izinnya. */
 async function mikrofon(page: Page, izin: 'boleh' | 'tolak') {
   // Skrip berupa teks: tsconfig e2e tidak memuat tipe DOM
-  await page.addInitScript(`navigator.mediaDevices.getUserMedia = async () => {
+  await page.addInitScript(`window.mintaMikrofon = 0; navigator.mediaDevices.getUserMedia = async () => {
+    window.mintaMikrofon += 1
     if (${JSON.stringify(izin)} === 'tolak') throw new DOMException('ditolak', 'NotAllowedError')
     const ctx = new AudioContext(); const osc = ctx.createOscillator(); const dest = ctx.createMediaStreamDestination()
     osc.connect(dest); osc.start(); return dest.stream
   }`)
 }
 
-/** Sesi s1 B6 ditambah bidang dan endpoint suara. */
-function penangan() {
+/** Sesi s1 B6 ditambah bidang dan endpoint suara. teksSuara = teks persetujuan suara yang berlaku saat itu (null = tidak ada). */
+function penangan(teksSuara: () => ConsentText | null) {
   const base = sesiWawancara({ pemilik: 'u-karyawan' })
   const terkirim = base.terkirim
   const st = { mode: 'text', turns: [] as Record<string, unknown>[], status: 'scheduled' }
@@ -29,14 +31,16 @@ function penangan() {
     if (cocok(req, 'GET /tna/sessions/s1')) {
       const r = await base.penangan(req)
       const d = (r!.json as { data: Record<string, unknown> }).data
-      return data({ ...d, status: st.status, step: st.status === 'scheduled' ? 'consent' : 'chat', mode: st.mode, turns: st.turns, voiceAvailable: true, hasVoiceConsent: st.mode === 'voice', aiDone: false, voiceConsentVersionRequired: VOICE_VERSION })
+      return data({ ...d, status: st.status, step: st.status === 'scheduled' ? 'consent' : 'chat', mode: st.mode, turns: st.turns, voiceAvailable: true, hasVoiceConsent: st.mode === 'voice', aiDone: false, voiceConsentText: teksSuara() })
     }
     if (cocok(req, 'POST /tna/sessions/s1/consent')) {
-      terkirim.push({ path: 'consent', body: req.body })
-      const b = req.body as { mode?: string }
-      st.status = 'in_progress'; st.mode = b.mode === 'voice' ? 'voice' : 'text'
-      if (st.mode === 'voice') return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.1', mode: 'voice', question: null })
-      return base.penangan(req)
+      const b = req.body as { mode?: string; consentVersion?: string; voiceConsentVersion?: string }
+      if (b.mode !== 'voice') { st.status = 'in_progress'; st.mode = 'text'; return base.penangan(req) }
+      terkirim.push({ path: 'consent', body: b })
+      const ditolak = tolakPersetujuan(teksPersetujuan('tna'), b.consentVersion) ?? tolakPersetujuan(teksSuara(), b.voiceConsentVersion, 'Teks persetujuan suara')
+      if (ditolak) return ditolak
+      st.status = 'in_progress'; st.mode = 'voice'
+      return data({ status: 'in_progress', consentVersion: b.consentVersion, mode: 'voice', question: null })
     }
     if (cocok(req, 'POST /tna/sessions/s1/voice/ticket')) {
       terkirim.push({ path: 'ticket', body: null })
@@ -102,9 +106,9 @@ async function gateway(page: Page, { gagal = false, pesanAuth, disela = false, g
   return { diterima, putus: () => soket?.close({ code: 1011 }) }
 }
 
-async function setup(page: Page, izin: 'boleh' | 'tolak' = 'boleh', opsi: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean } = {}) {
+async function setup(page: Page, izin: 'boleh' | 'tolak' = 'boleh', { teksSuara = () => teksPersetujuan('tna-suara'), ...opsi }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean; teksSuara?: () => ConsentText | null } = {}) {
   await mikrofon(page, izin)
-  const { penangan: p, terkirim } = penangan()
+  const { penangan: p, terkirim } = penangan(teksSuara)
   await mockApi(page, p)
   const gw = await gateway(page, opsi)
   await loginSebagai(page, 'karyawan', { submodules: ['cca', 'dna', 'tna', 'ina'], flags: FLAGS })
@@ -129,9 +133,9 @@ test('Suara: persetujuan suara terkirim, panel menampilkan status, caption, dan 
   await mode.getByRole('radio', { name: 'Suara' }).check()
   // Teks persetujuan suara menyebut penyedia dan wilayah pemrosesan yang sebenarnya, bukan Singapura
   await expect(mode).toContainText('Google Gemini Live di Google Cloud wilayah Mumbai, India, atau, bila wilayah itu sedang tidak tersedia, wilayah Amerika Serikat')
+  await expect(mode).not.toContainText('Singapura')
   // B19b: teks persetujuan terhubung ke kotak centangnya untuk pembaca layar
   await expect(page.getByTestId('voice-consent-check')).toHaveAccessibleDescription(/wilayah Amerika Serikat/)
-  await expect(mode).toContainText('bukan oleh Claude di Singapura')
   await expect(mode).toContainText('ELGOS tidak menyimpan rekaman suara')
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
   await expect(page.getByRole('alert')).toContainText('Centang persetujuan suara')
@@ -140,7 +144,7 @@ test('Suara: persetujuan suara terkirim, panel menampilkan status, caption, dan 
 
   const panel = page.getByTestId('panel-suara')
   await expect(panel.getByRole('status')).toHaveText('Mendengarkan')
-  expect(terkirim.find((t) => t.path === 'consent')!.body).toMatchObject({ mode: 'voice', voiceConsentVersion: VOICE_VERSION })
+  expect(terkirim.find((t) => t.path === 'consent')!.body).toEqual({ consentVersion: 'tna-v1.1', mode: 'voice', voiceConsentVersion: 'tna-suara-v1.1' })
   await expect(page.getByTestId('turn-ai')).toHaveText(/Halo, apa kendala terbesar Anda\?/)
   await expect(page.getByLabel('Jawaban', { exact: true })).toHaveCount(0) // kotak teks diganti panel suara
   expect(gw.diterima[0]).toEqual({ type: 'auth', ticket: 'tiket-uji' })
@@ -161,6 +165,35 @@ test('Suara: persetujuan suara terkirim, panel menampilkan status, caption, dan 
   await expect(page.getByTestId('turn-human')).toContainText('Tools tiket lambat')
   await expect(page.getByTestId('turn-human')).toContainText('diubah')
   expect(terkirim.find((t) => t.path === 'correct')!.body).toEqual({ text: 'Tools tiket lambat' })
+})
+
+test('RV-1.4: teks suara dan lokasinya datang dari jawaban API, dan kode itu yang dikirim', async ({ page }) => {
+  const { terkirim } = await setup(page, 'boleh', { teksSuara: () => teksPersetujuan('tna-suara', 2) })
+  await page.getByRole('radio', { name: 'Suara' }).check()
+  const mode = page.getByRole('group', { name: 'Cara menjawab' })
+  await expect(mode).toContainText('diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India.')
+  await expect(mode).not.toContainText('Amerika Serikat')
+  await expect(mode).toContainText('tna-suara-v1.2')
+  await setujuSuara(page)
+  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  expect(terkirim.find((t) => t.path === 'consent')!.body).toEqual({ consentVersion: 'tna-v1.1', mode: 'voice', voiceConsentVersion: 'tna-suara-v1.2' })
+})
+
+test('RV-1.4: teks suara tidak berlaku lagi saat setuju: pilihan kembali ke Ketik, dan setuju berikutnya tanpa mikrofon', async ({ page }) => {
+  let teksSuara: ConsentText | null = teksPersetujuan('tna-suara')
+  const { terkirim } = await setup(page, 'boleh', { teksSuara: () => teksSuara })
+  await expect(page.getByTestId('mode-jawab')).toBeVisible()
+  teksSuara = null
+  await setujuSuara(page)
+  await expect(page.getByRole('alert')).toContainText('Teks persetujuan suara untuk wawancara ini belum terbit')
+  await expect(page.getByTestId('mode-jawab')).toHaveCount(0)
+  await expect(page.getByTestId('consent-check')).toBeChecked() // teks utamanya tidak berganti
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
+  expect(terkirim.filter((t) => t.path === 'consent').map((t) => t.body)).toEqual([
+    { consentVersion: 'tna-v1.1', mode: 'voice', voiceConsentVersion: 'tna-suara-v1.1' }, { consentVersion: 'tna-v1.1' },
+  ])
+  expect(await page.evaluate('window.mintaMikrofon')).toBe(1)
 })
 
 test('mikrofon ditolak: galat di ringkasan galat dan pilihan kembali ke Ketik', async ({ page }) => {

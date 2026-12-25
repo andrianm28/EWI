@@ -1,8 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
+import type { ConsentText } from '../src/api/consent-texts'
 import { loginSebagai, type Peran } from './support/sesi'
 import { mockApi, permintaanBelumDimock } from './support/api'
 import { sesiWawancara, type OpsiSesiWawancara } from './support/wawancara'
 import { penanganHasilSaya } from './support/hasil-saya'
+import { teksPersetujuan } from './support/teks-persetujuan'
 
 // B6 Wawancara akar masalah: daftar sesi dan alur persetujuan → wawancara → ringkasan → selesai.
 // Spek: docs/designs/b6-wawancara-akar-masalah.md bagian 15. API di-mock.
@@ -49,23 +51,88 @@ test('persetujuan tanpa centang menampilkan ringkasan galat', async ({ page }) =
   await expect(page.getByTestId('consent-check')).toBeFocused()
 })
 
-test('persetujuan menyebut topik sesuai jenis gap: wawancara gap kompetensi tidak menyebut KPI (uji ulang UAT)', async ({ page }) => {
-  await setup(page)
+test('RV-1.4: teks persetujuan, lokasi AI, dan kodenya datang dari jawaban API, dan kode itu yang dikirim', async ({ page }) => {
+  const sent = await setup(page, { teks: () => teksPersetujuan('tna', 2) })
   await page.goto('/iv/s1')
   const persetujuan = page.getByTestId('consent')
-  await expect(persetujuan).toContainText('memahami kendala Anda pada kompetensi "Analisis insiden" dan dukungan apa yang Anda butuhkan')
-  await expect(persetujuan).toContainText('Asisten AI akan membahas kompetensi "Analisis insiden" dan pekerjaan Anda yang terkait.')
-  await expect(persetujuan).not.toContainText('KPI')
+  await expect(persetujuan).toContainText('Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Jakarta, Indonesia.')
+  await expect(persetujuan).not.toContainText('Singapura')
+  await expect(persetujuan).toContainText('tna-v1.2')
+  await page.getByRole('checkbox', { name: 'Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.' }).check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
+  expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-v1.2' })
 })
 
-test('persetujuan wawancara ukur dampak menyebut wawancara ulang setelah tindakan perbaikan (INA 11.2)', async ({ page }) => {
-  await setup(page, { ukurDampak: true })
+// Isi versi 2 sengaja berbeda dari teks awal: legal mengganti seluruh teks tanpa ubah kode (RV-2.3)
+const VERSI_DUA: ConsentText = {
+  code: 'tna-v2.1', kind: 'tna', statement: 'Saya setuju dengan versi dua.', textHash: 'hash-uji',
+  blocks: [
+    { type: 'heading', text: 'Judul versi dua' },
+    { type: 'paragraph', text: 'Kalimat **tebal** dan <em>tanda</em> biasa.' },
+    { type: 'subheading', text: 'Bagian baru' },
+    { type: 'list', items: ['Butir satu', 'Butir **dua**'] },
+    { type: 'ai_location', text: 'Kalimat lokasi versi dua.' },
+  ],
+}
+
+test('RV-1.4: teks berganti saat dibaca: setuju ditolak, teks dan kode baru tampil, centang terhapus, lalu kode baru yang terkirim', async ({ page }) => {
+  let teks = teksPersetujuan('tna')
+  const sent = await setup(page, { teks: () => teks })
   await page.goto('/iv/s1')
+  await page.getByTestId('consent-check').check()
+  teks = VERSI_DUA
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('Teks persetujuan sudah berubah. Baca dan setujui versi tna-v2.1.')
+  await expect(page.getByRole('alert')).toBeFocused()
   const persetujuan = page.getByTestId('consent')
-  await expect(persetujuan).toContainText('menilai apakah tindakan perbaikan untuk kompetensi "Analisis insiden" sudah membantu pekerjaan Anda dan dukungan apa yang Anda butuhkan')
-  await expect(persetujuan).toContainText('Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada kompetensi "Analisis insiden" sejak itu.')
-  await expect(persetujuan).not.toContainText('(ukur dampak)"')
+  await expect(persetujuan.getByRole('heading', { level: 2, name: 'Judul versi dua' })).toBeVisible()
+  await expect(persetujuan.getByRole('heading', { level: 3, name: 'Bagian baru' })).toBeVisible()
+  await expect(persetujuan.getByText('Kalimat tebal dan <em>tanda</em> biasa.')).toBeVisible()
+  await expect(persetujuan.locator('strong')).toHaveText(['tebal', 'dua'])
+  await expect(persetujuan.getByRole('listitem')).toHaveText(['Butir satu', 'Butir dua'])
+  await expect(persetujuan).toContainText('Kalimat lokasi versi dua.')
+  await expect(persetujuan).toContainText('tna-v2.1')
+  await expect(persetujuan).not.toContainText('Persetujuan sebelum mulai')
+
+  const centang = page.getByRole('checkbox', { name: 'Saya setuju dengan versi dua.' })
+  await expect(centang).not.toBeChecked()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Centang persetujuan untuk melanjutkan' })).toBeFocused()
+  expect(sent.map((x) => x.body)).toEqual([{ consentVersion: 'tna-v1.1' }])
+  await centang.check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
+  expect(sent.map((x) => x.body)).toEqual([{ consentVersion: 'tna-v1.1' }, { consentVersion: 'tna-v2.1' }])
 })
+
+test('RV-1.4: teks persetujuan belum terbit: ada pesan, tanpa kotak centang dan tombol mulai', async ({ page }) => {
+  await setup(page, { teks: () => null })
+  await page.goto('/iv/s1')
+  await expect(page.getByTestId('consent')).toContainText('Teks persetujuan untuk wawancara ini belum terbit. Hubungi HR.')
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Lanjut ke wawancara' })).toHaveCount(0)
+})
+
+// RV-1.4: topik sesi ditulis aplikasi di atas teks katalog. Target dan realisasi hanya disebut bila AI menerimanya
+const KPI = { focusKind: 'okr', focusLabel: 'Waktu respons', focusMetricType: 'kpi' }
+const TANPA_TOPIK = { focusKind: null, focusLabel: null }
+const MELESET = { triggerRecordIds: ['rek-1'] }
+for (const [gap, sesi, kalimat] of [
+  ['kompetensi', {}, 'Asisten AI akan membahas kompetensi "Analisis insiden" dan pekerjaan Anda yang terkait.'],
+  ['target kerja', { detail: { ...KPI, ...MELESET } }, 'Asisten AI akan membahas target kerja KPI "Waktu respons" beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.'],
+  ['target kerja, tanpa target yang meleset', { detail: KPI }, 'Asisten AI akan membahas target kerja KPI "Waktu respons" dan pekerjaan Anda yang terkait.'],
+  ['undangan tanpa topik', { detail: { ...TANPA_TOPIK, ...MELESET } }, 'Asisten AI akan menyebut KPI Anda yang belum tercapai beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.'],
+  ['undangan tanpa topik, tanpa target yang meleset', { detail: TANPA_TOPIK }, 'Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda.'],
+  ['ukur dampak (INA 11.2)', { ukurDampak: true }, 'Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada kompetensi "Analisis insiden" sejak itu.'],
+] as [string, Opts, string][]) {
+  test(`persetujuan menyebut topik sesuai jenis gap: ${gap}`, async ({ page }) => {
+    await setup(page, sesi)
+    await page.goto('/iv/s1')
+    await expect(page.getByTestId('consent').getByRole('paragraph').first()).toHaveText(kalimat)
+  })
+}
 
 test('AI selesai bertanya lebih cepat: kotak jawaban hilang dan pesan langkah berikutnya diumumkan (T10 UAT 11 Des)', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON })
@@ -87,7 +154,7 @@ test('alur lengkap: persetujuan, jawaban, ringkasan, kirim ke HR', async ({ page
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
   await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
   await expect(page.getByText('Pertanyaan 1 dari 5')).toBeVisible()
-  expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-consent-id-v1.1' })
+  expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-v1.1' })
   await page.getByLabel('Jawaban').fill('Saya belum pernah dilatih eskalasi.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()

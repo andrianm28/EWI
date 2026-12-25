@@ -10,7 +10,6 @@ import { useSessionStore } from '@/stores/session'
 import PercakapanWawancara from './PercakapanWawancara.vue'
 import PersetujuanTna from './PersetujuanTna.vue'
 import PanelSuara from './PanelSuara.vue'
-import { TNA_CONSENT_VERSION } from '@/content/consent'
 import { CLASSIFICATION_LABEL } from '../b5-tna/labels'
 import { AI_PRODUCT_LABEL } from '@/api/ai'
 import { iv, stepOf, type AgreePayload, type Mode, type SessionView, type Step, type Summary, type Turn } from './api'
@@ -85,10 +84,10 @@ const steps = computed(() => [
 ])
 const STEP_KEY: Record<Step, string> = { expired: 'undangan', consent: 'persetujuan', chat: 'wawancara', summary: 'ringkasan', done: 'selesai', closed: 'selesai' }
 
-const consent = (p: AgreePayload = { mode: 'text' }) => run(async () => {
+const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
   let r
-  try { r = (await iv.consent(id.value, s.value?.consentVersionRequired || TNA_CONSENT_VERSION, voice)).data } catch (e) { p.stream?.getTracks().forEach((t) => t.stop()); throw e }
+  try { r = (await iv.consent(id.value, p.consentVersion, voice)).data } catch (e) { p.stream?.getTracks().forEach((t) => t.stop()); throw e }
   if (!s.value) return
   // Mode teks: pertanyaan pertama datang di respons persetujuan. Mode suara: AI menyapa lewat panel suara.
   voiceStream.value = voice ? p.stream ?? null : null
@@ -215,8 +214,8 @@ const audit = computed(() => {
         </template>
 
         <PersetujuanTna
-          v-else-if="step === 'consent'" :version="s.consentVersionRequired || TNA_CONSENT_VERSION" :busy="busy"
-          :voice-available="s.voiceAvailable" :voice-version="s.voiceConsentVersionRequired" :topik="s" @agree="consent" @later="router.push({ name: 'iv' })"
+          v-else-if="step === 'consent'" :text="s.consentText" :voice-text="s.voiceConsentText" :busy="busy" :topik="s"
+          @agree="consent" @later="router.push({ name: 'iv' })"
         />
 
         <template v-else-if="step === 'chat'">
