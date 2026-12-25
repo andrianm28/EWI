@@ -16,11 +16,12 @@ const badRequest = (msg) => new HttpError(400, 'BAD_REQUEST', msg);
 const tooManyRequests = (msg = 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.') => new HttpError(429, 'RATE_LIMITED', msg);
 const conflict = (msg = 'Data bentrok dengan yang sudah ada') => new HttpError(409, 'CONFLICT', msg);
 
-// RV-1.12: request-id per permintaan. Nilai dari proxy dipakai bila formatnya aman (tidak bisa menyisipkan baris log).
+// RV-1.12: request-id per permintaan. Nilai dari proxy hanya dipakai bila proxy dipercaya (TRUST_PROXY) dan formatnya
+// aman (tidak bisa menyisipkan baris log); selain itu dibuat baru, jadi klien tidak bisa memilih id-nya sendiri.
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
-function requestId() {
+function requestId({ trustIncoming = false } = {}) {
   return (req, res, next) => {
-    const incoming = req.get('X-Request-Id');
+    const incoming = trustIncoming ? req.get('X-Request-Id') : null;
     req.id = incoming && SAFE_REQUEST_ID.test(incoming) ? incoming : crypto.randomUUID();
     res.set('X-Request-Id', req.id);
     next();
@@ -28,6 +29,7 @@ function requestId() {
 }
 
 // Pola rute tanpa query dan tanpa id (UUID atau angka), supaya log tidak memuat pengenal orang atau sesi.
+// Batas: segmen lain yang mirip id (token, kode) tidak diganti; rute AI saat ini hanya memakai UUID.
 const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 const routePattern = (url) => String(url || '').split('?')[0].split('/').map((s) => (ID_SEGMENT.test(s) ? ':id' : s)).join('/');
 

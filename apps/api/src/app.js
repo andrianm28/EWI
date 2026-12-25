@@ -128,7 +128,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
 
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
   // RV-1.12: request-id paling awal, supaya setiap respons (termasuk webhook dan login) membawa X-Request-Id
-  app.use(requestId());
+  app.use(requestId({ trustIncoming: Boolean(config.trustProxy) }));
   app.use(helmet());
   app.use(cors({ origin: config.corsOrigin.length ? config.corsOrigin : false, exposedHeaders: ['X-Request-Id'] }));
   // Webhook EliteMentor butuh raw body untuk verifikasi HMAC, jadi dipasang sebelum express.json().

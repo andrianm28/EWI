@@ -6,6 +6,8 @@ const request = require('supertest');
 const { createErrorHandler, requestId } = require('../../src/core/errors');
 const { AiError, AI_ERRORS } = require('../../src/ai/errors');
 const { callAiOr502 } = require('../../src/modules/interviews/ai-calls');
+const { createAnalysisRunner } = require('../../src/modules/interviews/analysis');
+const { makeApp } = require('../helpers');
 
 const JAWABAN = 'Saya belum paham SLA di kontrak klien PT Contoh';
 const MODEL = 'global.anthropic.claude-uji';
@@ -14,7 +16,7 @@ function appThrowing(makeErr) {
   const lines = [];
   const logger = { error: (...a) => lines.push(a.join(' ')) };
   const app = express();
-  app.use(requestId());
+  app.use(requestId({ trustIncoming: true }));
   app.use(express.json());
   const tna = express.Router();
   tna.post('/sessions/:id/turns', (req, _res, next) => next(makeErr(req)));
@@ -95,5 +97,50 @@ describe('RV-1.12 galat AI di rute', () => {
     const e = new AiError('AI_UNAVAILABLE', 'uji');
     expect([e.status, e.message, e.isAiError]).toEqual([503, 'uji', true]);
     expect(AI_ERRORS.credentials().hint).toMatch(/AWS_ACCESS_KEY_ID/);
+  });
+
+  it('tanpa proxy tepercaya, X-Request-Id dari klien diabaikan', async () => {
+    const app = express();
+    app.use(requestId());
+    app.get('/x', (req, res) => res.json({ id: req.id }));
+    const res = await request(app).get('/x').set('X-Request-Id', 'pilihan-klien-123');
+    expect(res.headers['x-request-id']).not.toBe('pilihan-klien-123');
+    expect(res.body.id).toBe(res.headers['x-request-id']);
+  });
+});
+
+describe('RV-1.12 pemasangan di createApp', () => {
+  it('setiap respons membawa X-Request-Id dan web lintas origin boleh membacanya', async () => {
+    const app = makeApp({}, { CORS_ORIGIN: 'https://web.contoh' });
+    const res = await request(app).get('/api/tidak-ada').set('Origin', 'https://web.contoh');
+    expect(res.status).toBe(401); // galat sebelum rute pun membawa id
+    expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(res.headers['access-control-expose-headers']).toMatch(/X-Request-Id/i);
+  });
+});
+
+describe('RV-1.12 job analisis', () => {
+  it('galat AI di job menulis satu baris ai_failure dengan jobId, tanpa transkrip', async () => {
+    const TRANSKRIP = 'Saya kesulitan memahami SLA klien';
+    const job = { id: 'job-1', tenantId: 't-1', sessionId: 's-1', attempts: 1 };
+    const fail = jest.fn();
+    const stores = {
+      analysis: { claim: async () => job, fail },
+      interviews: {
+        get: async () => ({ id: 's-1', submodule: 'tna', intervieweeId: 'u-1', triggerRecordIds: [] }),
+        turns: async () => [{ speaker: 'human', text: TRANSKRIP }],
+        summaryForAnalysis: async () => null,
+      },
+      people: { get: async () => null },
+      tna: { performanceByIds: async () => [] },
+    };
+    const ai = { async analyzeTna() { throw Object.assign(AI_ERRORS.unavailable(), { cause: Object.assign(new Error(TRANSKRIP), { name: 'ValidationException' }) }); } };
+    const lines = [];
+    const runner = createAnalysisRunner({ stores, ai, logger: { error: (l) => lines.push(l) } });
+    await expect(runner.processJob('t-1', 'job-1')).resolves.toMatchObject({ failed: true, code: 'AI_UNAVAILABLE' });
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ event: 'ai_failure', jobId: 'job-1', attempt: 1, code: 'AI_UNAVAILABLE', cause: 'ValidationException' });
+    expect(lines[0]).not.toContain(TRANSKRIP);
+    expect(fail).toHaveBeenCalled();
   });
 });

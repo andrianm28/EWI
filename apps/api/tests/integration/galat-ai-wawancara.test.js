@@ -82,16 +82,26 @@ run('RV-1.12 galat AI di wawancara (Postgres)', () => {
     const sid = await openSession();
     await stores.interviews.addTurn(tenant.id, sid, 'human', JAWABAN);
     await stores.interviews.update(tenant.id, sid, { status: 'completed', completedAt: new Date() });
-    const job = await stores.analysis.enqueue(tenant.id, { sessionId: sid, submodule: 'tna' });
-    // Proses mati di percobaan ketiga: status tertinggal running, lease sudah habis.
-    await db.query(`UPDATE lna_analysis_jobs SET status = 'running', attempts = 3, locked_until = now() - interval '1 minute' WHERE id = :id`, { replacements: { id: job.id } });
-
+    // Proses mati di percobaan ketiga: status tertinggal running, lease sudah habis. Dibuat langsung `running`
+    // supaya penyapu dari berkas test lain tidak sempat mengklaimnya sebagai job antre.
+    const staged = async (sessionId, attempts, lease) => (await db.query(
+      `INSERT INTO lna_analysis_jobs (tenant_id, session_id, submodule, status, attempts, locked_until)
+       VALUES (:t, :s, 'tna', 'running', :attempts, now() + CAST(:lease AS interval)) RETURNING id`,
+      { replacements: { t: tenant.id, s: sessionId, attempts, lease }, type: 'SELECT' }))[0];
+    await staged(sid, 3, '-1 minute');
+    // Pembanding yang tidak boleh disentuh: masih punya sisa percobaan, atau percobaan terakhir yang masih berjalan.
+    const sisa = await openSession();
+    const jalan = await openSession();
+    await staged(sisa, 1, '-1 minute');
+    await staged(jalan, 3, '10 minutes');
     const { createAnalysisRunner } = require('../../src/modules/interviews/analysis');
     const runner = createAnalysisRunner({ stores, ai: createStubProvider(), logger });
     await runner.sweep();
     const after = await stores.analysis.forSession(tenant.id, sid);
     expect([after.status, after.lastError]).toEqual(['failed', 'INTERRUPTED']);
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('INTERRUPTED'));
+    expect((await stores.analysis.forSession(tenant.id, jalan)).status).toBe('running');
+    expect((await stores.analysis.forSession(tenant.id, sisa)).lastError).not.toBe('INTERRUPTED');
 
     const retry = await request(app).post(`/api/tna/sessions/${sid}/analysis/retry`).set(as('hr'));
     expect(retry.status).toBeLessThan(300);
