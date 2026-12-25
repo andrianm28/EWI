@@ -130,7 +130,8 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
     if (stores.analysis.recoverInterrupted) {
       try {
         for (const j of await stores.analysis.recoverInterrupted({ maxAttempts })) {
-          logger.error(`Analisis wawancara terputus di percobaan terakhir (job ${j.id}): INTERRUPTED, tunggu analisis ulang oleh HR`);
+          // JSON dengan event sendiri supaya alarm (RV-2.12) dan runbook analisis ulang (RV-2.5) bisa mencarinya
+          logger.error(JSON.stringify({ level: 'error', event: 'analysis_interrupted', time: new Date().toISOString(), jobId: j.id, code: 'INTERRUPTED' }));
         }
       } catch (e) {
         logger.error(`Pemulihan job analisis terputus gagal: ${e.code || e.name}`);

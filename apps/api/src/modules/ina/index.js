@@ -5,7 +5,7 @@
 const express = require('express');
 const { ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
-const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
+const { badRequest, notFound, forbidden, HttpError, logAiFailure } = require('../../core/errors');
 const { LEVELS, inaAccess, requireLevel } = require('./access');
 const {
   CATEGORIES, STATUSES, canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId,
@@ -485,7 +485,9 @@ module.exports = {
       if (action.approvalStatus !== 'pending') throw conflict('ALREADY_APPROVED', 'Tindakan ini sudah disetujui');
       if (action.status === 'rejected') throw conflict('REJECTED', 'Tindakan ini sudah ditolak. Buka lagi dulu bila ingin meminta saran.');
       const competencyName = action.competencyId ? await db.competencyName(req.tenantId, action.competencyId) : null;
-      const sug = await suggester.suggest({ title: action.title, competencyName });
+      const { aiError, ...sug } = await suggester.suggest({ title: action.title, competencyName });
+      // RV-1.12: saran aturan tetap dipakai, tetapi kegagalan AI meninggalkan satu baris ai_failure
+      if (aiError) logAiFailure(console, req, aiError.isAiError ? aiError : { code: 'AI_UNEXPECTED', status: 200, cause: aiError });
       await recordUsage(req, sug.usage);
       // isian yang sudah HR ubah dari saran sebelumnya tidak ditimpa (spek 8, triase code review)
       const overwrite = {

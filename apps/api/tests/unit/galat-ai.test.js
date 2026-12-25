@@ -117,6 +117,11 @@ describe('RV-1.12 pemasangan di createApp', () => {
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(res.headers['access-control-expose-headers']).toMatch(/X-Request-Id/i);
   });
+
+  it('tanpa TRUST_PROXY, createApp tidak memakai X-Request-Id dari klien', async () => {
+    const res = await request(makeApp({})).get('/api/tidak-ada').set('X-Request-Id', 'pilihan-klien-123');
+    expect(res.headers['x-request-id']).not.toBe('pilihan-klien-123');
+  });
 });
 
 describe('RV-1.12 job analisis', () => {

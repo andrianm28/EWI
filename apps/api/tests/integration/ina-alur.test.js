@@ -2,6 +2,7 @@
 // -> atasan Mulai kerjakan / Tandai selesai dengan catatan + tautan bukti -> HR melihat penyelesaian.
 // Spek: docs/designs/pk-u5-alur-improvement-needs.md bagian 11.
 const request = require('supertest');
+const { AI_ERRORS } = require('../../src/ai/errors');
 const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
@@ -17,11 +18,13 @@ run('PK-U5 alur Improvement Needs (Postgres)', () => {
   let db; let app; let tokens; let stores; let A; let B; let mailer; let projectA;
   const tok = {}; const id = {}; const f = {};
   const aiCalls = [];
+  let failNext = null; // RV-1.12: galat yang dilempar penyedia pada panggilan berikutnya
   // penyedia AI palsu: hanya suggestImprovement; penyedia lain tidak dipanggil di test ini
   const ai = {
     name: 'uji',
     async suggestImprovement(args) {
       aiCalls.push(args);
+      if (failNext) { const e = failNext; failNext = null; throw e; }
       return { category: 'budaya', subLabel: null, action: 'Adakan sesi kesepakatan cara kerja tim.', reason: 'Masalah kerja sama tim.', usage: [{ operation: 'suggest_improvement', provider: 'uji', model: 'm', inputTokens: 10, outputTokens: 5, latencyMs: 1 }] };
     },
   };
@@ -123,6 +126,22 @@ run('PK-U5 alur Improvement Needs (Postgres)', () => {
     expect((await get('/access/me', 'spv')).body.data).toMatchObject({ level: 'owner', assignedActions: 0 });
     // verifikasi AI hanya untuk tindakan yang sudah disetujui
     expect((await post(`/actions/${id.aBudaya}/verifications`, {})).status).toBe(409);
+  });
+
+  it('RV-1.12: AI gagal saat menyarankan -> saran aturan, satu baris ai_failure tanpa judul tindakan', async () => {
+    failNext = AI_ERRORS.accessDenied('model-uji-ina', 'ap-southeast-1');
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await post(`/actions/${id.aBudaya}/suggestion`, {});
+      expect(res.status).toBe(200);
+      expect(res.body.data.suggestion).toMatchObject({ source: 'aturan' });
+      const lines = spy.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('ai_failure'));
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0])).toMatchObject({ code: 'AI_ACCESS_DENIED', route: '/api/ina/actions/:id/suggestion', requestId: res.headers['x-request-id'] });
+      expect(lines[0]).not.toContain('Kerja sama antar shift');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('saran AI saat HR membuka baris pending; menimpa kategori dan tindakan', async () => {
