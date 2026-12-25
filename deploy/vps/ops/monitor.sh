@@ -25,7 +25,7 @@ check_disk() {
 check_disk /
 check_disk /var/lib/docker
 
-if ! docker ps --format '{{.Names}}' | grep -q '^elgos-proxy-caddy-1$'; then
+if ! grep -q '^elgos-proxy-caddy-1$' <<<"$(docker ps --format '{{.Names}}')"; then
   alert kritis caddy "Container Caddy (reverse proxy TLS) tidak berjalan"; problems=1
 fi
 

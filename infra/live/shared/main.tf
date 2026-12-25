@@ -11,7 +11,8 @@
 terraform {
   required_version = ">= 1.10"
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+    aws     = { source = "hashicorp/aws", version = "~> 6.0" }
+    archive = { source = "hashicorp/archive", version = "~> 2.7" }
   }
   backend "s3" {
     key          = "shared/terraform.tfstate"
@@ -121,18 +122,18 @@ resource "aws_s3_bucket_ownership_controls" "backup" {
   rule { object_ownership = "BucketOwnerEnforced" }
 }
 
-# Retensi (masukan PK-17): per jam 7 hari, malam dan manual 30 hari. Versi lama (tertimpa/terhapus)
-# dibuang 7 hari kemudian.
+# Retensi (masukan PK-17): per jam 7 hari, malam dan manual 30 hari, mingguan 12 minggu (84 hari,
+# rancangan DR 25 Des). Versi lama (tertimpa/terhapus) dibuang 7 hari kemudian.
 resource "aws_s3_bucket_lifecycle_configuration" "backup" {
   bucket     = aws_s3_bucket.backup.id
   depends_on = [aws_s3_bucket_versioning.backup]
   dynamic "rule" {
-    for_each = { for p in setproduct(["prod", "staging"], ["hourly", "nightly", "manual"]) : "${p[0]}-${p[1]}" => p }
+    for_each = { for p in setproduct(["prod", "staging"], ["hourly", "nightly", "weekly", "manual"]) : "${p[0]}-${p[1]}" => p }
     content {
       id     = rule.key
       status = "Enabled"
       filter { prefix = "${rule.value[0]}/${rule.value[1]}/" }
-      expiration { days = rule.value[1] == "hourly" ? 7 : 30 }
+      expiration { days = lookup({ hourly = 7, weekly = 84 }, rule.value[1], 30) }
       noncurrent_version_expiration { noncurrent_days = 7 }
       abort_incomplete_multipart_upload { days_after_initiation = 1 }
     }

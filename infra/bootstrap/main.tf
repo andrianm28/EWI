@@ -209,6 +209,34 @@ resource "aws_iam_role_policy" "tf_apply" {
         Resource = ["${local.arn_prefix}:sns:*:${local.account}:elgos-*"]
       },
       {
+        # DR staging (infra/live/shared/dr.tf): role layanan elgos-* untuk replikasi S3, Lambda kesegaran
+        # backup dan Image Builder. PassRole hanya ke layanan tersebut.
+        Sid      = "DrIamRole"
+        Effect   = "Allow"
+        Action   = ["iam:CreateRole", "iam:DeleteRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:TagInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"]
+        Resource = ["${local.arn_prefix}:iam::${local.account}:role/elgos-*", "${local.arn_prefix}:iam::${local.account}:instance-profile/elgos-*"]
+      },
+      {
+        Sid       = "DrPassRole"
+        Effect    = "Allow"
+        Action    = ["iam:PassRole"]
+        Resource  = "${local.arn_prefix}:iam::${local.account}:role/elgos-*"
+        Condition = { StringEquals = { "iam:PassedToService" = ["s3.amazonaws.com", "lambda.amazonaws.com", "imagebuilder.amazonaws.com", "ec2.amazonaws.com"] } }
+      },
+      {
+        Sid       = "DrServiceLinkedRole"
+        Effect    = "Allow"
+        Action    = ["iam:CreateServiceLinkedRole"]
+        Resource  = "*"
+        Condition = { StringLike = { "iam:AWSServiceName" = ["imagebuilder.amazonaws.com"] } }
+      },
+      {
+        Sid      = "DrLayananElgos"
+        Effect   = "Allow"
+        Action   = ["lambda:*", "events:*", "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:TagLogGroup", "logs:DescribeLogGroups", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "ecr:*", "imagebuilder:*", "ssm:GetParameter", "ec2:Describe*"]
+        Resource = "*"
+      },
+      {
         Sid      = "PemantauanEmailAnggaran"
         Effect   = "Allow"
         Action   = ["ses:CreateEmailIdentity", "ses:DeleteEmailIdentity", "ses:TagResource", "ses:PutEmailIdentityDkimAttributes", "route53:CreateHealthCheck", "route53:UpdateHealthCheck", "route53:DeleteHealthCheck", "route53:ChangeTagsForResource", "cloudwatch:PutMetricAlarm", "cloudwatch:DeleteAlarms", "cloudwatch:TagResource", "budgets:ModifyBudget", "budgets:CreateBudgetAction", "budgets:TagResource"]

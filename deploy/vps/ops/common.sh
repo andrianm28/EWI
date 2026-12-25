@@ -41,3 +41,13 @@ env_compose() {
   ELGOS_API_IMAGE="${ELGOS_API_IMAGE:-none}" ELGOS_WEB_IMAGE="${ELGOS_WEB_IMAGE:-none}" \
     docker compose -f "$dir/docker-compose.yml" --env-file "$dir/.env" "${@:2}"
 }
+
+# Periksa dump -Fc terbaca dan memuat tabel skema ewi. Daftar isi dibaca sampai habis dulu, baru
+# dicari: pola `pg_restore --list | grep -q` gagal acak di bawah pipefail karena grep -q menutup
+# pipa lebih awal (SIGPIPE), sehingga dump yang sah dianggap rusak (OPS-1, P0-8).
+dump_valid() {   # dump_valid <env> <berkas.dump>
+  local list
+  [ -s "$2" ] || return 1
+  list="$(env_compose "$1" exec -T db pg_restore --list < "$2")" || return 1
+  grep -q 'TABLE ewi ' <<<"$list"
+}

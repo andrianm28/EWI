@@ -40,6 +40,10 @@ export ELGOS_ENV="$ENV" ELGOS_ENV_FILE="$DIR/.env" ELGOS_DB_ENV_FILE="$DIR/db.en
 # dipakai sampai ops/pasang-kunci-gcp.sh memasang kunci suara.
 [ -d "$ELGOS_SECRETS_DIR" ] || install -d -m 750 "$ELGOS_SECRETS_DIR"
 [ -e "$ELGOS_SECRETS_DIR/gcp-voice.json" ] || install -m 400 /dev/null "$ELGOS_SECRETS_DIR/gcp-voice.json"
+# Folder berkas bukti unggahan milik user node (uid 1000) di container API. User deploy bukan root,
+# jadi dibuat lewat container sekali pakai (host baru/DR yang belum menjalankan setup-etavm2.sh).
+[ -d "$DIR/uploads" ] || docker run --rm --network none -v "$DIR:/w" pgvector/pgvector:pg16 \
+  install -d -o 1000 -g 1000 -m 700 /w/uploads
 
 log() { printf '[%s] [%s] %s\n' "$(date -u +%FT%TZ)" "$ENV" "$*" | tee -a "$DIR/deploy.log" >&2; }
 dc() { docker compose -f "$COMPOSE_FILE" --env-file "$ELGOS_ENV_FILE" "$@"; }
@@ -108,7 +112,11 @@ ready() {
 
 # Backup yang tidak bisa dibaca pg_restore tidak boleh dipakai untuk menghapus skema (N-5).
 verify_backup() {
-  [ -s "$1" ] && dc exec -T db pg_restore --list < "$1" | grep -q 'TABLE ewi '
+  local list
+  [ -s "$1" ] || return 1
+  # Baca daftar isi sampai habis dulu: `| grep -q` di bawah pipefail gagal acak (SIGPIPE, OPS-1).
+  list="$(dc exec -T db pg_restore --list < "$1")" || return 1
+  grep -q 'TABLE ewi ' <<<"$list"
 }
 
 # Buat/perbarui role pemilik + aplikasi, pindahkan kepemilikan objek ewi ke pemilik, pasang hak.
@@ -254,6 +262,9 @@ install -m 644 "$REPO_ROOT/deploy/vps/ops/app-role.sql" "$DIR/ops/"
 printf 'ELGOS_API_IMAGE=%s\nELGOS_WEB_IMAGE=%s\nELGOS_SHA=%s\n' "$NEW_API" "$NEW_WEB" "$TAG" > "$DIR/current.env"
 docker image prune -f --filter "until=336h" >/dev/null || true
 log "Deploy $TAG selesai"
+# Salinan image untuk pemulihan (DR): dorong ke ECR bila ECR_REGISTRY diisi di /etc/elgos/ops.env.
+# Gagal dorong tidak membatalkan deploy, hanya memberi peringatan.
+"$REPO_ROOT/deploy/vps/ops/push-ecr.sh" "$NEW_API" "$NEW_WEB" "$TAG" || log "Peringatan: dorong image ke ECR gagal"
 if [ "${PUBLIC_FAIL:-0}" = 1 ]; then
   echo "::error::Deploy $TAG terpasang dan siap lokal, tetapi $PUBLIC_URL tidak terjangkau (Caddy/DNS)."
   exit 1

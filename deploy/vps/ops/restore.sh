@@ -63,11 +63,13 @@ case "$MODE" in
     if [ "$ENV" = prod ] && [ "${KONFIRMASI:-}" != prod ]; then
       echo "Pemulihan prod menimpa data produksi. Ulangi dengan KONFIRMASI=prod bila yakin."; exit 1
     fi
+    # Unduh SEBELUM common.sh dimuat: ops.env berisi kunci user ops (hanya PutObject) yang akan
+    # menimpa kredensial baca elgos-restore dari pemanggil (OPS-4).
+    FILE="$(fetch "$SRC")"
     # shellcheck source=deploy/vps/ops/common.sh
     . "$HERE/common.sh"
     DIR="/srv/elgos-$ENV"
-    FILE="$(fetch "$SRC")"
-    env_compose "$ENV" exec -T db pg_restore --list < "$FILE" | grep -q 'TABLE ewi ' || { echo "Backup tidak terbaca" >&2; exit 1; }
+    dump_valid "$ENV" "$FILE" || { echo "Backup tidak terbaca" >&2; exit 1; }
     SAFETY="$DIR/backups/elgos-$ENV-$(date -u +%Y%m%dT%H%M%SZ)-sebelum-pemulihan.dump"
     (umask 077 && env_compose "$ENV" exec -T db pg_dump -U elgos -d elgos -n ewi -Fc > "$SAFETY")
     echo "Backup pengaman: $SAFETY"

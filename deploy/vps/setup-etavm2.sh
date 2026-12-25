@@ -101,6 +101,8 @@ write_secret_file() {   # write_secret_file <path> < isi
 for ENV in staging prod; do
   DIR="/srv/elgos-$ENV"
   sudo install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 750 "$DIR" "$DIR/backups"
+  # Berkas bukti unggahan: ditulis user node (uid 1000) di container API, dibackup backup.sh.
+  sudo install -d -o 1000 -g 1000 -m 700 "$DIR/uploads"
   if ! sudo test -f "$DIR/db.env"; then
     sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" \
         -e "s|^DB_MIGRATION_PASSWORD=.*|DB_MIGRATION_PASSWORD=$(openssl rand -hex 24)|" \
@@ -181,6 +183,7 @@ timer() {   # timer <nama-instance> <OnCalendar>
 timer prod-hourly  "Mon..Fri *-*-* 01..11:05:00 UTC"   # 08.05-18.05 WIB (PD-20 opsi A)
 timer prod-nightly "*-*-* 19:15:00 UTC"                # 02.15 WIB
 timer staging-nightly "*-*-* 19:45:00 UTC"             # 02.45 WIB
+timer staging-weekly "Sat *-*-* 20:15:00 UTC"          # Minggu 03.15 WIB, simpan 12 minggu
 sudo tee /etc/systemd/system/elgos-monitor.service >/dev/null <<UNIT
 [Unit]
 Description=Pemantau ELGOS (disk, container, kesiapan, umur backup)
@@ -206,7 +209,7 @@ printf '[Unit]\nDescription=Laporan biaya ELGOS tiap Senin\n[Timer]\nOnCalendar=
 sudo rm -f /etc/systemd/system/elgos-backup@prod.timer /etc/systemd/system/elgos-backup@staging.timer
 sudo systemctl daemon-reload
 sudo systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer \
-  elgos-backup@staging-nightly.timer elgos-monitor.timer elgos-cost-report.timer
+  elgos-backup@staging-nightly.timer elgos-backup@staging-weekly.timer elgos-monitor.timer elgos-cost-report.timer
 
 # Job aplikasi harian (PD-15 A), staging + prod: node scripts/run-job.js <nama> di image API aktif.
 #   interview-reminders     08.00 WIB (PK-23, PR #12)
