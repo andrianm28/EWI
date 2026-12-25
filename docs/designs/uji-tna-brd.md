@@ -28,7 +28,7 @@ dengan amandemen hasil grilling di `ewi-grilling/brd/tna.md` (BT-3, BT-4, BT-7, 
 | 4 | Gap Identification: **Curriculum Mismatch** (BT-3 modul presisi per learner, BT-10 gap tanpa materi ke HR) | LI memilih modul katalog per kompetensi; tidak ada laporan "gap tanpa materi" | UJI-TNA-06 (dibangun B5b), 06b (tertunda) | BT-10 dibangun, BT-3 masih gap |
 | 5 | AC: engine menemukan **tahap gap terbesar** vs DACUM, ≥85% cocok rescoring ETA (BT-4) | Tidak ada keluaran tahap | UJI-TNA-05b (dibangun B5b) + protokol rescoring 5.4 | Keluaran ada; angka ≥85% butuh rescoring ETA manusia |
 | 1b | Bukti berlabel pemahaman/eksekusi, skor ≥ 3 wajib bukti eksekusi (BT-7) | Tidak ada di kode (tidak ada label pemahaman/eksekusi di prompt, modul wawancara, maupun migrasi; dicek grep 10 Des) | UJI-TNA-10 (tertunda) | Dilaporkan |
-| 5b | Prioritas Pareto = besar meleset × jumlah orang × kepentingan DNA (BT-30) | Pareto hanya dari besar gap; kolom kepentingan tidak dipakai | UJI-TNA-11 (tertunda) | Gap kode, dilaporkan |
+| 5b | Prioritas Pareto = besar meleset × jumlah orang × kepentingan DNA (BT-30) | `rankFindings()` untuk Training Needs, dashboard, dan Library. Papan gap tetap diurutkan menurut besar gap (RV-3.18) | UJI-TNA-11 | Dibangun RV-3.19 (`rv-3-19-prioritas-pelatihan.md`) |
 | 6 | Pemisahan training vs non-training | AIE-01 lulus; klasifikasi akhir dipilih HR | Tidak ada tambahan | Terpenuhi |
 | 7 | Arahkan otomatis ke EliteMentor (Persona 17) | HR klik "Tugaskan di EliteMentor"; CTA learner lewat LTI di Rencana belajar; tidak ada notifikasi berisi CTA EliteMentor (email pengingat L&D menautkan ke ELGOS) | KY-05/06 (em-sim, sudah ada) + protokol EM sungguhan 5.3 | Sebagian; handoff otomatis dan CTA notifikasi = gap kode |
 | – | AC Voice: STT/TTS lancar | Uji pakai mikrofon palsu | Protokol suara manusia 5.1; E-12 UJI-TNA-08 | Menunggu uji manusia |
@@ -109,6 +109,19 @@ Baris gap 0 diurutkan menurut nama (Klasifikasi, Koordinasi, Pemantauan). Data L
 - Curriculum Mismatch: katalog berisi materi ST-A2 dan ST-B3 → gap tanpa materi = ST-B1, ST-A1 (dilaporkan ke HR
   sebagai kebutuhan materi baru, BT-3).
 
+### 3.7 Prioritas kebutuhan training (BT-30, RV-3.19)
+
+Masukannya `TEMUAN` di berkas data acuan: temuan training yang disetujui HR. Besar meleset = selisih dari target ÷ target
+(3.5); temuan dari gap asesmen tidak punya target kinerja dan dihitung 0,25. Skor = jumlah besar meleset semua orang ×
+kepentingan. Keempat kompetensi berjenis jabatan, jadi tanpa pengali kompetensi inti. Total skor 8,55.
+
+| Kode | Kepentingan | Besar meleset per orang | Skor | Bagian | Kumulatif |
+|---|---|---|---|---|---|
+| ST-A2 | 5 | L1-01 15/30, L1-03 10/30, L1-05 5/30; jumlah 1 | 5,00 | 0,58 | 0,58 |
+| ST-A1 | 4 | L1-02 dan L1-05 tanpa target; jumlah 0,5 | 2,00 | 0,23 | 0,82 |
+| ST-B1 | 5 | L1-01 15/95, L1-05 5/95; jumlah 0,211 | 1,05 | 0,12 | 0,94 |
+| ST-B3 | 2 | L1-05 tanpa target; 0,25 | 0,50 | 0,06 | 1 |
+
 ## 4. Kasus uji otomatis
 
 | ID | Lapis | Berkas | Yang dibuktikan |
@@ -120,7 +133,8 @@ Baris gap 0 diurutkan menurut nama (Klasifikasi, Koordinasi, Pemantauan). Data L
 | UJI-TNA-05/05b | Unit + integrasi + e2e + regresi | `tna-acuan.test.js` (unit, integrasi), `apps/web/e2e/tna-tahap.spec.ts`, regresi TNA-05 | Competency Lag per tahap + tahap gap terbesar tim dan per karyawan = 3.6. Dibangun B5b (`docs/designs/b5b-gap-per-tahap.md`), flag `tna.stage_lag` |
 | UJI-TNA-06 | Unit + integrasi + e2e + regresi | idem, regresi TNA-06 | Curriculum Mismatch = 3.6 (ST-B1, ST-A1). 06b (pemilihan modul per karyawan, BT-3) tetap tertunda |
 | UJI-TNA-07 | Unit, `it.todo` | idem | Pertanyaan wawancara menggali tiap tahap Plan–Evaluate. Tertunda |
-| UJI-TNA-10, 11 | Unit, `it.todo` | idem | Label bukti pemahaman/eksekusi (BT-7); Pareto berbobot kepentingan (BT-30). Tertunda |
+| UJI-TNA-10 | Unit, `it.todo` | idem | Label bukti pemahaman/eksekusi (BT-7). Tertunda |
+| UJI-TNA-11 | Unit | idem | `rankFindings()` atas `TEMUAN` = tabel 3.7 persis (urutan, skor, bagian, kumulatif). Dibangun RV-3.19 |
 | UJI-TNA-08 | E2E | `apps/web/e2e/iv-suara.spec.ts` (sudah ada, PR #72) | E-12: penghitung naik per giliran pertanyaan AI di mode suara, termasuk giliran disela. Dicek ulang di paket ini |
 | UJI-TNA-09 | Regresi (gerbang) | `tests/regresi/kasus-tna.mjs` (TNA-01..06), data `apps/api/scripts/seed-regresi-tna.js` | Angka di layar: gap kompetensi HR (TNA-01) dan atasan (TNA-02), gap OKR (TNA-03), detail gap terbesar + bukti (TNA-04), lag per tahap + tahap gap terbesar tim dan per karyawan (TNA-05), Curriculum Mismatch (TNA-06; flag `tna.stage_lag` hanya di tenant acuan). Tenant terpisah `acuan`, akun `acuan-hr`/`acuan-spv` di `token.mjs` |
 

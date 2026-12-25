@@ -41,13 +41,14 @@ describe('recognizeEta', () => {
     expect(pkg.jobRole).toEqual({ name: 'Engineer Layanan', division: null, description: null });
     expect(pkg.levels).toEqual([{ name: 'Junior', programTier: 'basic' }, { name: 'Senior', programTier: 'intermediate' }, { name: 'Lead', programTier: 'advanced' }]);
     expect(pkg.jobFunctions).toEqual([{ order: 1, name: 'Menyiapkan layanan pelanggan' }, { order: 2, name: 'Menangani insiden sesuai SLA' }, { order: 3, name: 'Berkolaborasi dengan tim' }]);
+    // RV-3.19: form ETA tidak memuat Skor Minimal dan Kepentingan, jadi keduanya kosong sampai diisi SME
     expect(pkg.competencies).toEqual([
       { code: 'ST-B1', name: 'Fondasi Layanan', kind: 'job', stream: 'Specific Technical', programTier: 'basic', careerLevel: null,
-        definition: 'Memahami kontrak layanan', indicators: ['Isi kontrak SOW', 'Membaca SLA'], requiredScore: 3, importance: 4, stage: null, jobFunctions: [1, 2] },
+        definition: 'Memahami kontrak layanan', indicators: ['Isi kontrak SOW', 'Membaca SLA'], requiredScore: null, importance: null, stage: null, jobFunctions: [1, 2] },
       { code: 'T-I1', name: 'Eskalasi Insiden', kind: 'job', stream: 'Technical', programTier: 'intermediate', careerLevel: null,
-        definition: 'Mengelola eskalasi', indicators: ['Teliti saat eskalasi'], requiredScore: 3, importance: 4, stage: null, jobFunctions: [3] },
+        definition: 'Mengelola eskalasi', indicators: ['Teliti saat eskalasi'], requiredScore: null, importance: null, stage: null, jobFunctions: [3] },
       { code: 'NT-A1', name: 'Kepemimpinan Pemulihan', kind: 'job', stream: 'Non Technical', programTier: 'advanced', careerLevel: null,
-        definition: 'Memimpin pemulihan layanan', indicators: ['Memimpin rapat pemulihan'], requiredScore: 3, importance: 4, stage: null, jobFunctions: null },
+        definition: 'Memimpin pemulihan layanan', indicators: ['Memimpin rapat pemulihan'], requiredScore: null, importance: null, stage: null, jobFunctions: null },
     ]);
     expect(pkg.modules.map((m) => [m.code, m.name, m.level, m.stream, m.objective, m.items])).toEqual([
       ['ST-B1', 'Fondasi Layanan', 'basic', 'Specific Technical', 'Memahami kontrak layanan', [{ kind: 'K', text: 'Isi kontrak SOW' }, { kind: 'S', text: 'Membaca SLA' }]],

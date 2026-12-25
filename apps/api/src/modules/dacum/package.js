@@ -386,6 +386,12 @@ function planPackage(input, snap) {
     if (Object.keys(patch).length) { summary.pendingApproval += 1; if (found.assessed) assessedChanged += 1; }
   }
   if (assessedChanged) warn('Kamus', null, `${assessedChanged} kompetensi yang sudah punya hasil asesmen ikut berubah; skor lama dibaca dengan definisi baru`);
+  // RV-3.19: form DACUM tidak memuat dua angka ini, jadi tanpa peringatan bawaannya dikira pilihan SME
+  const unfilled = [['Skor Minimal', 'requiredScore'], ['Kepentingan', 'importance']]
+    .map(([header, k]) => [header, pkg.competencies.filter((c) => c[k] === null).length]).filter(([, n]) => n);
+  if (unfilled.length) {
+    warn('Kamus', null, `Belum diisi: ${unfilled.map(([header, n]) => `${header} di ${n} kompetensi`).join(', ')}. Kompetensi baru sementara memakai 3, angka kompetensi yang sudah ada tidak berubah. Lengkapi di lembar Kamus, lalu unggah lagi.`);
+  }
 
   // --- Modul ---
   if (pkg.modules.length && snap.liEnabled === false) {

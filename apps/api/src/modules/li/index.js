@@ -8,8 +8,7 @@ const { scopeFor } = require('../../core/rbac/scope');
 const { FLAGS } = require('../../core/flags');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
 const { importRouter } = require('../imports');
-const { evaluate } = require('../tna/performance');
-const { rankTrainingNeeds } = require('../tna/pareto');
+const { rankFindings } = require('../tna/pareto');
 const {
   LEVELS, ITEM_KINDS, REQUEST_STATUSES, moduleStatus, canRequestTransition, recommendedSource, priorityFromPareto, modulePriority, countItems, byPriorityThenCode, norm,
 } = require('./domain');
@@ -48,10 +47,7 @@ module.exports = {
       if (!scope.all) return none;
       const gaps = await stores.li.listTrainingGaps(req.tenantId, scope, { jobRoleId });
       const linked = gaps.filter((g) => g.competencyKey);
-      const rows = rankTrainingNeeds(linked.map((g) => ({
-        userId: g.userId, competencyId: g.competencyKey, competencyName: g.competencyName, title: g.competencyName, importance: g.importance,
-        missRatio: g.target != null ? evaluate({ target: g.target, actual: g.actual, direction: g.direction, tolerance: g.tolerance }).missRatio : null,
-      })), conf.tna.pareto);
+      const rows = rankFindings(linked.map((g) => ({ ...g, competencyId: g.competencyKey })), conf.tna.pareto);
       return { available: true, priorities: priorityFromPareto(rows), rows, unlinked: gaps.length - linked.length };
     }
 

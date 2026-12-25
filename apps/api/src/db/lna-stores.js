@@ -1029,8 +1029,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async listFindings(tenantId, scope, { projectId, categories, excludeFrozen = false }) {
       const rep = { tenantId, categories, reviewed: REVIEWED };
       let sql = `SELECT f.id, f.project_id AS "projectId", f.user_id AS "userId", u.name AS "userName", f.category, f.title, f.detail,
-                        f.status, f.competency_id AS "competencyId", c.name AS "competencyName", c.importance,
-                        f.performance_record_id AS "performanceRecordId", pr.name AS "metricName",
+                        f.status, f.competency_id AS "competencyId", c.name AS "competencyName", c.kind AS "competencyKind", c.importance,
+                        f.performance_record_id AS "performanceRecordId", pr.name AS "metricName", pr.value_type AS "valueType",
                         pr.target::float AS target, pr.actual::float AS actual, pr.direction, pr.tolerance::float AS tolerance, f.created_at AS "createdAt"
                    FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
