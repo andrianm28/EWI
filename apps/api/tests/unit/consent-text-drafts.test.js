@@ -33,4 +33,15 @@ describe('RV-1.4 teks persetujuan awal', () => {
     expect(textsOf(prepare(doc)).map((t) => t.scopes)).toEqual(CAKUPAN[KINDS[doc.kind].channel].map((scope) => [scope]));
     expect(locationWarnings(doc.text)).toEqual([]);
   });
+
+  // HR bisa mengundang semua karyawan di satu jabatan, termasuk yang skornya sudah memenuhi target atau belum dinilai
+  it.each([
+    ['tna', 'Asisten AI memakai topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja Anda yang belum tercapai beserta angkanya.'],
+    ['tna-dampak', 'Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda.'],
+    ['tna-suara', 'Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja Anda yang belum tercapai beserta angkanya.'],
+  ])('%s menyebut yang diterima AI tanpa menilai skor karyawan', (jenis, kalimat) => {
+    const isi = JSON.stringify(teksAwal.find(([, doc]) => doc.kind === jenis)[1].text);
+    expect(isi).toContain(kalimat);
+    expect(isi).not.toContain('skor');
+  });
 });

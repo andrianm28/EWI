@@ -178,5 +178,12 @@ Jatah review perubahan PR 2 (satu putaran dan satu ulangan) sudah habis.
 
 ## Verifikasi
 
-- Kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong. Isinya tidak berubah lagi setelah review perubahan yang pertama.
+- Kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong. Setelah review perubahan yang pertama, yang berubah hanya dua kalimat di bagian berikut.
 - Semua perintah di panduan bagian 5 dicoba lagi pada API sungguhan dengan basis data coba, termasuk kueri hitungannya: wawancara karyawan aktif, analisis yang gagal, dan usulan skor yang tertunda dihitung; wawancara akun nonaktif, rencana yang diarsipkan, dan persetujuan yang ditarik tidak.
+
+## Temuan sesudah review
+
+| Sumber | Temuan | Keputusan |
+| --- | --- | --- |
+| Uji gabungan dengan PR #92 (PR #98) | Teks `tna` dan `tna-suara` menulis AI memakai "kompetensi yang skornya di bawah target jabatan". HR bisa mengundang semua karyawan di satu jabatan, jadi kalimat itu tidak benar untuk karyawan yang skornya sudah memenuhi target atau belum dinilai | Diperbaiki test-first. Keduanya sekarang menyebut topik wawancara, daftar kompetensi jabatan, dan, bila ada, target kerja karyawan yang belum tercapai. Berkas versi 1 dan hash-nya diganti, karena belum pernah dirilis ke server mana pun. PR #92 menjadi syarat gabung 5 |
+| Uji gabungan dengan PR #92 (PR #98) | Undangan di "Hasil saya" menulis "kompetensi … yang skornya di bawah target jabatan" dan "target kerja … yang belum tercapai", dengan masalah yang sama | Diperbaiki test-first di `topikUndangan` (`b6-iv/topik.ts`) |

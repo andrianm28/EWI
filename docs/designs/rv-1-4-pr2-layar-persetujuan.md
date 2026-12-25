@@ -10,6 +10,7 @@ Base: branch `claude/project-thread-cpsnet` (PR 1, yaitu PR #102). PR ini PR #10
 2. PR #96 lebih dulu. PR itu membuat hasil wawancara ulang pelatihan tidak dipakai untuk rekomendasi promosi, kecuali teks yang disetujui karyawan mengizinkannya. Tanpa PR itu, kalimat "tidak dipakai untuk … keputusan promosi" di teks wawancara tersebut belum benar.
 3. Dua orang menyetujui PR ini di GitHub, salah satunya Andrian, karena PR ini mengubah migrasi dan persetujuan karyawan. Andrian juga menyetujui bagian 3.10 (tanpa flag).
 4. Andrian memilih: PR 3 dipasang ke server bersama PR ini (disarankan), atau jeda di antara keduanya diterima. Selama jeda itu, wawancara yang sudah disetujui dengan teks lama ("di Singapura") berjalan terus tanpa diminta setuju ulang, apa pun lokasi AI servernya.
+5. PR #92 masuk rilis yang sama. Sebelum PR itu, petunjuk ke AI untuk gap kompetensi masih menulis bahwa skor karyawannya di bawah target. Teks `tna` dan `tna-suara` tidak menyebut hal itu, karena tidak benar untuk semua yang diundang.
 
 Rujukan dan tanda di dokumen ini:
 
@@ -91,6 +92,8 @@ Teks di katalog tidak punya isian. Fakta yang berbeda tiap sesi ditampilkan apli
 | Wawancara ulang hasil pelatihan | `Asisten AI mengajukan 5 pertanyaan tentang Analisis insiden, Eskalasi.` |
 
 Dari enam kalimat Training Needs, empat sama dengan yang sekarang. Dua kalimat untuk sesi tanpa target yang meleset ditambahkan, karena pada sesi itu AI tidak menerima angka target. Keduanya dipilih bila `triggerRecordIds` di jawaban sesi kosong. `topikPersetujuan` hanya mengembalikan kalimat ini, tanpa kalimat tujuan.
+
+Kalimat undangan di "Hasil saya" berubah dengan alasan yang sama. HR bisa mengundang semua karyawan di satu jabatan, jadi undangannya menyebut `kompetensi "Analisis insiden" di jabatan Anda` atau `target kerja KPI "Waktu respons"`, tanpa "yang skornya di bawah target jabatan" dan "yang belum tercapai".
 
 Teks dari katalog tampil utuh di bawahnya, jadi yang di-hash sama persis dengan teks yang dibaca, dan tidak ada nilai isian yang harus ikut dicatat. Kalimat tujuan di teks `tna` menjadi umum ("memahami apa yang menghambat pekerjaan Anda"). Pemakaian target dan realisasi ditulis umum di teksnya, supaya ikut disetujui (3.7). Keputusan user 15 Des 2026 tetap berlaku: langkah persetujuan menyebut topik sesuai jenis gap.
 
@@ -199,9 +202,9 @@ Yang berbeda dari teks di layar sekarang:
 | --- | --- | --- | --- |
 | Semua, kecuali suara | "…di Singapura" | Kalimat lokasi AI menurut cakupan server, di bawah | P0-2, B-1, C-1, F-01, H-01, LEG-2, DK-6 |
 | `tna`, `tna-dampak`, `dna-*` | Tujuan menyebut nama kompetensi, target, atau jabatan | Tujuan umum | 3.2 |
-| `tna` | Target dan realisasi hanya disebut di kalimat topik | "Asisten AI memakai daftar kompetensi jabatan Anda dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Data itu memang dikirim ke AI (`ai/prompts.js`), jadi ikut disetujui. Skor karyawan tidak dikirim, hanya keterangan bahwa skornya di bawah target. Daftar kompetensinya memuat skor yang diharapkan untuk jabatan itu |
+| `tna` | Target dan realisasi hanya disebut di kalimat topik | "Asisten AI memakai topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja Anda yang belum tercapai beserta angkanya." | Data itu memang dikirim ke AI (`ai/prompts.js`), jadi ikut disetujui. Daftar kompetensinya memuat skor yang diharapkan untuk jabatan itu. Skor karyawan tidak dikirim dan tidak disebut: HR bisa mengundang semua karyawan di satu jabatan, termasuk yang skornya sudah memenuhi target atau belum dinilai |
 | `tna-dampak` | (tidak ada) | "Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda." | Sama. Angka target kerja dan keterangan tentang skor karyawan tidak dikirim pada sesi ukur dampak |
-| `tna-suara` | (tidak ada) | "Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Sama, dan penerimanya berbeda dari wawancara ketik |
+| `tna-suara` | (tidak ada) | "Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja Anda yang belum tercapai beserta angkanya." | Sama, dan penerimanya berbeda dari wawancara ketik |
 | `tna`, `tna-dampak` | "Anda bercakap lewat teks" | "Anda bercakap" | Teks yang sama dibaca karyawan yang memilih suara |
 | `tna`, `tna-dampak` | "AI menyusun ringkasan, temuan, dan rekomendasi" | "AI menyusun temuan dari jawaban Anda. Temuan bisa memuat kutipan singkat dari jawaban Anda." | Hasil wawancara adalah temuan, dan AI diminta menyertakan buktinya. Ringkasan yang diperiksa karyawan berisi temuan yang sama, dan rekomendasi course dibuat di langkah lain |
 | `tna`, `tna-dampak` | "Anda: seluruh percakapan, ringkasan, dan rekomendasi untuk Anda" | "Anda: seluruh percakapan, dan rencana belajar yang dibuat HR dari temuan itu" | Dua hal ini terlihat pada semua susunan flag: transkripnya di halaman sesi, dan rencananya di "Rencana belajar", atau di halaman Training Needs bila `learner.home` mati. Daftar temuannya sendiri tidak punya menu saat `learner.home` menyala, jadi tidak dijanjikan |
@@ -472,3 +475,5 @@ Satu ulangan atas perbaikan itu dengan kedua agen egm: 23 temuan (1 Blocker, 14 
 | --- | --- | --- |
 | `egm:egm-codebase-details` | 1 Blocker, 4 Major, 6 Nit | 10 diperbaiki, 1 menjadi catatan untuk legal (bagian 5). Blocker-nya satu daftar temuan yang belum mengikuti kalimat "temuan yang sudah ditinjau HR" (3.4) |
 | `egm:egm-implementation-readiness` | 10 Major, 2 Nit | 11 diperbaiki, sebagian besar di panduan bagian 5 dan di bagian 9 spek ini. 1 tidak tepat, dibuktikan dengan riwayat git (bagian 9) |
+
+Sesudah review, uji gabungan dengan PR lain (PR #98) menemukan satu kalimat di `tna` dan `tna-suara` yang tidak benar untuk karyawan yang skornya sudah memenuhi target. Diperbaiki test-first di berkas versi 1, karena teksnya belum pernah dirilis ke server mana pun.
