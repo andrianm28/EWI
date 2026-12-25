@@ -37,9 +37,9 @@ Kode belum mengikuti keduanya (nomor temuan dari daftar induk rencana perbaikan)
 | CCA-B14 | Pengali kompetensi inti belum ada di kode |
 
 **Status keputusan.** BT-30 sudah disetujui. Karena kode ternyata tidak mengikutinya, rencana perbaikan menanyakannya
-sekali lagi ke Pak Eji (pemilik produk) sebagai KP-17 (g): A. ikut BT-30, atau B. tetap rumus sekarang. Batas jawab 8 Jan
-2027. Rencana menandainya "tidak menahan": sebelum ada jawaban, paket ini memakai saran bawaan, yaitu A, dan review serta
-penggabungannya tidak menunggu Pak Eji. Bila jawabannya B, bagian rumus dibatalkan (caranya di "Mundur", bagian 7) dan
+sekali lagi ke pemilik produk sebagai KP-17 (g): A. ikut BT-30, atau B. tetap rumus sekarang. Batas jawab 8 Jan 2027.
+Rencana menandainya "tidak menahan": sebelum ada jawaban, paket ini memakai saran bawaan, yaitu A, dan review serta
+penggabungannya tidak menunggu jawaban itu. Bila jawabannya B, bagian rumus dibatalkan (caranya di "Mundur", bagian 7) dan
 bagian DACUM tetap dipakai. Tiga perbaikan ikut terbatalkan padahal tidak bergantung pada jawaban itu, jadi harus dipasang
 lagi di atas rumus lama: bobot tenggat (D-17), pengali inti (CCA-B14), dan penjaga `tna.pareto` yang bentuknya salah.
 
