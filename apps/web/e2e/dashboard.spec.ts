@@ -43,8 +43,11 @@ test('HR: mendarat di Dashboard utama dengan empat KPI', async ({ page }) => {
   await expect(kpi.nth(0)).toContainText('dari 42 pegawai')
   await expect(kpi.nth(1)).toContainText('12')
   await expect(kpi.nth(1)).toContainText('dan 7 target KPI/OKR meleset')
+  // RV-1.19 E5: nama kartu menyebut apa yang dihitung; "Kesepakatan AI–HR" dibaca sebagai ketepatan AI
+  await expect(kpi.nth(2)).toContainText('Temuan AI disetujui HR')
   await expect(kpi.nth(2)).toContainText('88%')
-  await expect(kpi.nth(2)).toContainText('target pilot ≥ 85%')
+  await expect(kpi.nth(2)).toContainText('tanpa diubah · target pilot ≥ 85% · bukan ukuran ketepatan AI')
+  await expect(page.getByText('Kesepakatan AI–HR')).toHaveCount(0)
   await expect(kpi.nth(3)).toContainText('9 hari')
   await expect(kpi.nth(3)).toContainText('median 14 sesi · target ≤ 14 hari')
 })
@@ -70,7 +73,7 @@ test('atasan: Dashboard tim tanpa angka khusus HR', async ({ page }) => {
   const kpi = page.getByTestId('kpi')
   await expect(kpi).toHaveCount(2)
   await expect(kpi.nth(0)).toContainText('dari 5 pegawai')
-  await expect(page.getByText('Kesepakatan AI–HR')).toHaveCount(0)
+  await expect(page.getByText(/Temuan AI disetujui HR|Kesepakatan AI–HR/)).toHaveCount(0)
 })
 
 test('multi-peran di tampilan Atasan: label ikut cakupan data dari API, bukan tampilan aktif', async ({ page }) => {

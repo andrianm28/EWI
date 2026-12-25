@@ -47,9 +47,10 @@ const kpis = computed(() => {
   return [
     ...cards,
     {
-      label: 'Kesepakatan AI–HR',
+      // "Kesepakatan AI–HR" di CONTEXT.md; namanya di sini menyebut yang dihitung supaya tidak dibaca sebagai ketepatan AI (RV-1.19)
+      label: 'Temuan AI disetujui HR',
       value: formatPercent(ag?.percent),
-      note: !ag ? OFF : ag.percent == null ? 'Belum ada temuan yang ditinjau HR' : `target pilot ≥ ${ag.targetPercent}% · pemantauan tinjauan HR`,
+      note: !ag ? OFF : ag.percent == null ? 'Belum ada temuan yang ditinjau HR' : `tanpa diubah · target pilot ≥ ${ag.targetPercent}% · bukan ukuran ketepatan AI`,
     },
     {
       label: 'Waktu analisis',

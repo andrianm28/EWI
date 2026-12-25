@@ -94,7 +94,7 @@ Flag baru `tna.new_module_options` (`TNA_NEW_MODULE_OPTIONS`, bawaan mati). `fal
 
 ### 5. Nama kartu dashboard HR (web)
 
-Label "Kesepakatan AI–HR" menjadi **"Temuan AI disetujui HR tanpa diubah"**, karena itu yang dihitung `agreement()`. Catatannya menjadi "target pilot ≥ 85% · bukan ukuran ketepatan AI". Catatan untuk keadaan kosong tidak berubah. Nilai, rumus, posisi, dan target tetap. Istilah "Kesepakatan AI–HR" tetap dipakai di kode, `CONTEXT.md`, dan layar Admin Platform. `CONTEXT.md` mencatat label baru di dashboard.
+Label "Kesepakatan AI–HR" menjadi **"Temuan AI disetujui HR"**. Catatannya menjadi "tanpa diubah · target pilot ≥ 85% · bukan ukuran ketepatan AI", karena yang dihitung `agreement()` adalah temuan yang disetujui tanpa diubah. "Tanpa diubah" ditaruh di catatan, bukan di label: di layar 1280 px label yang lebih panjang turun ke baris kedua dan menggeser angkanya dari tiga kartu lain. Catatan untuk keadaan kosong tidak berubah. Nilai, rumus, posisi, dan target tetap. Istilah "Kesepakatan AI–HR" tetap dipakai di kode, `CONTEXT.md`, dan layar Admin Platform. `CONTEXT.md` mencatat label baru di dashboard.
 
 ### 6. "Perlu tindakan" memuat tindakan Improvement Needs (API dan web)
 
@@ -154,7 +154,7 @@ Panduan ada di luar repo dan dikerjakan RV-1.25. Langkah yang teksnya berubah se
 
 - 1c-2: "Hasil DNA manual (gap)" menjadi "Skor kompetensi karyawan". Bila 3.1 terlewat, ada catatan kuning.
 - 1d-2: kalimat pembuka kartu 5, dan status "EliteMentor: Terkonfigurasi (LTI)".
-- 2-1: nama kartu "Temuan AI disetujui HR tanpa diubah".
+- 2-1: nama kartu "Temuan AI disetujui HR".
 - 4-3: tombol "Lihat ringkasan temuan" baru muncul sesudah AI selesai bertanya.
 - 5-6: "Pesan ke vendor" dan "Buat modul dengan ELGOS" tidak tampil.
 - 6b-1: tindakan baru juga tampil di "Perlu tindakan".
@@ -162,7 +162,7 @@ Panduan ada di luar repo dan dikerjakan RV-1.25. Langkah yang teksnya berubah se
 
 ## Asumsi dan risiko
 
-- `[⚠️ BELUM TERVERIFIKASI]` Nama "Skor kompetensi karyawan" dan "Temuan AI disetujui HR tanpa diubah" belum dicoba ke penguji. Dicek di sesi uji manusia berikutnya (RV-1.27).
+- `[⚠️ BELUM TERVERIFIKASI]` Nama "Skor kompetensi karyawan" dan "Temuan AI disetujui HR" belum dicoba ke penguji. Dicek di sesi uji manusia berikutnya (RV-1.27).
 - `[⏳ DITERIMA]` Karyawan tidak bisa lagi mengakhiri wawancara lebih cepat saat flag ringkasan menyala, karena `/complete` menolak karyawan (409 `SUMMARY_REQUIRED`) dan tombol ringkasan menunggu AI selesai. Batasnya 8 pertanyaan (5 untuk sesi 15 menit). Karyawan bisa menutup halaman dan melanjutkan nanti, atau menarik persetujuan. Menutup atau melanjutkan dengan sengaja masuk RV-3.23.
 - `[⏳ DITERIMA]` Baris 4.1 atau 5.1 yang ditolak karena karyawannya belum ada tidak masuk sendiri sesudah 3.1 diimpor. Hasil impor sudah menulis jumlah baris yang ditolak.
 - `[⏳ DITERIMA]` Pengingat dimuat ulang saat pindah layar, sedangkan dashboard saat dibuka. Keduanya bisa berbeda sebentar bila data berubah selagi layar terbuka.
@@ -180,7 +180,7 @@ E2E dengan API tiruan, minimal satu per butir:
 - [x] E2 `admin-tenant.spec.ts`: kalimat pembuka kartu 5 baru, dan halaman tidak menyebut "hasil DNA".
 - [x] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [x] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
-- [ ] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
+- [x] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
 - [ ] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`.
 - [ ] E7 `iv.spec.ts`: sesudah jawaban pertama yang masih dilanjutkan AI, tombol ringkasan belum ada; sesudah AI selesai, ada. `iv-suara.spec.ts`: pindah ke mengetik saat pertanyaan habis → tombol ringkasan ada, kotak jawaban tidak.
 - [ ] E8 `b16-cp.spec.ts`: sesudah direkomendasikan, "Rekomendasikan" nonaktif, fokus tetap di tombol, dan klik tidak mengirim apa pun; "Tunda" tetap aktif; catatan baru mengaktifkannya lagi; HR tetap bisa menunda walaupun atasan menunda.
@@ -215,16 +215,16 @@ Web (`apps/web/`):
 - [ ] Ubah `src/api/dashboard.ts`, `src/api/tenantAdmin.ts`, `src/api/lna.ts` (komentar)
 - [x] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `JobsView.vue`, `importSteps.ts`
 - [x] Ubah `src/ui/format.ts`, `src/ui/index.ts` (`formatList`)
-- [ ] Ubah `src/screens/b3-dashboard/DashboardView.vue`
+- [ ] Ubah `src/screens/b3-dashboard/DashboardView.vue` (butir 5 selesai, butir 6 belum)
 - [ ] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`
 - [ ] Ubah `src/screens/b16-cp/CareerPromotionView.vue`
 - [ ] Ubah `e2e/{admin-tenant,b16-cp,b7-tinjauan,dashboard,iv,iv-suara}.spec.ts`
-- [ ] Ubah `e2e/__snapshots__/dashboard-hr-terang.png`, `e2e/__snapshots__/dashboard-hr-gelap.png`
+- [x] Ubah `e2e/__snapshots__/dashboard-hr-terang.png`, `e2e/__snapshots__/dashboard-hr-gelap.png`
 
 Regresi dan dokumen:
 
 - [ ] Ubah `tests/regresi/kasus.mjs`, `tests/regresi/kasus-uat-11des.mjs`
-- [ ] Ubah `CONTEXT.md`
+- [x] Ubah `CONTEXT.md`
 - [ ] Ubah `docs/designs/`: `b3-dashboard.md`, `b6-wawancara-akar-masalah.md`, `b11-admin-tenant.md`, `b16-career-promotion.md`, `b19-wawancara-suara.md`, `mom-uat-final-15des.md`, `pk-u1-katalog-rencana-belajar.md`, `pk-u4-impor-di-admin.md`
 
 ## Review
@@ -243,6 +243,6 @@ Regresi dan dokumen:
 | Atasan baru tidak bisa mencatat ulang keputusan yang sama | Ditolak sebagian. Menulis catatan mengaktifkan tombolnya; API tidak ditambah |
 | Salinan kedua aturan pengingat Improvement Needs | Perbaiki. Satu fungsi di `ina/access.js` dan test pembanding |
 | Baris lewat tenggat dan menunggu persetujuan tidak ada | Di luar lingkup, dicatat di "Yang tidak diubah" |
-| Label dashboard tidak menyebut "tanpa diubah" | Perbaiki |
+| Label dashboard tidak menyebut "tanpa diubah" | Perbaiki, di catatan kartu (labelnya harus muat satu baris) |
 | Tujuh butir tanpa flag baru | Eskalasi ke Andrian lewat PR |
 | Bentuk pengiriman, dampak panduan, dan jalur berkas kurang jelas | Perbaiki. Bagian "Pengiriman", "Dampak ke panduan UAT", dan "Berkas" |
