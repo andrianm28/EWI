@@ -426,6 +426,21 @@ test('RV-1.29: jawaban yang sudah tersimpan tidak dikembalikan ke kotak teks dan
   await expect(page.getByText('Pertanyaan berikutnya dari AI.')).toBeVisible()
 })
 
+test('RV-1.4: jawaban yang sudah tersimpan dikirim lagi sesudah teksnya berganti: sesudah setuju ulang, kotak jawabannya kosong', async ({ page }) => {
+  let teks = teksPersetujuan('tna')
+  const sent = await setup(page, { state: BERJALAN, teks: () => teks, tolakJawaban: 'TURN_DUPLICATE' })
+  await page.goto('/iv/s1')
+  await page.getByLabel('Jawaban').fill('Jawaban yang terkirim dua kali.')
+  teks = teksPersetujuan('tna', 2)
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Setujui dan lanjutkan' }).click()
+  await expect(page.getByText('Pertanyaan berikutnya dari AI.')).toBeVisible()
+  await expect(page.getByTestId('turn-human').filter({ hasText: 'Jawaban yang terkirim dua kali.' })).toHaveCount(1)
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+  expect(sent.map((x) => x.path)).toEqual(['turns', 'consent'])
+})
+
 test('RV-1.29: pertanyaan berganti sebelum jawaban terkirim: teks dikembalikan dan pertanyaan baru tampil', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON, tolakJawaban: 'TURN_STALE' })
   await page.goto('/iv/s1')
