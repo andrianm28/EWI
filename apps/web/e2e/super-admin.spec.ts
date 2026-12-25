@@ -71,7 +71,10 @@ async function konsol(page: Page) {
       return { json: { data: [{ tenantId: 't-1', name: 'PT Elitery', week: '2026-11-16', sessions: 12, calls: 80, tokensIn: 120000, tokensOut: 30000, costUsd: 1.25, costMissing: true }] } }
     }
     if (req.path === '/platform/log') {
-      return { json: { data: [{ id: '1', at: '2026-11-23T03:00:00Z', actorEmail: 'super@contoh.test', action: 'update', resource: 'tenant.module', targetTenantName: 'PT Elitery', meta: { module: 'tna', enabled: true } }] } }
+      return { json: { data: [
+        { id: '2', at: '2026-11-23T04:00:00Z', actorEmail: 'super@contoh.test', action: 'create', resource: 'consent.text', targetTenantName: null, meta: { version: 'uji-v2', legalStatus: 'draft', currentCode: 'uji-v2.1', replaces: 'uji-v1.1', warnings: [] } },
+        { id: '1', at: '2026-11-23T03:00:00Z', actorEmail: 'super@contoh.test', action: 'update', resource: 'tenant.module', targetTenantName: 'PT Elitery', meta: { module: 'tna', enabled: true } },
+      ] } }
     }
     if (req.path === '/platform/attempts') return { json: { data: [{ day: '2026-11-23', outcome: 'unknown_org', count: 12 }] } }
     return undefined
@@ -260,6 +263,7 @@ test('5. Kartu AI: data belum cukup untuk n < 10; unduh CSV biaya; log dan perco
   await page.getByRole('button', { name: 'Unduh CSV' }).click()
   expect((await download).suggestedFilename()).toBe('biaya-ai-mingguan.csv')
   await expect(page.getByRole('table', { name: 'Log audit platform' })).toContainText('PT Elitery')
+  await expect(page.getByRole('table', { name: 'Log audit platform' })).toContainText('Teks persetujuan: uji-v2 diterbitkan')
   await expect(page.getByRole('table', { name: 'Percobaan masuk tanpa organisasi' })).toContainText('Organisasi tidak dikenal')
 })
 

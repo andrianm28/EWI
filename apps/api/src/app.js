@@ -49,6 +49,8 @@ const { createPlatformSettings } = require('./core/platform-settings');
 const { createSettingsView } = require('./modules/platform/settings-view');
 const { platformRouter } = require('./modules/platform/routes');
 const { createPlatformLog } = require('./core/platform-log');
+const { createConsentTextCatalog, serverScopesOf } = require('./core/consent-texts');
+const { consentTextRoutes } = require('./core/consent-texts/routes');
 const { requireRole, denyEmployeeContent, ROLES } = require('./core/rbac');
 const { createDnaScoring } = require('./modules/dna/interview');
 const SUBMODULE_MODULES = ['cca', 'dna', 'tna', 'ina', 'li', 'ld', 'lim'].map((k) => require(`./modules/${k}`));
@@ -68,6 +70,9 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   // B12: log audit platform dan konfigurasi platform dibuat di sini karena jalur login dan sesi memakainya
   const platformLog = stores.platformLog ? createPlatformLog({ store: stores.platformLog }) : null;
   const platformSettings = stores.platformSettings && platformLog ? createPlatformSettings({ store: stores.platformSettings, platformLog }) : null;
+  // RV-1.4: katalog teks persetujuan (dipasang lewat /api/platform, dibaca lewat /api/consent-texts)
+  const consentTexts = stores.consentTexts && platformLog
+    ? createConsentTextCatalog({ store: stores.consentTexts, platformLog, serverScopes: serverScopesOf(config), server: config.appBaseUrl }) : null;
   const sessions = createSessionService({
     store: stores.authSessions || memorySessionStore(), tokens,
     // B2: pindah tampilan hanya untuk tenant yang flag auth.multi_role-nya menyala
@@ -170,7 +175,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
     });
     // requireRole(ETA_ADMIN): hanya peran aktif eta_admin (ADR 0002); peran lain 403 ROLE_FORBIDDEN
     app.use('/api/platform', auth, tenantContext(), requireRole(ROLES.ETA_ADMIN),
-      requireFlag(flags, FLAGS.PLATFORM_CONSOLE, 'Konsol platform belum diaktifkan'), platformRouter({ service: platform, settings: settingsView, platformLog, limits }));
+      requireFlag(flags, FLAGS.PLATFORM_CONSOLE, 'Konsol platform belum diaktifkan'), platformRouter({ service: platform, settings: settingsView, platformLog, consentTexts, limits }));
   }
 
   if (lti) {
@@ -197,6 +202,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   api.use('/admin', flagAdminRouter({ flags, audit }));
   if (stores.userRoles) api.use('/users', roleRoutes({ userRoles: stores.userRoles, audit, flags }));
   api.use('/sessions', sessionRoutes({ sessions, audit }));
+  if (consentTexts) api.use('/consent-texts', consentTextRoutes({ consentTexts }));
   if (stores.people && stores.interviews) api.use('/employees', denyEmployeeContent, employeeRouter({ stores, flags, audit, voice: deps.voice }));
   // B8: beranda karyawan. Bukan submodul; tiap bagian memeriksa modulnya sendiri (flag learner.home).
   if (stores.people && stores.dataRequests) api.use('/my', myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUrl: config.appBaseUrl }));
