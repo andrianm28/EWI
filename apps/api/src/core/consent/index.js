@@ -11,9 +11,11 @@
 // di apps/web/src/api/ina.ts), menunggu legal. Sebelumnya versi apa pun diterima tanpa dicek.
 // DN-1 (8 Des): wawancara AI DNA memakai dua kunci terpisah agar `dna` (sesi POC /dna/sessions) tetap tertutup:
 // dna_validasi (atasan memvalidasi kamus) dan dna_posisi (karyawan, posisi Basic/Intermediate/Advanced). Draf, menunggu legal.
+// Uji ulang UAT (15 Des, persetujuan user): TNA v1.1 = teks v1.0 yang menyebut topik sesuai jenis gap (kompetensi atau
+// target kerja OKR/KPI/SLA), bukan selalu KPI. v1.0 dicabut: karyawan setuju ulang dengan teks baru.
 // Setiap perubahan isi menaikkan versi; versi lama dihapus dari daftar bila karyawan wajib setuju ulang.
 const CONSENT_VERSIONS = Object.freeze({
-  tna: Object.freeze(['tna-consent-id-v1.0']),
+  tna: Object.freeze(['tna-consent-id-v1.1']),
   dna: Object.freeze([]),
   cca: Object.freeze(['cca-consent-id-v1.0']),
   lim: Object.freeze(['lim-consent-id-v1.0']),

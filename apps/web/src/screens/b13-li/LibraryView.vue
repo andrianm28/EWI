@@ -3,6 +3,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import { useSessionStore } from '@/stores/session'
 import './li.css'
 import { ApiError } from '@/api/client'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiKpiCard, UiNote, UiSegmented } from '@/ui'
@@ -19,6 +20,12 @@ const busy = ref(false)
 const filter = reactive({ jobRoleId: '', priority: '', type: '', level: '', stream: '' })
 const catalog = ref<CatalogItem[]>([])
 const courseId = ref('')
+// MoM UAT final (b): Library juga dibuka dari menu Admin Organisasi untuk pengelolaan data. Pareto (gap per karyawan)
+// dan aksi permintaan/pengembangan tetap milik HR, jadi di tampilan Admin diganti catatan.
+const session = useSessionStore()
+const asAdmin = computed(() => session.activeView === 'admin')
+const ADMIN_PARETO = 'Prioritas Pareto dari gap karyawan dilihat HR.'
+const ADMIN_ACTIONS = 'Permintaan modul ke vendor dan pengembangan dilakukan HR di Permintaan & pengembangan.'
 
 // Penjaga urutan: filter bisa diganti sebelum respons sebelumnya tiba; hanya respons permintaan terakhir yang dipakai.
 let listSeq = 0
@@ -62,7 +69,7 @@ const filterRows = computed<{ key: FilterKey; label: string; options: { key: str
   const all = (label = 'Semua') => ({ key: '', label })
   return [
     { key: 'jobRoleId', label: 'Jabatan', options: [all('Semua jabatan'), ...f.jobRoles.map((j) => ({ key: j.id, label: j.name }))] },
-    { key: 'priority', label: 'Prioritas', options: [all('Semua modul'), { key: 'pareto', label: 'Prioritas Pareto saja' }] },
+    ...(asAdmin.value ? [] : [{ key: 'priority' as const, label: 'Prioritas', options: [all('Semua modul'), { key: 'pareto', label: 'Prioritas Pareto saja' }] }]),
     { key: 'type', label: 'Tipe', options: [all(), ...Object.entries(KIND_LABEL).map(([key, label]) => ({ key, label }))] },
     { key: 'level', label: 'Level', options: [all(), ...Object.entries(LEVEL_LABEL).map(([key, label]) => ({ key, label }))] },
     { key: 'stream', label: 'Rumpun', options: [all(), ...f.streams.map((s) => ({ key: s, label: s }))] },
@@ -118,7 +125,8 @@ async function develop(m: ModuleDetail) {
         <UiKpiCard label="Butir Attitude" :value="lib.kpis.attitude" note="sikap kerja" />
       </div>
 
-      <UiNote class="li-row li-gap">
+      <UiNote v-if="asAdmin" class="li-gap" data-testid="li-admin-pareto">{{ ADMIN_PARETO }}</UiNote>
+      <UiNote v-else class="li-row li-gap">
         <span><b>Prioritas Pareto 20/80:</b> {{ paretoNote }}</span>
         <UiButton v-if="lib.pareto.count" size="sm" :disabled="busy" @click="requestPriority">Minta modul prioritas yang generik ke {{ shortVendor(vendor) }}</UiButton>
       </UiNote>
@@ -183,7 +191,8 @@ async function develop(m: ModuleDetail) {
             {{ detail.recommendation === 'dev' ? 'Topik spesifik proses perusahaan, sehingga kecil kemungkinan ada di katalog umum.' : 'Topik generik yang dapat disediakan mitra pelatihan.' }}
             Usulan awal, dapat diubah.
           </UiNote>
-          <template v-if="detail.status.key === 'none'">
+          <UiNote v-if="asAdmin" class="li-gap li-small" data-testid="li-admin-aksi">{{ ADMIN_ACTIONS }}</UiNote>
+          <template v-else-if="detail.status.key === 'none'">
             <div class="li-actions li-actions--row">
               <UiButton icon="inventory_2" :disabled="busy" aria-describedby="li-minta-hint" @click="requestOne(detail)">Minta ke {{ vendor }}</UiButton>
               <UiButton variant="tonal" icon="auto_awesome" :disabled="busy" @click="develop(detail)">Kembangkan dengan ELGOS</UiButton>

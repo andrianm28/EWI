@@ -214,6 +214,9 @@ function gapRouter({ stores, flags, audit }) {
     const result = await stores.interviews.assign(tenantId, {
       projectId: input.projectId, assignedBy: req.user.id, eligible, dueAt: input.dueAt, durationMinutes: input.durationMinutes, focus, now,
     });
+    if (!result.assigned.length && result.skipped.length && result.skipped.every((x) => x.reason === 'limit')) {
+      throw new HttpError(409, 'INTERVIEW_LIMIT', `Batas ${result.limit} wawancara untuk gap ini sudah tercapai. Tinjau hasil wawancara sebelumnya.`);
+    }
     if (result.assigned.length) {
       await audit.record(req, 'create', 'tna.interview_assignment', {
         employeeIds: result.assigned.map((a) => a.employeeId), objectType: 'interview_session', objectIds: result.assigned.map((a) => a.sessionId),

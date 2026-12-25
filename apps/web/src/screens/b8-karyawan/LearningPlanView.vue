@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // "Rencana belajar" tampilan karyawan (mockup MODUL 2, liCards). Spek: docs/designs/b8-karyawan.md "Layar web".
 // Data dari GET /api/my/learning-plan: hanya rencana milik sendiri yang sudah disetujui HR (new, in_progress, completed).
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
@@ -9,6 +9,7 @@ import { COURSE_STATUS_LABEL, lna, type LearningCard, type LearningDelivery } fr
 import { leaveIfDisabled } from './gate'
 import { UiButton, UiCard, UiChip, UiErrorSummary, UiIcon, UiNote } from '@/ui'
 import { launchLabel, modeTone, planStatusLabel } from './view'
+import { openLaunchTab } from './launch-tab'
 import './b8.css'
 
 const NEEDS_MODULE_LABEL = 'Modul sedang disiapkan'
@@ -30,20 +31,24 @@ async function load() {
   } finally { loading.value = false }
 }
 onMounted(load)
+// EliteMentor terbuka di tab lain: saat karyawan kembali ke tab ini, status kartu dimuat ulang (mis. Selesai · skor).
+function onVisible() { if (document.visibilityState === 'visible' && !loading.value) load() }
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
-// EM-LTI: luncurkan modul EliteMentor (LTI 1.3). Tab yang sama: API memberi URL login tool, lalu tool kembali ke ELGOS.
+// EM-LTI: luncurkan modul EliteMentor (LTI 1.3) di tab baru, Rencana belajar tetap terbuka di tab ini.
+// Tombol memakai aria-disabled saat menunggu agar fokus tidak hilang dari tombol.
 const launching = ref<string | null>(null)
 const launchError = ref('')
 async function launch(c: LearningCard) {
   if (!c.lti || launching.value) return
+  const { linkId } = c.lti
   launching.value = c.id; launchError.value = ''
   try {
-    const r = await lna.launchElitementor(c.lti.linkId)
-    window.location.assign(r.data.url)
+    await openLaunchTab(async () => (await lna.launchElitementor(linkId)).data.url)
   } catch (e) {
     launchError.value = e instanceof ApiError ? e.message : 'EliteMentor tidak bisa dibuka. Coba lagi.'
-    launching.value = null
-  }
+  } finally { launching.value = null }
 }
 </script>
 
@@ -78,8 +83,10 @@ async function launch(c: LearningCard) {
         <p class="el-muted b8-small">{{ c.where.label }}</p>
         <div class="b8-row b8-between">
           <span v-if="c.code" class="b8-mono">{{ c.code }}</span><span v-else />
-          <UiButton v-if="c.lti" size="sm" icon="smart_toy" :disabled="launching !== null" :aria-busy="launching === c.id ? 'true' : undefined"
-            :data-testid="`li-lti-${c.id}`" @click="launch(c)">{{ launching === c.id ? 'Membuka EliteMentor…' : c.lti.label }}</UiButton>
+          <UiButton v-if="c.lti" size="sm" icon="smart_toy" :aria-disabled="launching !== null ? 'true' : undefined"
+            :aria-busy="launching === c.id ? 'true' : undefined" :data-testid="`li-lti-${c.id}`" @click="launch(c)">
+            {{ launching === c.id ? 'Membuka EliteMentor…' : c.lti.label }}<span class="el-sr-only"> (tab baru)</span>
+          </UiButton>
           <template v-else-if="!c.needsModule">
             <a v-if="c.launchUrl" :href="c.launchUrl" target="_blank" rel="noopener noreferrer" class="el-btn el-btn--filled el-btn--sm">
               <UiIcon v-if="c.where.target === 'elitementor'" name="smart_toy" :size="18" />{{ launchLabel(c) }}<span class="el-sr-only"> (tab baru)</span>

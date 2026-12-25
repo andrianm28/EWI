@@ -2,6 +2,7 @@
 // Store Postgres untuk DNA, TNA, dan wawancara (POC Desember). Setiap query memfilter tenant_id,
 // dan query data karyawan menerima `scope` dari visibleEmployeeScope() (RG-3).
 const { QueryTypes } = require('sequelize');
+const { competencyKeySql } = require('./competency-key');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
 const { createLiStores } = require('./li-stores');
@@ -9,7 +10,7 @@ const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
 const { evaluate, effectiveRule, metricKey } = require('../modules/tna/performance');
-const { planAssignments } = require('../modules/tna/assignment');
+const { planAssignments, MAX_INTERVIEW_RUNS_PER_GAP } = require('../modules/tna/assignment');
 const { summaryStateOf, MAX_RESTARTS } = require('../modules/interviews/summary');
 
 const COMPETENCY_COLS = `c.id, c.job_role_id AS "jobRoleId", c.career_level_id AS "careerLevelId", c.kind, c.name,
@@ -84,6 +85,13 @@ const REVIEW_COLS = `f.id, f.project_id AS "projectId", f.session_id AS "session
 // B8: temuan draf dari sesi yang persetujuannya ditarik tidak diteruskan ke antrean review
 const NOT_WITHDRAWN_DRAFT = `NOT (f.review_status = 'draft' AND s.consent_withdrawn_at IS NOT NULL)`;
 const { isFrozen, notFrozen, planFrozen } = require('./frozen-sql');
+
+// MoM UAT final (c): run wawancara AI satu sesi = setiap mulai (started_at) + setiap "Ulangi wawancara" (restart_count)
+const RUNS_SQL = 'COALESCE(SUM(x.restart_count + (x.started_at IS NOT NULL)::int), 0)::int';
+// Gap yang sama dengan nilai fokus di replacements (identitas papan gap: kompetensi, atau jenis+kunci+periode metrik)
+const SAME_FOCUS_SQL = `x.focus_kind = :kind AND x.focus_competency_id IS NOT DISTINCT FROM CAST(:competencyId AS uuid)
+  AND x.focus_metric_type IS NOT DISTINCT FROM CAST(:metricType AS varchar) AND x.focus_metric_key IS NOT DISTINCT FROM CAST(:metricKey AS varchar)
+  AND x.focus_period IS NOT DISTINCT FROM CAST(:period AS varchar)`;
 const REVIEW_FROM = `FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
                    LEFT JOIN users r ON r.id = f.reviewed_by AND r.tenant_id = f.tenant_id
@@ -517,7 +525,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                         s.status, s.mode, s.consent_at AS "consentAt", s.consent_version AS "consentVersion", s.started_at AS "startedAt", s.ended_at AS "endedAt",
                         cardinality(s.trigger_record_ids) AS "triggerCount", j.status AS "analysisStatus", s.invite_expires_at AS "inviteExpiresAt",
                         s.invite_extended_count AS "inviteExtendedCount", s.consent_withdrawn_at AS "consentWithdrawnAt",
-                        s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel",
+                        s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel", s.focus_metric_type AS "focusMetricType",
                         s.assigned_by AS "assignedBy", ab.name AS "assignedByName"
                    FROM lna_interview_sessions s JOIN users u ON u.id = s.interviewee_id
                    LEFT JOIN users ab ON ab.id = s.assigned_by AND ab.tenant_id = s.tenant_id
@@ -532,7 +540,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                          s.status, s.mode, s.consent_at AS "consentAt", s.consent_version AS "consentVersion", s.trigger_record_ids AS "triggerRecordIds",
                          s.started_at AS "startedAt", s.ended_at AS "endedAt", s.invite_expires_at AS "inviteExpiresAt",
                          s.invite_extended_count AS "inviteExtendedCount", s.consent_withdrawn_at AS "consentWithdrawnAt",
-                         s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel",
+                         s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel", s.focus_metric_type AS "focusMetricType",
                          s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
                          s.summary_at AS "summaryAt", s.summary_confirmed_at AS "summaryConfirmedAt",
                          s.summary_disputed AS "summaryDisputed", s.restart_count AS "restartCount",
@@ -638,7 +646,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * permintaan bersamaan tidak membuat sesi ganda. Satu sesi terbuka per orang per proyek; sesi terjadwal yang
      * undangannya sudah lewat digantikan (abandoned). eligible: [{ userId, jobRoleId, triggerRecordIds }].
      */
-    async assign(tenantId, { projectId, assignedBy, eligible, dueAt, durationMinutes, focus, now = new Date() }) {
+    async assign(tenantId, { projectId, assignedBy, eligible, dueAt, durationMinutes, focus, now = new Date(), ignoreLimit = false }) {
       return sequelize.transaction(async (transaction) => {
         const run = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
         await run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', { key: `tna-assign:${tenantId}:${projectId}` });
@@ -648,7 +656,21 @@ function createLnaStores(sequelize, { cipher } = {}) {
              FROM lna_interview_sessions
             WHERE tenant_id = :tenantId AND project_id = :projectId AND submodule = 'tna'
               AND status IN ('scheduled','in_progress') AND interviewee_id IN (:userIds)`, { tenantId, projectId, userIds }) : [[]];
-        const plan = planAssignments({ eligible, existing, now });
+        const focusRep = {
+          kind: focus.kind, competencyId: focus.kind === 'competency' ? focus.competencyId ?? null : null,
+          metricType: focus.kind === 'okr' ? focus.metricType ?? null : null, metricKey: focus.kind === 'okr' ? focus.metricKey ?? metricKey(focus.name) : null,
+          period: focus.kind === 'okr' ? focus.period ?? null : null,
+        };
+        // Dihitung di bawah kunci yang sama: dua penugasan bersamaan tidak bisa melewati batas
+        const [runs] = userIds.length ? await run(
+          `SELECT x.interviewee_id AS "intervieweeId", ${RUNS_SQL} AS used
+             FROM lna_interview_sessions x
+            WHERE x.tenant_id = :tenantId AND x.project_id = :projectId AND x.submodule = 'tna' AND x.interviewee_id IN (:userIds)
+              AND ${SAME_FOCUS_SQL}
+            GROUP BY x.interviewee_id`, { tenantId, projectId, userIds, ...focusRep }) : [[]];
+        const used = new Map(runs.map((r) => [r.intervieweeId, r.used]));
+        // ignoreLimit: wawancara ukur dampak Improvement Needs (spek mom-uat-final 11.2), satu per tindakan, di luar batas per gap
+        const plan = planAssignments({ eligible, existing, used, limit: ignoreLimit ? Infinity : MAX_INTERVIEW_RUNS_PER_GAP, now });
         const assigned = [];
         for (const a of plan.assign) {
           if (a.replaceSessionIds.length) {
@@ -664,15 +686,30 @@ function createLnaStores(sequelize, { cipher } = {}) {
              RETURNING id, invite_expires_at AS "inviteExpiresAt"`,
             {
               tenantId, projectId, userId: a.userId, jobRoleId: a.jobRoleId ?? null, triggers: `{${(a.triggerRecordIds || []).join(',')}}`,
-              dueAt, assignedBy, durationMinutes, kind: focus.kind, competencyId: focus.competencyId ?? null,
-              metricType: focus.metricType ?? null, metricKey: focus.kind === 'okr' ? metricKey(focus.name) : null,
-              period: focus.period ?? null, label: focus.label,
+              dueAt, assignedBy, durationMinutes, ...focusRep, label: focus.label,
             },
           );
           assigned.push({ sessionId: row.id, employeeId: a.userId, inviteExpiresAt: row.inviteExpiresAt, durationMinutes, replaced: a.replaceSessionIds.length > 0 });
         }
-        return { assigned, skipped: plan.skipped };
+        return { assigned, skipped: plan.skipped, limit: MAX_INTERVIEW_RUNS_PER_GAP };
       });
+    },
+    /**
+     * MoM UAT final (c): run wawancara yang sudah dipakai karyawan sesi ini untuk gap dan proyek yang sama (sesi ini ikut).
+     * null bila sesi tidak punya fokus gap (undangan lama, CCA), jadi batas tidak berlaku.
+     */
+    async runsUsed(tenantId, sessionId) {
+      const row = await one(`SELECT ${RUNS_SQL} AS used, bool_or(x.id = s.id) AS "hasFocus"
+                               FROM lna_interview_sessions s
+                               JOIN lna_interview_sessions x
+                                 ON x.tenant_id = s.tenant_id AND x.project_id = s.project_id AND x.submodule = s.submodule
+                                AND x.interviewee_id = s.interviewee_id AND x.focus_kind = s.focus_kind
+                                AND x.focus_competency_id IS NOT DISTINCT FROM s.focus_competency_id
+                                AND x.focus_metric_type IS NOT DISTINCT FROM s.focus_metric_type
+                                AND x.focus_metric_key IS NOT DISTINCT FROM s.focus_metric_key
+                                AND x.focus_period IS NOT DISTINCT FROM s.focus_period
+                              WHERE s.tenant_id = :tenantId AND s.id = :sessionId AND s.submodule = 'tna' AND s.focus_kind IS NOT NULL`, { tenantId, sessionId });
+      return row && row.hasFocus ? row.used : null;
     },
     /** B5 (R10b): batalkan penugasan yang belum dimulai. null bila sesi bukan penugasan atau sudah berjalan/selesai. */
     async cancelAssigned(tenantId, id) {
@@ -1386,6 +1423,14 @@ function createLnaStores(sequelize, { cipher } = {}) {
       const row = await one(`SELECT ${planFrozen('p')} AS frozen FROM lna_training_plan_items p WHERE p.tenant_id = :tenantId AND p.id = :id`, { tenantId, id });
       return Boolean(row && row.frozen);
     },
+    /** PK-U1: pasang course hanya bila rencana belum punya course dan belum (sedang) ditugaskan. null = tidak ditulis. */
+    async setPlanCourseIfEmpty(tenantId, id, { source, ref, title }) {
+      return insert(`UPDATE lna_training_plan_items
+                        SET catalog_source = :source, catalog_item_ref = :ref, catalog_item_title = :title, updated_at = now()
+                      WHERE tenant_id = :tenantId AND id = :id AND catalog_item_ref IS NULL
+                        AND (assignment_status IS NULL OR assignment_status = 'failed')
+                      RETURNING id, status`, { tenantId, id, source, ref, title });
+    },
     async updatePlanItem(tenantId, id, { status, catalogItemRef, catalogItemTitle, catalogSource }) {
       return insert(`UPDATE lna_training_plan_items
                         SET status = COALESCE(:status, status),
@@ -1425,14 +1470,78 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               JOIN lna_catalog_items ci ON ci.id = m.catalog_item_id AND ci.tenant_id = m.tenant_id
                              WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
     },
-    /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
-    async findForCompetency(tenantId, { source, competencyId, tier }) {
+    /**
+     * Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan.
+     * PK-U1 viaModules: bila pemetaan langsung kosong, course yang ditautkan ke modul Library yang terhubung ke
+     * kompetensi bernama sama (dinormalisasi seperti competencyKeys Library; Paket DACUM menautkan modul ke kompetensi
+     * satu jabatan, temuan membawa kompetensi jabatan karyawannya).
+     */
+    async findForCompetency(tenantId, { source, competencyId, tier, viaModules = false }) {
       if (!competencyId) return [];
-      return select(`SELECT ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+      const direct = await select(`SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
                        FROM lna_catalog_items ci JOIN lna_catalog_item_competencies m ON m.catalog_item_id = ci.id
                       WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.active AND m.competency_id = :competencyId
                       ORDER BY (ci.program_tier IS NOT DISTINCT FROM :tier) DESC, ci.title`,
       { tenantId, source, competencyId, tier: tier ?? null });
+      if (direct.length || !viaModules) return direct;
+      return select(`SELECT DISTINCT ON (ci.title, ci.id) ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+                       FROM lna_competencies f
+                       JOIN lna_competencies c ON c.tenant_id = f.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('f')}
+                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                       JOIN lna_catalog_items ci ON ci.tenant_id = lm.tenant_id AND ci.id = lm.catalog_item_id
+                      WHERE f.tenant_id = :tenantId AND f.id = :competencyId AND ci.source = :source AND ci.active
+                      ORDER BY ci.title, ci.id`,
+      { tenantId, source, competencyId });
+    },
+    /**
+     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
+     * related = modul itu terhubung ke kompetensi bernama sama dengan salah satu `competencyIds` (kompetensi gap). Urut: related, punya modul,
+     * judul. Maks `limit` baris (jumlah penuh: countForReview).
+     */
+    async listForReview(tenantId, { sources, competencyIds = [], limit = 500 }) {
+      if (!sources.length) return [];
+      // tanpa kompetensi gap: UUID nol tidak cocok dengan baris mana pun (IN () kosong tidak sah di SQL)
+      const gapIds = competencyIds.length ? competencyIds : ['00000000-0000-0000-0000-000000000000'];
+      return select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title, ci.url,
+              COALESCE((SELECT json_agg(json_build_object('code', lm.code, 'name', lm.name) ORDER BY lm.code)
+                          FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id), '[]'::json) AS modules,
+              EXISTS (SELECT 1 FROM li_modules lm
+                        JOIN li_module_competencies mc ON mc.tenant_id = lm.tenant_id AND mc.module_id = lm.id
+                        JOIN lna_competencies c ON c.tenant_id = mc.tenant_id AND c.id = mc.competency_id
+                        JOIN lna_competencies g ON g.tenant_id = c.tenant_id AND g.id IN (:gapIds)
+                       WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id AND ${competencyKeySql('c')} = ${competencyKeySql('g')}) AS related
+         FROM lna_catalog_items ci
+        WHERE ci.tenant_id = :tenantId AND ci.active AND ci.source IN (:sources)
+        ORDER BY related DESC,
+                 EXISTS (SELECT 1 FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id) DESC,
+                 ci.title, ci.id
+        LIMIT :limit`, { tenantId, sources, gapIds, limit });
+    },
+    /** PK-U1: satu course aktif tenant di `sources`, atau null. */
+    async getActiveItem(tenantId, id, sources) {
+      if (!sources.length) return null;
+      const [row] = await select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title FROM lna_catalog_items ci
+                                   WHERE ci.tenant_id = :tenantId AND ci.id = :id AND ci.active AND ci.source IN (:sources)`, { tenantId, id, sources });
+      return row || null;
+    },
+    /** PK-U1: jumlah course aktif di `sources` (jumlah pilihan dialog). */
+    async countForReview(tenantId, sources) {
+      if (!sources.length) return 0;
+      const [{ total }] = await select(`SELECT count(*)::int AS total FROM lna_catalog_items
+                                         WHERE tenant_id = :tenantId AND active AND source IN (:sources)`, { tenantId, sources });
+      return total;
+    },
+    /** PK-U1: modul Library yang terhubung ke kompetensi bernama sama dengan salah satu `competencyIds`, urut kode. */
+    async modulesForCompetencies(tenantId, competencyIds) {
+      if (!competencyIds.length) return [];
+      return select(`SELECT DISTINCT lm.id, lm.code, lm.name
+                       FROM lna_competencies g
+                       JOIN lna_competencies c ON c.tenant_id = g.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('g')}
+                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                      WHERE g.tenant_id = :tenantId AND g.id IN (:competencyIds)
+                      ORDER BY lm.code`, { tenantId, competencyIds });
     },
     /** Upsert course berdasarkan kode; pemetaan kompetensi course yang diimpor diganti dengan isi file. */
     async upsertItems(tenantId, items, { source = 'moodle', batchId = null } = {}) {

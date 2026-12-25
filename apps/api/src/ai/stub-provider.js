@@ -42,6 +42,7 @@ function question(submodule, askedCount, context) {
   const triggers = context.triggers || [];
   // B6 (A10): sesi untuk gap kompetensi atau OKR tanpa target meleset dibuka dengan topiknya
   if (!triggers.length && context.focus && context.focus.label) {
+    if (askedCount === 0 && context.focus.impact) return `Ini wawancara ulang setelah tindakan perbaikan untuk ${context.focus.kind === 'okr' ? 'target kerja' : 'kompetensi'} "${context.focus.label}" selesai. Apa yang berubah dalam pekerjaan Anda sejak itu?`;
     if (askedCount === 0) return `Kita membahas ${context.focus.kind === 'okr' ? 'target kerja' : 'kompetensi'} "${context.focus.label}". Ceritakan pekerjaan terakhir Anda yang terkait: bagian mana yang paling sulit?`;
     return askedCount === 1 ? 'Selain hal di atas, adakah kendala lain (SOP, tools, atau pengetahuan) yang menghambat pekerjaan Anda?' : null;
   }

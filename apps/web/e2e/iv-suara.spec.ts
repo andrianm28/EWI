@@ -35,7 +35,7 @@ function penangan() {
       terkirim.push({ path: 'consent', body: req.body })
       const b = req.body as { mode?: string }
       st.status = 'in_progress'; st.mode = b.mode === 'voice' ? 'voice' : 'text'
-      if (st.mode === 'voice') return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.0', mode: 'voice', question: null })
+      if (st.mode === 'voice') return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.1', mode: 'voice', question: null })
       return base.penangan(req)
     }
     if (cocok(req, 'POST /tna/sessions/s1/voice/ticket')) {

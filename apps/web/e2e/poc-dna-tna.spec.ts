@@ -196,7 +196,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.getByTestId('consent-check').check()
   await start.click()
   await expect(page.getByTestId('turn-ai')).toContainText('SLA respons')
-  expect(consentBody).toEqual({ consentVersion: 'tna-consent-id-v1.0' })
+  expect(consentBody).toEqual({ consentVersion: 'tna-consent-id-v1.1' })
   await page.getByLabel('Jawaban').fill('Saya sulit memahami kontrak proyek.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Selesai dan kirim' }).click()

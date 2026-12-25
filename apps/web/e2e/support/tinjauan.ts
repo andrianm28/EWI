@@ -5,8 +5,8 @@ import { ID_KOMPETENSI } from './tna-gap'
 // Data karangan tangan mengikuti kontrak docs/designs/b7-tinjauan-hr.md; alur yang sama terhadap API sungguhan:
 // apps/api/tests/integration/tinjauan-hr.test.js (blok "tinjauan per gap").
 
-const ID_DIMAS = 'e1111111-1111-4111-8111-111111111111'
-const ID_SARI = 'e2222222-2222-4222-8222-222222222222'
+export const ID_DIMAS = 'e1111111-1111-4111-8111-111111111111'
+export const ID_SARI = 'e2222222-2222-4222-8222-222222222222'
 export const T_DRAF = 'f0000000-0000-4000-8000-000000000001'
 export const T_PERBAIKAN = 'f0000000-0000-4000-8000-000000000002'
 export const T_PELATIHAN = 'f0000000-0000-4000-8000-000000000003'
@@ -54,7 +54,21 @@ export interface OpsiTinjauan {
   tanpaKatalog?: string[]
   /** Tunda jawaban GET solusi (ms) untuk menguji status memuat. */
   tundaSolusiMs?: number
+  /**
+   * PK-U1 (flag tna.catalog_fallback): kunci `fallback` di solusi dan isi GET /tna/review/catalog. undefined = flag mati
+   * (tanpa kunci fallback, seperti API lama).
+   */
+  fallback?: { catalogCount: number; vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] } }
+  katalog?: KursusKatalog[]
 }
+
+export interface KursusKatalog { id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean }
+
+export const KATALOG_PARETO: KursusKatalog[] = [
+  { id: 'c0000000-0000-4000-8000-000000000001', source: 'elitementor', ref: 'SD-BASIC', title: 'Service Delivery - Basic', url: null, modules: [{ code: 'SD-B1-01', name: 'Fondasi layanan' }], related: true },
+  { id: 'c0000000-0000-4000-8000-000000000002', source: 'elitementor', ref: 'ST-B1-02', title: 'Ticket Life Cycle', url: null, modules: [{ code: 'SD-B1-02', name: 'Siklus tiket' }], related: false },
+  { id: 'c0000000-0000-4000-8000-000000000003', source: 'elitementor', ref: 'COM-01', title: 'Komunikasi Pelanggan', url: null, modules: [], related: false },
+]
 
 /** Respons galat berbentuk amplop API ELGOS. */
 export const galatApi = (status: number, code: string, message: string): ResponsApi => ({ status, json: { error: { code, message } } })
@@ -126,6 +140,7 @@ export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkiri
         }),
         improvement: putus.filter((t) => t.category === 'non_training').map((t) => ({ findingId: t.id, userId: t.userId, userName: t.userName, title: t.title, handedOffAt: t.handedOffAt })),
         delivery, inaEnabled: o.inaEnabled ?? true,
+        ...(o.fallback ? { fallback: o.fallback } : {}),
       })
     }
     const pl = cocok(req, 'POST /tna/findings/:id/plan')
@@ -137,10 +152,22 @@ export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkiri
       rencana.set(pl.id, p)
       return data({ id: p.id, status: 'new', catalogSource: course?.source ?? null, catalogItemRef: course?.ref ?? null, catalogItemTitle: course?.title ?? null }, 201)
     }
+    if (cocok(req, 'GET /tna/review/catalog')) {
+      terkirim.push({ path: 'GET /tna/review/catalog', body: Object.fromEntries(req.query) })
+      const g = await gagal('GET /tna/review/catalog'); if (g) return g
+      return data(o.katalog ?? KATALOG_PARETO)
+    }
     const pc = cocok(req, 'PATCH /tna/plan-items/:id')
     if (pc) {
       terkirim.push({ path: `course ${pc.id}`, body: req.body })
       const g = await gagal(`course ${pc.id}`); if (g) return g
+      const byId = (req.body as { catalogItemId?: string }).catalogItemId
+      if (byId) {
+        const k = (o.katalog ?? KATALOG_PARETO).find((x) => x.id === byId)
+        if (!k) return galatApi(400, 'COURSE_NOT_FOUND', 'Course tidak ditemukan di katalog')
+        for (const p of rencana.values()) if (p.id === pc.id) p.course = { source: k.source, ref: k.ref, title: k.title }
+        return data({ id: pc.id, status: 'new' })
+      }
       const b = req.body as { catalogSource: string; catalogItemRef: string; catalogItemTitle: string }
       for (const p of rencana.values()) if (p.id === pc.id) p.course = { source: b.catalogSource, ref: b.catalogItemRef, title: b.catalogItemTitle }
       return data({ id: pc.id, status: 'new', catalogItemRef: b.catalogItemRef })

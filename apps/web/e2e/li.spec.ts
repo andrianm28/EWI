@@ -19,8 +19,8 @@ const DRAFT = {
   assessments: [{ kind: 'K', title: 'Knowledge', detail: 'Tes tertulis, lulus bila skor ≥ 80%.', objectives: 1 }],
 }
 
-async function setup(page: Page, calls: { method: string; url: string; body: unknown }[] = [], opt: { singleJob?: boolean; slowPareto?: boolean; draft?: Record<string, unknown> } = {}) {
-  const user = { id: 'u-1', tenantId: 't-1', email: 'hr@demo.test', role: 'hr_admin' }
+async function setup(page: Page, calls: { method: string; url: string; body: unknown }[] = [], opt: { singleJob?: boolean; slowPareto?: boolean; draft?: Record<string, unknown>; role?: string } = {}) {
+  const user = { id: 'u-1', tenantId: 't-1', email: 'hr@demo.test', role: opt.role ?? 'hr_admin' }
   await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
   // PK-16: form kata sandi hanya tampil bila API mengizinkan (dev/staging)
   await page.route('**/api/auth/methods', (r) => r.fulfill({ json: { password: true, emailLink: true } }))
@@ -96,11 +96,15 @@ async function ubah(page: Page, button: string, label: string, text: string) {
 }
 const ubahTujuan = (page: Page, n: number, text: string) => ubah(page, `Ubah tujuan ${n}`, `Tujuan terukur ${n}`, text)
 
-test('menu Learning Intervention muncul saat flag module.li menyala; Library menampilkan KPI, Pareto, dan detail', async ({ page }) => {
+test('menu Learning Intervention HR berisi Permintaan & pengembangan; Library (lewat tautan) menampilkan KPI, Pareto, dan detail', async ({ page }) => {
   const calls: { method: string; url: string; body: unknown }[] = []
   await setup(page, calls)
   await expect(nav(page).getByRole('button', { name: 'Learning Intervention' })).toBeVisible()
-  await nav(page).getByRole('link', { name: 'Library' }).click()
+  // MoM UAT final (b): menu HR hanya dashboard dan aksi; Library dan Program & Course di menu Admin Organisasi
+  await expect(nav(page).getByRole('link', { name: 'Permintaan & pengembangan' })).toBeVisible()
+  await expect(nav(page).getByRole('link', { name: 'Library' })).toHaveCount(0)
+  await expect(nav(page).getByRole('link', { name: 'Program & Course' })).toHaveCount(0)
+  await page.goto('/lib')
   await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
   await expect(page.getByRole('note').filter({ hasText: 'Prioritas Pareto 20/80' })).toContainText('1 modul prioritas Pareto (ST-A2) menyumbang sekitar 60% total gap. 1 modul lain belum punya data gap.')
   await expect(page.getByTestId('jumlah-modul')).toHaveText('2 dari 2 modul')
@@ -117,6 +121,37 @@ test('menu Learning Intervention muncul saat flag module.li menyala; Library men
   await page.getByRole('button', { name: `Minta ke ${VENDOR}` }).click()
   await expect(page.getByTestId('info')).toContainText('Permintaan TC-B1 dicatat')
   expect(calls.find((c) => c.url === '/modules/m-2/request')?.method).toBe('POST')
+})
+
+test('MoM UAT final (b): Admin Organisasi membuka Library dan Program & Course dari menunya, tanpa Pareto dan aksi permintaan', async ({ page }) => {
+  const calls: { method: string; url: string; body: unknown }[] = []
+  await setup(page, calls, { role: 'tenant_admin' })
+  await expect(nav(page).getByRole('button', { name: 'Learning Intervention' })).toHaveCount(0)
+  await nav(page).getByRole('link', { name: 'Library' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
+  await expect(page.getByTestId('detail-modul')).toContainText('Root Cause Analysis')
+  await expect(page.getByTestId('li-admin-pareto')).toHaveText('Prioritas Pareto dari gap karyawan dilihat HR.')
+  await expect(page.getByRole('note').filter({ hasText: 'Prioritas Pareto 20/80' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Prioritas' })).toHaveCount(0)
+  await expect(page.getByTestId('li-admin-aksi')).toHaveText('Permintaan modul ke vendor dan pengembangan dilakukan HR di Permintaan & pengembangan.')
+  await expect(page.getByRole('button', { name: `Minta ke ${VENDOR}` })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Kembangkan dengan ELGOS' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Minta modul prioritas/ })).toHaveCount(0)
+  // Pengelolaan data tetap: tautkan course katalog
+  await page.getByLabel('Pilih course').selectOption('c-1')
+  await page.getByRole('button', { name: 'Tautkan course' }).click()
+  await expect(page.getByTestId('info')).toContainText('Course ditautkan')
+  expect(calls.find((c) => c.url === '/modules/m-1' && c.method === 'PATCH')?.body).toEqual({ catalogItemId: 'c-1' })
+
+  await nav(page).getByRole('link', { name: 'Program & Course' }).click()
+  await expect(page.getByTestId('course-ST-A2')).toBeVisible()
+  await expect(page.getByTestId('li-admin-pareto')).toBeVisible()
+  await expect(page.getByTestId('li-admin-aksi')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Minta semua modul generik di program ini' })).toHaveCount(0)
+  await expect(page.getByTestId('course-ST-A2').getByRole('button', { name: 'Kembangkan' })).toHaveCount(0)
+  await expect(page.getByTestId('course-TC-B1').getByRole('button', { name: /Minta ke/ })).toHaveCount(0)
+  await expect(page.getByTestId('course-ST-A2').getByRole('link', { name: 'Detail' })).toBeVisible()
+  expect(calls.some((c) => c.method !== 'GET' && c.url !== '/modules/m-1')).toBe(false)
 })
 
 test('Kembangkan dengan ELGOS: draf melewati empat tahap, diajukan, lalu keputusan SME dicatat HR', async ({ page }) => {

@@ -102,7 +102,7 @@ run('B8 karyawan (Postgres)', () => {
       expect(d.competencies.items.find((c) => c.name === 'Penanganan tiket')).toEqual({ competencyId: comp.tiket, code: null, name: 'Penanganan tiket', required: 4, score: 3, status: 'partial' });
       expect(d.competencies.items.find((c) => c.name === 'Eskalasi').status).toBe('not_assessed');
       expect(d.invitations).toHaveLength(2);
-      expect(d.invitations.find((i) => i.sessionId === s.open)).toMatchObject({ submodule: 'tna', status: 'scheduled', expired: false, canStart: true, canContinue: false, consentVersionRequired: currentConsentVersion('tna') });
+      expect(d.invitations.find((i) => i.sessionId === s.open)).toMatchObject({ submodule: 'tna', status: 'scheduled', expired: false, canStart: true, canContinue: false, consentVersionRequired: currentConsentVersion('tna'), focusKind: null, focusLabel: null, focusMetricType: null });
       expect(d.invitations.find((i) => i.sessionId === s.expired)).toMatchObject({ expired: true, canStart: false });
       expect(d.interviews).toEqual([expect.objectContaining({ sessionId: s.done, status: 'completed', consentWithdrawnAt: null, transcriptPath: `/api/tna/sessions/${s.done}/transcript` })]);
       expect(d.plan).toEqual({ total: 1, byStatus: { new: 1 } });

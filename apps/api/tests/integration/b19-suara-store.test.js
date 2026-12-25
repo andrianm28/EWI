@@ -16,7 +16,7 @@ run('B19 store wawancara suara (Postgres)', () => {
   }
   async function voiceSession() {
     const id = await newSession();
-    await iv().start(tenant.id, id, { consentAt: new Date(), consentVersion: 'tna-consent-id-v1.0', mode: 'voice', voiceConsentVersion: 'tna-voice-consent-id-v0.3' });
+    await iv().start(tenant.id, id, { consentAt: new Date(), consentVersion: 'tna-consent-id-v1.1', mode: 'voice', voiceConsentVersion: 'tna-voice-consent-id-v0.3' });
     return id;
   }
 

@@ -216,7 +216,7 @@ const audit = computed(() => {
 
         <PersetujuanTna
           v-else-if="step === 'consent'" :version="s.consentVersionRequired || TNA_CONSENT_VERSION" :busy="busy"
-          :voice-available="s.voiceAvailable" :voice-version="s.voiceConsentVersionRequired" @agree="consent" @later="router.push({ name: 'iv' })"
+          :voice-available="s.voiceAvailable" :voice-version="s.voiceConsentVersionRequired" :topik="s" @agree="consent" @later="router.push({ name: 'iv' })"
         />
 
         <template v-else-if="step === 'chat'">

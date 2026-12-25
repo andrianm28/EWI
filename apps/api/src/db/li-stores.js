@@ -5,6 +5,7 @@ const { notFrozen } = require('./frozen-sql');
 const { QueryTypes } = require('sequelize');
 const { REVIEWED } = require('../modules/tna/review-status');
 const { scopeSql } = require('./scope-sql');
+const { competencyKeySql } = require('./competency-key');
 
 const MODULE_COLS = `m.id, m.code, m.name, m.level, m.stream, m.objective, m.catalog_item_id AS "catalogItemId",
   m.created_at AS "createdAt", m.updated_at AS "updatedAt"`;
@@ -41,7 +42,7 @@ function createLiStores(sequelize) {
           COALESCE((SELECT json_agg(json_build_object('id', jr.id, 'name', jr.name) ORDER BY jr.name)
                       FROM li_module_job_roles mj JOIN lna_job_roles jr ON jr.id = mj.job_role_id AND jr.tenant_id = m.tenant_id
                      WHERE mj.module_id = m.id), '[]'::json) AS "jobRoles",
-          COALESCE((SELECT json_agg(DISTINCT lower(regexp_replace(btrim(c.name), '\\s+', ' ', 'g')))
+          COALESCE((SELECT json_agg(DISTINCT ${competencyKeySql('c')})
                       FROM li_module_competencies mc JOIN lna_competencies c ON c.id = mc.competency_id AND c.tenant_id = m.tenant_id
                      WHERE mc.module_id = m.id AND mc.tenant_id = m.tenant_id), '[]'::json) AS "competencyKeys",
           (SELECT json_build_object('id', r.id, 'status', r.status, 'vendorName', r.vendor_name, 'requestedAt', r.requested_at)
@@ -162,7 +163,7 @@ function createLiStores(sequelize) {
      */
     async listTrainingGaps(tenantId, scope, { jobRoleId } = {}) {
       const rep = { tenantId, reviewed: REVIEWED };
-      let sql = `SELECT f.user_id AS "userId", lower(regexp_replace(btrim(c.name), '\\s+', ' ', 'g')) AS "competencyKey", c.name AS "competencyName",
+      let sql = `SELECT f.user_id AS "userId", ${competencyKeySql('c')} AS "competencyKey", c.name AS "competencyName",
                         c.importance, pr.target::float AS target, pr.actual::float AS actual, pr.direction, pr.tolerance::float AS tolerance
                    FROM lna_findings f
                    LEFT JOIN lna_competencies c ON c.id = f.competency_id AND c.tenant_id = f.tenant_id
