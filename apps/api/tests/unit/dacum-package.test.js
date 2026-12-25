@@ -291,10 +291,12 @@ describe('RV-3.17: paket yang memuat kompetensi pensiun', () => {
   const pensiun = kompetensi({ id: 'c-pensiun', code: 'ST-B4', name: 'Eskalasi insiden', retired: true });
   const pesanPensiun = 'Kompetensi "Eskalasi insiden" sudah dipensiunkan. Hapus dari berkas, atau minta HR mengaktifkannya lagi di Developmental Needs, tab Kamus kompetensi.';
   const pesanKode = (kode) => `Kode ${kode} milik kompetensi "Eskalasi insiden" yang sudah dipensiunkan. Pakai kode lain.`;
+  const pesanModul = (kode) => `Modul ${kode} dilewati. ${pesanPensiun}`;
   const rencana = (kamusAda, kamus, modul = []) => {
     const { pkg, errors } = read(paketDasar({
       jenjang: [['Jenjang'], ['Junior'], ['Senior']],
-      kamus: [['Kode', 'Kompetensi', 'Jenjang', 'Level Program', 'Job Function'], ...kamus],
+      // kedua angka diisi supaya peringatan di test ini hanya soal kompetensi pensiun
+      kamus: [['Kode', 'Kompetensi', 'Jenjang', 'Level Program', 'Job Function', 'Skor Minimal', 'Kepentingan'], ...kamus.map((k) => [...k, 3, 3])],
       modul: [['Kode Modul', 'Tipe Butir', 'Butir'], ...modul],
     }));
     expect(errors).toEqual([]);
@@ -306,7 +308,7 @@ describe('RV-3.17: paket yang memuat kompetensi pensiun', () => {
     expect(r.errors).toEqual([]); // job function 99 tidak ada, tetapi barisnya dilewati
     expect(r.warnings).toEqual([
       { sheet: 'Kamus', row: 2, message: pesanPensiun },
-      { sheet: 'Modul', row: 2, message: 'Modul ST-B4 dilewati karena kompetensi "Eskalasi insiden" sudah dipensiunkan' },
+      { sheet: 'Modul', row: 2, message: pesanModul('ST-B4') },
     ]);
     expect(r.summary).toMatchObject({ competencies: { created: 1, updated: 0, unchanged: 0 }, modules: { created: 1, updated: 0, unchanged: 0 }, items: 1, pendingApproval: 1 });
     expect(r.plan.competencies.create.map((c) => c.code)).toEqual(['ST-B9']);
@@ -326,7 +328,7 @@ describe('RV-3.17: paket yang memuat kompetensi pensiun', () => {
     expect(r.errors).toEqual([]);
     expect(r.warnings).toEqual([
       { sheet: 'Kamus', row: 2, message: pesanPensiun },
-      { sheet: 'Modul', row: 2, message: 'Modul ST-J8 dilewati karena kompetensi "Eskalasi insiden" sudah dipensiunkan' },
+      { sheet: 'Modul', row: 2, message: pesanModul('ST-J8') },
     ]);
     expect(r.plan.competencies.create.map((c) => c.code)).toEqual(['ST-S8']);
   });
@@ -348,6 +350,6 @@ describe('RV-3.17: paket yang memuat kompetensi pensiun', () => {
   it('modul berkode milik kompetensi pensiun dilewati juga bila kamusnya tidak memuat kode itu', () => {
     const r = rencana([pensiun], [['ST-B9', 'Topik baru', '', 'basic', '']], [['ST-B4', 'K', 'Alur']]);
     expect(r.errors).toEqual([]);
-    expect(r.warnings).toEqual([{ sheet: 'Modul', row: 2, message: 'Modul ST-B4 dilewati karena kompetensi "Eskalasi insiden" sudah dipensiunkan' }]);
+    expect(r.warnings).toEqual([{ sheet: 'Modul', row: 2, message: pesanModul('ST-B4') }]);
   });
 });

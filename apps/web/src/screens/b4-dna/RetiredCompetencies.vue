@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // RV-3.17: kompetensi pensiun di tab Kamus kompetensi, dengan tombol mengaktifkannya lagi (docs/designs/rv-3-17-koreksi-data.md
 // bagian 7.4 dan 7.7). Hanya untuk HR; API tidak mengirim daftarnya ke peran lain.
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { UiButton, UiDialog, UiErrorSummary, UiStatus } from '@/ui'
 import { focusIfLost } from '../b10-core-competencies/focus'
 import { dnaApi, type RetiredCompetency } from './api'
@@ -9,6 +9,8 @@ import { dnaApi, type RetiredCompetency } from './api'
 const props = defineProps<{
   items: RetiredCompetency[]
   jobRoleName: string
+  /** Kamus jabatan ini sudah disahkan. */
+  approved: boolean
   /** Memuat ulang kamus; ditunggu sebelum dialog ditutup. */
   reload: () => Promise<unknown>
 }>()
@@ -18,6 +20,8 @@ const busy = ref(false)
 const error = ref('')
 const message = ref('')
 const messageEl = ref<HTMLElement | null>(null)
+// pesannya meminta HR mengesahkan kamus, jadi selesai begitu kamusnya disahkan
+watch(() => props.approved, (approved) => { if (approved) message.value = '' })
 const labelOf = (c: RetiredCompetency) => [c.name, c.code, c.careerLevelName].filter(Boolean).join(', ')
 
 function ask(c: RetiredCompetency) { error.value = ''; picked.value = c }

@@ -5,6 +5,7 @@
 // kolom kosong memakai aturan tersimpan, lalu bawaan (lebih tinggi lebih baik, toleransi 0). Bila aturan
 // berubah, status baris lama KPI itu dihitung ulang (C-8).
 const v = require('../values');
+const { projectProblem } = require('../../projects');
 const { evaluate, effectiveRule, metricKey } = require('../../tna/performance');
 const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND } = require('./common');
 
@@ -81,11 +82,8 @@ module.exports = {
     return null;
   },
   async context({ stores, tenantId, rows, options }) {
-    if (options.projectId) {
-      const status = await stores.projectsExtra.status(tenantId, options.projectId);
-      if (!status) return { fatal: 'Proyek tidak ditemukan' };
-      if (status === 'closed') return { fatal: 'Proyek sudah ditutup, pilih proyek lain' };
-    }
+    const problem = options.projectId && await projectProblem(stores.projectsExtra, tenantId, options.projectId);
+    if (problem) return { fatal: problem.message };
     const rules = new Map((await stores.tna.listKpiRules(tenantId)).map((r) => [`${r.metricType}|${r.metricKey}`, r]));
     // C5: tanpa isian Periode, setiap baris wajib membawa periodenya sendiri (ditolak per baris di validate)
     return { find: await employeeFinder(stores, tenantId, rows), rules, fileRules: new Map(), rowPeriodRequired: !v.text(options.period) };

@@ -281,7 +281,7 @@ function skipRetired(pkg, known, levelByName) {
   }
   for (const m of pkg.modules) {
     const name = names.get(m.code) || (withCode(retired, m.code) || {}).name;
-    if (name) out.warnings.push({ sheet: 'Modul', row: m.row, message: `Modul ${m.code} dilewati karena kompetensi "${name}" sudah dipensiunkan` });
+    if (name) out.warnings.push({ sheet: 'Modul', row: m.row, message: `Modul ${m.code} dilewati. ${retiredError(name)}` });
     else out.modules.push(m);
   }
   return out;

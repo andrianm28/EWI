@@ -317,6 +317,15 @@ run('RV-3.17 koreksi hasil asesmen (Postgres)', () => {
     });
   });
 
+  it('T2 koreksi tanggal ke hari ini di WIB diterima, ke besok ditolak', async () => {
+    const from = { score: 2, assessedOn: '2026-11-05' };
+    const id = await hasil(await karyawan('indra'), 'Eskalasi insiden', from.score, from.assessedOn);
+    const ke = (assessedOn) => w.api('patch', `/dna/assessments/${id}`, 'hr', { from, to: { score: 2, assessedOn } });
+    const besok = await ke(hari(1));
+    expect([besok.status, besok.body.error.message]).toEqual([400, `Tanggal asesmen ${hari(1)} ada di masa depan`]);
+    expect((await ke(hari(0))).status).toBe(200);
+  });
+
   it('T5 koreksi skor wawancara AI tidak menggeser jam selesainya, dan koreksi atas hasil sendiri ditandai di audit', async () => {
     const id = await hasil(w.u.hr, 'Analisis akar masalah', 1, '2026-11-10T20:15:00+07:00', { source: 'ai_interview' });
     await w.api('patch', `/dna/assessments/${id}`, 'hr', { from: { score: 1, assessedOn: '2026-11-10' }, to: { score: 2, assessedOn: '2026-11-10' } }).expect(200);
@@ -392,7 +401,7 @@ run('RV-3.17 kompetensi pensiun di impor dan pengaktifannya (Postgres)', () => {
   });
 
   it('T3 Paket DACUM melewati kompetensi pensiun dan modulnya dengan peringatan, lalu menyimpan sisanya', async () => {
-    const komp = (code, name) => ({ code, name, kind: 'job', programTier: 'basic' });
+    const komp = (code, name) => ({ code, name, kind: 'job', programTier: 'basic', requiredScore: 3, importance: 3 });
     const modul = (code) => ({ code, name: `Modul ${code}`, level: 'basic', items: [{ kind: 'K', text: `Butir ${code}` }] });
     const paket = await writePackage({
       jobRole: { name: 'Operator NOC' }, levels: [{ name: 'Junior', programTier: 'basic' }],
@@ -401,7 +410,7 @@ run('RV-3.17 kompetensi pensiun di impor dan pengaktifannya (Postgres)', () => {
     const { batch, preview } = (await w.unggah('/tenant-admin/dacum-package?filename=paket.xlsx', 'admin', paket)).body.data;
     expect(preview).toMatchObject({ canCommit: true, errors: [], warnings: [
       { sheet: 'Kamus', row: 2, message: pensiun('Eskalasi insiden') },
-      { sheet: 'Modul', row: 2, message: 'Modul ST-B4 dilewati karena kompetensi "Eskalasi insiden" sudah dipensiunkan' },
+      { sheet: 'Modul', row: 2, message: `Modul ST-B4 dilewati. ${pensiun('Eskalasi insiden')}` },
     ] });
     await w.api('post', `/tenant-admin/dacum-package/${batch.id}/commit`, 'admin', {}).expect(200);
     expect(await namaKamus()).toContain('Membaca dasbor');
@@ -492,7 +501,7 @@ run('RV-3.17 daur hidup proyek (Postgres)', () => {
 
   it('T4 proyek yang diarsipkan hilang dari daftar, ada di arsip, dan kembali sesudah Kembalikan; tiap langkah tercatat di audit', async () => {
     const id = await proyek('Siklus Q3');
-    await proyek('Siklus Q4');
+    const berikutnya = await proyek('Siklus Q4');
 
     const tutup = await ubah(id, { status: 'closed' });
     expect(tutup.status).toBe(200);
@@ -509,8 +518,18 @@ run('RV-3.17 daur hidup proyek (Postgres)', () => {
     expect((await ubah(id, { status: 'active' })).body.data).toMatchObject({ status: 'active' });
 
     const [terbuka, ditutup, arsip, aktif] = [{ status: 'draft', archived: false }, { status: 'closed', archived: false }, { status: 'closed', archived: true }, { status: 'active', archived: false }];
+    const dibuat = (projectId) => ({ userId: w.u.hr, action: 'create', meta: { role: 'hr_admin', projectId } });
     const catatan = (from, to) => ({ userId: w.u.hr, action: 'update', meta: { role: 'hr_admin', projectId: id, from, to } });
-    expect(await w.audit('project')).toEqual([catatan(terbuka, ditutup), catatan(ditutup, arsip), catatan(arsip, ditutup), catatan(ditutup, aktif)]);
+    expect(await w.audit('project')).toEqual([
+      dibuat(id), dibuat(berikutnya), catatan(terbuka, ditutup), catatan(ditutup, arsip), catatan(arsip, ditutup), catatan(ditutup, aktif),
+    ]);
+  });
+
+  it('T7 nama proyek lebih panjang dari kolomnya ditolak dengan pesan, 255 karakter diterima', async () => {
+    const buat = (n) => w.api('post', '/projects', 'hr', { name: 'N'.repeat(n) });
+    const res = await buat(256);
+    expect([res.status, res.body.error.message]).toEqual([400, 'Nama proyek maksimal 255 karakter']);
+    expect((await buat(255)).status).toBe(201);
   });
 
   it('T7 proyek yang ditutup menolak pekerjaan baru di tiga tempat dan tidak ditawarkan ke impor, lalu menerimanya lagi sesudah dibuka', async () => {
@@ -534,6 +553,8 @@ run('RV-3.17 daur hidup proyek (Postgres)', () => {
     }
     const ditolak = await kirim.kinerjaBerkas();
     expect([ditolak.status, ditolak.body.error.message]).toEqual([400, pesan]);
+    const asing = await berkas.periksa({ projectId: 'bukan-uuid' });
+    expect([asing.status, asing.body.error.message]).toEqual([400, 'Proyek tidak ditemukan']);
     expect(await pilihan()).not.toContain('Siklus lama');
 
     await ubah(id, { status: 'active' });

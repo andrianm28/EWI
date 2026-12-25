@@ -42,9 +42,11 @@ onMounted(() => run(loadPeople))
 
 const personTo = (id: string) => ({ name: 'dna-asesmen', query: { karyawan: id } })
 function show() {
-  if (picked.value) { void router.push(personTo(picked.value)); return }
-  pickError.value = 'Pilih karyawan dulu'
-  document.getElementById('koreksi-karyawan')?.focus()
+  if (!picked.value) {
+    pickError.value = 'Pilih karyawan dulu'
+    document.getElementById('koreksi-karyawan')?.focus()
+  } else if (picked.value === userId.value) void run(loadDetail) // alamatnya tidak berubah, jadi dimuat ulang di sini
+  else void router.push(personTo(picked.value))
 }
 watch(picked, () => { pickError.value = '' })
 const nameOf = (p: AssessmentPerson) => p.name ?? '(tanpa nama)'
@@ -88,30 +90,36 @@ function dismiss() { if (!busy.value) open.value = null }
 /**
  * Dialog baru ditutup setelah daftar dimuat ulang: barisnya bisa pindah urutan, dan <dialog> mengembalikan fokus ke tombol
  * baris itu di tempat barunya. Perubahan diumumkan sesudah dialog tertutup, karena latar dialog tidak dibaca pembaca layar.
+ * Tombol Kembali bisa menutup dialog ini selagi menunggu; dialog yang dibuka sesudahnya dibiarkan, dan galatnya tampil di halaman.
  */
-async function submit(send: () => Promise<unknown>, summary: string) {
+async function submit(send: () => Promise<unknown>, subject: string, outcome: string) {
+  const dialog = open.value
   formErrors.value = []
   busy.value = true
   try {
     await send()
     await run(() => Promise.all([loadPeople(), loadDetail()]))
-    open.value = null
+    if (open.value === dialog) open.value = null
     await nextTick()
     await focusIfLost(() => listTitle.value)
-    changes.value.push(summary)
-  } catch (e) { formErrors.value = [{ message: messageOf(e) }] } finally { busy.value = false }
+    changes.value.push(`${subject}: ${outcome}`)
+  } catch (e) {
+    if (open.value === dialog) formErrors.value = [{ message: messageOf(e) }]
+    else error.value = `${subject}: ${messageOf(e)}`
+  } finally { busy.value = false }
 }
+const subjectOf = (a: Assessment, who: AssessmentPerson) => `${nameOf(who)}, ${a.competency.name}`
 function saveEdit(a: Assessment, who: AssessmentPerson) {
   const from = { score: a.score, assessedOn: a.assessedOn }
   const to = { score: form.score, assessedOn: form.assessedOn }
   if (!to.assessedOn) { formErrors.value = [{ message: 'Isi tanggal asesmen', fieldId: 'koreksi-tanggal' }]; return }
-  void submit(() => dnaApi.correctAssessment(a.id, from, to), `${nameOf(who)}, ${a.competency.name}: ${valueText(from)} menjadi ${valueText(to)}.`)
+  void submit(() => dnaApi.correctAssessment(a.id, from, to), subjectOf(a, who), `${valueText(from)} menjadi ${valueText(to)}.`)
 }
 function remove(a: Assessment, who: AssessmentPerson) {
   const from = { score: a.score, assessedOn: a.assessedOn }
   const { reason } = form
   if (!reason) { formErrors.value = [{ message: 'Pilih alasan', fieldId: 'hapus-alasan-wrong_employee' }]; return }
-  void submit(() => dnaApi.deleteAssessment(a.id, from, reason), `${nameOf(who)}, ${a.competency.name}: ${valueText(from)} dihapus.`)
+  void submit(() => dnaApi.deleteAssessment(a.id, from, reason), subjectOf(a, who), `${valueText(from)} dihapus.`)
 }
 </script>
 

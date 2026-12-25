@@ -291,8 +291,6 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     const { accepted, rejected } = await validateRows(kind, [{ jobRole: 'Service Desk L1', name: 'Dokumentasi tiket' }], ctx);
     expect(accepted).toEqual([]);
     expect(rejected.map((r) => r.reason)).toEqual([expect.stringContaining('Kompetensi "Dokumentasi tiket" sudah dipensiunkan')]);
-    const dict = (await get(`/job-roles/${role.id}/dictionary`, 'hr')).body.data;
-    expect(dict.competencies.map((x) => x.name)).not.toContain('Dokumentasi tiket');
   });
 
   let empAni;

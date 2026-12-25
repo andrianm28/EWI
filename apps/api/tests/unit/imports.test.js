@@ -468,6 +468,10 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
       }
       expect(kind.checkOptions({ assessedAt: '2026-12-26' })).toBe(hasil === 'ditolak' ? 'Tanggal Wawancara 2026-12-26 ada di masa depan' : null);
     });
+    it('sel angka Excel yang membawa jam disimpan tanggalnya saja, supaya jam 18.00 tidak terbaca sebagai besok di WIB', () => {
+      const serial10Nov2026Jam18 = 46336.75;
+      expect(cek(serial10Nov2026Jam18).value.assessedAt.toISOString()).toBe('2026-11-10T00:00:00.000Z');
+    });
   });
 
   it('T5: Katalog course membawa kolom LMS (moodle bawaan, elitementor); kode sama di LMS berbeda boleh, ganda di LMS sama ditolak', () => {

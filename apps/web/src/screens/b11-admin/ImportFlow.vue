@@ -32,7 +32,7 @@ const own = ref<Record<string, string>>({})
 const preview = ref<ImportPreview | null>(null)
 const errors = ref<{ message: string }[]>([])
 const notice = ref('')
-const unused = ref('')
+const older = ref('')
 const busy = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const inputId = computed(() => `impor-berkas-${props.kind}`)
@@ -89,7 +89,7 @@ const onFile = (ev: Event) => run(async () => {
   const file = (ev.target as HTMLInputElement).files?.[0]
   if (!file) return
   notice.value = ''
-  unused.value = ''
+  older.value = ''
   preview.value = null
   picked.value = file.name
   if (!meta.value) await loadMeta()
@@ -100,7 +100,7 @@ const onFile = (ev: Event) => run(async () => {
 // RV-3.17: baris hasil DNA yang tersimpan tetapi kalah dari hasil lama bertanggal lebih akhir. Tanpa ini "1 baris disimpan"
 // terbaca seolah skornya sudah berganti.
 const session = useSessionStore()
-function unusedText(rows: number[] = []) {
+function olderText(rows: number[] = []) {
   if (!rows.length) return ''
   const more = rows.length - 10
   const correctable = session.hasFlag('dna.development') && session.hasFlag('dna.assessment_correction')
@@ -112,7 +112,7 @@ const save = () => run(async () => {
   const saved = (await tenantAdmin.commit(props.area, batch.value!.id, mapping.value, allOptions.value)).data
   const r = saved.result
   notice.value = `${r?.imported ?? 0} baris disimpan dari ${saved.filename}${r?.rejectedCount ? `, ${r.rejectedCount} baris dilewati` : ''}.`
-  unused.value = unusedText(r?.older)
+  older.value = olderText(r?.older)
   reset()
   emit('imported')
 }, 'Menyimpan…')
@@ -127,7 +127,7 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
     <!-- wadah status selalu ada: wilayah yang baru muncul bersama teksnya tidak selalu dibacakan (modern-web-guidance) -->
     <div role="status">
       <p class="imp__notice" :class="{ 'imp__notice--busy': working }">{{ working || notice }}</p>
-      <p v-if="unused" class="imp__unused">{{ unused }}</p>
+      <p v-if="older" class="imp__older">{{ older }}</p>
     </div>
     <UiNote v-if="disabledReason" tone="warning">{{ disabledReason }}</UiNote>
     <template v-else>
@@ -203,7 +203,7 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
 .imp__file { overflow-wrap: anywhere; }
 .imp__notice { color: var(--el-success); font-weight: 500; margin: 0 0 8px; }
 .imp__notice:empty { display: none; }
-.imp__unused { color: var(--el-warning); margin: 0 0 8px; }
+.imp__older { color: var(--el-warning); margin: 0 0 8px; }
 .imp__notice--busy { color: var(--el-on-surface-variant); font-weight: 400; }
 .imp__opts { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 12px; }
 .imp__map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; }

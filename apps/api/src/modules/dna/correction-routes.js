@@ -1,6 +1,7 @@
 'use strict';
 // RV-3.17: HR mengoreksi atau menghapus satu hasil asesmen (docs/designs/rv-3-17-koreksi-data.md bagian 7.1).
 // Dipasang di router `dna` (requireSubmodule('dna')), di balik flag dna.development + dna.assessment_correction.
+// Hanya HR, yang melihat semua karyawan organisasinya (RG-3), jadi visibleEmployeeScope tidak dipakai.
 const { requireRole, ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
@@ -8,7 +9,7 @@ const { wrap } = require('../interviews');
 const { date } = require('../imports/values');
 const { todayJakarta } = require('../ld/domain');
 const { isUuid, b4Flag } = require('./development-routes');
-const { latestByCompetency } = require('./gap');
+const { latestByCompetency, when } = require('./gap');
 
 // Pilihan tetap, bukan teks bebas: audit tidak ikut terhapus saat data karyawan dihapus.
 const DELETE_REASONS = ['wrong_employee', 'wrong_competency', 'duplicate', 'other'];
@@ -16,7 +17,6 @@ const DELETE_REASONS = ['wrong_employee', 'wrong_competency', 'duplicate', 'othe
 const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && date(s) !== null;
 const sameValue = (a, b) => Boolean(a && b) && a.score === b.score && a.assessedOn === b.assessedOn;
 const valueOf = ({ score, assessedOn }) => ({ score, assessedOn });
-const time = (a) => new Date(a.assessedAt || a.createdAt).getTime();
 
 function correctionRoutes(r, { stores, audit, flags }) {
   const gate = [
@@ -41,7 +41,7 @@ function correctionRoutes(r, { stores, audit, flags }) {
     res.json({
       data: {
         person: { id: person.id, name: person.name, employeeId: person.employeeId, jobRoleName: person.jobRoleName },
-        assessments: [...rows].reverse().sort((a, b) => time(b) - time(a)).map((a) => ({
+        assessments: [...rows].reverse().sort((a, b) => when(b) - when(a)).map((a) => ({
           id: a.id, score: a.score, assessedOn: a.assessedOn, source: a.source, assessor: a.assessor,
           latest: latest.get(a.competencyId) === a, correctedAt: a.correctedAt,
           competency: { id: a.competencyId, code: a.code, name: a.name, retired: a.retired, jobRoleName: a.jobRoleName, careerLevelName: a.careerLevelName },

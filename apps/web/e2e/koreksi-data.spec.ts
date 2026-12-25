@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { loginSebagai, type Peran } from './support/sesi'
 import { mockApi, cocok, permintaanBelumDimock, responsData, type PermintaanApi, type ResponsApi } from './support/api'
 import { tanggalWib } from './support/tanggal'
-import { papanGapTna } from './support/tna-gap'
+import { ID_KOMPETENSI, papanGapTna } from './support/tna-gap'
 
 // RV-3.17 (docs/designs/rv-3-17-koreksi-data.md bagian 9, E1-E6). API di-mock; aturan yang sama terhadap API sungguhan:
 // apps/api/tests/integration/rv-3-17-koreksi-data.test.js. Tanggal tetap di sini selalu sudah lewat, kecuali 2062.
@@ -85,10 +85,11 @@ async function mockKamus(page: Page, { hr = true } = {}) {
       { id: 'jr1', name: 'Engineer Service Delivery', aktif: [komp('c1', 'Analisis log', 'ST-B2')], pensiun: [komp('p1', 'Dokumentasi tiket'), komp('p2', 'Eskalasi insiden', 'ST-B4', 'L1')] },
       { id: 'jr2', name: 'Analis NOC', aktif: [], pensiun: [komp('p3', 'Topologi lama', 'AN-1')] },
     ],
+    disahkan: false,
     aktifkan: [] as string[],
     tolakBerikutnya: null as ResponsApi | null,
   }
-  const status = (n: number) => ({ status: n ? 'available' : 'none', tool1: n > 0, tool2: false, tool3: false, competencyCount: n, approvedCount: 0, approved: false, assessedCompetencyCount: 0 })
+  const status = (n: number) => ({ status: n ? 'available' : 'none', tool1: n > 0, tool2: false, tool3: false, competencyCount: n, approvedCount: st.disahkan ? n : 0, approved: st.disahkan, assessedCompetencyCount: 0 })
   await mockApi(page, (req) => {
     if (cocok(req, 'GET /dna/development/overview')) {
       const pilih = st.jabatan.find((j) => j.id === (req.query.get('jobRoleId') ?? 'jr1'))!
@@ -106,6 +107,7 @@ async function mockKamus(page: Page, { hr = true } = {}) {
         competencies: j.aktif.map((c) => ({ id: c.id, code: c.code, name: c.name, stream: null, programTier: 'basic', requiredScore: 3, approvedAt: null, jobFunctionIds: [] })),
       })
     }
+    if (cocok(req, 'POST /dna/job-roles/:id/dictionary/approve')) { st.disahkan = true; return responsData({ approved: 2 }) }
     const aktifkan = cocok(req, 'POST /dna/competencies/:id/reactivate')
     if (!aktifkan) return undefined
     if (st.tolakBerikutnya) { const r = st.tolakBerikutnya; st.tolakBerikutnya = null; return r }
@@ -126,31 +128,42 @@ test('E1 HR membuka koreksi dari Ringkasan dan dari rencana pegawai', async ({ p
   await mockKoreksi(page)
   await loginSebagai(page, 'hr', KOREKSI)
   await page.goto('/dna')
-  await page.getByTestId('dn-dash').getByRole('link', { name: 'Koreksi hasil asesmen' }).click()
+  await page.getByRole('tabpanel', { name: 'Ringkasan' }).getByRole('link', { name: 'Koreksi hasil asesmen' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Koreksi hasil asesmen' })).toBeVisible()
   await expect(page.getByLabel('Karyawan')).toHaveValue('')
 
   await page.goto('/dna?tab=peg')
-  await page.getByTestId('dn-plan').getByRole('link', { name: 'Koreksi hasil asesmen Ani' }).click()
+  await page.getByRole('link', { name: 'Koreksi hasil asesmen Ani' }).click()
   await expect(page.getByLabel('Karyawan')).toHaveValue('e1')
   await expect(tabel(page, 'Ani')).toBeVisible()
 })
 
+for (const nyala of [true, false]) {
+  test(`E1 belum ada jabatan yang punya kamus, flag koreksi ${nyala ? 'menyala: tautannya tetap ada' : 'mati: tanpa tautan'}`, async ({ page }) => {
+    await mockApi(page, (req) => (cocok(req, 'GET /dna/development/overview')
+      ? responsData({ jobs: [], selectedJobRoleId: null, stageDistribution: [], kpi: { employees: 0, jobFunctions: 0, competencies: 0, jobsWithDictionary: 0, jobsTotal: 0 } })
+      : undefined))
+    await loginSebagai(page, 'hr', { flags: { ...KOREKSI.flags, 'dna.assessment_correction': nyala } })
+    await page.goto('/dna')
+    await expect(page.getByText('Belum ada jabatan yang punya kamus kompetensi.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Koreksi hasil asesmen' })).toHaveCount(nyala ? 1 : 0)
+  })
+}
+
 for (const [siapa, peran, flags] of [
   ['flag koreksi mati', 'hr', { 'dna.development': true }],
   ['atasan', 'atasan', KOREKSI.flags],
-  // dashboard.main menyala supaya tampilan HR ditawarkan ke akun ini; API koreksi tetap hanya untuk peran HR
-  ['Admin Organisasi yang bukan HR', 'admin', { ...KOREKSI.flags, 'admin.tenant': true, 'dashboard.main': true }],
+  ['Admin Organisasi yang bukan HR', 'admin', { ...KOREKSI.flags, 'admin.tenant': true }],
 ] as const) {
   test(`E1 tertutup untuk ${siapa}: tanpa tautan, tanpa halaman, tanpa permintaan`, async ({ page }) => {
     await mockDna(page)
     await loginSebagai(page, peran, { flags })
     if (peran !== 'admin') {
       await page.goto('/dna')
-      await expect(page.getByTestId('dn-dash')).toBeVisible()
+      await expect(page.getByRole('tabpanel', { name: 'Ringkasan' })).toBeVisible()
       await expect(page.getByRole('link', { name: /Koreksi hasil asesmen/ })).toHaveCount(0)
       await page.getByRole('tab', { name: 'Kebutuhan pengembangan pegawai' }).click()
-      await expect(page.getByTestId('dn-plan')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Rencana pengembangan: Ani' })).toBeVisible()
       await expect(page.getByRole('link', { name: /Koreksi hasil asesmen/ })).toHaveCount(0)
     }
     await page.goto('/dna/hasil-asesmen?karyawan=e1')
@@ -259,6 +272,37 @@ test('tombol Kembali saat dialog terbuka menutup dialognya, bukan membawanya ke 
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+for (const [hasil, tolak] of [['berhasil', null], ['ditolak', 'Hasil asesmen ini sudah berubah. Muat ulang lalu coba lagi.']] as const) {
+  test(`koreksi yang selesai ${hasil} sesudah HR pindah karyawan tidak menyentuh dialog yang sedang terbuka`, async ({ page }) => {
+    const st = await mockKoreksi(page)
+    if (tolak) st.tolakBerikutnya = { status: 409, json: { error: { code: 'INVALID_STATE', message: tolak } } }
+    let lepas = () => {}
+    const tertahan = new Promise<void>((ok) => { lepas = ok })
+    await mockApi(page, async (req) => {
+      if (cocok(req, 'PATCH /dna/assessments/:id')) await tertahan
+      return undefined
+    })
+    await loginSebagai(page, 'hr', KOREKSI)
+    await page.goto('/dna/hasil-asesmen?karyawan=e2')
+    await page.getByRole('note').getByRole('link', { name: 'Ani' }).click()
+    await page.getByRole('button', { name: 'Koreksi Eskalasi insiden, 1 Des 2062' }).click()
+    await page.getByLabel('Tanggal asesmen').fill('2026-11-10')
+    await page.getByRole('button', { name: 'Simpan koreksi' }).click()
+    await page.goBack()
+    await page.getByRole('button', { name: 'Hapus Analisis log, 3 Nov 2026' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Hapus hasil asesmen' })
+    await expect(dialog.getByRole('button', { name: 'Batal' })).toBeDisabled()
+
+    lepas()
+    await expect(dialog.getByRole('button', { name: 'Batal' })).toBeEnabled()
+    await expect(dialog).toContainText('Budi')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Batal' }).click()
+    if (tolak) await expect(page.getByRole('alert')).toContainText(`Ani, Eskalasi insiden: ${tolak}`)
+    else await expect(page.getByRole('log')).toContainText('Ani, Eskalasi insiden: skor 1 tanggal 1 Des 2062 menjadi skor 1 tanggal 10 Nov 2026')
+  })
+}
+
 test('Tampilkan tanpa memilih karyawan memberi tahu apa yang kurang; organisasi tanpa hasil diberi keterangan', async ({ page }) => {
   const st = await mockKoreksi(page)
   await loginSebagai(page, 'hr', KOREKSI)
@@ -272,6 +316,22 @@ test('Tampilkan tanpa memilih karyawan memberi tahu apa yang kurang; organisasi 
   st.hasil = []
   await page.reload()
   await expect(page.getByLabel('Karyawan')).toHaveAccessibleDescription('Belum ada karyawan yang punya hasil asesmen.')
+})
+
+test('Tampilkan untuk karyawan yang sama memuat ulang hasilnya, misalnya sesudah gagal dimuat', async ({ page }) => {
+  await mockKoreksi(page)
+  let gagal = true
+  await mockApi(page, (req) => {
+    if (!gagal || !cocok(req, 'GET /dna/employees/e1/assessments')) return undefined
+    return { status: 500, json: { error: { code: 'INTERNAL', message: 'Terjadi kesalahan' } } }
+  })
+  await loginSebagai(page, 'hr', KOREKSI)
+  await page.goto('/dna/hasil-asesmen?karyawan=e1')
+  await expect(page.getByRole('alert')).toContainText('Terjadi kesalahan')
+  gagal = false
+  await page.getByRole('button', { name: 'Tampilkan' }).click()
+  await expect(tabel(page, 'Ani')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('jawaban yang tiba belakangan tidak menimpa karyawan yang dipilih sesudahnya', async ({ page }) => {
@@ -318,7 +378,7 @@ for (const [keadaan, koreksi, older, pesan] of [
     })
     await loginSebagai(page, 'admin', { flags: { 'admin.tenant': true, 'dna.development': true, 'dna.assessment_correction': koreksi } })
     await page.goto('/admin/impor#impor-dna_results')
-    const langkah = page.getByTestId('langkah-dna_results')
+    const langkah = page.getByRole('region', { name: '5.1 Hasil DNA manual' })
     await langkah.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'hasil.csv', mimeType: 'text/csv', buffer: Buffer.from('Skor\n2\n') })
     await langkah.getByRole('button', { name: 'Periksa' }).click()
     await langkah.getByRole('button', { name: 'Simpan 12 baris' }).click()
@@ -370,14 +430,19 @@ test('E4 HR mengaktifkan lagi kompetensi pensiun lewat dialog konfirmasi', async
   await expect(kamus).toContainText('Eskalasi insiden')
   await expect(pensiun.getByText('Kompetensi pensiun (1)')).toBeVisible()
   await expect(tombol).toHaveCount(0)
+
+  // Permintaan mengesahkan hilang begitu kamusnya disahkan
+  await page.getByRole('button', { name: 'Sahkan kamus' }).click()
+  await expect(page.getByText('2 kompetensi disahkan.')).toBeVisible()
+  await expect(pensiun).not.toContainText('aktif lagi')
 })
 
 test('E4 jabatan yang semua kompetensinya pensiun bisa dibuka HR, dan kamusnya tersedia lagi sesudah diaktifkan', async ({ page }) => {
   await mockKamus(page)
   await loginSebagai(page, 'hr', { flags: { 'dna.development': true } })
   await page.goto('/dna?tab=kamus')
-  const jabatan = page.getByTestId('dn-jobs').getByRole('button', { name: /Analis NOC/ })
-  await expect(jabatan).toContainText('Belum tersedia')
+  const jabatan = page.getByRole('group', { name: 'Jabatan' }).getByRole('button', { name: /Analis NOC/ })
+  await expect(jabatan).toHaveAccessibleName('Analis NOC Belum tersedia Ada yang pensiun')
   await jabatan.click()
   const pensiun = page.getByRole('region', { name: 'Kompetensi pensiun' })
   await pensiun.getByText('Kompetensi pensiun (1)').click()
@@ -385,10 +450,10 @@ test('E4 jabatan yang semua kompetensinya pensiun bisa dibuka HR, dan kamusnya t
   await page.getByRole('dialog').getByRole('button', { name: 'Aktifkan lagi' }).click()
   await expect(pensiun.locator(':focus')).toHaveText(/^Topologi lama aktif lagi\./)
   await expect(pensiun.getByText(/Kompetensi pensiun \(/)).toHaveCount(0)
-  await expect(jabatan).toContainText('Kamus tersedia')
+  await expect(jabatan).toHaveAccessibleName('Analis NOC Kamus tersedia')
 
   // Pesan itu milik jabatan ini saja
-  await page.getByTestId('dn-jobs').getByRole('button', { name: /Engineer Service Delivery/ }).click()
+  await page.getByRole('group', { name: 'Jabatan' }).getByRole('button', { name: /Engineer Service Delivery/ }).click()
   await expect(page.getByRole('table', { name: 'Kamus kompetensi' })).toContainText('Analisis log')
   await expect(page.getByText(/aktif lagi\./)).toHaveCount(0)
 })
@@ -399,7 +464,7 @@ test('E4 atasan tidak melihat kompetensi pensiun, dan jabatan tanpa kamus tetap 
   await page.goto('/dna?tab=kamus')
   await expect(page.getByRole('table', { name: 'Kamus kompetensi' })).toContainText('Analisis log')
   await expect(page.getByText(/pensiun/i)).toHaveCount(0)
-  await expect(page.getByTestId('dn-jobs').getByRole('button', { name: /Analis NOC/ })).toBeDisabled()
+  await expect(page.getByRole('group', { name: 'Jabatan' }).getByRole('button', { name: /Analis NOC/ })).toBeDisabled()
 })
 
 /** Kelola TNA dengan satu proyek. Seperti API, arsip hanya keluar lewat ?archived=true. */
@@ -445,6 +510,7 @@ test('E5 HR membuat, menutup, mengarsipkan, lalu mengembalikan proyek', async ({
   await expect(pilihan).toHaveText(['Pilih proyek', 'Pilot L1'])
 
   const nama = kartu.getByLabel('Nama proyek baru')
+  await expect(nama).toHaveAttribute('maxlength', '255') // batas yang sama dengan API
   await tombol('Buat proyek').click()
   await expect(nama).toHaveAccessibleDescription(/Isi nama proyek/)
   await expect(nama).toBeFocused()
@@ -517,12 +583,61 @@ test('E5 galat tampil di kartu proyek, dan tekanan kedua selagi menunggu tidak m
   expect(st.tulis).toEqual([['/projects/p1', { archived: true }]])
 })
 
+test('E5 langkah yang berhasil tetap disebut walau daftarnya gagal dimuat ulang', async ({ page }) => {
+  await mockProyek(page)
+  let gagal = false
+  await mockApi(page, (req) => (gagal && cocok(req, 'GET /projects') ? { status: 500, json: { error: { code: 'INTERNAL', message: 'Terjadi kesalahan' } } } : undefined))
+  await loginSebagai(page, 'hr', { flags: { 'projects.lifecycle': true } })
+  await page.goto('/tna')
+  const kartu = page.getByRole('region', { name: 'Proyek' })
+  await expect(kartu.getByRole('button', { name: 'Tutup Pilot L1' })).toBeVisible()
+  gagal = true
+  await kartu.getByRole('button', { name: 'Tutup Pilot L1' }).click()
+  await expect(kartu.getByRole('alert')).toContainText('Terjadi kesalahan')
+  await expect(kartu.getByRole('status')).toHaveText('Pilot L1 ditutup.')
+})
+
+test('E5 organisasi tanpa proyek diberi keterangan, tetapi baru sesudah daftarnya dimuat', async ({ page }) => {
+  const st = await mockProyek(page)
+  st.proyek = []
+  let lepas = () => {}
+  const tertahan = new Promise<void>((ok) => { lepas = ok })
+  await mockApi(page, async (req) => {
+    if (cocok(req, 'GET /projects') && !req.query.has('archived')) await tertahan
+    return undefined
+  })
+  await loginSebagai(page, 'hr', { flags: { 'projects.lifecycle': true } })
+  await page.goto('/tna')
+  const kartu = page.getByRole('region', { name: 'Proyek' })
+  await expect(kartu.getByRole('button', { name: 'Buat proyek' })).toBeVisible()
+  await expect(kartu.getByText('Belum ada proyek.')).toHaveCount(0)
+  lepas()
+  await expect(kartu.getByText('Belum ada proyek.')).toBeVisible()
+})
+
+for (const [keadaan, status, nyala, petunjuk] of [
+  ['semua proyek ditutup', 'closed', true, 'Belum ada proyek yang terbuka. HR membuat atau membukanya lagi di Kelola TNA.'],
+  ['semua proyek ditutup, flag proyek mati', 'closed', false, ''],
+  ['masih ada proyek terbuka', 'active', true, ''],
+] as const) {
+  test(`E5 penugasan dari papan gap, ${keadaan}: ${petunjuk ? 'menyebut tempat membukanya' : 'tanpa keterangan'}`, async ({ page }) => {
+    const st = await mockProyek(page)
+    st.proyek[0]!.status = status
+    await loginSebagai(page, 'hr', { flags: { 'tna.gap_board': true, 'tna.interview_assignment': true, 'projects.lifecycle': nyala } })
+    await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}`)
+    await page.getByRole('button', { name: 'Mulai wawancara akar masalah' }).click()
+    const pilihan = page.getByRole('dialog', { name: 'Tugaskan wawancara akar masalah' }).getByLabel('Proyek')
+    await expect(pilihan.getByRole('option')).toHaveText(['Pilih proyek', ...(status === 'closed' ? [] : ['Pilot L1'])])
+    await expect(pilihan).toHaveAccessibleDescription(petunjuk)
+  })
+}
+
 for (const [siapa, peran, flags] of [['flag proyek mati', 'hr', {}], ['atasan', 'atasan', { 'projects.lifecycle': true }]] as const) {
   test(`E1 kartu proyek tidak ada untuk ${siapa}, dan arsipnya tidak diminta`, async ({ page }) => {
     const st = await mockProyek(page, peran)
     await loginSebagai(page, peran, { flags })
     await page.goto('/tna')
-    await expect(page.getByTestId('tna-findings')).toContainText('Kesulitan analisis insiden')
+    await expect(page.getByRole('listitem').filter({ hasText: 'Kesulitan analisis insiden' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Proyek' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Buat proyek' })).toHaveCount(0)
     expect(st.arsipDiminta).toBe(0)

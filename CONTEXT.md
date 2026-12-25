@@ -230,7 +230,7 @@ _Avoid_: jabatan aktif, kamus terimpor
 ### Model kompetensi (DACUM)
 
 **Paket DACUM**:
-Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, tidak pernah menghapus data, dan tidak mengesahkan kamus.
+Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, kecuali bagian milik **Kompetensi pensiun**, yang dilewati. Tidak pernah menghapus data dan tidak mengesahkan kamus.
 _Avoid_: berkas impor kamus, template DACUM
 
 **DACUM mentah**:

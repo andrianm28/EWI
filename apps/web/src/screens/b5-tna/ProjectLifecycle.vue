@@ -7,8 +7,8 @@ import { lna, type Project, type ProjectChange } from '@/api/lna'
 import { focusIfLost } from '../b10-core-competencies/focus'
 
 const props = defineProps<{
-  /** Proyek yang tidak diarsipkan, dipakai bersama pilihan proyek di halaman yang sama. */
-  projects: Project[]
+  /** Proyek yang tidak diarsipkan, dipakai bersama pilihan proyek di halaman yang sama. null = belum dimuat. */
+  projects: Project[] | null
   reload: () => Promise<unknown>
 }>()
 
@@ -39,8 +39,8 @@ async function run(send: () => Promise<unknown>, done: string) {
   message.value = ''
   try {
     await send()
-    await Promise.all([props.reload(), loadArchived()])
-    message.value = done
+    // finally: langkah yang sudah tersimpan tetap disebut walau daftarnya gagal dimuat ulang
+    try { await Promise.all([props.reload(), loadArchived()]) } finally { message.value = done }
     await focusIfLost(() => title.value)
   } catch (e) { error.value = (e as Error).message } finally { busy.value = false }
 }
@@ -63,8 +63,8 @@ function create() {
     <UiErrorSummary :errors="error ? [{ message: error }] : []" />
     <p role="status"><UiStatus v-if="message" tone="success">{{ message }}</UiStatus></p>
 
-    <p v-if="!projects.length" class="el-muted">Belum ada proyek.</p>
-    <ul v-else class="tna-items">
+    <p v-if="projects && !projects.length" class="el-muted">Belum ada proyek.</p>
+    <ul v-else-if="projects" class="tna-items">
       <li v-for="p in projects" :key="p.id">
         <span>{{ p.name }} <UiChip :tone="p.status === 'closed' ? 'neutral' : 'success'">{{ p.status === 'closed' ? 'Ditutup' : 'Aktif' }}</UiChip></span>
         <!-- key = urutan, bukan langkah: tombol pertama berganti isi di tempat sehingga fokusnya tidak hilang -->
@@ -85,7 +85,7 @@ function create() {
 
     <form class="tna-new" novalidate @submit.prevent="create">
       <UiField id="proyek-baru" v-slot="{ attrs }" label="Nama proyek baru" :error="nameError">
-        <input v-bind="attrs" v-model="name" class="el-input" required autocomplete="off" />
+        <input v-bind="attrs" v-model="name" class="el-input" required maxlength="255" autocomplete="off" />
       </UiField>
       <UiButton type="submit" variant="tonal">Buat proyek</UiButton>
     </form>

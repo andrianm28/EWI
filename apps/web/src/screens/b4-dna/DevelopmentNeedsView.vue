@@ -163,13 +163,18 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         >
           {{ j.name }}
           <UiChip :tone="j.dictionary === 'available' ? 'success' : 'neutral'">{{ j.dictionary === 'available' ? 'Kamus tersedia' : 'Belum tersedia' }}</UiChip>
+          <!-- RV-3.17: penolakan impor menyebut kompetensinya, bukan jabatannya; HR mencarinya di sini -->
+          <UiChip v-if="j.hasRetired">Ada yang pensiun</UiChip>
         </button>
       </div>
 
-      <UiNote v-if="!job" tone="info" data-testid="dn-empty">
-        Belum ada jabatan yang punya kamus kompetensi. Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.
-        <RouterLink v-if="cfgTo" :to="cfgTo">Buka impor dan data asesmen</RouterLink>
-      </UiNote>
+      <template v-if="!job">
+        <UiNote tone="info" data-testid="dn-empty">
+          Belum ada jabatan yang punya kamus kompetensi. Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.
+          <RouterLink v-if="cfgTo" :to="cfgTo">Buka impor dan data asesmen</RouterLink>
+        </UiNote>
+        <p v-if="correctionOpen" style="margin-top:16px"><RouterLink :to="{ name: 'dna-asesmen' }" class="dn-link">Koreksi hasil asesmen</RouterLink></p>
+      </template>
 
       <template v-else>
         <UiNote tone="info" style="margin-bottom:8px">
@@ -216,7 +221,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
           <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
           <div v-if="dictionary" class="dn-kamus">
-            <RetiredCompetencies :items="dictionary.retired ?? []" :job-role-name="dictionary.jobRole.name" :reload="reloadDictionary" />
+            <RetiredCompetencies :items="dictionary.retired ?? []" :job-role-name="dictionary.jobRole.name" :approved="dictionary.dictionary.approved" :reload="reloadDictionary" />
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
               <p v-if="!dictionary.jobFunctions.length" class="el-muted">Belum ada job function. Tambahkan lewat impor job function.</p>

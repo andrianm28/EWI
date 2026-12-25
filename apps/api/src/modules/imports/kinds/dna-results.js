@@ -8,6 +8,9 @@ const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND, retiredError 
 
 const UNKNOWN = 'Kompetensi tidak ada di kamus kompetensi organisasi ini';
 
+/** Tanggal tanpa jam (tengah malam UTC = 07.00 WIB): sel angka Excel bisa membawa jam, dan 17.00 ke atas sudah besok di WIB. */
+const dayOf = (value) => { const d = v.date(value); return d && v.date(v.isoDate(d)); };
+
 /** RV-3.17: yang dihitung adalah hasil terbaru, jadi skor bertanggal masa depan menang atas semua koreksinya. */
 function futureDateError(when) {
   const day = v.isoDate(when);
@@ -87,7 +90,7 @@ module.exports = {
       if (picked.error) return picked;
       comp = picked.comp;
     }
-    const when = v.blank(row.assessedAt) ? (options.assessedAt ? v.date(options.assessedAt) : null) : v.date(row.assessedAt);
+    const when = dayOf(v.blank(row.assessedAt) ? options.assessedAt : row.assessedAt);
     if (!v.blank(row.assessedAt) && !when) return { error: 'Tanggal Wawancara tidak valid' };
     const future = when && futureDateError(when); if (future) return { error: future };
     return {
