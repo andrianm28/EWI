@@ -26,8 +26,11 @@ async function mikrofon(page: Page, izin: Izin) {
   }`)
 }
 
-/** Sesi s1 B6 ditambah bidang dan endpoint suara. teksSuara = teks persetujuan suara yang berlaku saat itu (null = tidak ada). */
-function penangan(teksSuara: () => ConsentText | null) {
+/**
+ * Sesi s1 B6 ditambah bidang dan endpoint suara. teksSuara = teks persetujuan suara yang berlaku saat itu (null = tidak ada).
+ * tahanSetuju = jawaban persetujuan suara baru datang setelah promise ini selesai.
+ */
+function penangan(teksSuara: () => ConsentText | null, tahanSetuju?: Promise<void>) {
   const base = sesiWawancara({ pemilik: 'u-karyawan' })
   const terkirim = base.terkirim
   const st = { mode: 'text', turns: [] as Record<string, unknown>[], status: 'scheduled' }
@@ -37,12 +40,14 @@ function penangan(teksSuara: () => ConsentText | null) {
       const d = (r!.json as { data: Record<string, unknown> }).data
       return data({ ...d, status: st.status, step: st.status === 'scheduled' ? 'consent' : 'chat', mode: st.mode, turns: st.turns, voiceAvailable: Boolean(teksSuara()), hasVoiceConsent: st.mode === 'voice', aiDone: false, voiceConsentText: teksSuara() })
     }
+    if (cocok(req, 'GET /tna/sessions/s0')) return data({ id: 's0', status: 'completed', step: 'done', summaryState: 'confirmed', turns: [], transcriptVisible: true })
     if (cocok(req, 'POST /tna/sessions/s1/consent')) {
       const b = req.body as { mode?: string; consentVersion?: string; voiceConsentVersion?: string }
       if (b.mode !== 'voice') { st.status = 'in_progress'; st.mode = 'text'; return base.penangan(req) }
       terkirim.push({ path: 'consent', body: b })
       const ditolak = tolakPersetujuan(teksPersetujuan('tna'), b.consentVersion) ?? tolakPersetujuan(teksSuara(), b.voiceConsentVersion, 'Teks persetujuan suara')
       if (ditolak) return ditolak
+      await tahanSetuju
       st.status = 'in_progress'; st.mode = 'voice'
       return data({ status: 'in_progress', consentVersion: b.consentVersion, mode: 'voice', question: null })
     }
@@ -110,15 +115,21 @@ async function gateway(page: Page, { gagal = false, pesanAuth, disela = false, g
   return { diterima, putus: () => soket?.close({ code: 1011 }) }
 }
 
-async function setup(page: Page, izin: Izin = 'boleh', { teksSuara = () => teksPersetujuan('tna-suara'), ...opsi }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean; teksSuara?: () => ConsentText | null } = {}) {
+interface Opsi {
+  gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean
+  teksSuara?: () => ConsentText | null; tahanSetuju?: Promise<void>; mulai?: string
+}
+async function setup(page: Page, izin: Izin = 'boleh', { teksSuara = () => teksPersetujuan('tna-suara'), tahanSetuju, mulai = '/iv/s1', ...opsi }: Opsi = {}) {
   await mikrofon(page, izin)
-  const { penangan: p, terkirim } = penangan(teksSuara)
+  const { penangan: p, terkirim } = penangan(teksSuara, tahanSetuju)
   await mockApi(page, p)
   const gw = await gateway(page, opsi)
   await loginSebagai(page, 'karyawan', { submodules: ['cca', 'dna', 'tna', 'ina'], flags: FLAGS })
-  await page.goto('/iv/s1')
+  await page.goto(mulai)
   return { terkirim, gw }
 }
+/** Keadaan jalur mikrofon terakhir yang diberikan ke halaman: 'live' = menyala, 'ended' = dimatikan. */
+const jalurMikrofon = (page: Page) => () => page.evaluate('window.jalurMikrofon?.map((jalur) => jalur.readyState)')
 async function setujuSuara(page: Page) {
   await page.getByTestId('consent-check').check()
   await page.getByRole('radio', { name: 'Suara' }).check()
@@ -214,10 +225,81 @@ for (const [apa, ubah] of [
     await expect.poll(() => page.evaluate('window.mintaMikrofon')).toBe(1)
     await ubah(page)
     await page.evaluate('window.izinkan()')
-    await expect.poll(() => page.evaluate('window.jalurMikrofon?.map((jalur) => jalur.readyState)')).toEqual(['ended'])
+    await expect.poll(jalurMikrofon(page)).toEqual(['ended'])
     expect(terkirim).toEqual([])
   })
 }
+
+test('RV-1.4: izin mikrofon tidak dijawab: karyawan tetap bisa pindah ke Ketik dan memulai wawancara', async ({ page }) => {
+  const { terkirim } = await setup(page, 'tunggu')
+  await setujuSuara(page)
+  await expect.poll(() => page.evaluate('window.mintaMikrofon')).toBe(1)
+  await page.getByRole('radio', { name: 'Ketik' }).check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
+  await page.evaluate('window.izinkan()')
+  await expect.poll(jalurMikrofon(page)).toEqual(['ended'])
+  expect(terkirim).toEqual([{ path: 'consent', body: { consentVersion: 'tna-v1.1' } }])
+})
+
+test('RV-1.4: halaman ditinggalkan selagi persetujuan suara dikirim: mikrofonnya dimatikan', async ({ page }) => {
+  let jawab = () => {}
+  const { terkirim } = await setup(page, 'boleh', { tahanSetuju: new Promise((selesai) => { jawab = selesai }) })
+  await setujuSuara(page)
+  await expect.poll(() => terkirim.map((t) => t.path)).toEqual(['consent'])
+  const dijawab = page.waitForResponse('**/api/tna/sessions/s1/consent')
+  await page.getByRole('button', { name: 'Tidak sekarang' }).click()
+  await expect(page).toHaveURL(/\/iv$/)
+  jawab()
+  await (await dijawab).finished()
+  await expect.poll(jalurMikrofon(page)).toEqual(['ended'])
+})
+
+test('RV-1.4: pindah ke wawancara lain selagi bersuara: mikrofonnya dimatikan', async ({ page }) => {
+  await setup(page, 'boleh', { mulai: '/iv/s0' })
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByRole('link', { name: /Analisis insiden/ }).click()
+  await setujuSuara(page)
+  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  await page.evaluate('history.go(-2)')
+  await expect(page).toHaveURL(/\/iv\/s0$/)
+  await expect.poll(jalurMikrofon(page)).toEqual(['ended'])
+})
+
+test('RV-1.4: pindah ke wawancara lain selagi persetujuan suara dikirim: jawabannya tidak membuka suara di sana', async ({ page }) => {
+  let jawab = () => {}
+  const { terkirim } = await setup(page, 'boleh', { mulai: '/iv/s0', tahanSetuju: new Promise((selesai) => { jawab = selesai }) })
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByRole('link', { name: /Analisis insiden/ }).click()
+  await setujuSuara(page)
+  await expect.poll(() => terkirim.map((t) => t.path)).toEqual(['consent'])
+  const dijawab = page.waitForResponse('**/api/tna/sessions/s1/consent')
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+  jawab()
+  await (await dijawab).finished()
+  await page.waitForTimeout(300)
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+  expect(await page.evaluate('window.mintaMikrofon')).toBe(1)
+  expect(await jalurMikrofon(page)()).toEqual(['ended'])
+})
+
+test('RV-1.4: "Ketik saja" selagi panel suara meminta izin mikrofon: mikrofonnya dimatikan dan sambungan tidak dibuka', async ({ page }) => {
+  const { terkirim } = await setup(page, 'tunggu')
+  await setujuSuara(page)
+  await expect.poll(() => page.evaluate('window.mintaMikrofon')).toBe(1)
+  await page.evaluate('window.izinkan()')
+  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  const tiket = () => terkirim.filter((t) => t.path === 'ticket').length
+  expect(tiket()).toBe(1)
+  await page.reload() // setelah dimuat ulang, panel meminta izinnya sendiri
+  await expect.poll(() => page.evaluate('window.mintaMikrofon')).toBe(1)
+  await page.getByRole('button', { name: 'Ketik saja' }).click()
+  await expect(page.getByLabel('Jawaban', { exact: true })).toBeVisible()
+  await page.evaluate('window.izinkan()')
+  await expect.poll(jalurMikrofon(page)).toEqual(['ended'])
+  expect(tiket()).toBe(1)
+})
 
 test('mikrofon ditolak: galat di ringkasan galat dan pilihan kembali ke Ketik', async ({ page }) => {
   const { terkirim } = await setup(page, 'tolak')

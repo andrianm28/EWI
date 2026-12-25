@@ -76,7 +76,7 @@ async function run(fn: () => Promise<void>, fallback: string) {
 }
 onMounted(() => run(load, 'Sesi wawancara tidak bisa dimuat'))
 // Pindah dari /iv/a ke /iv/b memakai komponen yang sama: muat sesi baru
-watch(id, () => { s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
+watch(id, () => { releaseMic(); s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
 
 const steps = computed(() => [
   { key: 'undangan', label: 'Undangan' }, { key: 'persetujuan', label: 'Persetujuan' }, { key: 'wawancara', label: 'Wawancara' },
@@ -86,11 +86,14 @@ const STEP_KEY: Record<Step, string> = { expired: 'undangan', consent: 'persetuj
 
 const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
+  // Mikrofon dipegang layar ini sejak sebelum persetujuannya dikirim, supaya ikut mati bila halamannya ditinggalkan
+  voiceStream.value = p.stream ?? null
+  const agreedFor = id.value
   let r
-  try { r = (await iv.consent(id.value, p.consentVersion, voice)).data } catch (e) { p.stream?.getTracks().forEach((t) => t.stop()); throw e }
-  if (!s.value) return
+  try { r = (await iv.consent(agreedFor, p.consentVersion, voice)).data } catch (e) { releaseMic(); throw e }
+  // Selagi server belum menjawab, karyawan bisa sudah pindah ke wawancara lain
+  if (!s.value || id.value !== agreedFor) return
   // Mode teks: pertanyaan pertama datang di respons persetujuan. Mode suara: AI menyapa lewat panel suara.
-  voiceStream.value = voice ? p.stream ?? null : null
   s.value = { ...s.value, status: 'in_progress', step: s.value.step ? 'chat' : undefined, turns: r.question ? [r.question] : [], mode: voice ? 'voice' : 'text', hasVoiceConsent: Boolean(voice) || s.value.hasVoiceConsent }
   aiDone.value = false
 }, 'Persetujuan gagal disimpan')

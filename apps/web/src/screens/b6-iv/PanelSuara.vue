@@ -101,6 +101,8 @@ async function connect() {
   try {
     micStream = props.stream && props.stream.active ? props.stream : null
     if (!micStream) { micStream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS); ownStream = true }
+    // "Ketik saja" ditekan atau halaman ditinggalkan selagi izinnya diminta
+    if (finished) return cleanup()
     player = createPlayer(() => {
       if (draining) { draining.close(); draining = null }
       if (phase.value === 'speaking') phase.value = 'listening'
