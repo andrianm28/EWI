@@ -49,5 +49,8 @@ dump_valid() {   # dump_valid <env> <berkas.dump>
   local list
   [ -s "$2" ] || return 1
   list="$(env_compose "$1" exec -T db pg_restore --list < "$2")" || return 1
-  grep -q 'TABLE ewi ' <<<"$list"
+  grep -q 'TABLE ewi ' <<<"$list" || return 1
+  # Daftar isi ada di awal berkas: dump terpotong tetap punya daftar lengkap. Baca seluruh isi
+  # (pg_restore ke /dev/null) supaya bagian data yang hilang ketahuan sebelum dump dipakai.
+  env_compose "$1" exec -T db pg_restore -f /dev/null < "$2" >/dev/null 2>&1
 }

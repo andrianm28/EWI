@@ -53,7 +53,9 @@ case "$MODE" in
     TABLES="$(docker exec "$P-db" psql -U elgos -d elgos -tAc "SELECT count(*) FROM pg_tables WHERE schemaname='ewi'")"
     [ "$TABLES" -gt 0 ] || { echo "Tidak ada tabel ewi setelah restore" >&2; exit 1; }
     LINE="$(date -u +%FT%TZ) uji-pemulihan sumber=$SRC unduh=${T_FETCH}s total=$(elapsed)s tabel=$TABLES $COUNTS"
-    echo "$LINE" | tee -a "${RESTORE_LOG:-/srv/elgos-restore-uji.log}"
+    LOG="${RESTORE_LOG:-/srv/elgos-restore-uji.log}"
+    [ -w "$LOG" ] || [ -w "$(dirname "$LOG")" ] || LOG="$HOME/elgos-restore-uji.log"   # user deploy tak bisa menulis /srv
+    echo "$LINE" | tee -a "$LOG"
     echo "Uji pemulihan OK dalam $(elapsed) detik (target RTO 4 jam)."
     ;;
   pulihkan)
@@ -69,13 +71,17 @@ case "$MODE" in
     # shellcheck source=deploy/vps/ops/common.sh
     . "$HERE/common.sh"
     DIR="/srv/elgos-$ENV"
+    exec 9>"$DIR/.ops.lock"
+    flock -n 9 || { echo "Deploy/backup/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti."; exit 1; }
     dump_valid "$ENV" "$FILE" || { echo "Backup tidak terbaca" >&2; exit 1; }
     SAFETY="$DIR/backups/elgos-$ENV-$(date -u +%Y%m%dT%H%M%SZ)-sebelum-pemulihan.dump"
     (umask 077 && env_compose "$ENV" exec -T db pg_dump -U elgos -d elgos -n ewi -Fc > "$SAFETY")
     echo "Backup pengaman: $SAFETY"
     env_compose "$ENV" stop api web
-    env_compose "$ENV" exec -T db psql -U elgos -d elgos -v ON_ERROR_STOP=1 -c 'DROP SCHEMA IF EXISTS ewi CASCADE'
-    env_compose "$ENV" exec -T db pg_restore -U elgos -d elgos --no-owner --no-privileges --exit-on-error < "$FILE"
+    # Hapus skema dan isi dump dalam SATU transaksi: bila gagal di tengah, data lama tetap utuh.
+    { echo 'DROP SCHEMA IF EXISTS ewi CASCADE;'
+      env_compose "$ENV" exec -T db pg_restore -f - --no-owner --no-privileges < "$FILE"; } \
+      | env_compose "$ENV" exec -T db psql -U elgos -d elgos -q --single-transaction -v ON_ERROR_STOP=1 >/dev/null
     APP_PW="$(sed -n 's/^DB_PASSWORD=//p' "$DIR/.env" | tail -1)"
     OWNER_PW="$(sed -n 's/^DB_MIGRATION_PASSWORD=//p' "$DIR/db.env" | tail -1)"
     # Hasil restore milik superuser: kepemilikan dipindah ke elgos_owner dan hak aplikasi dipasang ulang.
@@ -83,6 +89,10 @@ case "$MODE" in
       cat "$HERE/app-role.sql"; } \
       | env_compose "$ENV" exec -T db psql -U elgos -d elgos -q -tA -v ON_ERROR_STOP=1 >/dev/null
     env_compose "$ENV" up -d --wait --wait-timeout 180 api web
+    # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru, runbook-dr.md).
+    URL="$(sed -n 's/^PUBLIC_URL=//p' "$DIR/.env" | tail -1 | tr -d '"'"'"'\r')"
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$URL/api/ready" || true)"
+    [ "$code" = 200 ] || echo "PERINGATAN: $URL/api/ready menjawab ${code:-?}, bukan 200. Cek kunci KMS aplikasi (IP) sebelum menyatakan pulih." >&2
     echo "$(date -u +%FT%TZ) pemulihan env=$ENV sumber=$SRC total=$(elapsed)s" | tee -a "$DIR/deploy.log"
     ;;
   *) sed -n '2,16p' "$0"; exit 1 ;;

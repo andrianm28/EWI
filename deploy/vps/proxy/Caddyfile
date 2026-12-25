@@ -2,6 +2,9 @@
 # (butuh DNS A record ke IP publik etavm2 dan port 80/443 terbuka).
 {
 	email {$ACME_EMAIL}
+	# Pintu admin (localhost:2019, tanpa sandi) dimatikan: jaringan host dipakai bersama user elgos-dev.
+	# Ubah konfigurasi dengan restart container, bukan `caddy reload`.
+	admin off
 }
 
 (umum) {

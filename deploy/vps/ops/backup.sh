@@ -25,6 +25,10 @@ case "$KIND" in hourly) KEEP_DAYS="${KEEP_DAYS:-7}" ;; weekly) KEEP_DAYS="${KEEP
 fail() { alert kritis "backup-$ENV" "Backup $KIND $ENV gagal: $1"; exit 1; }
 trap 'fail "baris $LINENO"' ERR
 
+# Satu kunci per lingkungan dengan deploy.sh dan restore.sh: backup menunggu (maks 1 jam).
+exec 9>"$DIR/.ops.lock"
+flock -w 3600 9 || fail "kunci $DIR/.ops.lock dipegang deploy/restore lebih dari 1 jam"
+
 mkdir -p "$DIR/backups/$KIND"
 NAME="elgos-$ENV-$(date -u +%Y%m%dT%H%M%SZ).dump"
 OUT="$DIR/backups/$KIND/$NAME"
@@ -36,7 +40,7 @@ mv "$OUT.tmp" "$OUT"
 # tahu tidak ada berkas, bukan berkasnya hilang. Folder milik uid 1000 mode 700 (user node di API),
 # jadi dibaca lewat container sekali pakai, bukan oleh user deploy. Berkas yang berubah saat dibaca
 # (tar exit 1) tidak menggagalkan backup; galat lain (exit 2) menggagalkan.
-UP_DIR="${UPLOAD_DIR:-$DIR/uploads}"
+UP_DIR="${ELGOS_UPLOAD_DIR:-$DIR/uploads}"   # nama sama dengan docker-compose.yml
 UP_OUT="${OUT%.dump}-uploads.tar.gz"
 if [ -d "$UP_DIR" ]; then
   rc=0
@@ -49,20 +53,22 @@ if [ -d "$UP_DIR" ]; then
   chmod 600 "$UP_OUT.tmp"
   mv "$UP_OUT.tmp" "$UP_OUT"
 else
-  UP_OUT=""
+  fail "folder unggahan $UP_DIR tidak ada: berkas bukti tidak bisa dibackup"
 fi
 
 put() {   # put <berkas>
+  # Kebijakan bucket menolak unggahan tanpa ARN kunci backup (output Terraform backup_kms_key_arn).
+  [ -n "${BACKUP_KMS_KEY_ARN:-}" ] || fail "BACKUP_KMS_KEY_ARN kosong di ops.env: unggah S3 pasti ditolak"
   local f="$1" sha
   sha="$(sha256sum "$f" | cut -d' ' -f1)"
   aws s3api put-object --bucket "$BACKUP_BUCKET" --key "$ENV/$KIND/$(basename "$f")" --body "$f" \
-    --server-side-encryption aws:kms --checksum-algorithm SHA256 \
+    --server-side-encryption aws:kms --ssekms-key-id "$BACKUP_KMS_KEY_ARN" --checksum-algorithm SHA256 \
     --metadata "sha256=$sha,host=$(hostname -s)" >/dev/null || fail "unggah S3 gagal: $(basename "$f")"
 }
 
 if [ -n "${BACKUP_BUCKET:-}" ]; then
   put "$OUT"
-  [ -n "$UP_OUT" ] && put "$UP_OUT"
+  put "$UP_OUT"
   WHERE="s3://$BACKUP_BUCKET/$ENV/$KIND/$NAME"
 else
   [ "$ENV" = prod ] && fail "BACKUP_BUCKET kosong: backup prod hanya lokal"

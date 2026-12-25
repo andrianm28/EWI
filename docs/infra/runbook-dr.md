@@ -28,11 +28,11 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 
 1. Aktifkan region Jakarta: `aws account enable-region --region-name ap-southeast-3`, tunggu `aws account get-region-opt-status --region-name ap-southeast-3` = `ENABLED`.
 2. Apply `infra/bootstrap` dengan profil admin (izin tambahan role apply untuk DR).
-3. Apply `infra/live/shared`.
-4. Isi `/etc/elgos/ops.env` di etavm2: `BACKUP_BUCKET`, `ALERT_TOPIC_ARN`, `ECR_REGISTRY` (output `ecr_repositories`), kunci user `elgos-ops-etavm2`.
+3. Apply `infra/live/shared`. Lewat pipeline: teruskan juga variabel QA malam (`TF_VAR_qa_bedrock_*`), kalau tidak role `elgos-qa-malam` ikut terhapus; periksa plan sebelum menyetujui.
+4. Isi `/etc/elgos/ops.env` di etavm2 dari output Terraform: `BACKUP_BUCKET`, `BACKUP_KMS_KEY_ARN` (wajib: kebijakan bucket menolak unggahan tanpa kunci ini), `ALERT_TOPIC_ARN`, `ECR_REGISTRY` (output `ecr_repositories`), kunci user `elgos-ops-etavm2`.
 5. Di etavm2 (tanpa menjalankan ulang `setup-etavm2.sh`, karena skrip itu menimpa Caddyfile): pasang timer `elgos-backup@staging-weekly` dengan unit yang sama seperti di `setup-etavm2.sh`.
 6. Deploy staging berikutnya menyalin skrip `ops/` baru dan mendorong image ke ECR.
-7. Jalankan `ops/backup.sh staging manual`, cek dump dan arsip unggahan ada di kedua bucket, lalu uji pemulihan di bawah.
+7. Jalankan `ELGOS_ENV=staging /srv/elgos-staging/ops/backup.sh manual` sebagai `elgos-deploy`, cek dump dan arsip unggahan ada di kedua bucket, lalu uji pemulihan di bawah.
 
 Backup yang dibuat sebelum replikasi aktif tetap hanya di Singapura.
 
@@ -54,7 +54,7 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
 ## Pemulihan bila etavm2 hilang
 
 1. Di konsol EC2 Singapura, nyalakan instance dari AMI `elgos-dr-host-*` terbaru: t3.medium, disk 30 GB, Elastic IP baru, security group hanya 80/443 dan SSH dari alamat admin.
-2. Ganti `etavm2_ip` di Terraform (`infra/live/shared`) ke Elastic IP baru lalu apply. Tanpa ini user ops (backup, peringatan, ECR) dan kunci aplikasi yang dibatasi IP ditolak dari host baru.
+2. Ganti IP etavm2 ke Elastic IP baru di DUA stack lalu apply keduanya: `infra/live/shared` (user ops: backup, peringatan, ECR) dan `infra/live/staging` (user aplikasi dan kunci KMS tenant). Lewat pipeline: ganti dulu variabel repo `ETAVM2_IP`. Tanpa stack `staging`, aplikasi pulih tetapi data terenkripsi tidak bisa dibuka (`/api/ready` 503).
 3. Clone repo, lalu jalankan `ACME_EMAIL=<email admin> SETUP_DEV=0 sudo -E deploy/vps/setup-etavm2.sh` (host baru, jadi aman: membuat user `elgos-deploy`, proxy Caddy, timer, folder `uploads`). Isi `/srv/elgos-staging/.env`, `db.env` dan `/etc/elgos/ops.env` dari pengelola rahasia.
 4. Tarik image dari ECR dan deploy, sebagai `elgos-deploy`:
    ```
@@ -70,7 +70,11 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
 6. Arahkan DNS `stg-elgos` (Cloudflare) ke Elastic IP baru, lalu cek `/api/ready` dari luar.
 7. Catat waktu tiap langkah di `deploy.log` sebagai bukti RTO.
 
-ECR dan AMI ada di Singapura. Runbook ini menutup kehilangan host, bukan kehilangan seluruh region Singapura; untuk itu data tetap aman di Jakarta, tetapi image dibangun ulang dari repo.
+ECR, AMI, dan kunci KMS per tenant ada di Singapura. Runbook ini menutup kehilangan host, bukan kehilangan seluruh region Singapura. Bila Singapura hilang, dump di Jakarta bisa dipulihkan tetapi kolom terenkripsi (transkrip, jawaban, hasil individu) tidak bisa dibaca, karena kunci tenant bukan kunci multi-region. Menutup celah ini butuh keputusan terpisah: kunci multi-region baru lalu bungkus ulang `tenant_keys`.
+
+## Catatan letak bucket
+
+Rancangan 25 Des menaruh backup utama di Jakarta dan salinan di Singapura. Implementasi membalik: bucket utama Singapura sudah ada sejak November (dipakai KMS, SES, dan Bedrock di region yang sama), dan salinan terkunci di Jakarta. Kedua region tetap memegang salinan data. Lama simpan: utama harian 30 hari dan mingguan 84 hari; salinan Jakarta harian paling lama 31 hari (16 hari + 15 hari versi lama), mingguan 84 + 15 hari.
 
 ## Produksi (belum dipasang)
 

@@ -111,18 +111,22 @@ resource "aws_s3_bucket_ownership_controls" "backup_dr" {
   rule { object_ownership = "BucketOwnerEnforced" }
 }
 
-# Salinan disimpan sedikit lebih lama dari sumbernya (mingguan 84 hari), lalu dibuang.
+# Salinan hanya perlu menutup masa kunci: harian/manual/per jam dibuang setelah 16 hari (versi lama
+# dihapus 15 hari kemudian, total <= 31 hari, sesuai janji simpan 30 hari); mingguan ikut sumbernya.
 resource "aws_s3_bucket_lifecycle_configuration" "backup_dr" {
   provider   = aws.jkt
   bucket     = aws_s3_bucket.backup_dr.id
   depends_on = [aws_s3_bucket_versioning.backup_dr]
-  rule {
-    id     = "simpan-90-hari"
-    status = "Enabled"
-    filter {}
-    expiration { days = 90 }
-    noncurrent_version_expiration { noncurrent_days = var.dr_lock_days + 1 }
-    abort_incomplete_multipart_upload { days_after_initiation = 1 }
+  dynamic "rule" {
+    for_each = { for p in setproduct(["prod", "staging"], ["hourly", "nightly", "weekly", "manual"]) : "${p[0]}-${p[1]}" => p }
+    content {
+      id     = "simpan-${rule.key}"
+      status = "Enabled"
+      filter { prefix = "${rule.value[0]}/${rule.value[1]}/" }
+      expiration { days = rule.value[1] == "weekly" ? 84 : var.dr_lock_days + 2 }
+      noncurrent_version_expiration { noncurrent_days = var.dr_lock_days + 1 }
+      abort_incomplete_multipart_upload { days_after_initiation = 1 }
+    }
   }
 }
 

@@ -58,8 +58,9 @@ variable "monthly_budget_usd" {
 }
 
 variable "health_check_hosts" {
-  type    = map(string)
-  default = { prod = "elgos.eliteacademy.id", staging = "stg-elgos.eliteacademy.id" }
+  type = map(string)
+  # Prod ditambahkan saat dipasang (tanpa itu alarm "prod mati" menyala terus sejak apply).
+  default = { staging = "stg-elgos.eliteacademy.id" }
 }
 
 data "aws_caller_identity" "this" {}
@@ -184,11 +185,13 @@ resource "aws_iam_user_policy" "ops" {
         Condition = local.dari_etavm2
       },
       {
+        # KMS dipanggil oleh S3 atas nama user, jadi aws:SourceIp di sini adalah alamat layanan AWS.
+        # Batas IP tetap ada di s3:PutObject; KMS hanya boleh lewat S3 Singapura.
         Sid       = "EnkripsiBackup"
         Effect    = "Allow"
         Action    = ["kms:GenerateDataKey"]
         Resource  = aws_kms_key.backup.arn
-        Condition = local.dari_etavm2
+        Condition = { StringEquals = { "kms:ViaService" = "s3.ap-southeast-1.amazonaws.com" } }
       },
       {
         Sid       = "KirimPeringatan"
@@ -325,6 +328,7 @@ output "dkim_cname_records" {
 }
 
 output "backup_bucket" { value = aws_s3_bucket.backup.bucket }
+output "backup_kms_key_arn" { value = aws_kms_key.backup.arn } # BACKUP_KMS_KEY_ARN di /etc/elgos/ops.env
 output "alert_topic_arn" { value = aws_sns_topic.alerts.arn }
 output "ops_user_name" { value = aws_iam_user.ops.name }
 output "restore_user_name" { value = aws_iam_user.restore.name }

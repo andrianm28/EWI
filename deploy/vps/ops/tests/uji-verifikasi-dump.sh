@@ -13,7 +13,9 @@ OPS_ENV=/dev/null
 ISI="baik"
 env_compose() {
   cat >/dev/null
-  if [ "$ISI" = baik ]; then
+  # pg_restore -f /dev/null membaca seluruh isi: dump terpotong gagal di sini, daftar isinya tetap utuh.
+  if [[ " $* " == *" -f /dev/null "* ]]; then [ "$ISI" != terpotong ]; return; fi
+  if [ "$ISI" = baik ] || [ "$ISI" = terpotong ]; then
     echo "; Archive created at 2026-12-25"
     echo "123; 1259 16400 TABLE ewi users elgos"
     awk 'BEGIN { for (i = 1; i <= 20000; i++) print i "; 0 0 TABLE DATA ewi t" i " elgos" }'
@@ -28,6 +30,9 @@ gagal=0
 for _ in $(seq 300); do dump_valid staging "$DUMP" || gagal=$((gagal + 1)); done
 echo "dump sah: $gagal/300 ditolak"
 [ "$gagal" -eq 0 ] || { echo "GAGAL: dump sah ditolak"; exit 1; }
+
+ISI="terpotong"
+if dump_valid staging "$DUMP"; then echo "GAGAL: dump terpotong diterima"; exit 1; fi
 
 ISI="rusak"
 if dump_valid staging "$DUMP"; then echo "GAGAL: dump tanpa TABLE ewi diterima"; exit 1; fi

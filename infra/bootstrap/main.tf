@@ -79,6 +79,8 @@ locals {
   account    = data.aws_caller_identity.current.account_id
   arn_prefix = "arn:aws"
   oidc_arn   = "${local.arn_prefix}:iam::${local.account}:oidc-provider/token.actions.githubusercontent.com"
+  # Role layanan DR di infra/live/shared/dr.tf; role apply hanya boleh mengelola nama-nama ini.
+  dr_roles = ["elgos-backup-replikasi", "elgos-backup-kesegaran", "elgos-dr-imagebuilder", "elgos-dr-imagebuilder-siklus"]
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -211,16 +213,26 @@ resource "aws_iam_role_policy" "tf_apply" {
       {
         # DR staging (infra/live/shared/dr.tf): role layanan elgos-* untuk replikasi S3, Lambda kesegaran
         # backup dan Image Builder. PassRole hanya ke layanan tersebut.
-        Sid      = "DrIamRole"
-        Effect   = "Allow"
-        Action   = ["iam:CreateRole", "iam:DeleteRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:TagInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"]
-        Resource = ["${local.arn_prefix}:iam::${local.account}:role/elgos-*", "${local.arn_prefix}:iam::${local.account}:instance-profile/elgos-*"]
+        Sid    = "DrIamRole"
+        Effect = "Allow"
+        Action = ["iam:CreateRole", "iam:DeleteRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:TagInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"]
+        # Nama ditulis satu per satu: pola role/elgos-* juga mencakup role apply ini sendiri.
+        Resource = concat(
+          [for r in local.dr_roles : "${local.arn_prefix}:iam::${local.account}:role/${r}"],
+          ["${local.arn_prefix}:iam::${local.account}:instance-profile/elgos-dr-imagebuilder"],
+        )
+      },
+      {
+        Sid      = "TolakUbahRoleTerraform"
+        Effect   = "Deny"
+        Action   = ["iam:Put*", "iam:Attach*", "iam:Detach*", "iam:Delete*", "iam:Update*", "iam:Create*", "iam:Tag*", "iam:Untag*", "iam:PassRole"]
+        Resource = "${local.arn_prefix}:iam::${local.account}:role/elgos-terraform-*"
       },
       {
         Sid       = "DrPassRole"
         Effect    = "Allow"
         Action    = ["iam:PassRole"]
-        Resource  = "${local.arn_prefix}:iam::${local.account}:role/elgos-*"
+        Resource  = [for r in local.dr_roles : "${local.arn_prefix}:iam::${local.account}:role/${r}"]
         Condition = { StringEquals = { "iam:PassedToService" = ["s3.amazonaws.com", "lambda.amazonaws.com", "imagebuilder.amazonaws.com", "ec2.amazonaws.com"] } }
       },
       {

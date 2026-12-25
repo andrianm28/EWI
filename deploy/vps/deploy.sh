@@ -45,6 +45,9 @@ export ELGOS_ENV="$ENV" ELGOS_ENV_FILE="$DIR/.env" ELGOS_DB_ENV_FILE="$DIR/db.en
 [ -d "$DIR/uploads" ] || docker run --rm --network none -v "$DIR:/w" pgvector/pgvector:pg16 \
   install -d -o 1000 -g 1000 -m 700 /w/uploads
 
+# Satu kunci per lingkungan dengan ops/backup.sh dan ops/restore.sh (deploy bersamaan saling merusak).
+exec 9>"$DIR/.ops.lock"
+flock -n 9 || { echo "Deploy/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti."; exit 1; }
 log() { printf '[%s] [%s] %s\n' "$(date -u +%FT%TZ)" "$ENV" "$*" | tee -a "$DIR/deploy.log" >&2; }
 dc() { docker compose -f "$COMPOSE_FILE" --env-file "$ELGOS_ENV_FILE" "$@"; }
 psql_db() { dc exec -T db psql -U "$SUPER_DB_USER" -d elgos -v ON_ERROR_STOP=1 -tAc "$1"; }
@@ -116,7 +119,9 @@ verify_backup() {
   [ -s "$1" ] || return 1
   # Baca daftar isi sampai habis dulu: `| grep -q` di bawah pipefail gagal acak (SIGPIPE, OPS-1).
   list="$(dc exec -T db pg_restore --list < "$1")" || return 1
-  grep -q 'TABLE ewi ' <<<"$list"
+  grep -q 'TABLE ewi ' <<<"$list" || return 1
+  # Sama dengan dump_valid (ops/common.sh): baca seluruh isi agar dump terpotong ditolak.
+  dc exec -T db pg_restore -f /dev/null < "$1" >/dev/null 2>&1
 }
 
 # Buat/perbarui role pemilik + aplikasi, pindahkan kepemilikan objek ewi ke pemilik, pasang hak.
@@ -140,16 +145,18 @@ rollback() {
   trap - ERR
   log "GAGAL (exit $code) saat deploy $TAG. Rollback ke $OLD_SHA."
   dc logs --no-color --tail 80 api web >&2 || true
-  if [ "$MIGRATED" = 1 ] && [ "$ENV" = prod ] && [ "${ROLLBACK_RESTORE_DB:-0}" != 1 ]; then
+  # Berlaku juga untuk staging sejak berisi data asli (RV-1.3): restore skema hanya bila
+  # ROLLBACK_RESTORE_DB=1.
+  if [ "$MIGRATED" = 1 ] && [ "${ROLLBACK_RESTORE_DB:-0}" != 1 ]; then
     # Audit 3-2: container lama tetap melayani selama migrasi, jadi restore otomatis di prod bisa
     # menghapus tulisan pengguna di sela itu. Prod hanya rollback image (aturan migrasi tambah-dulu);
     # restore skema diputuskan manusia lewat ops/restore.sh (runbook-insiden.md).
-    SCHEMA_NOTE=" Skema prod TETAP versi baru (tidak direstore otomatis)."
-    log "Migrasi sudah jalan di prod: skema TIDAK direstore otomatis. Image lama dipasang di atas skema baru."
-    echo "::warning::Skema prod tetap versi $TAG; image lama dipasang di atasnya. Lihat runbook-insiden.md 'Rollback dengan skema baru'."
+    SCHEMA_NOTE=" Skema $ENV TETAP versi baru (tidak direstore otomatis)."
+    log "Migrasi sudah jalan di $ENV: skema TIDAK direstore otomatis. Image lama dipasang di atas skema baru."
+    echo "::warning::Skema $ENV tetap versi $TAG; image lama dipasang di atasnya. Lihat runbook-insiden.md 'Rollback dengan skema baru'."
     if [ "$BACKUP_OK" = 1 ]; then
-      log "Backup pra-deploy untuk restore manual: KONFIRMASI=prod $DIR/ops/restore.sh pulihkan prod $BACKUP"
-      echo "::warning::Restore manual bila perlu: KONFIRMASI=prod $DIR/ops/restore.sh pulihkan prod $BACKUP"
+      log "Backup pra-deploy untuk restore manual: KONFIRMASI=$ENV $DIR/ops/restore.sh pulihkan $ENV $BACKUP"
+      echo "::warning::Restore manual bila perlu: KONFIRMASI=$ENV $DIR/ops/restore.sh pulihkan $ENV $BACKUP"
     fi
   elif [ "$MIGRATED" = 1 ]; then
     if [ "$BACKUP_OK" = 1 ] && verify_backup "$BACKUP"; then
