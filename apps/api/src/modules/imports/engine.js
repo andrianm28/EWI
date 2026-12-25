@@ -23,7 +23,7 @@ async function validateRows(kind, rows, { stores, tenantId, options = {} }) {
   return { accepted, rejected };
 }
 
-/** audit (opsional): { record(action, resource, meta) } yang sudah terikat ke request; dipakai jenis impor yang wajib diaudit. */
+/** audit (opsional): { record(action, resource, meta, opts) } yang sudah terikat ke request; dipakai jenis impor yang wajib diaudit. */
 async function commitRows(kind, accepted, { stores, tenantId, options = {}, batchId, user, audit }) {
   if (!accepted.length) return {};
   return kind.commit({ stores, tenantId, values: accepted.map((a) => a.value), options, batchId, user, audit });

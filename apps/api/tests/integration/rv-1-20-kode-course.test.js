@@ -187,10 +187,12 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       return res.body.data.id;
     };
     const preview = async (...rows) => (await request(app).post(`${batches}/${await upload(rows)}/preview`).set(as('hr')).send({})).body.data;
+    const commit = (batchId) => request(app).post(`${batches}/${batchId}/commit`).set(as('hr')).send({});
     const importCourses = async (...rows) => {
-      const res = await request(app).post(`${batches}/${await upload(rows)}/commit`).set(as('hr')).send({});
+      const batchId = await upload(rows);
+      const res = await commit(batchId);
       expect(res.status).toBe(200);
-      return res.body.data.result;
+      return { ...res.body.data.result, batchId };
     };
 
     it.each(['aktif', 'nonaktif'])('baris %s yang kodenya hanya beda huruf besar/kecil dari course aktif ditolak dengan menyebut kode yang ada', async (status) => {
@@ -224,12 +226,36 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       expect(off).toMatchObject({ plansReleased: 1, plansMatched: 0 });
       expect(await hrPlan(id)).toMatchObject({ needsModule: true, catalogSource: null, catalogItemRef: null, catalogItemTitle: null });
       expect((await planAudits(id)).at(-1)).toMatchObject({
-        employeeIds: [u.ani], from: { catalogSource: 'elitementor', catalogItemRef: 'SLA-O1' }, changed: { catalogItemRef: null }, via: 'import',
+        employeeIds: [u.ani], from: { catalogSource: 'elitementor', catalogItemRef: 'SLA-O1' }, changed: { catalogItemRef: null }, via: 'import', batchId: off.batchId,
       });
 
       expect(await importCourses('SLA-01,Kontrak layanan,Kontrak layanan,elitementor,aktif')).toMatchObject({ plansReleased: 0, plansMatched: 1 });
       expect(await hrPlan(id)).toMatchObject({ needsModule: false, catalogItemRef: 'SLA-01', catalogItemTitle: 'Kontrak layanan' });
       expect((await assign(id)).body.data).toMatchObject({ assignmentStatus: 'sent' });
+    });
+
+    it('kode salah yang sudah nonaktif tetap bisa dilepas dari rencana walau tulisan yang benar sudah aktif', async () => {
+      await course('Tkt-07', { active: false });
+      await course('TKT-07');
+      const id = await plan('Tkt-07');
+      expect((await preview('Tkt-07,Siklus tiket,,elitementor,aktif')).valid).toBe(0);
+      expect(await importCourses('Tkt-07,Siklus tiket,,elitementor,nonaktif')).toMatchObject({ rejectedCount: 0, plansReleased: 1 });
+      expect((await hrPlan(id)).needsModule).toBe(true);
+    });
+
+    it('audit gagal: rencana tidak jadi dilepas, dan impor yang diulang melepasnya dengan jejak audit', async () => {
+      await course('GAGAL-1');
+      const id = await plan('GAGAL-1');
+      const batchId = await upload(['GAGAL-1,Kode salah,,elitementor,nonaktif']);
+      const insert = stores.audit.insert.bind(stores.audit);
+      const down = jest.spyOn(stores.audit, 'insert').mockImplementation(async (row, opts) => {
+        if (row.resource === 'tna.plan_item') throw new Error('audit tidak bisa ditulis');
+        return insert(row, opts);
+      });
+      try { expect((await commit(batchId)).status).toBe(500); } finally { down.mockRestore(); }
+      expect((await hrPlan(id)).catalogItemRef).toBe('GAGAL-1');
+      expect((await commit(batchId)).body.data.result).toMatchObject({ plansReleased: 1 });
+      expect((await planAudits(id)).map((m) => m.batchId)).toEqual([batchId]);
     });
 
     it('hanya rencana EliteMentor yang belum terkirim yang dilepas; yang lain tidak berubah', async () => {

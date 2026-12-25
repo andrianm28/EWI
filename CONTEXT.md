@@ -184,7 +184,7 @@ Aplikasi belajar yang diluncurkan dari ELGOS lewat LTI 1.3, saat ini EliteMentor
 _Avoid_: plugin, app eksternal
 
 **Kode course**:
-Kode yang mengenali satu course di katalog organisasi, ditulis sama persis dengan kode program course itu di EliteMentor atau shortname-nya di Moodle; huruf besar dan kecil dibedakan. Kode asesmen EliteMentor pada pelatihan offline adalah kode course.
+Kode yang mengenali satu course di katalog tenant, ditulis sama persis dengan kode program course itu di EliteMentor atau shortname-nya di Moodle; huruf besar dan kecil dibedakan. Kode asesmen EliteMentor pada pelatihan offline adalah kode course.
 _Avoid_: kode modul (itu kode modul Library)
 
 **Resource link**:

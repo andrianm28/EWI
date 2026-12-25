@@ -187,8 +187,8 @@ module.exports = {
         patch.assessmentRef = text(assessmentRef, 128);
         if (!patch.assessmentRef) throw badRequest('Isi kode asesmen di EliteMentor agar skor bisa dicocokkan');
         // RV-1.20: skor dicocokkan lewat kode ini, jadi kode di luar katalog tidak akan pernah menerima skor
-        const course = { source: 'elitementor', ref: patch.assessmentRef };
-        if (!(await findCourse(stores.catalog, req.tenantId, course))) throw new HttpError(400, 'COURSE_NOT_FOUND', unknownCourseMessage(course));
+        const courseKey = { source: 'elitementor', ref: patch.assessmentRef };
+        if (!(await findCourse(stores.catalog, req.tenantId, courseKey))) throw new HttpError(400, 'COURSE_NOT_FOUND', unknownCourseMessage(courseKey));
         if (await stores.ld.assessmentRefTaken(req.tenantId, t.id, patch.assessmentRef)) throw conflict('ASSESSMENT_REF_TAKEN', 'Kode asesmen ini sudah dipakai pelatihan lain');
       }
       await stores.ld.updateTraining(req.tenantId, t.id, patch);

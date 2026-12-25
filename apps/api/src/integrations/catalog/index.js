@@ -65,7 +65,7 @@ function createCatalogService(adapters = {}) {
 }
 
 /**
- * RV-1.20: course yang dikenal organisasi, yaitu baris katalog aktif dengan sumber dan kode yang sama persis, atau null.
+ * RV-1.20: course yang dikenal tenant, yaitu baris katalog aktif dengan sumber dan kode yang sama persis, atau null.
  * Huruf besar dan kecil dibedakan karena EliteMentor juga membedakannya. store = stores.catalog.
  */
 async function findCourse(store, tenantId, { source, ref }) {

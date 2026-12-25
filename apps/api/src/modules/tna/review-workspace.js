@@ -228,8 +228,8 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     if (gate.blocked) throw gate.blocked;
     if (plan.catalogSource !== 'elitementor') throw conflict('COURSE_NOT_IN_TARGET', 'Course rencana ini bukan course EliteMentor. Ekspor daftar gap untuk LMS perusahaan.');
     // RV-1.20: EliteMentor membuat program kosong untuk kode yang tidak dikenalnya, jadi kode dicek ke katalog sebelum klaim
-    const course = { source: plan.catalogSource, ref: plan.catalogItemRef };
-    if (!(await findCourse(stores.catalog, req.tenantId, course))) throw conflict('COURSE_NOT_IN_CATALOG', unknownCourseMessage(course));
+    const courseKey = { source: plan.catalogSource, ref: plan.catalogItemRef };
+    if (!(await findCourse(stores.catalog, req.tenantId, courseKey))) throw conflict('COURSE_NOT_IN_CATALOG', unknownCourseMessage(courseKey));
     const claimedAt = await stores.tna.claimPlanAssignment(req.tenantId, plan.id);
     if (!claimedAt) throw conflict('ASSIGN_IN_PROGRESS', 'Penugasan rencana ini sedang dikirim. Coba lagi sebentar.');
 

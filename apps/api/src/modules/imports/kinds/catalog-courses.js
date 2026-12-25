@@ -43,12 +43,12 @@ module.exports = {
       const k = c.name.trim().toLowerCase();
       byName.set(k, [...(byName.get(k) || []), c.id]);
     }
-    const activeRefs = new Map();
-    for (const c of (await stores.catalog.listItems(tenantId)).filter((x) => x.active)) {
+    const courses = new Map();
+    for (const c of await stores.catalog.listItems(tenantId)) {
       const k = refKey(c.source, c.ref);
-      activeRefs.set(k, [...(activeRefs.get(k) || []), c.ref]);
+      courses.set(k, [...(courses.get(k) || []), c]);
     }
-    return { byName, activeRefs, seen: new Set(), targets: await lmsTargets(stores, tenantId) };
+    return { byName, courses, seen: new Set(), targets: await lmsTargets(stores, tenantId) };
   },
   validate(row, ctx) {
     const courseRef = v.text(row.courseRef); const title = v.text(row.title);
@@ -63,15 +63,18 @@ module.exports = {
     if (!v.blank(row.source) && !(ctx.targets || []).includes(source)) return { error: `LMS ${source} belum diaktifkan untuk organisasi ini; hubungi admin ELGOS` };
     const seenKey = refKey(source, courseRef);
     if (ctx.seen.has(seenKey)) return { error: 'Kode Course muncul lebih dari sekali di file' };
-    // RV-1.20: kode dicocokkan persis, jadi tanpa cek ini "sd-basic" menjadi course kedua di samping "SD-BASIC"
-    const known = ctx.activeRefs?.get(seenKey) ?? [];
-    if (known.length && !known.includes(courseRef)) {
-      return { error: `Kode Course "${courseRef}" sudah ada di katalog sebagai "${known[0]}". Samakan huruf besar dan kecilnya; bila "${known[0]}" yang salah, nonaktifkan dulu lewat impor terpisah` };
-    }
     const programTier = v.blank(row.programTier) ? null : v.choice(row.programTier, TIER_CHOICES);
     if (!v.blank(row.programTier) && !programTier) return { error: 'Program harus basic, intermediate, atau advanced' };
     const active = v.blank(row.active) ? 'active' : v.choice(row.active, ACTIVE_CHOICES);
     if (!active) return { error: 'Status harus aktif atau nonaktif' };
+    // RV-1.20: kode dicocokkan persis, jadi tanpa cek ini "sd-basic" menjadi course kedua di samping "SD-BASIC".
+    // Kode persis yang sudah ada tetap boleh diperbarui bila aktif, atau dinonaktifkan supaya dilepas dari rencana.
+    const spellings = (ctx.courses || new Map()).get(seenKey) || [];
+    const same = spellings.find((c) => c.ref === courseRef);
+    const twin = spellings.find((c) => c.ref !== courseRef && c.active);
+    if (twin && !(same && (same.active || active === 'inactive'))) {
+      return { error: `Kode Course "${courseRef}" sudah ada di katalog sebagai "${twin.ref}". Samakan huruf besar dan kecilnya; bila "${twin.ref}" yang salah, nonaktifkan dulu lewat impor terpisah` };
+    }
     const url = v.text(row.url) || null;
     if (url && !/^https?:\/\/\S+$/i.test(url)) return { error: 'Tautan harus diawali http:// atau https://' };
     const names = v.text(row.competencies).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
@@ -94,15 +97,21 @@ module.exports = {
     }
     const sources = await lmsTargets(stores, tenantId);
     const plansMatched = await stores.catalog.rematchNeedsModule(tenantId, sources);
-    // RV-1.20: sesudah pengisian di atas, supaya rencana yang baru dilepas tidak langsung dipindahkan ke course lain
-    const released = await stores.catalog.releaseInactiveCourses(tenantId, values.filter((x) => x.source === 'elitementor' && !x.active).map((x) => x.ref));
-    for (const ref of new Set(released.map((p) => p.ref))) {
-      const plans = released.filter((p) => p.ref === ref);
-      await audit?.record('update', 'tna.plan_item', {
-        employeeIds: [...new Set(plans.map((p) => p.userId))], objectType: 'tna_plan_item', objectIds: plans.map((p) => p.id),
-        from: { catalogSource: 'elitementor', catalogItemRef: ref }, changed: { catalogSource: null, catalogItemRef: null }, via: 'import', batchId,
-      });
-    }
+    // RV-1.20: sesudah pengisian di atas, supaya rencana yang baru dilepas tidak langsung dipindahkan ke course lain.
+    // Rencana Moodle tidak dilepas, karena bisa sudah berjalan di LMS perusahaan lewat ekspor.
+    const turnedOff = values.filter((x) => x.source === 'elitementor' && !x.active).map((x) => x.ref);
+    const released = await stores.catalog.releaseInactiveCourses(tenantId, turnedOff, {
+      source: 'elitementor',
+      async beforeCommit(all, transaction) {
+        for (const ref of new Set(all.map((p) => p.ref))) {
+          const plans = all.filter((p) => p.ref === ref);
+          await audit.record('update', 'tna.plan_item', {
+            employeeIds: [...new Set(plans.map((p) => p.userId))], objectType: 'tna_plan_item', objectIds: plans.map((p) => p.id),
+            from: { catalogSource: 'elitementor', catalogItemRef: ref }, changed: { catalogSource: null, catalogItemRef: null }, via: 'import', batchId,
+          }, { transaction });
+        }
+      },
+    });
     return { courses: values.length, created, updated, mapped: values.filter((x) => x.competencyIds.length).length, plansMatched, plansReleased: released.length };
   },
 };
