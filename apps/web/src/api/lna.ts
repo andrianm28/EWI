@@ -24,7 +24,7 @@ export interface EmployeeDetail {
   completions: { programTier: string; status: string; source: string }[]
 }
 export interface Session { id: string; projectId: string; intervieweeId: string; intervieweeName: string | null; status: string; triggerCount: number; inviteExpiresAt?: string; inviteExtendedCount?: number }
-export interface Turn { speaker: 'ai' | 'human'; text: string; at: string }
+export interface Turn { speaker: 'ai' | 'human'; text: string; at: string; id?: string | number }
 export interface Finding { id: string; userId: string; userName: string | null; title: string; category?: 'training' | 'non_training'; status: string; competencyName: string | null; metricName: string | null; target: number | null; actual: number | null }
 export interface ParetoRow { key: string; label: string; people: number; avgMiss: number; score: number; share: number; cumulativeShare: number }
 export interface PlanItem { id: string; userId: string; userName: string | null; findingTitle: string | null; origin: string; status: string; catalogItemTitle: string | null; catalogSource?: string | null; catalogItemRef?: string | null; assignmentStatus?: string | null; needsModule?: boolean; catalogItemUrl?: string | null; courseStatus?: string | null; note: string | null }
@@ -120,7 +120,9 @@ export const lna = {
   // PM-9 A: persetujuan menyebut kode versi teks yang ditampilkan
   consent: (key: 'dna' | 'tna', id: string, consentVersion: string) =>
     post<{ data: { question: Turn | null; consentVersion: string } }>(`/${key}/sessions/${id}/consent`, { consentVersion }),
-  answer: (key: 'dna' | 'tna', id: string, text: string) => post<{ data: { question: Turn | null; done: boolean } }>(`/${key}/sessions/${id}/turns`, { text }),
+  // RV-1.29: afterTurnId = id giliran terakhir yang dilihat karyawan (null bila belum ada); undefined = tidak dikirim
+  answer: (key: 'dna' | 'tna', id: string, text: string, afterTurnId?: string | number | null) =>
+    post<{ data: { question: Turn | null; done: boolean } }>(`/${key}/sessions/${id}/turns`, afterTurnId === undefined ? { text } : { text, afterTurnId }),
   complete: (key: 'dna' | 'tna', id: string) => post<{ data: { status: string; analysis?: { status: string } } }>(`/${key}/sessions/${id}/complete`, {}),
   /** `gap`: rujukan gap (parameter sama dengan /tna/gaps/detail) untuk tinjauan per gap; respons lalu memuat `gap`. */
   reviewQueue: (status: 'draft' | 'reviewed' | 'all' = 'draft', gap?: ReviewGapQuery) =>

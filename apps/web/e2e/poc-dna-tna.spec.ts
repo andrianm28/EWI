@@ -387,3 +387,24 @@ test('PO-6 A: HR membuka sesi wawancara tanpa melihat percakapan', async ({ page
   await expect(page.getByTestId('transcript-private')).toBeVisible()
   await expect(page.getByTestId('turn-human')).toHaveCount(0)
 })
+
+test('RV-1.29 wawancara DNA lama: jawaban mengirim id pertanyaan; jawaban yang sudah tersimpan tidak dikembalikan', async ({ page }) => {
+  const turns: { speaker: string; text: string; at: string; id?: string }[] = [{ speaker: 'ai', text: 'Ceritakan pekerjaan terakhir Anda.', at: '', id: '201' }]
+  const bodies: unknown[] = []
+  await page.route('**/api/dna/sessions/d1', (r) => r.fulfill({ json: { data: { id: 'd1', status: 'in_progress', transcriptVisible: true, turns } } }))
+  await page.route('**/api/dna/sessions/d1/turns', (r) => {
+    const body = r.request().postDataJSON() as { text: string }
+    bodies.push(body)
+    // Kiriman pertama dianggap sudah tersimpan sebelumnya (respons hilang di jaringan)
+    turns.push({ speaker: 'human', text: body.text, at: '', id: '202' }, { speaker: 'ai', text: 'Apa kendala terbesar Anda?', at: '', id: '203' })
+    return r.fulfill({ status: 409, json: { error: { code: 'TURN_DUPLICATE', message: 'Jawaban ini sudah tersimpan.' } } })
+  })
+  await loginAs(page, 'learner')
+  await page.goto('/m/dna/sessions/d1')
+  await page.getByLabel('Jawaban').fill('Menangani tiket insiden.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByText('Apa kendala terbesar Anda?')).toBeVisible()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+  await expect(page.getByTestId('turn-human')).toHaveCount(1)
+  expect(bodies).toEqual([{ text: 'Menangani tiket insiden.', afterTurnId: '201' }])
+})

@@ -751,6 +751,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async addTurn(tenantId, sessionId, speaker, text, opts = {}) {
       // B19: opts.mode ('text' | 'voice'), opts.interrupted; guard.voiceEpoch = penulis suara berlaku (fencing token, spek 4.1),
       // guard.mode = sesi harus di mode ini (jalur teks menolak menulis saat sesi di mode suara).
+      // RV-1.29: guard.afterTurnId (string id atau null) = giliran terakhir yang dilihat klien; bila beda → { error: 'TURN_STALE' }.
       const rep = { tenantId, sessionId, speaker, text: await enc(tenantId, text), mode: opts.mode === 'voice' ? 'voice' : 'text', interrupted: Boolean(opts.interrupted) };
       let guard = '';
       if (opts.guard) {
@@ -766,10 +767,23 @@ function createLnaStores(sequelize, { cipher } = {}) {
         // FOR SHARE: bila ulangi/ringkasan sedang memegang kunci baris, tunggu lalu periksa ulang penjaga pada baris yang sudah commit
         guard += ' FOR SHARE OF s';
       }
-      const row = await insert(`INSERT INTO lna_interview_turns (session_id, speaker, text, mode, interrupted)
+      const sql = `INSERT INTO lna_interview_turns (session_id, speaker, text, mode, interrupted)
                                 SELECT s.id, :speaker, :text, :mode, :interrupted FROM lna_interview_sessions s
                                  WHERE s.tenant_id = :tenantId AND s.id = :sessionId AND s.status = 'in_progress'${guard}
-                                RETURNING id, speaker, at, mode, interrupted`, rep);
+                                RETURNING id, speaker, at, mode, interrupted`;
+      if (opts.guard && opts.guard.afterTurnId !== undefined) {
+        // RV-1.29: jawaban hanya tersimpan bila giliran terakhir sesi masih giliran yang dilihat klien. Kunci baris sesi
+        // dulu, lalu baca giliran terakhir di pernyataan baru (READ COMMITTED: snapshot baru, giliran yang baru commit
+        // ikut terlihat), sama seperti saveSummary. Kunci NO KEY UPDATE tidak menahan pemeriksaan FK saat menyisip.
+        return sequelize.transaction(async (transaction) => {
+          await select(`SELECT id FROM lna_interview_sessions WHERE tenant_id = :tenantId AND id = :sessionId FOR NO KEY UPDATE`, rep, transaction);
+          const last = await one(`SELECT max(id)::text AS id FROM lna_interview_turns WHERE session_id = :sessionId`, rep, transaction);
+          if ((last ? last.id : null) !== opts.guard.afterTurnId) return { error: 'TURN_STALE' };
+          const row = await insert(sql, rep, transaction);
+          return row ? turnView({ ...row, text, correctedText: null }) : null;
+        });
+      }
+      const row = await insert(sql, rep);
       return row ? turnView({ ...row, text, correctedText: null }) : null;
     },
     /** B19: tiket suara baru menaikkan epoch; penulis suara dengan epoch lama tidak bisa menyimpan lagi. */
