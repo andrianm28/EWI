@@ -357,6 +357,19 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       await hanyaDiSingapura(await mulai(modul, sebelumnya), langkah, body);
     });
 
+    // RV-1.29: balasan untuk jawaban pertama tidak sampai, jadi karyawan mengirimnya lagi sesudah teksnya berganti
+    it('tna · jawaban yang sudah tersimpan dan dikirim ulang dijawab sebagai kiriman ganda, jadi layar tidak memintanya dikirim lagi', async () => {
+      const w = await mulai('tna');
+      const [pertanyaan] = (await buka(server.singapura, w)).turns;
+      const jawaban = { ...JAWABAN, afterTurnId: String(pertanyaan.id) };
+      expect((await kirim(server.singapura, w, 'turns', jawaban)).status).toBe(200);
+      const tersimpan = (await buka(server.singapura, w)).turns;
+      panggilanAi.length = 0;
+      expect(galat(await kirim(server.global, w, 'turns', jawaban)).slice(0, 2)).toEqual([409, 'TURN_DUPLICATE']);
+      expect(panggilanAi).toEqual([]);
+      expect(await buka(server.global, w)).toMatchObject({ step: 'consent', reconsent: true, turns: tersimpan });
+    });
+
     it('lim · turns, jawaban terakhir yang memberi skor', async () => {
       const w = await mulai('lim', jawab(2));
       await hanyaDiSingapura(w, 'turns', JAWABAN);
