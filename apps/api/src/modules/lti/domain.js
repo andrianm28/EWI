@@ -73,12 +73,15 @@ function validateAuthRequest(p) {
 }
 
 /** Payload id_token untuk satu peluncuran resource link. now dalam detik epoch. */
-function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, now = Math.floor(Date.now() / 1000) }) {
+function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, moduleStart = false, now = Math.floor(Date.now() / 1000) }) {
   const offline = link.kind === 'offline_training';
   const root = (base || '').replace(/\/+$/, '');
   const ags = `${root}/api/lti/ags/links/${link.id}`;
   const custom = { course_code: link.courseRef, mode: offline ? 'offline' : 'online' };
   if (offline) { custom.session_code = link.courseRef; custom.training_title = link.title; }
+  // em.module_start (docs/designs/em-mulai-modul.md): EliteMentor mendaratkan karyawan di modul berikutnya
+  // yang belum dikuasai dan mentor membuka pelajaran. Ujian offline tidak berubah.
+  if (moduleStart && !offline) custom.em_start = 'next_module';
   return {
     iss: issuer, aud: tool.clientId, sub, nonce, iat: now, exp: now + ID_TOKEN_TTL_SECONDS,
     name: user.name, email: user.email,

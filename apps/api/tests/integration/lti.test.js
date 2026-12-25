@@ -147,6 +147,19 @@ run('LTI 1.3 Platform (Postgres)', () => {
     s.sub = claims.sub;
   });
 
+  test('em.module_start: hanya bila flag menyala, id_token meminta EliteMentor mendarat di modul (em-mulai-modul.md)', async () => {
+    const claimsOf = (r) => jwt.verify(r.idToken, crypto.createPublicKey({ key: s.jwk, format: 'jwk' }), { algorithms: ['RS256'], audience: clientId, issuer: ISSUER });
+    const off = await launch('ani', s.link);
+    expect(claimsOf(off)[CLAIM.custom].em_start).toBeUndefined();
+    await flag('em.module_start', true);
+    try {
+      const on = await launch('ani', s.link);
+      expect(claimsOf(on)[CLAIM.custom]).toMatchObject({ mode: 'online', em_start: 'next_module' });
+    } finally {
+      await flag('em.module_start', false);
+    }
+  });
+
   test('tiket hanya sekali pakai, butuh cookie pengikat, dan redirect_uri persis', async () => {
     const first = await launch('ani', s.link);
     const replay = await request(app).get('/api/lti/authorize').query(first.params).set('Cookie', first.cookie);

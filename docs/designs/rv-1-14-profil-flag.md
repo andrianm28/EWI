@@ -91,8 +91,9 @@ Profil yang sudah diturunkan ditolak bila:
    `dna.dacum_agent` butuh `dna.dacum_package`; flag `tna.*` butuh `module.tna`; `tna.review_per_employee` butuh
    `tna.review_workspace`; `ina.dashboard` butuh `module.ina`; `ina.ai_verification` dan `ina.workflow` butuh
    `ina.dashboard`; `ina.impact_interview` dan `ina.evidence_file` butuh `ina.workflow`; `cca.interview` butuh
-   `module.cca`; `lim.reinterview` butuh `module.lim`. Syarat di luar flag tidak divalidasi di profil: `ina.evidence_file`
-   butuh `EWI_UPLOAD_DIR` (skrip memberi peringatan bila env itu kosong), dan modul butuh entitlement (bagian 6).
+   `module.cca`; `lim.reinterview` butuh `module.lim`; `em.module_start` butuh `em.lti`. Syarat di luar flag tidak
+   divalidasi di profil: `ina.evidence_file` butuh `EWI_UPLOAD_DIR` (skrip memberi peringatan bila env itu kosong), dan
+   modul butuh entitlement (bagian 6).
 
 Test unit memastikan kedua profil di repo lolos validasi, sehingga flag baru yang ditambah ke `FLAGS` tanpa dicatat di
 profil membuat `npm test` merah.
@@ -166,15 +167,15 @@ lama tanpa sepengetahuan HR.
 ## 8. Layar lama saat flag desain baru menyala (F-11 sebagian)
 
 Test e2e `apps/web/e2e/profil-flag.spec.ts` membaca nilai flag langsung dari berkas profil (bukan salinan) dan mengirim
-**semua** 46 flag di `/me/access`, dengan `submodules` diturunkan dari flag `module.*` yang menyala dan `products`
+**semua** flag di `/me/access`, dengan `submodules` diturunkan dari flag `module.*` yang menyala dan `products`
 `['full_suite']`. API di-mock, jadi test ini membuktikan gerbang web saja; gerbang API dibuktikan stack uji RV-1.2. Test
 masuk sebagai HR dan karyawan dengan profil tahap ukur, lalu memeriksa: HR mendarat di Dashboard utama, bukan Beranda lama; `/dna`
 membuka layar Developmental Needs, bukan halaman POC; `/tna` menampilkan papan gap; menu tidak memuat Improvement Needs,
 Career & Promotion, Core Competencies, atau Learning Impact Measurement; tombol Asisten di shell (`b17-asisten/ShellExtra.vue`,
 bukan item menu) tidak ada; karyawan membuka Hasil saya tanpa menu wawancara visi & nilai, wawancara ulang, atau wawancara
-pengembangan. Ditambah: profil tahap ukur memuat 46 flag dengan 11 menyala, dan dengan profil uji ulang HR melihat
-Improvement Needs, Career & Promotion, dan Asisten tetapi tidak Core Competencies atau LIM. Pensiun
-layar lama sendiri ada di RV-3.38.
+pengembangan. Ditambah: profil tahap ukur menyalakan tepat 11 flag (kelengkapan daftarnya dijaga test unit, bagian 9), dan
+dengan profil uji ulang HR melihat Improvement Needs, Career & Promotion, dan Asisten tetapi tidak Core Competencies atau
+LIM. Pensiun layar lama sendiri ada di RV-3.38.
 
 ## 9. Test yang ditulis
 
