@@ -44,7 +44,9 @@ function triggerBlock(triggers, focus = null) {
     // INA 11.2: wawancara ukur dampak setelah tindakan perbaikan untuk gap ini selesai
     if (focus.impact) return `Topik wawancara: ini wawancara ulang setelah tindakan perbaikan untuk ${focus.kind === 'okr' ? 'target kerja' : 'kompetensi'} "${label}" selesai. Ukur apa yang berubah sejak tindakan itu, apa yang masih menghambat, dan dukungan apa yang masih dibutuhkan.`;
     if (focus.kind === 'okr') return `Topik wawancara: target kerja "${label}" yang meleset di tim karyawan ini (karyawan ini sendiri tidak tercatat meleset).`;
-    return `Topik wawancara: gap kompetensi "${label}" (skor asesmen karyawan ini di bawah target jabatan). Tidak ada target kerja yang dibahas.`;
+    // RV-1.5 PR92-1: pilihan "Semua karyawan di jabatan" (BT-19/BT-29) ikut mengundang karyawan yang skornya sudah
+    // memenuhi target atau belum dinilai, jadi kalimat ini tidak mengklaim skor karyawan di bawah target.
+    return `Topik wawancara: gap kompetensi "${label}" di jabatan karyawan ini (skor karyawan ini sendiri bisa saja sudah memenuhi target atau belum dinilai). Tidak ada target kerja yang dibahas.`;
   }
   if (!triggers.length) return '(Tidak ada target yang meleset. Karyawan diwawancarai karena seluruh anggota Job Role ikut TNA.)';
   return triggers.map((t) => {
@@ -224,17 +226,20 @@ Balas hanya dengan JSON tanpa teks lain, dengan bentuk:
 }
 
 // RV-1.5 (C-13): versi prompt analisis = sidik isi templat. Templat dirender dengan masukan tetap yang mencakup
-// semua cabang (ada target, topik kompetensi yang cocok, topik OKR, ukur dampak, tanpa target dan topik).
+// semua cabang (target dua arah dengan/tanpa satuan, kamus kosong, topik kompetensi yang cocok, topik OKR, ukur dampak,
+// tanpa target dan topik).
 // Komentar kode tidak memengaruhi versi; perubahan kalimat apa pun mengubahnya.
 const VERSION_SAMPLE = Object.freeze({
   transcript: [{ speaker: 'ai', text: 'Pertanyaan contoh?' }, { speaker: 'human', text: 'Jawaban contoh.' }],
   competencies: [{ id: 'k-1', name: 'Kompetensi contoh', definition: 'Definisi contoh', indicators: ['Indikator contoh'], requiredScore: 3 }],
   trigger: { id: 't-1', metricType: 'kpi', name: 'Target contoh', target: 90, actual: 70, period: '2026-01', direction: 'lower', unit: '%' },
+  triggerHigher: { id: 't-2', metricType: 'okr', name: 'Target lain', target: 80, actual: 60, period: '2026-01', direction: 'higher' },
 });
 function analyzeTnaPromptVersion(render = analyzeTnaPrompt) {
-  const { transcript, competencies, trigger } = VERSION_SAMPLE;
+  const { transcript, competencies, trigger, triggerHigher } = VERSION_SAMPLE;
   const cases = [
-    { triggers: [trigger], focus: null },
+    { triggers: [trigger, triggerHigher], focus: null },
+    { triggers: [trigger], focus: null, competencies: [] },
     { triggers: [], focus: { kind: 'competency', label: 'Kompetensi contoh', competencyId: 'k-1' } },
     { triggers: [], focus: { kind: 'okr', label: 'Target contoh' } },
     { triggers: [], focus: { kind: 'competency', label: 'Kompetensi contoh', impact: true } },
