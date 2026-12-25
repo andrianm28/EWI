@@ -3,13 +3,15 @@
 // "Impor berkas" berisi ImportFlow. Lipatan tidak memuat heading di <summary> (modern-web-guidance: accordion).
 import { computed } from 'vue'
 import type { ImportChoices, ImportStep } from '@/api/tenantAdmin'
-import { UiChip, UiIcon } from '@/ui'
+import { UiChip, UiIcon, UiNote } from '@/ui'
 import ImportFlow from './ImportFlow.vue'
 
-const props = defineProps<{ step: ImportStep; prerequisite: string; options?: Record<string, string>; choices?: ImportChoices | null; disabledReason?: string }>()
+// missing: nama prasyarat yang belum siap (RV-1.19); impor tidak diblokir, hanya diperingatkan sebelum memilih berkas
+const props = defineProps<{ step: ImportStep; prerequisite: string; missing?: string; options?: Record<string, string>; choices?: ImportChoices | null; disabledReason?: string }>()
 defineEmits<{ imported: [] }>()
 const when = (s: string) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
 const last = computed(() => props.step.lastImport)
+const describedBy = computed(() => `prasyarat-${props.step.key}${props.missing ? ` peringatan-${props.step.key}` : ''}`)
 </script>
 
 <template>
@@ -24,8 +26,9 @@ const last = computed(() => props.step.lastImport)
     </div>
     <details :id="`impor-${step.key}`" class="adm__fold">
       <summary>Impor berkas <span class="el-sr-only">{{ step.label }}</span></summary>
+      <UiNote v-if="missing" :id="`peringatan-${step.key}`" tone="warning" class="stp__warn">Belum diimpor: {{ missing }}. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil.</UiNote>
       <slot />
-      <ImportFlow :area="step.area" :kind="step.key" :label="step.label" :options="options" :choices="choices" :described-by="`prasyarat-${step.key}`" :disabled-reason="disabledReason" @imported="$emit('imported')" />
+      <ImportFlow :area="step.area" :kind="step.key" :label="step.label" :options="options" :choices="choices" :described-by="describedBy" :disabled-reason="disabledReason" @imported="$emit('imported')" />
     </details>
   </section>
 </template>
@@ -35,6 +38,7 @@ const last = computed(() => props.step.lastImport)
 .stp__title { margin: 0 0 4px; font-size: 16px; font-weight: 500; }
 .stp__title:focus { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .stp__text { margin: 0 0 8px; overflow-wrap: anywhere; }
+.stp__warn { margin-top: 8px; }
 .adm__file { display: flex; gap: 8px; align-items: center; padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--el-outline-variant); border-radius: 12px; background: var(--el-surface-card); }
 .adm__file-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .adm__fold { margin-top: 8px; }

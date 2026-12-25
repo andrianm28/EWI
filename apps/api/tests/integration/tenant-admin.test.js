@@ -499,4 +499,61 @@ run('Admin Tenant B11 (Postgres)', () => {
       expect((await get('/users', 'multiB')).status).toBe(200);
     });
   });
+
+  // docs/designs/rv-1-19-butir-kecil-impor-admin.md
+  describe('RV-1.19: ringkasan impor organisasi yang datanya belum lengkap', () => {
+    let D;
+    const steps = async () => (await get('/imports/summary', 'adminD')).body.data.steps;
+    const step = async (key) => (await steps()).find((s) => s.key === key);
+    /** Hanya langkah yang membawa dataReady (langkah prasyarat). */
+    const ready = async () => Object.fromEntries((await steps()).filter((s) => 'dataReady' in s).map((s) => [s.key, s.dataReady]));
+    const q = (sql, extra = {}) => db.query(sql, { replacements: { t: D.id, ...extra } });
+
+    beforeAll(async () => {
+      [[D]] = await db.query(`INSERT INTO tenants (slug, name) VALUES (:slug, 'Tenant D') RETURNING id`, { replacements: { slug: `${slugA}-d` } });
+      extraTenants.push(D.id);
+      await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`);
+      await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'admin.tenant', true)`);
+      await addUser(D.id, 'adminD', 'tenant_admin');
+    });
+
+    it('organisasi baru: data keempat langkah prasyarat belum ada, walau organisasi lain sudah punya', async () => {
+      expect(await ready()).toEqual({ dna_job_levels: false, dna_competencies: false, catalog_courses: false, employees: false });
+    });
+
+    it('akun undangan tanpa jabatan: kinerja diterima, tetapi data karyawan belum siap sampai semua karyawan punya jabatan', async () => {
+      const staf = await post('/users', { email: 'staf-d@b11.test', name: 'Staf D', employeeId: 'D-1', role: 'learner' }, 'adminD');
+      expect(staf.status).toBe(201);
+      const up = await upload('tna', 'tna_performance', 'okr.csv', ['ID Karyawan,Jenis Metrik,Nama Metrik,Target,Realisasi', 'D-1,okr,MTTR,90,72'], 'adminD');
+      const done = await post(`/imports/tna/batches/${up.body.data.id}/commit`, { options: { period: '2026-Q4', source: 'hris' } }, 'adminD');
+      expect(done.body.data.result).toMatchObject({ imported: 1 });
+      expect((await step('tna_performance')).lastImport).toMatchObject({ filename: 'okr.csv' });
+      expect(await step('employees')).toMatchObject({ lastImport: null, dataReady: false });
+
+      // jabatan diisi lewat Pengguna & peran, tanpa impor
+      const job = (await post('/job-roles', { name: 'Engineer D' }, 'adminD')).body.data;
+      expect((await patch(`/users/${staf.body.data.id}`, { jobRoleId: job.id }, 'adminD')).status).toBe(200);
+      expect(await step('employees')).toMatchObject({ lastImport: null, dataReady: true });
+
+      // satu karyawan lain masih tanpa jabatan; akun nonaktif tidak dihitung
+      const kedua = await post('/users', { email: 'staf-d2@b11.test', name: 'Staf D2', role: 'learner' }, 'adminD');
+      expect((await step('employees')).dataReady).toBe(false);
+      expect((await patch(`/users/${kedua.body.data.id}`, { status: 'disabled' }, 'adminD')).status).toBe(200);
+      expect((await step('employees')).dataReady).toBe(true);
+    });
+
+    it('jenjang, kamus, dan katalog siap begitu datanya ada; kompetensi yang ditarik dan course nonaktif tidak dihitung', async () => {
+      expect(await ready()).toMatchObject({ dna_job_levels: false, dna_competencies: false, catalog_courses: false });
+      const up = await upload('dna', 'dna_job_levels', 'jenjang.csv', ['Job Role,Jenjang,Urutan', 'Engineer D,Junior,1'], 'adminD');
+      expect((await post(`/imports/dna/batches/${up.body.data.id}/commit`, {}, 'adminD')).status).toBe(200);
+      expect(await ready()).toMatchObject({ dna_job_levels: true, dna_competencies: false, catalog_courses: false });
+
+      const [[c]] = await q(`INSERT INTO lna_competencies (tenant_id, kind, name, retired_at) VALUES (:t, 'core', 'Integritas', now()) RETURNING id`);
+      await q(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, active) VALUES (:t, 'elitementor', 'C-1', 'Course satu', false)`);
+      expect(await ready()).toMatchObject({ dna_competencies: false, catalog_courses: false });
+      await q('UPDATE lna_competencies SET retired_at = NULL WHERE tenant_id = :t AND id = :c', { c: c.id });
+      await q('UPDATE lna_catalog_items SET active = true WHERE tenant_id = :t');
+      expect(await ready()).toMatchObject({ dna_competencies: true, catalog_courses: true });
+    });
+  });
 });

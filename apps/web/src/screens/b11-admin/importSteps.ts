@@ -1,6 +1,7 @@
 // PK-U4 (docs/designs/pk-u4-impor-di-admin.md bagian 2.1): kartu dan prasyarat langkah impor di Admin › Impor data &
 // integrasi. Nomor dan urutan langkah dari API (`summary.steps`); teks prasyarat dan pengelompokan kartu milik layar.
 import type { ImportStep } from '@/api/tenantAdmin'
+import { formatList } from '@/ui'
 
 export interface ImportCard { id: string; title: string; lead: string; keys: string[] }
 
@@ -48,3 +49,18 @@ export function prerequisiteText(key: string, steps: ImportStep[]): string {
   const head = names.length ? `Langkah ${names.join(' dan ')} sudah diimpor.` : ''
   return [head, p.note ?? ''].filter(Boolean).join(' ') || 'Tidak ada.'
 }
+
+/** RV-1.19: prasyarat yang belum siap, yaitu tampil, belum pernah diimpor, dan datanya belum ada dengan cara lain. */
+export const missingPrerequisites = (key: string, steps: ImportStep[]) =>
+  steps.filter((s) => PREREQ[key]?.needs.includes(s.key) && !s.lastImport && !s.dataReady)
+
+/** RV-1.19: urutan yang terlewat, satu butir per langkah yang belum siap padahal langkah yang membutuhkannya sudah diimpor. */
+export function skippedOrder(steps: ImportStep[]): { missing: ImportStep; imported: ImportStep[] }[] {
+  const done = steps.filter((s) => s.lastImport)
+  return steps
+    .map((missing) => ({ missing, imported: done.filter((s) => missingPrerequisites(s.key, steps).includes(missing)) }))
+    .filter((x) => x.imported.length)
+}
+
+/** Nama langkah dalam kalimat, mis. "1.3 Kamus kompetensi dan 3.1 Data karyawan & posisi". */
+export const stepNames = (steps: ImportStep[]) => formatList(steps.map((s) => `${s.no} ${s.label}`))

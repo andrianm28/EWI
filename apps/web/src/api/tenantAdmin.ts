@@ -38,6 +38,8 @@ export type ImportArea = 'dna' | 'tna' | 'li' | 'cca' | 'lim'
 export interface ImportStep {
   no: string; key: string; area: ImportArea; label: string; description: string
   lastImport: { batchId: string; filename: string; uploadedAt: string; uploadedByName: string | null; imported: number | null } | null
+  /** RV-1.19: data langkah ini sudah ada, lewat impor atau cara lain. Hanya di langkah yang menjadi prasyarat langkah lain. */
+  dataReady?: boolean
 }
 export interface ImportChoices { projects: { id: string; name: string }[]; programs: { key: string; name: string }[]; plans: { id: string; name: string }[] }
 export const SOURCE_LABEL: Record<string, string> = { berkas: 'Berkas', hris: 'HRIS', okr: 'Sistem OKR', dacum: 'DACUM', hr_rule: 'Aturan HR', cca: 'Core Competencies', both: 'DACUM dan Core Competencies', eta: 'Form DACUM ETA', ai: 'DACUM diubah AI' }

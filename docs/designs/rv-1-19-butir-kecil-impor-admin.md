@@ -33,17 +33,16 @@ Nomor butir sama dengan nomor test (E1 dan A1 untuk butir 1, dan seterusnya).
 
 Sebuah langkah dianggap **belum siap** bila belum pernah diimpor (`lastImport` kosong) **dan** datanya memang belum ada (`dataReady` salah). Memakai `lastImport` saja tidak cukup, karena data bisa diisi tanpa impor, misalnya lewat Pengguna & peran atau skrip onboarding.
 
-API menambah `dataReady` (boolean) di tiap `summary.steps[]`, dari satu query `tenantAdmin.prerequisiteData(tenantId)`:
+API menambah `dataReady` (boolean) di empat langkah yang menjadi prasyarat, dari satu query `tenantAdmin.prerequisiteData(tenantId)`. Langkah lain tidak membawa `dataReady`, karena bukan prasyarat langkah mana pun.
 
 | Langkah prasyarat | `dataReady` benar bila di tenant ini |
 | --- | --- |
 | 1.1 `dna_job_levels` | ada jenjang (`lna_career_levels`) |
-| 1.3 `dna_competencies` | ada kompetensi (`lna_competencies`) |
+| 1.3 `dna_competencies` | ada kompetensi yang tidak ditarik (`lna_competencies`, `retired_at` kosong) |
 | 2.1 `catalog_courses` | ada course aktif (`lna_catalog_items`) |
 | 3.1 `employees` | ada akun berperan `learner` yang tidak nonaktif, dan semuanya sudah punya jabatan |
-| langkah lain | selalu salah, karena bukan prasyarat langkah mana pun |
 
-Web memakai `PREREQ[key].needs` yang sudah ada. `importSteps.ts` mendapat dua fungsi murni:
+Web memakai `PREREQ[key].needs` yang sudah ada. `importSteps.ts` mendapat dua fungsi murni, dan nama langkah digabung `formatList()` di `ui/format.ts` (dipindah dari `JobsView.vue`, supaya tidak ada dua salinan):
 
 - `missingPrerequisites(key, steps)`: langkah prasyarat yang tampil dan belum siap.
 - `skippedOrder(steps)`: daftar `{ missing, imported }`, satu per langkah yang belum siap padahal ada langkah sesudahnya yang sudah diimpor.
@@ -177,7 +176,7 @@ Panduan ada di luar repo dan dikerjakan RV-1.25. Langkah yang teksnya berubah se
 
 E2E dengan API tiruan, minimal satu per butir:
 
-- [ ] E1 `admin-tenant.spec.ts`: 4.1 sudah dan 3.1 belum → catatan di "Urutan impor" dan di lipatan 5.1, terbaca sebagai deskripsi "Pilih berkas"; lipatan 3.1 tanpa catatan; data karyawan sudah ada tanpa impor → tanpa catatan; tenant baru → tanpa catatan di "Urutan impor".
+- [x] E1 `admin-tenant.spec.ts`: 4.1 sudah dan 3.1 belum → catatan di "Urutan impor" dan di lipatan 5.1, terbaca sebagai deskripsi "Pilih berkas"; lipatan 3.1 tanpa catatan; data karyawan sudah ada tanpa impor → tanpa catatan; tenant baru → tanpa catatan di "Urutan impor".
 - [ ] E2 `admin-tenant.spec.ts`: kalimat pembuka kartu 5 baru, dan halaman tidak menyebut "DNA manual".
 - [ ] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [ ] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
@@ -188,7 +187,7 @@ E2E dengan API tiruan, minimal satu per butir:
 
 API:
 
-- [ ] A1 `integration/tenant-admin.test.js`: `dataReady` untuk keempat prasyarat, termasuk akun karyawan tanpa jabatan → salah; data tenant lain tidak dihitung.
+- [x] A1 `integration/tenant-admin.test.js`: `dataReady` untuk keempat prasyarat, termasuk akun karyawan tanpa jabatan → salah; data tenant lain tidak dihitung.
 - [ ] A2 `unit/imports.test.js`: label, deskripsi, dan nama lembar template `dna_results`; berkas dengan nama lembar lama tetap terbaca.
 - [ ] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
 - [ ] A4 `integration/tinjauan-katalog-fallback.test.js`: `vendor.enabled` hanya benar bila flag baru dan Learning Intervention menyala.
@@ -202,7 +201,7 @@ Regresi (`tests/regresi`): AT-08 menekan "Rekomendasikan" di baris Budi, bukan t
 API (`apps/api/`):
 
 - [ ] Ubah `src/core/flags/index.js`
-- [ ] Ubah `src/db/tenant-admin-stores.js`
+- [x] Ubah `src/db/tenant-admin-stores.js`
 - [ ] Ubah `src/modules/dashboard/index.js`
 - [ ] Ubah `src/modules/imports/kinds/dna-results.js`
 - [ ] Ubah `src/modules/ina/access.js`
@@ -214,7 +213,8 @@ API (`apps/api/`):
 Web (`apps/web/`):
 
 - [ ] Ubah `src/api/dashboard.ts`, `src/api/tenantAdmin.ts`, `src/api/lna.ts` (komentar)
-- [ ] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `importSteps.ts`
+- [ ] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `JobsView.vue`, `importSteps.ts`
+- [x] Ubah `src/ui/format.ts`, `src/ui/index.ts` (`formatList`)
 - [ ] Ubah `src/screens/b3-dashboard/DashboardView.vue`
 - [ ] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`
 - [ ] Ubah `src/screens/b16-cp/CareerPromotionView.vue`

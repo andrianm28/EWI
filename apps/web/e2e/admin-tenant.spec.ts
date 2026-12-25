@@ -444,3 +444,76 @@ test('P8 R3: status pengguna berupa chip terisi seperti mockup', async ({ page }
   await expect(baris.locator('.el-chip--success')).toHaveText('Aktif')
   await expect(baris.locator('.el-status')).toHaveCount(0)
 })
+
+// RV-1.19 (docs/designs/rv-1-19-butir-kecil-impor-admin.md): butir kecil dari rapat dan simulasi UAT 23 Des
+const langkah = (no: string, key: string, area: string, label: string, o: Record<string, unknown> = {}) => ({ no, key, area, label, description: '', lastImport: null, ...o })
+const terimpor = { lastImport: { batchId: 'b-9', filename: 'berkas.xlsx', uploadedAt: '2026-12-23T07:00:00Z', uploadedByName: 'Admin Satu', imported: 3 } }
+/** Layar impor dengan ringkasan tetap; `ringkasan()` dibaca ulang tiap permintaan supaya test bisa mengubahnya. */
+async function bukaImpor(page: Page, ringkasan: () => { steps?: unknown[]; elitementor?: Record<string, unknown> }) {
+  await page.route('**/api/tenant-admin/**', (r) => {
+    const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
+    if (path === '/imports/summary') {
+      const { steps = [], elitementor = {} } = ringkasan()
+      return json(r, { data: { competencyModel: [], performance: [], steps, integrations: {
+        elitementor: { status: 'belum_dikonfigurasi', organizationMapped: false, lti: false, sso: false, webhookSync: false, ...elitementor }, lms: { targets: ['elitementor'], gapExport: false } } } })
+    }
+    if (path === '/imports/choices') return json(r, { data: CHOICES })
+    const kinds = path.match(/^\/imports\/(\w+)\/templates$/)
+    if (kinds) return json(r, { data: (ringkasan().steps as { key: string; area: string }[]).filter((s) => s.area === kinds[1]).map((s) => ({ key: s.key, label: s.key, description: '', options: [], fields: [] })) })
+    return json(r, { error: { code: 'NOT_FOUND', message: 'tidak ada' } }, 404)
+  })
+  await login(page)
+  await page.goto('/admin/impor')
+}
+
+test('RV-1.19 E1: data karyawan terlewat, kinerja dan skor sudah diimpor → peringatan di urutan impor dan di langkahnya', async ({ page }) => {
+  let karyawan: Record<string, unknown> = { dataReady: false }
+  await bukaImpor(page, () => ({ steps: [
+    langkah('1.1', 'dna_job_levels', 'dna', 'Jenjang & program', { ...terimpor, dataReady: true }),
+    langkah('1.3', 'dna_competencies', 'dna', 'Kamus kompetensi', { ...terimpor, dataReady: true }),
+    langkah('3.1', 'employees', 'tna', 'Data karyawan & posisi', karyawan),
+    langkah('4.1', 'tna_performance', 'tna', 'Kinerja KPI/OKR/SLA', terimpor),
+    langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', terimpor),
+  ] }))
+  const urutan = page.getByTestId('cfg-urutan')
+  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 3.1 Data karyawan & posisi belum diimpor, padahal 4.1 Kinerja KPI/OKR/SLA dan 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor.')
+  // sebelum memilih berkas, langkah yang prasyaratnya belum siap menulisnya; terbaca juga oleh pembaca layar di tombolnya
+  await page.locator('#impor-dna_results summary').click()
+  const skor = page.getByTestId('langkah-dna_results')
+  await expect(skor.getByRole('note')).toHaveText('Belum diimpor: 3.1 Data karyawan & posisi. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil.')
+  await expect(skor.getByRole('button', { name: 'Pilih berkas' })).toHaveAccessibleDescription(/^Prasyarat: Langkah 1\.3 .* sudah diimpor\. Belum diimpor: 3\.1 Data karyawan & posisi\./)
+  // langkah yang terlewat sendiri tidak diperingatkan
+  await page.locator('#impor-employees summary').click()
+  await expect(page.getByTestId('langkah-employees').getByRole('button', { name: 'Pilih berkas' })).toHaveAccessibleDescription(/^Prasyarat: /)
+  await expect(page.getByTestId('langkah-employees').getByRole('note')).toHaveCount(0)
+
+  // sesudah 3.1 diimpor semua peringatan hilang
+  karyawan = { ...terimpor, dataReady: false }
+  await page.reload()
+  await expect(urutan.getByRole('listitem').filter({ hasText: '3.1' })).toContainText('Terimpor')
+  await expect(page.getByRole('note', { includeHidden: true })).toHaveCount(0)
+
+  // data karyawan diisi tanpa impor (Pengguna & peran): bukan urutan yang terlewat
+  karyawan = { dataReady: true }
+  await page.reload()
+  await expect(urutan.getByRole('listitem').filter({ hasText: '3.1' })).toContainText('Belum')
+  await expect(page.getByRole('note', { includeHidden: true })).toHaveCount(0)
+})
+
+test('RV-1.19 E1: organisasi baru tidak dipenuhi peringatan; dua langkah terlewat mendapat satu kalimat masing-masing', async ({ page }) => {
+  let sudah: Record<string, unknown> = {}
+  await bukaImpor(page, () => ({ steps: [
+    langkah('1.3', 'dna_competencies', 'dna', 'Kamus kompetensi', { dataReady: false }),
+    langkah('3.1', 'employees', 'tna', 'Data karyawan & posisi', { dataReady: false }),
+    langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', sudah),
+  ] }))
+  const urutan = page.getByTestId('cfg-urutan')
+  await expect(urutan).toContainText('baris yang merujuk data yang belum ada di ELGOS ditolak saat diperiksa')
+  await expect(page.getByRole('note')).toHaveCount(0)
+  await page.locator('#impor-dna_results summary').click()
+  await expect(page.getByTestId('langkah-dna_results').getByRole('note')).toContainText('Belum diimpor: 1.3 Kamus kompetensi dan 3.1 Data karyawan & posisi.')
+
+  sudah = terimpor
+  await page.reload()
+  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 1.3 Kamus kompetensi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. 3.1 Data karyawan & posisi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor.')
+})

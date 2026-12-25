@@ -44,7 +44,8 @@ Yang ditambah karena D4 (tidak ada di mockup): kotak "Urutan impor", kartu 2, 3,
 
 Nomor langkah tetap (statis). Langkah yang jenisnya tidak terbuka untuk tenant/aktor tidak ditampilkan; kartu tanpa langkah tidak
 ditampilkan (kecuali kartu 1 dan 4, yang ringkasannya tetap ada). Prasyarat hanya teks petunjuk (`aria-describedby` pada tombol
-"Pilih berkas"); impor **tidak diblokir** (validasi baris sudah menolak data yang tidak cocok). Bila prasyarat menunjuk langkah
+"Pilih berkas"); impor **tidak diblokir** (validasi baris sudah menolak data yang tidak cocok). Sejak RV-1.19 prasyarat yang belum
+siap diperingatkan (`rv-1-19-butir-kecil-impor-admin.md` butir 1). Bila prasyarat menunjuk langkah
 yang tidak tampil, teksnya tetap ditulis sebagai nama data ("butuh data jabatan"), bukan nomor.
 
 Tiap langkah: judul `h3` "1.1 Jenjang & program", deskripsi jenis (dari API), baris "Prasyarat: …", baris berkas terakhir + chip
@@ -55,7 +56,8 @@ Tiap langkah: judul `h3` "1.1 Jenjang & program", deskripsi jenis (dari API), ba
 
 ### 3.1 Ringkasan langkah
 
-`GET /api/tenant-admin/imports/summary` (sudah ada) ditambah `steps: [{ no, key, area, label, description, lastImport }]`:
+`GET /api/tenant-admin/imports/summary` (sudah ada) ditambah `steps: [{ no, key, area, label, description, lastImport, dataReady? }]`
+(`dataReady` sejak RV-1.19, hanya di langkah prasyarat):
 
 - Urutan dan nomor dari konstanta `IMPORT_STEPS` di `modules/tenant-admin/import-steps.js` (key → no, kartu, daftar area
   berurutan). Prasyarat dan kartu adalah urusan layar (teks statis di web), bukan kontrak API.

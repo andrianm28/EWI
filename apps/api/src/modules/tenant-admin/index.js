@@ -327,7 +327,10 @@ module.exports = {
       const open = {};
       for (const sm of IMPORT_AREAS) open[sm] = await submoduleOpenForAdmin({ entitlements, flags }, req.tenantId, sm);
       const configOnly = req.user.role === ROLES.ETA_ADMIN;
-      const batches = await stores.imports.listCommitted(req.tenantId, [...IMPORT_STEPS.map((x) => x.key), PACKAGE_KIND]);
+      const [batches, ready] = await Promise.all([
+        stores.imports.listCommitted(req.tenantId, [...IMPORT_STEPS.map((x) => x.key), PACKAGE_KIND]),
+        db.prerequisiteData(req.tenantId),
+      ]);
       const steps = [];
       for (const step of IMPORT_STEPS) {
         const kind = getKind(step.key);
@@ -338,7 +341,8 @@ module.exports = {
         const last = batches.find((b) => b.kind === step.key || (b.kind === PACKAGE_KIND && PACKAGE_STEPS.has(step.key)));
         const info = batchInfo(last);
         if (info) delete info.source;
-        steps.push({ no: step.no, key: step.key, area, label: kind.label, description: kind.description, lastImport: info });
+        // RV-1.19: hanya langkah prasyarat yang membawa dataReady, supaya layar bisa memperingatkan urutan yang terlewat
+        steps.push({ no: step.no, key: step.key, area, label: kind.label, description: kind.description, lastImport: info, ...(step.key in ready ? { dataReady: ready[step.key] } : {}) });
       }
       return steps;
     }
