@@ -1,5 +1,6 @@
 // RV-1.4: katalog teks persetujuan lewat API (Postgres). Spek: docs/designs/rv-1-4-persetujuan.md bagian 6.2.
 // Semua versi di sini berjenis latihan (uji, uji-suara), yang tidak dipakai alur mana pun dan tidak dipakai suite lain.
+const crypto = require('crypto');
 const request = require('supertest');
 const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
@@ -15,7 +16,9 @@ const TEKS_UJI = ['e50de73b31a98f1f25348721b4359e19d4d784d1bb1a1d399ca12d5f42438
 const PLATFORM = '/api/platform/consent-texts';
 
 run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
-  const stamp = Date.now();
+  // Bukan Date.now(): pembersihan suite lain menghapus organisasi yang slug-nya berakhir stempel waktunya, dan dua suite bisa mulai bersamaan
+  const stamp = crypto.randomUUID().slice(0, 8);
+  const JENIS_LAMA = `uji-lama-${stamp}`;
   const tok = {}; const id = {}; const tenants = []; const awal = {};
   let db; let stores;
   // Server dengan pengaturan AI berbeda di atas katalog yang sama. app: Singapura, dan suara di Mumbai dengan cadangan AS.
@@ -58,6 +61,9 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
     stores = createStores(db, { encryption: cfg().encryption });
     await orang('eta', 'super', 'eta_admin');
+    await orang('eta', 'adminOrg', 'tenant_admin');
+    await orang('eta', 'hr', 'hr_admin');
+    await orang('eta', 'staf', 'learner');
     await orang('klien', 'karyawan', 'learner');
     await sel(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'platform.console', true) RETURNING key`, { t: id.eta });
     for (const kind of ['uji', 'uji-suara']) awal[kind] = await nomorTerbesar(kind);
@@ -72,7 +78,7 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
     await db.transaction(async (transaction) => {
       const hapus = (sql, replacements) => db.query(sql, { replacements, transaction });
       await hapus("SET LOCAL ewi.audit_maintenance = 'on'");
-      for (const [kind, nomor] of Object.entries(awal)) await hapus('DELETE FROM consent_texts WHERE kind = :kind AND sequence > :nomor', { kind, nomor });
+      for (const [kind, nomor] of Object.entries({ ...awal, [JENIS_LAMA]: 0 })) await hapus('DELETE FROM consent_texts WHERE kind = :kind AND sequence > :nomor', { kind, nomor });
       await hapus('DELETE FROM platform_audit_logs WHERE actor_user_id = :id', { id: id.super });
       await hapus('DELETE FROM tenants WHERE id IN (:tenants)', { tenants });
     });
@@ -256,14 +262,59 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
       expect((await jejak(`uji-v${final.sequence}`))[0].meta).toMatchObject({ legalStatus: 'final', legalReference: 'LEGAL-1', warnings: [] });
     });
 
-    it('log gagal ditulis: teksnya juga tidak tersimpan', async () => {
-      const logMati = createApp({ config: cfg(), stores: { ...stores, platformLog: { ...stores.platformLog, insert: async () => { throw new Error('log mati'); } } } });
+    it('gagal saat mencatat: teks dan jejaknya sama-sama tidak tersimpan', async () => {
+      const insert = async (...args) => { await stores.platformLog.insert(...args); throw new Error('log mati'); };
+      const logMati = createApp({ config: cfg(), stores: { ...stores, platformLog: { ...stores.platformLog, insert } } });
       const doc = await dokumen();
       const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
       const res = await terbitkan(doc, { server: logMati });
       spy.mockRestore();
       expect(res.status).toBe(500);
       expect((await baca(`uji-v${doc.sequence}.1`)).status).toBe(404);
+      expect(await jejak(`uji-v${doc.sequence}`)).toEqual([]);
     });
+  });
+
+  it('dokumen tidak sah ditolak beserta semua masalahnya, saat memeriksa dan memasang', async () => {
+    const doc = await dokumen({ legalStatus: 'final', text: { ...UJI.text, statement: 'Setuju {nama}' } });
+    for (const res of [await periksa(doc), await pasang(doc)]) {
+      expect([res.status, res.body.error]).toEqual([400, {
+        code: 'BAD_REQUEST', message: 'Dokumen teks persetujuan belum sah (2 masalah)',
+        details: ['legalReference: harus teks 1 sampai 200 karakter dan tidak hanya spasi', 'text.statement: kurung kurawal belum didukung'],
+      }]);
+    }
+    const tanpaJenisIsi = await request(app).post(PLATFORM).query({ dryRun: '1' }).set(as('super')).type('text/plain').send(JSON.stringify(doc));
+    expect([tanpaJenisIsi.status, tanpaJenisIsi.body.error.details]).toEqual([400, [
+      'kind: harus salah satu dari uji, uji-suara', 'sequence: harus bilangan bulat 1 sampai 999999', 'legalStatus: harus draft atau final', 'text: harus objek',
+    ]]);
+  });
+
+  describe('hak akses', () => {
+    it.each(['adminOrg', 'hr', 'staf'])('%s tidak bisa melihat katalog atau memasang teks', async (who) => {
+      const doc = await dokumen();
+      expect(galat(await request(app).get(PLATFORM).set(as(who))).slice(0, 2)).toEqual([403, 'ROLE_FORBIDDEN']);
+      expect(galat(await periksa(doc, { who })).slice(0, 2)).toEqual([403, 'ROLE_FORBIDDEN']);
+      expect(galat(await pasang(doc, (await periksa(doc)).body.data.confirm, { who })).slice(0, 2)).toEqual([403, 'ROLE_FORBIDDEN']);
+      expect((await baca(`uji-v${doc.sequence}.1`)).status).toBe(404);
+    });
+
+    it('membaca teks butuh login; kode yang tidak ada atau salah bentuk dijawab 404', async () => {
+      const doc = await dokumen();
+      expect((await terbitkan(doc)).status).toBe(201);
+      const version = `uji-v${doc.sequence}`;
+      expect((await request(app).get(`/api/consent-texts/${version}.1`)).status).toBe(401);
+      for (const code of [`${version}.3`, `uji-v${doc.sequence + 1}.1`, version, 'tna-consent-id-v1.1', '%00']) {
+        expect(galat(await baca(code))).toEqual([404, 'NOT_FOUND', 'Teks persetujuan tidak ditemukan']);
+      }
+    });
+  });
+
+  it('ringkasan tetap terbaca bila ada versi berjenis yang tidak dikenal kode ini, misalnya setelah aplikasi dikembalikan ke rilis lama', async () => {
+    const document = JSON.stringify({ kind: JENIS_LAMA, text: { aiLocations: [{ scopes: ['asia-south1'], text: 'Lokasi.' }], blocks: [{ type: 'ai_location' }], statement: 'Setuju.' } });
+    await sel(`INSERT INTO consent_texts (kind, sequence, document, hash, legal_status)
+      VALUES (:kind, 1, :document, encode(sha256(convert_to(:document, 'UTF8')), 'hex'), 'draft') RETURNING kind`, { kind: JENIS_LAMA, document });
+    const { kinds, versions } = await ringkasan();
+    expect(versions.find((v) => v.kind === JENIS_LAMA)).toMatchObject({ version: `${JENIS_LAMA}-v1`, texts: [{ code: `${JENIS_LAMA}-v1.1`, scopes: ['asia-south1'] }] });
+    expect(kinds.map((k) => k.kind)).toEqual(['uji', 'uji-suara']);
   });
 });
