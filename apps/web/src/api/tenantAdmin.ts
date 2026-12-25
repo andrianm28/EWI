@@ -27,7 +27,8 @@ export interface ImportSummary {
   competencyModel: { jobRoleId: string; jobRoleName: string; competencyCount: number; status: 'terimpor' | 'belum'; lastImport: (LastImport & { imported: number | null }) | null }[]
   performance: { period: string; records: number; missed: number; lastImport: LastImport | null }[]
   integrations: {
-    elitementor: { status: 'terkonfigurasi' | 'belum_dikonfigurasi'; organizationMapped: boolean; sso: boolean; webhookSync: boolean }
+    // lti (RV-1.19): EliteMentor diluncurkan lewat tool LTI yang aktif; sso dan webhookSync hanya benar bila jalurnya memang siap
+    elitementor: { status: 'terkonfigurasi' | 'belum_dikonfigurasi'; organizationMapped: boolean; lti: boolean; sso: boolean; webhookSync: boolean }
     lms: { targets: string[]; gapExport: boolean }
   }
   /** PK-U4: langkah impor berurutan (nomor statis, hanya langkah yang terbuka untuk tenant dan aktor). */
@@ -38,6 +39,8 @@ export type ImportArea = 'dna' | 'tna' | 'li' | 'cca' | 'lim'
 export interface ImportStep {
   no: string; key: string; area: ImportArea; label: string; description: string
   lastImport: { batchId: string; filename: string; uploadedAt: string; uploadedByName: string | null; imported: number | null } | null
+  /** RV-1.19: data langkah ini sudah ada, lewat impor atau cara lain. Hanya di langkah yang menjadi prasyarat langkah lain. */
+  dataReady?: boolean
 }
 export interface ImportChoices { projects: { id: string; name: string }[]; programs: { key: string; name: string }[]; plans: { id: string; name: string }[] }
 export const SOURCE_LABEL: Record<string, string> = { berkas: 'Berkas', hris: 'HRIS', okr: 'Sistem OKR', dacum: 'DACUM', hr_rule: 'Aturan HR', cca: 'Core Competencies', both: 'DACUM dan Core Competencies', eta: 'Form DACUM ETA', ai: 'DACUM diubah AI' }

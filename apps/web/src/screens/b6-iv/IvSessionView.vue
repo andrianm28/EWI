@@ -102,17 +102,26 @@ function onVoiceTurn(t: Turn) {
   list.push(t)
   if (t.speaker === 'human' && s.value && typeof s.value.answerCount === 'number') s.value.answerCount += 1
 }
+let switching = false
 /** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
-const toText = (notice = '', allowBack = false) => run(async () => {
-  releaseMic()
-  caption.value = null
-  const r = (await iv.switchMode(id.value, 'text')).data
-  if (!s.value) return
-  s.value.mode = 'text'
-  if (r.question) (s.value.turns ?? (s.value.turns = [])).push(r.question)
-  voiceNotice.value = notice
-  canReturnToVoice.value = allowBack
-}, 'Gagal pindah ke mode ketik')
+async function toText(notice = '', allowBack = false) {
+  // Ketukan kedua selagi AI menyusun pertanyaan akan meminta pertanyaan lain
+  if (switching) return
+  switching = true
+  await run(async () => {
+    releaseMic()
+    caption.value = null
+    const { done } = (await iv.switchMode(id.value, 'text')).data
+    if (!s.value) return
+    // RV-1.19: giliran yang terpotong saat panel ditutup (pertanyaan AI atau jawaban lisan) hanya tersimpan di server
+    s.value = (await iv.session(id.value)).data
+    // RV-1.19: pertanyaan AI sudah habis, jadi tidak ada yang perlu diketik lagi
+    if (done) aiDone.value = true
+    voiceNotice.value = done ? '' : notice
+    canReturnToVoice.value = allowBack
+  }, 'Gagal pindah ke mode ketik')
+  switching = false
+}
 const backToVoice = () => run(async () => {
   await iv.switchMode(id.value, 'voice')
   if (!s.value) return
@@ -248,7 +257,7 @@ const audit = computed(() => {
           </div>
           <div class="iv-actions iv-mt">
             <template v-if="summaryOn">
-              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
+              <UiButton v-if="aiDone && hasAnswer" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
             </template>
             <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="complete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
           </div>
