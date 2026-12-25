@@ -80,6 +80,20 @@ test('AI selesai bertanya lebih cepat: kotak jawaban hilang dan pesan langkah be
     .toHaveText('AI sudah selesai bertanya. Klik Lihat ringkasan temuan untuk memeriksa jawaban Anda, lalu kirim ke HR.')
 })
 
+test('tombol ringkasan baru ada setelah AI selesai bertanya, bukan sejak jawaban pertama (RV-1.19)', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns: [
+    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir Anda.', at: '' }, { speaker: 'human', text: 'Saya belum pernah dilatih eskalasi.', at: '' },
+    { speaker: 'ai', text: 'Siapa yang biasanya membantu Anda?', at: '' },
+  ] } })
+  await page.goto('/iv/s1')
+  const ringkasan = page.getByRole('button', { name: 'Lihat ringkasan temuan' })
+  await expect(page.getByLabel('Jawaban')).toBeVisible()
+  await expect(ringkasan).toHaveCount(0)
+  await page.getByLabel('Jawaban').fill('Rekan satu tim.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(ringkasan).toBeVisible()
+})
+
 test('alur lengkap: persetujuan, jawaban, ringkasan, kirim ke HR', async ({ page }) => {
   const sent = await setup(page, { flags: SUMMARY_ON })
   await page.goto('/iv/s1')
@@ -430,24 +444,6 @@ test('RV-1.17 S1: jawaban untuk pertanyaan terakhir saat kuota habis menampilkan
 })
 
 // Tinjauan independen PR #97 (review-draft-pr-25des/pr-97.md)
-const SESI_BERJALAN = { status: 'in_progress', turns: [{ speaker: 'ai' as const, text: 'Q1', at: '', id: '1' }, { speaker: 'human' as const, text: 'A1', at: '', id: '2' }, { speaker: 'ai' as const, text: 'Q2', at: '', id: '3' }] }
-
-test('PR97-1: lihat ringkasan saat AI belum selesai minta konfirmasi; Batal mempertahankan jawaban yang sedang diketik', async ({ page }) => {
-  const sent = await setup(page, { flags: SUMMARY_ON, state: SESI_BERJALAN })
-  await page.goto('/iv/s1')
-  await page.getByLabel('Jawaban').fill('Jawaban yang belum dikirim')
-  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Akhiri wawancara dan lihat ringkasan?' })
-  await expect(dialog).toHaveAccessibleDescription(/tidak bisa menambah jawaban/)
-  await dialog.getByRole('button', { name: 'Batal' }).click()
-  expect(sent.some((x) => x.path === 'summary')).toBe(false)
-  await expect(page.getByLabel('Jawaban')).toHaveValue('Jawaban yang belum dikirim')
-  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Akhiri dan lihat ringkasan' }).click()
-  await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
-  expect(sent.some((x) => x.path === 'summary')).toBe(true)
-})
-
 test('PR97-2: konfirmasi yang ditolak server membiarkan fokus di ringkasan galat; pesan sukses diumumkan', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON, state: SESI_RINGKASAN, tolakKonfirmasi: true })
   await page.goto('/iv/s1')

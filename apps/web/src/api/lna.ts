@@ -69,7 +69,7 @@ export interface ReviewSolutions {
 export interface ReviewFallback {
   /** Jumlah course di dialog "Ambil dari modul Pareto". */
   catalogCount: number
-  /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor"; enabled = Learning Intervention aktif. */
+  /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor" dan "Buat modul dengan ELGOS"; enabled = flag tna.new_module_options menyala dan Learning Intervention aktif. */
   vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }
 }
 /** PK-U1: satu course di katalog modul Pareto. related = tertaut ke modul Library untuk kompetensi gap ini. */

@@ -180,7 +180,7 @@ Kebijakan yang berlaku untuk semua tenant, misalnya batas waktu sesi dan target 
 _Avoid_: pengaturan tenant (itu milik satu tenant)
 
 **Kesepakatan AI–HR**:
-Persentase temuan AI yang disetujui HR tanpa diubah saat tinjauan; dipantau harian sebagai angka pendamping, bukan angka akurasi resmi (PM-2).
+Persentase temuan AI yang disetujui HR tanpa diubah saat tinjauan; dipantau harian sebagai angka pendamping, bukan angka akurasi resmi (PM-2). Di Dashboard utama kartunya bernama "Temuan AI disetujui HR".
 _Avoid_: akurasi AI
 
 **Log audit platform**:

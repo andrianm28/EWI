@@ -263,6 +263,7 @@ run('PK-U1 katalog fallback (Postgres)', () => {
   describe('pilihan saat tidak ada modul', () => {
     beforeAll(async () => {
       await setFlag('tna.catalog_fallback', true);
+      await setFlag('tna.new_module_options', true);
       await competency('kosong', 'Negosiasi Klien');
       await competency('kosongLain', 'negosiasi klien');
       await libModule('neg2', { code: 'SD-B2-09', name: 'Negosiasi lanjut', competencyKeys: ['kosongLain'] });
@@ -283,6 +284,18 @@ run('PK-U1 katalog fallback (Postgres)', () => {
         enabled: true,
         modules: [{ id: m.neg1, code: 'SD-B2-01', name: 'Negosiasi dasar' }, { id: m.neg2, code: 'SD-B2-09', name: 'Negosiasi lanjut' }],
       });
+    });
+
+    // RV-1.19 butir 4 (rapat 23 Des): alurnya belum siap dipakai, jadi "Pesan ke vendor" dan "Buat modul" disembunyikan dulu
+    it('pilihan modul baru mati secara bawaan: vendor tidak ditawarkan walau Learning Intervention aktif', async () => {
+      await setFlag('module.li', true);
+      await q(`DELETE FROM feature_flags WHERE tenant_id = :t AND key = 'tna.new_module_options'`, { t: tenant.id });
+      try {
+        const { fallback } = (await solutions('kosong')).body.data;
+        expect(fallback.vendor).toEqual({ enabled: false, modules: [] });
+        // "Ambil dari modul Pareto" tidak ikut hilang
+        expect(fallback.catalogCount).toBeGreaterThan(0);
+      } finally { await setFlag('tna.new_module_options', true); }
     });
 
     it('vendor.enabled mengikuti modul Learning Intervention (flag dan entitlement)', async () => {

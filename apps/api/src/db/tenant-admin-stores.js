@@ -102,6 +102,20 @@ function createTenantAdminStores(sequelize) {
       return tenantAdmin.getJobRole(tenantId, id);
     },
 
+    /**
+     * RV-1.19: apakah data tiap langkah prasyarat impor sudah ada di tenant ini, lewat impor atau cara lain. Hanya boolean.
+     * Karyawan siap bila ada akun karyawan dan semuanya punya jabatan: tanpa jabatan, kinerja dan skor tetap diterima
+     * (cocok lewat email atau ID) tetapi hasilnya tidak tampil di papan gap.
+     */
+    async prerequisiteData(tenantId) {
+      return one(
+        `SELECT EXISTS (SELECT 1 FROM lna_career_levels WHERE tenant_id = :tenantId) AS dna_job_levels,
+                EXISTS (SELECT 1 FROM lna_competencies WHERE tenant_id = :tenantId AND retired_at IS NULL) AS dna_competencies,
+                EXISTS (SELECT 1 FROM lna_catalog_items WHERE tenant_id = :tenantId AND active) AS catalog_courses,
+                COALESCE((SELECT bool_and(job_role_id IS NOT NULL) FROM users
+                           WHERE tenant_id = :tenantId AND role = 'learner' AND status <> 'disabled'), false) AS employees`, { tenantId });
+    },
+
     /** Agregat kinerja per periode (tanpa data per karyawan). */
     async performanceByPeriod(tenantId) {
       return select(

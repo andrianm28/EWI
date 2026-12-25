@@ -5,6 +5,7 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { makeConfig, sessionSigner } = require('../helpers');
+const { todayWib } = require('../../src/modules/ina/domain');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -132,5 +133,36 @@ run('B3 dashboard utama (Postgres)', () => {
 
   it('karyawan ditolak', async () => {
     expect((await request(app).get('/api/dashboard').set(as('ani'))).status).toBe(403);
+  });
+
+  // RV-1.19 butir 6: pengingat (GET /ina/access/me) dan "Perlu tindakan" tidak boleh menyebut angka yang berbeda
+  it('baris Improvement Needs sama dengan hitungan pengingatnya, untuk HR dan atasan', async () => {
+    await makeTenant('c', ['dashboard.main', 'module.ina', 'ina.dashboard', 'ina.workflow', 'ina.ai_verification']);
+    await addUser('c', 'hrc', 'hr_admin');
+    await addUser('c', 'spvc', 'supervisor');
+    const post = (path, body, who = 'hrc') => request(app).post(`/api/ina${path}`).set(as(who)).send(body);
+    const tindakan = async (title, owner) => {
+      const { id } = (await post('/actions', { title })).body.data;
+      expect((await post(`/actions/${id}/approve`, { category: 'sop', actionText: 'Perbarui SOP eskalasi tiket.', dueDate: todayWib(), ownerUserId: u[owner] })).status).toBe(200);
+      return id;
+    };
+    const selesai = await tindakan('SOP eskalasi belum diperbarui', 'spvc');
+    expect((await post(`/actions/${selesai}/owner-status`, { status: 'in_progress' }, 'spvc')).status).toBe(200);
+    expect((await post(`/actions/${selesai}/owner-status`, { status: 'done', note: 'SOP baru sudah dibagikan ke tim.', evidenceUrl: 'https://docs.example.test/sop' }, 'spvc')).status).toBe(200);
+    const baru = await tindakan('Akses sistem tiket lambat', 'spvc');
+    await tindakan('Jadwal shift bertumpuk', 'spvc');
+    await tindakan('Alat ukur rusak', 'hrc');
+    expect((await post(`/actions/${baru}/verifications`, {})).status).toBe(201);
+
+    const baris = async (who) => Object.fromEntries((await request(app).get('/api/dashboard').set(as(who))).body.data.actions.filter((a) => a.key.startsWith('ina_')).map((a) => [a.key, a.count]));
+    const pengingat = async (who) => {
+      const me = (await request(app).get('/api/ina/access/me').set(as(who))).body.data;
+      const semua = { ina_assigned: me.assignedActions, ina_completed: me.completedForHr, ina_verifications: me.pendingVerifications };
+      return Object.fromEntries(Object.entries(semua).filter(([, n]) => n)); // nol = tidak ada pengingat, tidak ada baris
+    };
+    expect(await baris('spvc')).toEqual({ ina_assigned: 2, ina_verifications: 1 });
+    expect(await pengingat('spvc')).toEqual({ ina_assigned: 2, ina_verifications: 1 });
+    expect(await baris('hrc')).toEqual({ ina_assigned: 1, ina_completed: 1 });
+    expect(await pengingat('hrc')).toEqual({ ina_assigned: 1, ina_completed: 1 });
   });
 });

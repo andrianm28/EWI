@@ -140,9 +140,9 @@ const UAT_1B = { ...dasar, id: 'UAT-1b', peran: HR, akun: 'uat-hr', modul: 'Impo
   } }
 
 const UAT_1C = { ...dasar, id: 'UAT-1c', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'admin--impor-karyawan',
-  judul: 'Fungsi 1c: data karyawan tim lalu hasil DNA manual (kamus per jenjang)',
-  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Hasil DNA manual'],
-  harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor DNA tersimpan walau satu kompetensi punya baris per jenjang (T4).',
+  judul: 'Fungsi 1c: data karyawan tim lalu skor kompetensi karyawan (kamus per jenjang)',
+  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Skor kompetensi karyawan'],
+  harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor kompetensi tersimpan walau satu kompetensi punya baris per jenjang (T4).',
   async jalan(U) {
     const b = await berkas()
     await diAdmin(U, async () => {
@@ -243,7 +243,8 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
       'Kalau ada contoh laporan dan pelatihan 5 Whys, saya rasa saya bisa menulis laporan yang lengkap.',
       'Itu saja yang bisa saya ceritakan.',
     ]
-    for (const [i, j] of jawaban.entries()) {
+    // RV-1.19: tombol ringkasan baru ada setelah AI selesai bertanya, jadi jawab terus sampai kotaknya hilang (paling banyak 8 pertanyaan)
+    for (let i = 0; i <= 8; i++) {
       const kotak = p.getByPlaceholder('Ketik jawaban Anda').filter({ visible: true })
       if (!(await kotak.count())) {
         U.catat(`AI berhenti bertanya setelah ${i} jawaban`)
@@ -251,7 +252,7 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
         await U.ada(p.getByTestId('iv-ai-selesai'), 'pesan "AI sudah selesai bertanya" saat kotak jawaban hilang (T10)')
         break
       }
-      await kotak.fill(j)
+      await kotak.fill(jawaban[i] ?? jawaban.at(-1))
       await U.S.klik(p.getByRole('button', { name: 'Kirim', exact: true }))
       await p.waitForTimeout(1200)
     }

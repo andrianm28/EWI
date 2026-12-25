@@ -147,16 +147,19 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
 
   /**
    * PK-U1: bahan pilihan "tidak ada modul". catalogCount = course yang bisa dipilih di dialog; vendor = modul Library
-   * terkait kompetensi temuan pelatihan gap ini (untuk tautan "Pesan ke vendor"), hanya bila Learning Intervention aktif.
+   * terkait kompetensi temuan pelatihan gap ini (untuk "Pesan ke vendor" dan "Buat modul dengan ELGOS"), hanya bila flag
+   * tna.new_module_options menyala (RV-1.19) dan Learning Intervention aktif.
    */
   async function fallbackFor(tenantId, conf, rows) {
     const competencyIds = [...new Set(rows.filter((f) => f.category === 'training' && f.competencyId).map((f) => f.competencyId))];
-    const [catalogCount, liActive] = await Promise.all([
+    const [catalogCount, newModules, liActive] = await Promise.all([
       stores.catalog.countForReview(tenantId, allowedSources(conf)),
+      flags.isEnabled(tenantId, FLAGS.TNA_NEW_MODULE_OPTIONS),
       submoduleActive({ entitlements, flags }, tenantId, 'li'),
     ]);
-    const modules = liActive ? await stores.catalog.modulesForCompetencies(tenantId, competencyIds) : [];
-    return { catalogCount, vendor: { enabled: liActive, modules } };
+    const enabled = newModules && liActive;
+    const modules = enabled ? await stores.catalog.modulesForCompetencies(tenantId, competencyIds) : [];
+    return { catalogCount, vendor: { enabled, modules } };
   }
 
   // --- Solusi: rekomendasi course untuk temuan pelatihan, daftar temuan perbaikan ---

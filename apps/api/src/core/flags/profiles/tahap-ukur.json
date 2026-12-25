@@ -202,6 +202,11 @@
       "alasan": "Fungsi 4: karyawan memeriksa ringkasan temuan AI sebelum dikirim ke HR",
       "pemilik": "Pak Eji"
     },
+    "tna.new_module_options": {
+      "nilai": false,
+      "alasan": "\"Pesan ke vendor\" dan \"Buat modul dengan ELGOS\" disembunyikan sampai alurnya siap dipakai (rapat 23 Des, RV-1.19). Butuh tna.catalog_fallback dan module.li",
+      "pemilik": "Pak Eji"
+    },
     "tna.non_training_hr": {
       "nilai": false,
       "alasan": "Daftar temuan non-training untuk HR bagian dari Improvement Needs, mati di tahap ukur",

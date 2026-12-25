@@ -595,7 +595,7 @@ test('PK-U1 tanpa modul: tiga pilihan, tombol yang pasti gagal disembunyikan, Pe
 })
 
 test('MoM 3.4 Buat modul dengan ELGOS: tombol per modul membuat rancangan lalu membukanya; galat tampil; tanpa modul ke Permintaan', async ({ page }) => {
-  // vendor.enabled berarti Learning Intervention aktif: sesi juga punya submodul li supaya rancangan bisa dibuka
+  // vendor.enabled berarti pilihan modul baru dan Learning Intervention menyala: sesi juga punya submodul li supaya rancangan bisa dibuka
   await setup(page, { ...tanpaModul(), submodules: ['cca', 'dna', 'tna', 'ina', 'li'] })
   const drafts: string[] = []
   let gagal = true
@@ -628,10 +628,11 @@ test('PK-U1 vendor: tanpa modul terkait ke Library; Learning Intervention mati t
   await expect(kartu(page, 'Solusi pelatihan')).toContainText('Katalog belum berisi course. Impor katalog di Admin › Impor data & integrasi.')
 })
 
-test('PK-U1 vendor mati: tautan tidak tampil', async ({ page }) => {
+// RV-1.19 E4: sejak flag tna.new_module_options, ini keadaan bawaan (docs/designs/rv-1-19-butir-kecil-impor-admin.md butir 4)
+test('PK-U1 vendor mati: hanya modul Pareto dan unduh daftar gap yang ditawarkan', async ({ page }) => {
   await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: false, modules: [] } } }))
   await page.goto(ALAMAT)
-  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+  await expect(pilihan(page).getByRole('button')).toHaveText(['Ambil dari modul Pareto', 'Unduh daftar gap'])
   await expect(pilihan(page).getByRole('link')).toHaveCount(0)
 })
 

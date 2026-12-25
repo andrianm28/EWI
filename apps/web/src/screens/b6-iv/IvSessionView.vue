@@ -103,17 +103,26 @@ function onVoiceTurn(t: Turn) {
   list.push(t)
   if (t.speaker === 'human' && s.value && typeof s.value.answerCount === 'number') s.value.answerCount += 1
 }
+let switching = false
 /** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
-const toText = (notice = '', allowBack = false) => run(async () => {
-  releaseMic()
-  caption.value = null
-  const r = (await iv.switchMode(id.value, 'text')).data
-  if (!s.value) return
-  s.value.mode = 'text'
-  if (r.question) (s.value.turns ?? (s.value.turns = [])).push(r.question)
-  voiceNotice.value = notice
-  canReturnToVoice.value = allowBack
-}, 'Gagal pindah ke mode ketik')
+async function toText(notice = '', allowBack = false) {
+  // Ketukan kedua selagi AI menyusun pertanyaan akan meminta pertanyaan lain
+  if (switching) return
+  switching = true
+  await run(async () => {
+    releaseMic()
+    caption.value = null
+    const { done } = (await iv.switchMode(id.value, 'text')).data
+    if (!s.value) return
+    // RV-1.19: giliran yang terpotong saat panel ditutup (pertanyaan AI atau jawaban lisan) hanya tersimpan di server
+    s.value = (await iv.session(id.value)).data
+    // RV-1.19: pertanyaan AI sudah habis, jadi tidak ada yang perlu diketik lagi
+    if (done) aiDone.value = true
+    voiceNotice.value = done ? '' : notice
+    canReturnToVoice.value = allowBack
+  }, 'Gagal pindah ke mode ketik')
+  switching = false
+}
 const backToVoice = () => run(async () => {
   await iv.switchMode(id.value, 'voice')
   if (!s.value) return
@@ -196,11 +205,6 @@ const askNote = (t: string) => askSend('Kirim ringkasan dengan catatan?', () => 
 // Tanpa ringkasan (flag mati): HR melihat temuan dari analisis, bukan percakapan (teks persetujuan "Siapa melihat apa")
 const askSendNoSummary = () => {
   ask.value = { title: 'Kirim hasil wawancara ke HR?', body: 'Sesudah dikirim, Anda tidak bisa mengubah jawaban. HR melihat temuan, bukan percakapan Anda.', action: 'Kirim ke HR', run: complete }
-}
-// PR97-1: membuat ringkasan mengunci percakapan; sebelum AI selesai, minta konfirmasi lebih dulu
-const askSummary = () => {
-  if (aiDone.value) return makeSummary()
-  ask.value = { title: 'Akhiri wawancara dan lihat ringkasan?', body: 'Sesudah ini Anda tidak bisa menambah jawaban, kecuali mengulang dari awal.', action: 'Akhiri dan lihat ringkasan', run: makeSummary }
 }
 const askComplete = () => {
   if (aiDone.value) return askSendNoSummary()
@@ -292,7 +296,7 @@ const audit = computed(() => {
           </div>
           <div class="iv-actions iv-mt">
             <template v-if="summaryOn">
-              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="askSummary">Lihat ringkasan temuan</UiButton>
+              <UiButton v-if="aiDone && hasAnswer" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
             </template>
             <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="askComplete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
           </div>

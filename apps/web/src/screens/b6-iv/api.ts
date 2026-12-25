@@ -40,7 +40,7 @@ export const iv = {
   consent: (id: string, consentVersion: string, voice?: { mode: 'voice'; voiceConsentVersion: string }) =>
     post<{ data: { question: Turn | null; mode?: Mode } }>(`/${id}/consent`, { consentVersion, ...(voice ?? {}) }),
   voiceTicket: (id: string) => post<{ data: { ticket: string; path: string; expiresIn: number } }>(`/${id}/voice/ticket`),
-  switchMode: (id: string, to: Mode, voiceConsentVersion?: string) => post<{ data: { mode: Mode; question?: Turn | null } }>(`/${id}/voice/switch`, { to, voiceConsentVersion }),
+  switchMode: (id: string, to: Mode, voiceConsentVersion?: string) => post<{ data: { mode: Mode; question?: Turn | null; done?: boolean } }>(`/${id}/voice/switch`, { to, voiceConsentVersion }),
   correct: (id: string, turnId: string | number, text: string) => call<{ data: Turn }>(`/${id}/turns/${turnId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
   /** RV-1.29: afterTurnId = id giliran terakhir yang dilihat karyawan (null bila belum ada); undefined = tidak dikirim. */
   answer: (id: string, text: string, afterTurnId?: string | number | null) =>

@@ -6,6 +6,7 @@ export interface AnalysisDays { median: number; sessions: number; targetDays: nu
 export interface DashboardModule { no: number; key: 'lna' | 'li' | 'ld' | 'lim' | 'cp'; active: boolean; parts?: { key: string; active: boolean }[] }
 export interface ParetoRow { key: string; label: string; competencyId: string | null; people: number; score: number; share: number; cumulativeShare: number; hot: boolean }
 export type ActionKey = 'review_pending' | 'interviews_open' | 'plan_needs_module' | 'non_training_findings' | 'competencies_unapproved'
+  | 'ina_assigned' | 'ina_completed' | 'ina_verifications'
 
 export interface DashboardSummary {
   scope: 'all' | 'team'

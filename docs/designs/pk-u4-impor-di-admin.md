@@ -38,13 +38,14 @@ Yang ditambah karena D4 (tidak ada di mockup): kotak "Urutan impor", kartu 2, 3,
 | 2. Katalog pembelajaran (`cfg-katalog`) | 2.1 `catalog_courses` Katalog course | – | 1.3 (kompetensi untuk dipetakan) |
 | 3. Karyawan (`cfg-karyawan`) | 3.1 `employees` Data karyawan & posisi; tombol "Kirim undangan masuk ke karyawan yang belum pernah masuk" | – | 1.1 bila berkas memakai Job Role/Jenjang |
 | 4. KPI dan OKR (`cfg-kpi`) | ringkasan per periode (seperti sekarang); 4.1 `tna_performance` | Periode, Sumber (seperti sekarang); Proyek bila jenis punya opsi `project` | 3.1 |
-| 5. Hasil penilaian & kelulusan (`cfg-hasil`) | 5.1 `dna_results` Hasil DNA manual, 5.2 `dna_completions` Status lulus program, 5.3 `catalog_completions` Status lulus course | – | 5.1: 1.3, 3.1. 5.2: 1.1, 3.1. 5.3: 2.1, 3.1 |
+| 5. Hasil penilaian & kelulusan (`cfg-hasil`) | 5.1 `dna_results` Skor kompetensi karyawan (sebelum RV-1.19: Hasil DNA manual), 5.2 `dna_completions` Status lulus program, 5.3 `catalog_completions` Status lulus course | – | 5.1: 1.3, 3.1. 5.2: 1.1, 3.1. 5.3: 2.1, 3.1 |
 | 6. Hasil program (`cfg-program`) | 6.1 `cca_program_results` Hasil program nilai korporasi, 6.2 `lim_measurements` Skor dampak belajar | 6.1: pilih program (`programKey`); 6.2: pilih rencana (`planId`); satu pilihan = terpilih otomatis | 6.1: 3.1 + program dibuat HR di Core Competencies. 6.2: rencana dibuat HR di Impact Measurement |
 | Integrasi pembelajaran | tidak berubah | | |
 
 Nomor langkah tetap (statis). Langkah yang jenisnya tidak terbuka untuk tenant/aktor tidak ditampilkan; kartu tanpa langkah tidak
 ditampilkan (kecuali kartu 1 dan 4, yang ringkasannya tetap ada). Prasyarat hanya teks petunjuk (`aria-describedby` pada tombol
-"Pilih berkas"); impor **tidak diblokir** (validasi baris sudah menolak data yang tidak cocok). Bila prasyarat menunjuk langkah
+"Pilih berkas"); impor **tidak diblokir** (validasi baris sudah menolak data yang tidak cocok). Sejak RV-1.19 prasyarat yang belum
+siap diperingatkan (`rv-1-19-butir-kecil-impor-admin.md` butir 1). Bila prasyarat menunjuk langkah
 yang tidak tampil, teksnya tetap ditulis sebagai nama data ("butuh data jabatan"), bukan nomor.
 
 Tiap langkah: judul `h3` "1.1 Jenjang & program", deskripsi jenis (dari API), baris "Prasyarat: …", baris berkas terakhir + chip
@@ -55,10 +56,12 @@ Tiap langkah: judul `h3` "1.1 Jenjang & program", deskripsi jenis (dari API), ba
 
 ### 3.1 Ringkasan langkah
 
-`GET /api/tenant-admin/imports/summary` (sudah ada) ditambah `steps: [{ no, key, area, label, description, lastImport }]`:
+`GET /api/tenant-admin/imports/summary` (sudah ada) ditambah `steps: [{ no, key, area, label, description, lastImport, dataReady? }]`
+(`dataReady` sejak RV-1.19, hanya di langkah prasyarat):
 
 - Urutan dan nomor dari konstanta `IMPORT_STEPS` di `modules/tenant-admin/import-steps.js` (key → no, kartu, daftar area
-  berurutan). Prasyarat dan kartu adalah urusan layar (teks statis di web), bukan kontrak API.
+  berurutan). Prasyarat dan kartu adalah urusan layar (teks statis di web), bukan kontrak API. Yang dikirim API hanya `dataReady`:
+  apakah data langkah itu sudah ada, lewat impor atau cara lain (RV-1.19 butir 1).
 - `area` = area pertama dari daftar langkah yang **terbuka** untuk tenant: entitlement aktif dan saklar darurat global modul
   tidak menyala (fungsi baru `submoduleOpenForAdmin()` di `core/entitlement/guard.js`, aturan yang sama dengan
   `requireSubmodule(..., { tenantFlag: false })`), dan jenisnya tidak tersembunyi flag (mis. `dna_job_functions` butuh

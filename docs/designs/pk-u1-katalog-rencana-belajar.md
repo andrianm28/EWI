@@ -91,8 +91,8 @@ Teks "Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:" lalu gru
   "Katalog belum berisi course. Impor katalog di Admin › Impor data & integrasi."
 - **Pesan ke vendor**: tautan ke Library Learning Intervention. Satu sampai tiga modul terkait → satu tautan per modul
   "Pesan ke vendor: <kode>" ke `/lib?modul=<id>` (detail modul dengan tombol permintaan vendor). Tidak ada modul terkait
-  atau lebih dari tiga → satu tautan "Pesan ke vendor" ke `/lib`. Tidak tampil bila Learning Intervention tidak aktif
-  (`fallback.vendor.enabled = false`).
+  atau lebih dari tiga → satu tautan "Pesan ke vendor" ke `/lib`. Tidak tampil bila `fallback.vendor.enabled = false`,
+  yaitu flag `tna.new_module_options` mati (bawaan, sejak RV-1.19) atau Learning Intervention tidak aktif.
 - **Unduh daftar gap**: teks bantu "Rencana dibuat sebagai kebutuhan modul baru, lalu daftar gap per karyawan diunduh
   untuk LMS atau tim konten internal." Urutan (sama pola dengan `runTraining`): konfirmasi saran AI pelatihan → bila
   gagal dimuat ulang, berhenti → buat rencana tanpa course untuk temuan yang belum punya, kumpulkan galat per temuan →
@@ -179,8 +179,8 @@ Flag menyala:
 ```
 
 `catalogCount` = jumlah course di 4.3 (`count(*)`, tanpa batas 500). `vendor.enabled` =
-`submoduleActive({ entitlements, flags }, tenant, 'li')` (entitlement full_suite + flag `module.li`, sama dengan
-penjaga rute `/api/li`); `reviewWorkspaceRouter` menerima `entitlements`. `vendor.modules` = modul Library yang
+flag `tna.new_module_options` (sejak RV-1.19) **dan** `submoduleActive({ entitlements, flags }, tenant, 'li')` (entitlement
+full_suite + flag `module.li`, sama dengan penjaga rute `/api/li`); `reviewWorkspaceRouter` menerima `entitlements`. `vendor.modules` = modul Library yang
 terhubung (nama dinormalisasi) ke kompetensi temuan pelatihan di gap ini, urut kode, tanpa duplikat; kosong bila temuan
 tanpa kompetensi. Tidak ada data karyawan baru; audit `readIndividual` yang ada tidak berubah.
 
@@ -247,8 +247,8 @@ bergantung pada urutan test `tinjauan-hr.test.js`). Berkas ini memakai katalog s
    aktif → rekomendasi course itu dengan `catalogItemId`; `POST /findings/:id/plan` mengisi course yang sama.
 3. Course nonaktif, course milik tenant lain, dan (delivery `elitementor`) course Moodle lewat modul tidak dipakai.
 4. Rencana tanpa course mendapat rekomendasi saat flag menyala.
-5. `fallback.vendor`: modul terkait urut kode; `enabled` false bila flag `module.li` mati atau entitlement full_suite
-   tidak ada.
+5. `fallback.vendor`: modul terkait urut kode; `enabled` false bila flag `tna.new_module_options` atau `module.li` mati,
+   atau entitlement full_suite tidak ada.
 6. `/review/catalog`: delivery `elitementor` → hanya `elitementor`; `lms_export` → semua target; tenant lain tidak
    terlihat; `related` lebih dulu; atasan 403; `tna.review_workspace` mati → 403.
 7. `PATCH` dengan `catalogItemId`: mengisi dari database; course tenant lain / nonaktif / sumber tidak diizinkan → 400

@@ -97,6 +97,67 @@ test('Atasan merekomendasikan dengan catatan; keputusan tercatat dengan nama', a
   await expect(page.getByTestId('cp-dec')).toContainText('Merekomendasikan')
 })
 
+test('Atasan: tombol keputusan yang sudah tercatat nonaktif sampai ada catatan baru, tombol satunya tetap aktif (RV-1.19)', async ({ page }) => {
+  const atasan = (keputusan: string) => ({ decision: keputusan, byName: 'Sari', at: '2026-11-19T09:00:00Z', note: null })
+  const bisa = { actions: ['recommend', 'hold'], blockedReason: null }
+  // siklus sebelumnya sudah ditunda HR, jadi atasan boleh merekomendasikan lagi
+  const posts = await mockCp(page, [decision({ ...bisa, supervisor: atasan('recommend'), hr: { decision: 'hold', byName: 'Rina', at: '2026-11-19T10:00:00Z', note: null } })],
+    (aksi) => decision({ ...bisa, supervisor: atasan(aksi) }))
+  await loginSebagai(page, 'atasan', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  const status = page.getByTestId('cp-dec').getByRole('status')
+  const rekomendasikan = page.getByRole('button', { name: 'Rekomendasikan Ani' })
+  const tunda = page.getByRole('button', { name: 'Tunda Ani' })
+  await rekomendasikan.dblclick()
+  await expect(status).toHaveText('Rekomendasikan: Ani tercatat.')
+  await expect(rekomendasikan).toHaveAttribute('aria-disabled', 'true')
+  await expect(rekomendasikan).toHaveAccessibleDescription('Sudah tercatat. Tulis catatan baru untuk memperbaruinya.')
+  await expect(rekomendasikan).toBeFocused()
+  await rekomendasikan.click({ force: true })
+  await expect(tunda).toBeEnabled()
+
+  await page.getByText('Tambah catatan').click()
+  await page.getByLabel('Catatan untuk Ani').fill('Sudah siap memimpin shift')
+  await rekomendasikan.click()
+  await expect(rekomendasikan).toHaveAttribute('aria-disabled', 'true')
+  await tunda.click()
+  await expect(status).toHaveText('Tunda: Ani tercatat.')
+  await expect(tunda).toHaveAttribute('aria-disabled', 'true')
+  await expect(rekomendasikan).toBeEnabled()
+  expect(posts.map((p) => p.body)).toEqual([{ decision: 'recommend' }, { decision: 'recommend', note: 'Sudah siap memimpin shift' }, { decision: 'hold' }])
+})
+
+test('Atasan: keputusan yang gagal dikirim bisa dicoba lagi (RV-1.19)', async ({ page }) => {
+  const posts = await mockCp(page, [decision({ actions: ['recommend', 'hold'], blockedReason: null })])
+  await page.route('**/api/dna/career/decisions/e1/supervisor', (r) => r.fulfill({ status: 503, json: { error: { code: 'X', message: 'Layanan sedang gangguan' } } }), { times: 1 })
+  await loginSebagai(page, 'atasan', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  const rekomendasikan = page.getByRole('button', { name: 'Rekomendasikan Ani' })
+  await rekomendasikan.click()
+  await expect(page.getByText('Layanan sedang gangguan')).toBeVisible()
+  await expect(rekomendasikan).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Tunda Ani' })).toBeEnabled()
+  expect(posts).toHaveLength(0)
+  await rekomendasikan.click()
+  await expect(page.getByTestId('cp-dec').getByRole('status')).toHaveText('Rekomendasikan: Ani tercatat.')
+  await expect(page.getByText('Layanan sedang gangguan')).toHaveCount(0)
+})
+
+test('HR tetap bisa menunda walaupun atasan sudah menunda (RV-1.19)', async ({ page }) => {
+  const atasan = { decision: 'hold', byName: 'Sari', at: '2026-11-19T09:00:00Z', note: null }
+  const posts = await mockCp(page, [decision({ supervisor: atasan, actions: ['hold'], blockedReason: null })],
+    () => decision({ supervisor: atasan, hr: { decision: 'hold', byName: 'Pengguna Contoh', at: '2026-11-19T10:00:00Z', note: null }, actions: [], blockedReason: 'held' }))
+  await loginSebagai(page, 'hr', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  await page.getByRole('button', { name: 'Tunda Ani' }).click()
+  await expect(page.getByTestId('cp-dec').getByRole('status')).toHaveText('Tunda: Ani tercatat.')
+  expect(posts).toEqual([{ path: '/dna/career/decisions/e1/hr', body: { decision: 'hold' } }])
+  await expect(page.getByTestId('cp-dec')).toContainText('Ditunda HR')
+})
+
 test('HR yang mencatat rekomendasi itu sendiri tidak mendapat tombol keputusan', async ({ page }) => {
   await mockCp(page, [decision({ supervisor: { decision: 'recommend', byName: 'Rina', at: '2026-11-19T09:00:00Z', note: null }, actions: [], blockedReason: 'self_recommended' })])
   await loginSebagai(page, 'hr', B16)

@@ -45,7 +45,7 @@
     },
     "module.li": {
       "nilai": true,
-      "alasan": "Fungsi 5: Library dan \"Buat modul dengan ELGOS\" di pilihan tanpa modul. Nilai uji ulang 15 Des; dicoba di stack uji RV-1.2",
+      "alasan": "Fungsi 5: Library, yang modulnya dipakai mencocokkan course (tna.catalog_fallback). Nilai uji ulang 15 Des; dicoba di stack uji RV-1.2",
       "pemilik": "Pak Eji"
     },
     "promotion.recommendation": {
