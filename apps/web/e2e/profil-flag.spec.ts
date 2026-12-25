@@ -64,7 +64,9 @@ test('tahap ukur, HR: /tna menampilkan papan gap, bukan hanya pengelolaan TNA la
   await masukDenganProfil(page, 'hr', 'tahap-ukur')
   await page.goto('/tna')
   await expect(page.getByRole('heading', { level: 1, name: 'Training Needs' })).toBeVisible()
-  await expect(page.getByRole('tab').first()).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Ringkasan' })).toBeVisible()
+  await expect(page.getByTestId('tna-findings')).toHaveCount(0) // pengelolaan lama pindah ke /tna/kelola
+  await expect(page.getByRole('link', { name: 'Kelola TNA' })).toBeVisible()
 })
 
 test('tahap ukur, karyawan: Hasil saya, tanpa wawancara visi & nilai, wawancara ulang, atau Asisten', async ({ page }) => {

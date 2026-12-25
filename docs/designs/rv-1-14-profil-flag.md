@@ -107,14 +107,22 @@ fitur itu memang tidak tersedia, dan operator perlu tahu. Selain itu laporan mem
 
 - `tidakDikenal`: kunci di database yang tidak ada di `FLAGS` (hanya dilaporkan, tidak dihapus);
 - `tanpaHakAkses`: flag `module.<x>` yang menyala di profil tetapi entitlement tenant tidak membuka submodul `x` (aturan
-  `core/entitlement`: `full_suite` membuka semua, `li`/`ld`/`lim` hanya lewat `full_suite`). Tidak kosong = keluar 1.
+  `submodulesFor` di `core/entitlement`, dipakai bersama layanan entitlement: `full_suite` membuka semua, `li`/`ld`/`lim`
+  hanya lewat `full_suite`).
+- `beda`: baris yang `sama: false`; `sesuai` = `beda` dan `tanpaHakAkses` kosong. `tidakDikenal` tidak memengaruhi
+  `sesuai`. Skrip `bandingkan` keluar 0 bila sesuai, 1 bila tidak, 2 bila galat; keluaran JSON ditambah `slug` dan
+  `peringatan` (env).
 
 `applyProfile(db, { tenantId, profile, dryRun, operator, via })` dalam satu transaksi: mengunci baris tenant
 (`SELECT … FOR UPDATE`) supaya tidak balapan dengan saklar konsol, lalu menulis hanya flag yang nilai tenantnya (baris
 kosong = mati) berbeda dari profil. Baris kosong untuk flag yang mati di profil tidak ditulis, jadi `terapkan --periksa`
 dan `bandingkan` selalu sepakat. Bila ada perubahan, satu baris `audit_logs` (action `update`, resource
 `tenant.flag_profile`, `user_id` kosong) berisi profil, operator, `via`, dan daftar `{ key, dari, ke }`. Tanpa perubahan
-tidak ada audit. `dryRun` menjalankan semuanya lalu `ROLLBACK`. Kill switch dan entitlement tidak diubah.
+tidak ada audit. `dryRun` menjalankan semuanya lalu `ROLLBACK`. Kill switch dan entitlement tidak diubah; sesudah
+`terapkan`, skrip mencetak `tanpaHakAkses` dan peringatan env yang sama dengan `bandingkan`.
+
+[⏳ DITERIMA] Kunci `FOR UPDATE` hanya mencegah dua penerapan profil tumpang tindih; saklar konsol Admin Platform tidak
+mengambil kunci itu. Thread infra menerapkan profil di jendela tanpa perubahan konsol, lalu `bandingkan` memastikan hasilnya.
 
 Skrip:
 
@@ -163,7 +171,9 @@ Test e2e `apps/web/e2e/profil-flag.spec.ts` membaca nilai flag langsung dari ber
 masuk sebagai HR dan karyawan dengan profil tahap ukur, lalu memeriksa: HR mendarat di Dashboard utama, bukan Beranda lama; `/dna`
 membuka layar Developmental Needs, bukan halaman POC; `/tna` menampilkan papan gap; menu tidak memuat Improvement Needs,
 Career & Promotion, Core Competencies, atau Learning Impact Measurement; tombol Asisten di shell (`b17-asisten/ShellExtra.vue`,
-bukan item menu) tidak ada; karyawan membuka Hasil saya. Pensiun
+bukan item menu) tidak ada; karyawan membuka Hasil saya tanpa menu wawancara visi & nilai, wawancara ulang, atau wawancara
+pengembangan. Ditambah: profil tahap ukur memuat 46 flag dengan 11 menyala, dan dengan profil uji ulang HR melihat
+Improvement Needs, Career & Promotion, dan Asisten tetapi tidak Core Competencies atau LIM. Pensiun
 layar lama sendiri ada di RV-3.38.
 
 ## 9. Test yang ditulis
@@ -171,25 +181,28 @@ layar lama sendiri ada di RV-3.38.
 - Unit `tests/unit/flag-profiles.test.js`: kedua profil lolos validasi; himpunan menyala tahap ukur sama persis dengan
   sebelas flag; uji ulang = tahap ukur + 13 flag; `ina.ai_verification` dan `voice.realtime` mati di keduanya; validator
   menolak flag tak dikenal, flag hilang, nilai bukan boolean, alasan kosong, flag wajib mati yang menyala, dan prasyarat
-  mati; `compareProfile` menandai beda, kill switch, dan kunci tak dikenal.
+  mati; `compareProfile` menandai beda, kill switch, kunci tak dikenal, modul tanpa hak akses, dan aturan li/ld/lim
+  hanya lewat `full_suite`.
 - Integrasi `tests/integration/flag-profile.test.js` (Postgres): `--periksa` tidak menyimpan; `applyProfile` membuat
   tenant sama dengan profil, menulis audit sekali, dan aman diulang tanpa audit baru; perbandingan dari database lalu sama;
   tenant tanpa `full_suite` dilaporkan di `tanpaHakAkses`; tenant lain tidak tersentuh.
-- Unit skrip: `terapkan` tanpa `--oleh` atau dengan `--konfirmasi` yang beda ditolak sebelum menyentuh database.
+- Unit skrip: `terapkan` tanpa `--oleh` atau dengan `--konfirmasi` yang beda ditolak sebelum menyentuh database; opsi
+  bernilai tanpa nilai (`--oleh --periksa`) ditolak.
 - Integrasi `tests/integration/dna-career.test.js`: test lama diubah, verdict LIM tidak tampil untuk sesi dengan versi
   persetujuan yang melarang, dan tampil bila versinya ada di daftar izin (daftar ditimpa di test).
 - E2E `profil-flag.spec.ts` seperti bagian 8.
 
 ## 10. Daftar perubahan
 
-- [ ] `CONTEXT.md`: istilah Profil flag, Profil tahap ukur, Profil uji ulang
-- [ ] `apps/api/src/core/flags/profiles/tahap-ukur.json`, `uji-ulang.json`
-- [ ] `apps/api/src/core/flags/profiles.js`
-- [ ] `apps/api/scripts/flag-profile.js`
-- [ ] `apps/api/src/core/consent/index.js`: `PROMOTION_USE_CONSENT_VERSIONS`, `consentPermitsPromotionUse`
-- [ ] `apps/api/src/db/lim-stores.js`: `consentVersion` di `latestReinterviewScores`
-- [ ] `apps/api/src/modules/dna/career-routes.js`: gerbang persetujuan di `reinterviewOf`
-- [ ] Test unit, integrasi, dan e2e di bagian 9
+- [x] `CONTEXT.md`: istilah Profil flag, Profil tahap ukur, Profil uji ulang
+- [x] `apps/api/src/core/flags/profiles/tahap-ukur.json`, `uji-ulang.json`
+- [x] `apps/api/src/core/flags/profiles.js`
+- [x] `apps/api/src/core/entitlement/index.js`: `submodulesFor` dipakai bersama (review diff)
+- [x] `apps/api/scripts/flag-profile.js`
+- [x] `apps/api/src/core/consent/index.js`: `PROMOTION_USE_CONSENT_VERSIONS`, `consentPermitsPromotionUse`
+- [x] `apps/api/src/db/lim-stores.js`: `consentVersion` di `latestReinterviewScores`
+- [x] `apps/api/src/modules/dna/career-routes.js`: gerbang persetujuan di `reinterviewOf`
+- [x] Test unit, integrasi, dan e2e di bagian 9
 
 ## 11. Temuan yang ditutup
 
@@ -218,3 +231,23 @@ Dua reviewer ikan mas (egm-design: zoom out + kritik desain; egm-implementation-
 | Audit tanpa identitas operator; tanpa pengaman salah sasaran; balapan dengan konsol | Perbaiki: `--oleh`, `--konfirmasi`, `FOR UPDATE` (bagian 6) |
 | Klaim "30 flag organisasi pilot" tidak bisa dicek dari repo | Diterima: angka dari laporan Fable bagian 12 dan sama dengan `seed-uat-kosong.js` FLAGS |
 | Prasyarat `ina.ai_verification` tidak pernah teruji (wajib mati) | Tolak: tetap dicatat agar benar bila aturan wajib mati dicabut |
+
+## 13. Triase review diff (25 Des)
+
+`mattpocock-skills:code-review` dengan dua sub-agent egm (Standards: egm-codebase-details; Spec: egm-implementation-readiness).
+
+| Temuan | Keputusan |
+| --- | --- |
+| `--oleh --periksa` menelan `--periksa` lalu bisa menyimpan | Perbaiki: opsi bernilai tanpa nilai ditolak (test merah lalu hijau) |
+| Kode keluar 2 tidak terdokumentasi | Perbaiki: kepala skrip dan bagian 6 |
+| `terapkan` menyalakan modul tanpa entitlement tanpa memberi tahu | Perbaiki: laporan hak akses dan peringatan env dicetak sesudah `terapkan` |
+| Aturan entitlement disalin di `profiles.js` | Perbaiki: `submodulesFor` diekspor dari `core/entitlement` |
+| Kode mati di `prasyarat` | Perbaiki |
+| Tidak ada test penolakan `ina.ai_verification` | Perbaiki |
+| Cek papan gap di e2e terlalu longgar | Perbaiki: tab Ringkasan, tanpa `tna-findings`, ada tautan Kelola TNA |
+| Arti "sesuai" di `CONTEXT.md` beda dengan kode | Perbaiki |
+| Drift spek (bagian 6, 8, 9, 10) | Perbaiki di spek ini |
+| Balapan dengan saklar konsol | Diterima (⏳, bagian 6) |
+| SQL upsert flag, query entitlement aktif, dan `KNOWN` disalin dari onboarding | Tunda: refaktor bersama onboarding di luar paket S; diusulkan lewat `/mattpocock-skills:to-tickets` |
+| `PRASYARAT_KHUSUS` mengulang komentar `FLAGS` | Tunda: memindahkan ketergantungan ke definisi flag menyentuh `core/flags` bersama (I-20, RV-6.4) |
+| Peta `PROMOTION_USE_CONSENT_VERSIONS` per submodul dengan satu kunci | Tolak: bentuknya sama dengan `CONSENT_VERSIONS`, dan teks persetujuan lain (TNA, CCA) menjanjikan hal yang sama |

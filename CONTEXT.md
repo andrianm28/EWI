@@ -124,7 +124,7 @@ _Avoid_: klien, org. Di teks layar tenant ditulis **organisasi** (keputusan user
 Jangan tertukar dengan **Organisasi** di bagian Divisi/Departemen (struktur organisasi di dalam satu tenant).
 
 **Profil flag**:
-Daftar tertulis nilai setiap flag fitur (menyala atau mati) untuk satu keperluan, lengkap dengan alasan dan pemilik tiap nilai. Tenant dinilai sesuai profil bila nilai flag-nya sama dengan profil itu.
+Daftar tertulis nilai setiap flag fitur (menyala atau mati) untuk satu keperluan, lengkap dengan alasan dan pemilik tiap nilai. Tenant dinilai sesuai profil bila setiap fitur benar-benar menyala atau mati seperti profil itu (saklar darurat ikut dihitung) dan hak akses komersialnya membuka setiap modul yang menyala di profil.
 _Avoid_: preset, konfigurasi flag, daftar flag demo
 
 **Profil tahap ukur**:
