@@ -10,7 +10,7 @@ export const IMPORT_CARDS: ImportCard[] = [
   { id: 'cfg-katalog', title: '2. Katalog pembelajaran', lead: 'Course di LMS atau EliteMentor, dipetakan ke kompetensi.', keys: ['catalog_courses'] },
   { id: 'cfg-karyawan', title: '3. Karyawan', lead: 'Daftar karyawan, atasan langsung, jabatan, dan jenjang.', keys: ['employees'] },
   { id: 'cfg-kpi', title: '4. KPI dan OKR', lead: 'Data kinerja per periode dari HRIS atau berkas.', keys: ['tna_performance'] },
-  { id: 'cfg-hasil', title: '5. Hasil penilaian dan kelulusan', lead: 'Hasil DNA dari wawancara manual dan status lulus program atau course.', keys: ['dna_results', 'dna_completions', 'catalog_completions'] },
+  { id: 'cfg-hasil', title: '5. Hasil penilaian dan kelulusan', lead: 'Skor kompetensi dari wawancara manual dan status lulus program atau course.', keys: ['dna_results', 'dna_completions', 'catalog_completions'] },
   { id: 'cfg-program', title: '6. Hasil program', lead: 'Hasil program nilai korporasi dan skor dampak belajar per karyawan.', keys: ['cca_program_results', 'lim_measurements'] },
 ]
 

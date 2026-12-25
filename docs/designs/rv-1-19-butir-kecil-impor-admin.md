@@ -177,7 +177,7 @@ Panduan ada di luar repo dan dikerjakan RV-1.25. Langkah yang teksnya berubah se
 E2E dengan API tiruan, minimal satu per butir:
 
 - [x] E1 `admin-tenant.spec.ts`: 4.1 sudah dan 3.1 belum → catatan di "Urutan impor" dan di lipatan 5.1, terbaca sebagai deskripsi "Pilih berkas"; lipatan 3.1 tanpa catatan; data karyawan sudah ada tanpa impor → tanpa catatan; tenant baru → tanpa catatan di "Urutan impor".
-- [ ] E2 `admin-tenant.spec.ts`: kalimat pembuka kartu 5 baru, dan halaman tidak menyebut "DNA manual".
+- [x] E2 `admin-tenant.spec.ts`: kalimat pembuka kartu 5 baru, dan halaman tidak menyebut "hasil DNA".
 - [ ] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [ ] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
 - [ ] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
@@ -188,7 +188,7 @@ E2E dengan API tiruan, minimal satu per butir:
 API:
 
 - [x] A1 `integration/tenant-admin.test.js`: `dataReady` untuk keempat prasyarat, termasuk akun karyawan tanpa jabatan → salah; data tenant lain tidak dihitung.
-- [ ] A2 `unit/imports.test.js`: label, deskripsi, dan nama lembar template `dna_results`; berkas dengan nama lembar lama tetap terbaca.
+- [x] A2 `unit/imports.test.js`: label, deskripsi, dan nama lembar template `dna_results`; berkas dengan nama lembar lama tetap terbaca.
 - [ ] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
 - [ ] A4 `integration/tinjauan-katalog-fallback.test.js`: `vendor.enabled` hanya benar bila flag baru dan Learning Intervention menyala.
 - [ ] A6 `unit/dashboard.test.js`: modul atau flag tertutup → kunci tidak dikirim dan store tidak dipanggil; atasan tidak menerima `ina_completed`. `integration/dashboard.test.js`: angkanya sama dengan `/ina/access/me` untuk HR dan atasan.
@@ -203,7 +203,7 @@ API (`apps/api/`):
 - [ ] Ubah `src/core/flags/index.js`
 - [x] Ubah `src/db/tenant-admin-stores.js`
 - [ ] Ubah `src/modules/dashboard/index.js`
-- [ ] Ubah `src/modules/imports/kinds/dna-results.js`
+- [x] Ubah `src/modules/imports/kinds/dna-results.js`
 - [ ] Ubah `src/modules/ina/access.js`
 - [ ] Ubah `src/modules/interviews/index.js`
 - [ ] Ubah `src/modules/tenant-admin/index.js`

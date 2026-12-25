@@ -282,8 +282,8 @@ test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DA
   expect(invited).toBe(1)
 })
 
-// R3-3 dipindah dari halaman DNA (PK-U4): hasil DNA manual dengan pemetaan kolom dan opsi pengisi kolom kosong
-test('Impor data & integrasi: hasil DNA manual dengan pemetaan kolom, unduh template, simpan (R3-3)', async ({ page }) => {
+// R3-3 dipindah dari halaman DNA (PK-U4): skor kompetensi (dulu "Hasil DNA manual") dengan pemetaan kolom dan opsi pengisi kolom kosong
+test('Impor data & integrasi: skor kompetensi karyawan dengan pemetaan kolom, unduh template, simpan (R3-3)', async ({ page }) => {
   let uploaded = ''; let previewBody: unknown = null; let commitBody: unknown = null; let summaries = 0
   const batch = { id: 'b1', kind: 'dna_results', filename: 'hasil-elgos.csv', rowCount: 3, options: {}, createdAt: '2026-11-13T10:00:00Z', createdByName: 'HR' }
   await page.route('**/api/tenant-admin/**', async (r) => {
@@ -293,11 +293,11 @@ test('Impor data & integrasi: hasil DNA manual dengan pemetaan kolom, unduh temp
     if (path === '/imports/summary') {
       summaries += 1
       return json(r, { data: { competencyModel: [], performance: [], integrations: { elitementor: { status: 'belum', organizationMapped: false, sso: false, webhookSync: false }, lms: { targets: [], gapExport: false } },
-        steps: [{ no: '5.1', key: 'dna_results', area: 'dna', label: 'Hasil DNA manual', description: 'Skor 0-4 per karyawan per kompetensi.', lastImport: null }] } })
+        steps: [{ no: '5.1', key: 'dna_results', area: 'dna', label: 'Skor kompetensi karyawan', description: 'Skor 0-4 per karyawan per kompetensi.', lastImport: null }] } })
     }
     if (path === '/imports/choices') return json(r, { data: CHOICES })
     if (path === '/imports/dna/templates') {
-      return json(r, { data: [{ key: 'dna_results', label: 'Hasil DNA manual (gap)', description: 'Skor 0-4 per karyawan per kompetensi.', options: [
+      return json(r, { data: [{ key: 'dna_results', label: 'Skor kompetensi karyawan', description: 'Skor 0-4 per karyawan per kompetensi.', options: [
         { key: 'assessor', label: 'Pewawancara (bila kolom kosong)', type: 'text' }, { key: 'assessedAt', label: 'Tanggal wawancara (bila kolom kosong)', type: 'date' }],
       fields: [
         { key: 'employeeId', header: 'ID Karyawan', required: false, oneOf: 'employee', help: null, example: 'E-1' },
@@ -516,4 +516,16 @@ test('RV-1.19 E1: organisasi baru tidak dipenuhi peringatan; dua langkah terlewa
   sudah = terimpor
   await page.reload()
   await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 1.3 Kamus kompetensi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. 3.1 Data karyawan & posisi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor.')
+})
+
+test('RV-1.19 E2: kartu 5 menyebut skor kompetensi, tidak lagi "DNA manual"', async ({ page }) => {
+  await bukaImpor(page, () => ({ steps: [
+    langkah('4.1', 'tna_performance', 'tna', 'Kinerja KPI/OKR/SLA'),
+    langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', { description: 'Skor 0-4 per karyawan per kompetensi dari wawancara manual, dasar gap kompetensi. Bukan untuk data KPI atau OKR.' }),
+  ] }))
+  const kartu = page.getByTestId('cfg-hasil')
+  await expect(kartu).toContainText('Skor kompetensi dari wawancara manual dan status lulus program atau course.')
+  await expect(kartu.getByRole('heading', { name: '5.1 Skor kompetensi karyawan' })).toBeVisible()
+  await expect(kartu).toContainText('Bukan untuk data KPI atau OKR.')
+  await expect(page.locator('body')).not.toContainText(/hasil DNA/i)
 })

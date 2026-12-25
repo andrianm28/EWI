@@ -140,9 +140,9 @@ const UAT_1B = { ...dasar, id: 'UAT-1b', peran: HR, akun: 'uat-hr', modul: 'Impo
   } }
 
 const UAT_1C = { ...dasar, id: 'UAT-1c', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'admin--impor-karyawan',
-  judul: 'Fungsi 1c: data karyawan tim lalu hasil DNA manual (kamus per jenjang)',
-  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Hasil DNA manual'],
-  harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor DNA tersimpan walau satu kompetensi punya baris per jenjang (T4).',
+  judul: 'Fungsi 1c: data karyawan tim lalu skor kompetensi karyawan (kamus per jenjang)',
+  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Skor kompetensi karyawan'],
+  harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor kompetensi tersimpan walau satu kompetensi punya baris per jenjang (T4).',
   async jalan(U) {
     const b = await berkas()
     await diAdmin(U, async () => {

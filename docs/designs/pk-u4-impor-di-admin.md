@@ -38,7 +38,7 @@ Yang ditambah karena D4 (tidak ada di mockup): kotak "Urutan impor", kartu 2, 3,
 | 2. Katalog pembelajaran (`cfg-katalog`) | 2.1 `catalog_courses` Katalog course | – | 1.3 (kompetensi untuk dipetakan) |
 | 3. Karyawan (`cfg-karyawan`) | 3.1 `employees` Data karyawan & posisi; tombol "Kirim undangan masuk ke karyawan yang belum pernah masuk" | – | 1.1 bila berkas memakai Job Role/Jenjang |
 | 4. KPI dan OKR (`cfg-kpi`) | ringkasan per periode (seperti sekarang); 4.1 `tna_performance` | Periode, Sumber (seperti sekarang); Proyek bila jenis punya opsi `project` | 3.1 |
-| 5. Hasil penilaian & kelulusan (`cfg-hasil`) | 5.1 `dna_results` Hasil DNA manual, 5.2 `dna_completions` Status lulus program, 5.3 `catalog_completions` Status lulus course | – | 5.1: 1.3, 3.1. 5.2: 1.1, 3.1. 5.3: 2.1, 3.1 |
+| 5. Hasil penilaian & kelulusan (`cfg-hasil`) | 5.1 `dna_results` Skor kompetensi karyawan (sebelum RV-1.19: Hasil DNA manual), 5.2 `dna_completions` Status lulus program, 5.3 `catalog_completions` Status lulus course | – | 5.1: 1.3, 3.1. 5.2: 1.1, 3.1. 5.3: 2.1, 3.1 |
 | 6. Hasil program (`cfg-program`) | 6.1 `cca_program_results` Hasil program nilai korporasi, 6.2 `lim_measurements` Skor dampak belajar | 6.1: pilih program (`programKey`); 6.2: pilih rencana (`planId`); satu pilihan = terpilih otomatis | 6.1: 3.1 + program dibuat HR di Core Competencies. 6.2: rencana dibuat HR di Impact Measurement |
 | Integrasi pembelajaran | tidak berubah | | |
 
