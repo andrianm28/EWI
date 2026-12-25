@@ -4,9 +4,20 @@
 const crypto = require('crypto');
 const { badRequest } = require('../errors');
 
-// Jenis persetujuan dan saluran AI yang memprosesnya. PR 1 hanya memuat jenis latihan; jenis yang sungguhan masuk bersama
-// layarnya. Keduanya tetap ada sesudah itu: versi yang terbit tidak bisa ditarik, jadi latihan memasang butuh tempat sendiri.
-const KINDS = Object.freeze({ uji: { channel: 'text' }, 'uji-suara': { channel: 'voice' } });
+// Jenis persetujuan dan saluran AI yang memprosesnya. practice = tempat mencoba cara memasang teks, tidak dipakai layar mana pun:
+// versi yang terbit tidak bisa ditarik, jadi latihan butuh jenis sendiri.
+const KINDS = Object.freeze({
+  tna: { channel: 'text' },
+  'tna-dampak': { channel: 'text' },
+  'tna-suara': { channel: 'voice' },
+  'cca-pimpinan': { channel: 'text' },
+  'cca-karyawan': { channel: 'text' },
+  'dna-validasi': { channel: 'text' },
+  'dna-posisi': { channel: 'text' },
+  lim: { channel: 'text' },
+  uji: { channel: 'text', practice: true },
+  'uji-suara': { channel: 'voice', practice: true },
+});
 
 // Bentuk cakupan per saluran: text = nilai config.ai.processing, voice = isi VOICE_LOCATION (utama, lalu cadangan).
 const SCOPES = Object.freeze({
@@ -65,7 +76,7 @@ function findProblems(input) {
     if (!string(at, value, max)) return;
     const parts = value.split('**');
     if (parts.length % 2 === 0 || parts.some((p, i) => i % 2 === 1 && !p.trim())) report(at, 'tanda tebal ** tidak berpasangan atau isinya kosong');
-    if (/[{}]/.test(value)) report(at, 'kurung kurawal belum didukung');
+    if (/[{}]/.test(value)) report(at, 'kurung kurawal tidak boleh dipakai');
   }
   function block(at, value) {
     if (!isObject(value)) return report(at, 'harus objek');

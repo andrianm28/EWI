@@ -6,6 +6,8 @@
 // 255 karakter. Bila sudah ada data terenkripsi (hasil enkripsi kolom atau scripts/encrypt-existing.js), turun
 // berarti data tidak bisa dibaca lagi selamanya. Karena itu undo ditolak selama ada kunci tenant atau nilai "enc:".
 
+const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+
 // Kolom terenkripsi (sama dengan scripts/encrypt-existing.js).
 const ENCRYPTED_COLUMNS = [
   ['lna_assessments', 'evidence'],
@@ -47,6 +49,20 @@ function rowsCheck(items) {
   };
 }
 
+// Turun = teks yang disetujui karyawan hilang, padahal persetujuannya hanya menyimpan kodenya (RV-1.4). Teks awal
+// boleh ikut turun, karena migrasinya bisa memasangnya lagi.
+const consentTextCheck = rowsCheck([
+  ['versi teks persetujuan selain teks awal', `SELECT count(*)::int AS n FROM consent_texts
+    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${Object.values(DRAFT_HASHES).map((h) => `'${h}'`).join(', ')}))`],
+  ['persetujuan yang menunjuk katalog', `SELECT count(*)::int AS n FROM (
+      SELECT consent_version AS code FROM lna_interview_sessions
+      UNION ALL SELECT voice_consent_version FROM lna_interview_sessions
+      UNION ALL SELECT consent_version FROM cca_assignments
+      UNION ALL SELECT consent_version FROM dna_assignments
+      UNION ALL SELECT consent_version FROM lim_reinterviews
+    ) c JOIN consent_texts t ON starts_with(c.code, t.kind || '-v' || t.sequence || '.')`],
+]);
+
 /** Nama migrasi -> pemeriksaan async(query) yang mengembalikan alasan penolakan (string) atau null. */
 const GUARDS = {
   '20261113000008-tenant-keys.js': encryptedDataCheck,
@@ -82,6 +98,8 @@ const GUARDS = {
     ['persetujuan wawancara suara', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE voice_consent_at IS NOT NULL'],
     ['koreksi jawaban wawancara', 'SELECT count(*)::int AS n FROM lna_interview_turns WHERE corrected_text IS NOT NULL'],
   ]),
+  '20261225010400-consent-texts.js': consentTextCheck,
+  '20261225010410-consent-text-drafts.js': consentTextCheck,
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */
