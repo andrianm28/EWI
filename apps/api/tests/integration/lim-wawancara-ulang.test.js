@@ -139,6 +139,9 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
     expect(raw.length).toBeGreaterThan(0);
     expect(raw.map((x) => x.text).join(' ')).not.toMatch(/matriks/);
     expect((await send('post', me('a', '/turns'), { text: 'x'.repeat(2001) }, 'a')).status).toBe(400);
+    // RV-1.4: karyawan membaca percakapannya selama wawancara berlangsung
+    const berjalan = (await get(me('a', '/session'), 'a')).body.data;
+    expect([berjalan.step, berjalan.turns.map((t) => t.text)]).toEqual(['chat', expect.arrayContaining(['Saya cek matriks eskalasi.'])]);
     const last = await answerAll('a');
     expect(last.body.data).toEqual({ question: null, done: true });
     const s = await get(me('a', '/session'), 'a');

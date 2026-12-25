@@ -334,7 +334,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       ['dna karyawan', 'summary/confirm', {}, [...jawab(4), ['summary']]],
       ['dna karyawan', 'restart', {}, [...jawab(4), ['summary']]],
       ['lim', 'turns', JAWABAN, []],
-    ])('%s · %s', async (modul, langkah, body, sebelumnya) => {
+    ])('%s · %s ditolak sebelum karyawannya setuju ulang, dan tidak ada yang terkirim ke AI', async (modul, langkah, body, sebelumnya) => {
       await hanyaDiSingapura(await mulai(modul, sebelumnya), langkah, body);
     });
 

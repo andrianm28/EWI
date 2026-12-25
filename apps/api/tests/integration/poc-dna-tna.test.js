@@ -293,6 +293,9 @@ run('POC DNA + TNA (Postgres)', () => {
 
     const mine = await request(app).get('/api/tna/plan-items').set(as('dimas'));
     expect(mine.body.data).toHaveLength(2);
+    // RV-1.4: atasan melihat rencana belajar anggota timnya dan kemajuannya
+    const tim = await request(app).get('/api/tna/plan-items').set(as('spv'));
+    expect(tim.body.data.map((p) => [p.userId, p.status])).toEqual([[u.dimas, 'new'], [u.dimas, 'new']]);
     expect((await request(app).get('/api/tna/plan-items').set(as('rina'))).body.data).toHaveLength(0);
   });
 
