@@ -1874,6 +1874,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
                          OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts)
                       ORDER BY created_at LIMIT :limit`, { maxAttempts, limit });
     },
+    /**
+     * RV-1.12: job `running` yang lease-nya habis dan percobaannya sudah habis tidak akan diklaim lagi (proses mati di
+     * percobaan terakhir). Tandai gagal final supaya HR bisa memakai analisis ulang (requeue hanya menerima `failed`).
+     */
+    async recoverInterrupted({ maxAttempts }) {
+      return select(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = 'INTERRUPTED', finished_at = now(), locked_until = NULL
+                      WHERE status = 'running' AND (locked_until IS NULL OR locked_until < now()) AND attempts >= :maxAttempts
+                      RETURNING id, tenant_id AS "tenantId"`, { maxAttempts });
+    },
     async fail(tenantId, job, { code, retryInSeconds, final }) {
       await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = :code, finished_at = now(),
                                     locked_until = CASE WHEN :final THEN NULL ELSE now() + make_interval(secs => :retry) END
