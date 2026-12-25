@@ -63,7 +63,7 @@ module.exports = {
     if (!v.blank(row.source) && !(ctx.targets || []).includes(source)) return { error: `LMS ${source} belum diaktifkan untuk organisasi ini; hubungi admin ELGOS` };
     const seenKey = refKey(source, courseRef);
     if (ctx.seen.has(seenKey)) return { error: 'Kode Course muncul lebih dari sekali di file' };
-    // RV-1.20: LMS membedakan huruf besar dan kecil, jadi "sd-basic" akan menjadi course kedua di samping "SD-BASIC"
+    // RV-1.20: kode dicocokkan persis, jadi tanpa cek ini "sd-basic" menjadi course kedua di samping "SD-BASIC"
     const known = ctx.activeRefs?.get(seenKey) ?? [];
     if (known.length && !known.includes(courseRef)) {
       return { error: `Kode Course "${courseRef}" sudah ada di katalog sebagai "${known[0]}". Samakan huruf besar dan kecilnya; bila "${known[0]}" yang salah, nonaktifkan dulu lewat impor terpisah` };

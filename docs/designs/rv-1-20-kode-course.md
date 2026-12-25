@@ -77,30 +77,30 @@ P1-38 (sebagian), E-01 (sebagian).
 
 API (Postgres), `apps/api/tests/integration/rv-1-20-kode-course.test.js`:
 
-- [ ] T1 kode di luar katalog ditolak saat ditugaskan; status penugasan kosong; `GET /api/my/learning-plan` karyawan tidak punya tombol EliteMentor. Merah di kode lama.
-- [ ] T2 kode yang nonaktif, beda huruf besar/kecil, hanya ada di Moodle, atau hanya ada di organisasi lain juga ditolak; kode yang dikenal tetap tertugaskan. Mode REST: adapter EliteMentor tidak dipanggil.
-- [ ] T3 `PATCH`: kode tak dikenal 400 dan rencana tidak berubah; kode dikenal menyimpan judul dari katalog walau klien mengirim judul lain; sumber atau kode kosong 400; status saja tetap jalan; rencana yang sudah ditugaskan tetap `ALREADY_ASSIGNED`; audit memuat kode dari katalog.
-- [ ] T4 asesmen offline: kode tak dikenal 400 dan pilihan lama tetap; kode dikenal tersimpan; `emCourses` hanya memuat course EliteMentor aktif organisasi ini.
-- [ ] T5 impor beda huruf: ditolak dengan menyebut kode yang ada, juga untuk baris `nonaktif`; kode sama persis memperbarui, juga bila dua tulisan sudah aktif; sesudah kode lama dinonaktifkan, tulisan barunya diterima.
-- [ ] T6 jalan keluar: impor yang menonaktifkan kode salah mengembalikan rencana ke "perlu modul" tanpa memindahkannya ke course lain untuk kompetensi yang sama, dan tercatat di audit; impor kode yang benar mengisinya, lalu penugasan berhasil. Rencana yang sudah terkirim, dibekukan, `completed`, Moodle, atau milik organisasi lain tidak berubah.
-- [ ] T7 `/review/solutions`: `courseInCatalog` benar untuk course yang dikenal dan yang tidak.
+- [x] T1 kode di luar katalog ditolak saat ditugaskan; status penugasan kosong; `GET /api/my/learning-plan` karyawan tidak punya tombol EliteMentor. Merah di kode lama.
+- [x] T2 kode yang nonaktif, beda huruf besar/kecil, hanya ada di Moodle, atau hanya ada di organisasi lain juga ditolak; kode yang dikenal tetap tertugaskan. Mode REST: adapter EliteMentor tidak dipanggil.
+- [x] T3 `PATCH`: kode tak dikenal 400 dan rencana tidak berubah; kode dikenal menyimpan judul dari katalog walau klien mengirim judul lain; sumber atau kode kosong 400; status saja tetap jalan; rencana yang sudah ditugaskan tetap `ALREADY_ASSIGNED`; audit memuat kode dari katalog.
+- [x] T4 asesmen offline: kode tak dikenal 400 dan pilihan lama tetap; kode dikenal tersimpan; `emCourses` hanya memuat course EliteMentor aktif organisasi ini.
+- [x] T5 impor beda huruf: ditolak dengan menyebut kode yang ada, juga untuk baris `nonaktif`; kode sama persis memperbarui, juga bila dua tulisan sudah aktif; sesudah kode lama dinonaktifkan, tulisan barunya diterima.
+- [x] T6 jalan keluar: impor yang menonaktifkan kode salah mengembalikan rencana ke "perlu modul" tanpa memindahkannya ke course lain untuk kompetensi yang sama, dan tercatat di audit; impor kode yang benar mengisinya, lalu penugasan berhasil. Rencana yang sudah terkirim, dibekukan, `completed`, Moodle, atau milik organisasi lain tidak berubah.
+- [x] T7 `/review/solutions`: `courseInCatalog` benar untuk course yang dikenal dan yang tidak.
 
 Web e2e (API tiruan):
 
-- [ ] E1 `ld.spec.ts`: isian kode berisi course dari katalog; memilih lalu menyimpan mengirim kodenya; kode tersimpan di luar katalog tampil dengan tanda.
-- [ ] E2 `ld.spec.ts`: penolakan server tampil sebagai galat dan pilihan HR tetap; daftar kosong menampilkan petunjuk.
-- [ ] E3 `b7-tinjauan.spec.ts`: course terkirim yang tidak dikenal tidak dipasang ke rencana lain; yang dipasang rekomendasinya, atau pilihan HR bila tidak ada rekomendasi.
+- [x] E1 `ld.spec.ts`: isian kode berisi course dari katalog; memilih lalu menyimpan mengirim kodenya; kode tersimpan di luar katalog tampil dengan tanda.
+- [x] E2 `ld.spec.ts`: penolakan server tampil sebagai galat dan pilihan HR tetap; daftar kosong menampilkan petunjuk.
+- [x] E3 `b7-tinjauan.spec.ts`: course terkirim yang tidak dikenal tidak dipasang ke rencana lain; yang dipasang rekomendasinya, atau pilihan HR bila tidak ada rekomendasi.
 
 ## Berkas
 
-- [ ] `apps/api/src/integrations/catalog/index.js` (`findCourse`, pesan)
-- [ ] `apps/api/src/modules/tna/review-workspace.js`, `apps/api/src/modules/tna/index.js`, `apps/api/src/modules/ld/index.js`
-- [ ] `apps/api/src/modules/imports/kinds/catalog-courses.js`
-- [ ] `apps/api/src/db/lna-stores.js` (sering diubah thread lain, jadi hanya kolom baru di `listReviewedForSolutions` dan satu fungsi baru `releaseInactiveCourses`)
-- [ ] `apps/web/src/screens/b14-ld/api.ts`, `OfflinePanel.vue`; `apps/web/src/api/lna.ts` dan `TinjauanView.vue` (hanya `moduleIn`)
-- [ ] `apps/api/scripts/seed-demo-data.js`: `SD-I1` dan `SD-B1` masuk katalog demo, supaya rencana demo tetap bisa ditugaskan (kasus regresi HR-10)
-- [ ] Test lama yang memakai kode bebas mendapat baris katalog, tanpa mengubah assertion: `tinjauan-hr`, `lti`, `ld`, `alur-ld` (lewat impor); mock `/options` di `ld.spec.ts` dan `demo-modul.ts`
-- [ ] `CONTEXT.md` (Kode course); spek `b7-tinjauan-hr.md` (tabel keputusan assign, butir solutions, PATCH) dan `b14-learning-delivery.md` (`/options`, tabel galat)
+- [x] `apps/api/src/integrations/catalog/index.js` (`findCourse`, pesan)
+- [x] `apps/api/src/modules/tna/review-workspace.js`, `apps/api/src/modules/tna/index.js`, `apps/api/src/modules/ld/index.js`
+- [x] `apps/api/src/modules/imports/kinds/catalog-courses.js`
+- [x] `apps/api/src/db/lna-stores.js` (sering diubah thread lain, jadi hanya kolom baru di `listReviewedForSolutions` dan satu fungsi baru `releaseInactiveCourses`)
+- [x] `apps/web/src/screens/b14-ld/api.ts`, `OfflinePanel.vue`; `apps/web/src/api/lna.ts` dan `TinjauanView.vue` (hanya `moduleIn`)
+- [x] `apps/api/scripts/seed-demo-data.js`: `SD-I1` dan `SD-B1` masuk katalog demo, supaya rencana demo tetap bisa ditugaskan (kasus regresi HR-10); test di `seed-dev.test.js`
+- [x] Test lama yang memakai kode bebas mendapat baris katalog, tanpa mengubah assertion: `tinjauan-hr`, `lti`, `ld`, `alur-ld` (lewat impor); mock `/options` di `ld.spec.ts` dan `demo-modul.ts`
+- [x] `CONTEXT.md` (Kode course); spek `b7-tinjauan-hr.md` (tabel keputusan assign, butir solutions, PATCH) dan `b14-learning-delivery.md` (`/options`, aturan asesmen, tabel galat); satu kalimat di `em-lti-platform.md` dan `docs/ewi/poc-dna-tna.md`
 
 ## Review spek
 

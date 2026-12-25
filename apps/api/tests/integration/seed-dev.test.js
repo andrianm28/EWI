@@ -17,7 +17,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
 // Tenant baru per run (slug unik): kunci induk acak bawaan test aman, dan sisa run lain tidak memengaruhi hasil.
 const SLUG = `demo-uji-${Date.now()}`;
 const COUNTED = ['users', 'user_roles', 'lna_competencies', 'lna_assessments', 'lna_performance_records', 'lna_interview_sessions',
-  'lna_findings', 'lna_analysis_jobs', 'lna_training_plan_items', 'ina_actions', 'lna_non_training_grants', 'li_modules', 'li_module_items',
+  'lna_findings', 'lna_analysis_jobs', 'lna_catalog_items', 'lna_training_plan_items', 'ina_actions', 'lna_non_training_grants', 'li_modules', 'li_module_items',
   'li_module_requests', 'li_module_drafts', 'ld_trainings', 'ld_participants', 'lim_plans', 'lim_indicators', 'lim_measurements',
   'lim_reinterviews', 'cca_sources', 'cca_requirements', 'cca_assignments', 'feature_flags'];
 
@@ -116,6 +116,14 @@ run('seed-dev: tenant demo untuk demo langsung (Postgres)', () => {
     const dna = (await get('hr', '/dna/development/overview').expect(200)).body.data;
     expect(dna.kpi.jobFunctions).toBe(3);
     expect(dna.stageDistribution.find((s) => s.stage === 'basic')?.count).toBeGreaterThan(0);
+  });
+
+  // RV-1.20: penugasan ke EliteMentor menolak kode course yang tidak ada di katalog organisasi
+  test('rencana demo hanya memakai course yang ada di katalog demo, jadi tetap bisa ditugaskan', async () => {
+    const plans = (await get('hr', '/tna/plan-items').expect(200)).body.data.filter((p) => p.catalogItemRef);
+    const known = (await get('hr', '/tna/catalog').expect(200)).body.data.filter((x) => x.active).map((x) => `${x.source} ${x.ref}`);
+    expect(plans.length).toBeGreaterThan(0);
+    expect(plans.map((p) => `${p.catalogSource} ${p.catalogItemRef}`).filter((x) => !known.includes(x))).toEqual([]);
   });
 
   test('Atasan: akses INA diberikan HR, undangan wawancara untuk dirinya', async () => {
