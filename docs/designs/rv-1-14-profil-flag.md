@@ -166,13 +166,13 @@ lama tanpa sepengetahuan HR.
 ## 8. Layar lama saat flag desain baru menyala (F-11 sebagian)
 
 Test e2e `apps/web/e2e/profil-flag.spec.ts` membaca nilai flag langsung dari berkas profil (bukan salinan) dan mengirim
-**semua** 46 flag di `/me/access`, dengan `submodules` diturunkan dari flag `module.*` yang menyala dan `products`
+**semua** flag di `/me/access`, dengan `submodules` diturunkan dari flag `module.*` yang menyala dan `products`
 `['full_suite']`. API di-mock, jadi test ini membuktikan gerbang web saja; gerbang API dibuktikan stack uji RV-1.2. Test
 masuk sebagai HR dan karyawan dengan profil tahap ukur, lalu memeriksa: HR mendarat di Dashboard utama, bukan Beranda lama; `/dna`
 membuka layar Developmental Needs, bukan halaman POC; `/tna` menampilkan papan gap; menu tidak memuat Improvement Needs,
 Career & Promotion, Core Competencies, atau Learning Impact Measurement; tombol Asisten di shell (`b17-asisten/ShellExtra.vue`,
 bukan item menu) tidak ada; karyawan membuka Hasil saya tanpa menu wawancara visi & nilai, wawancara ulang, atau wawancara
-pengembangan. Ditambah: profil tahap ukur memuat 46 flag dengan 11 menyala, dan dengan profil uji ulang HR melihat
+pengembangan. Ditambah: profil tahap ukur memuat setiap flag di `FLAGS` dengan 11 menyala, dan dengan profil uji ulang HR melihat
 Improvement Needs, Career & Promotion, dan Asisten tetapi tidak Core Competencies atau LIM. Pensiun
 layar lama sendiri ada di RV-3.38.
 
