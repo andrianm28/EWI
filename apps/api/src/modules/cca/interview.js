@@ -3,7 +3,7 @@
 // Spek: docs/designs/b10-core-competencies.md bagian 11. Sesi = penugasan (D-1); transkrip hanya untuk peserta (R-1).
 const { ROLES, requireRole } = require('../../core/rbac');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
-const { consentFields, reconsent } = require('../../core/consent-texts/reconsent');
+const { needsReconsent, sessionConsent, reconsent } = require('../../core/consent-texts/reconsent');
 const { CCA_THEMES, ccaDefaultQuestion } = require('../../ai/prompts');
 const { callAiOr502 } = require('../interviews/ai-calls');
 const { MIN_RESPONDENTS, EMPLOYEE_BATCH, respondentBand, synthesize, batchToSettle } = require('./synthesis');
@@ -47,12 +47,11 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consen
     if (!a || a.assigneeId !== req.user.id) throw notFound('Penugasan tidak ditemukan');
     return a;
   }
-  const requireActive = (a) => {
+  /** Wawancaranya sedang berjalan, dan karyawan menyetujui teks yang berlaku sekarang (RV-1.4). */
+  const requireActive = async (a) => {
     if (a.status !== 'in_progress') throw invalidState('Wawancara ini tidak sedang berjalan');
+    await consentTexts.requireAgreed(a.consentVersion);
   };
-
-  /** RV-1.4: karyawan harus menyetujui teks yang berlaku sekarang sebelum jawabannya diproses lagi. */
-  const needsReconsent = async (a) => a.status === 'in_progress' && !(await consentTexts.stillAgreed(a.consentVersion));
 
   /** Minta pertanyaan berikutnya ke AI lalu simpan sebagai giliran AI. Return pertanyaan publik atau null bila bentrok. */
   async function askNext(req, a, turns) {
@@ -76,11 +75,10 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consen
     const a = await ownAssignment(req);
     const turns = await stores.cca.listTurns(req.tenantId, a.id);
     const summary = a.summaryAt ? await stores.cca.getAssignmentSummary(req.tenantId, a.id) : null;
-    const again = await needsReconsent(a);
     res.json({
       data: {
         assignment: { id: a.id, tier: a.tier, status: a.status, dueDate: a.dueDate, durationMinutes: a.durationMinutes, restartsLeft: Math.max(0, MAX_RESTARTS - a.restartCount) },
-        ...(await consentFields(consentTexts, { kind: CONSENT_KIND[a.tier], step: stepOf(a), reconsent: again })),
+        ...(await sessionConsent(consentTexts, { kind: CONSENT_KIND[a.tier], step: stepOf(a), reconsent: await needsReconsent(consentTexts, a) })),
         turns: turns.map(publicTurn),
         answerCount: answerCountOf(turns),
         questionCount: QUESTION_COUNT,
@@ -91,7 +89,7 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consen
 
   r.post('/assignments/:id/consent', interview, wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    if (await needsReconsent(a)) {
+    if (await needsReconsent(consentTexts, a)) {
       await reconsent(req, {
         consentTexts, audit, store: stores.cca, kind: CONSENT_KIND[a.tier], session: a, sent: (req.body || {}).consentVersion,
         resource: 'cca.interview_consent', meta: { assignmentId: a.id },
@@ -112,8 +110,7 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consen
 
   r.post('/assignments/:id/turns', interview, wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    requireActive(a);
-    await consentTexts.requireAgreed(a.consentVersion);
+    await requireActive(a);
     if (a.summaryAt) throw new HttpError(409, 'SUMMARY_EXISTS', 'Ringkasan sudah dibuat. Periksa ringkasan, atau ulangi wawancara.');
     const body = req.body || {};
     const turns = await stores.cca.listTurns(req.tenantId, a.id);
@@ -138,8 +135,7 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consen
 
   r.post('/assignments/:id/summary', interview, wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    requireActive(a);
-    await consentTexts.requireAgreed(a.consentVersion);
+    await requireActive(a);
     if (a.summaryAt) {
       const existing = await stores.cca.getAssignmentSummary(req.tenantId, a.id);
       return res.json({ data: { themes: existing.themes, createdAt: a.summaryAt } });
@@ -175,8 +171,7 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consen
 
   r.post('/assignments/:id/restart', interview, wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    requireActive(a);
-    await consentTexts.requireAgreed(a.consentVersion);
+    await requireActive(a);
     if (a.restartCount >= MAX_RESTARTS) throw new HttpError(409, 'RESTART_LIMIT', 'Wawancara hanya bisa diulang satu kali');
     const row = await stores.cca.restartInterview(req.tenantId, a.id, { maxRestarts: MAX_RESTARTS });
     if (!row) throw new HttpError(409, 'RESTART_LIMIT', 'Wawancara hanya bisa diulang satu kali');

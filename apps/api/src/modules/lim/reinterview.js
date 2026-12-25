@@ -3,7 +3,7 @@
 // rantai bukti per karyawan, keyakinan, rekomendasi aturan). Spek: docs/designs/b15-impact-measurement.md bagian 12.
 // Transkrip hanya untuk karyawan itu (T-6); HR membaca skor dan alasan. Pola sesi mengikuti B10 (modules/cca/interview.js).
 const { badRequest, notFound, HttpError } = require('../../core/errors');
-const { consentFields, reconsent } = require('../../core/consent-texts/reconsent');
+const { needsReconsent, sessionConsent, reconsent } = require('../../core/consent-texts/reconsent');
 const { callAiOr502 } = require('../interviews/ai-calls');
 const rules = require('./reinterview-rules');
 
@@ -31,9 +31,6 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
     if (plan.status !== 'active') throw new HttpError(409, 'PLAN_ARCHIVED', 'Rencana pengukuran ini sudah diarsipkan oleh HR.');
     return { plan, pairs, current };
   }
-
-  /** RV-1.4: karyawan harus menyetujui teks yang berlaku sekarang sebelum jawabannya diproses lagi. */
-  const needsReconsent = async (ri) => ri?.status === 'in_progress' && !(await consentTexts.stillAgreed(ri.consentVersion));
 
   function stepOf(current, pairs, answers) {
     if (current && current.status === 'in_progress') return answers >= rules.questionPlan(current.competencyIds).length ? 'scoring' : 'chat';
@@ -96,9 +93,8 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
     const answers = answersOf(turns);
     const names = new Map(comps.map((c) => [c.id, c.name]));
     const upcoming = shown ? comps.map((c) => c.name) : rules.snapshot(pairs.map((p) => ({ competencyId: p.competencyId, name: p.name }))).map((c) => c.name);
-    const again = await needsReconsent(current);
     res.json({ data: {
-      ...(await consentFields(consentTexts, { kind: 'lim', step: stepOf(current, pairs, answers), reconsent: again })),
+      ...(await sessionConsent(consentTexts, { kind: 'lim', step: stepOf(current, pairs, answers), reconsent: await needsReconsent(consentTexts, current) })),
       competencies: upcoming,
       turns: turns.map(publicTurn(names)),
       answerCount: answers,
@@ -108,7 +104,7 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) 
 
   r.post('/me/reinterviews/:planId/consent', gate, wrap(async (req, res) => {
     const { plan, pairs, current } = await mine(req);
-    if (await needsReconsent(current)) {
+    if (await needsReconsent(consentTexts, current)) {
       await reconsent(req, {
         consentTexts, audit, store: stores.lim, kind: 'lim', session: current, sent: (req.body || {}).consentVersion,
         resource: 'lim.reinterview_consent', meta: { planId: plan.id, reinterviewId: current.id },

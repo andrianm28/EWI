@@ -12,7 +12,7 @@ const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES,
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { MAX_INTERVIEW_RUNS_PER_GAP } = require('../tna/assignment');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
-const { consentFields, reconsent, resultHeldError } = require('../../core/consent-texts/reconsent');
+const { needsReconsent, sessionConsent, reconsent, resultHeldError } = require('../../core/consent-texts/reconsent');
 const { VOICE_CONSENT_KIND } = require('../voice/eligibility');
 const { isImpactLabel } = require('./focus-impact');
 const { MAX_RESTARTS, NOTE_MIN, NOTE_MAX, questionLimit, publicSummary, sessionView, listView, summaryStateOf, parseConfirmation } = require('./summary');
@@ -42,9 +42,8 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
   /** Hasil wawancara yang selesai tertahan: analisisnya gagal, dan lokasi AI yang disetujui karyawan bukan lokasi AI server ini. */
   const resultHeld = async (tenantId, s) => s.status === 'completed' && !s.consentWithdrawnAt
     && (await stores.analysis.forSession(tenantId, s.id))?.status === 'failed' && !(await consentTexts.locationAgreed(s.consentVersion));
-  /** Karyawan harus menyetujui teks yang berlaku sekarang sebelum jawabannya diproses lagi. */
-  const needsReconsent = async (tenantId, s) => Boolean(consentKind(s))
-    && (s.status === 'in_progress' ? !(await consentTexts.stillAgreed(s.consentVersion)) : resultHeld(tenantId, s));
+  /** Wawancara yang jenisnya tidak punya teks tidak bisa disetujui ulang. */
+  const mustReconsent = async (tenantId, s) => Boolean(consentKind(s)) && needsReconsent(consentTexts, s, () => resultHeld(tenantId, s));
 
   /** Pertanyaan berikutnya dari transkrip (termasuk jawaban yang belum disimpan). Batas kuota ditegakkan di sini. */
   async function nextQuestion(tenantId, session, transcript) {
@@ -112,7 +111,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     await audit.readIndividual(req, `${submodule}.interview_transcript`, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] });
     const canUseVoice = await voiceAvailable(req.tenantId);
     const voiceFields = voiceSupported ? { aiDone: Boolean(s.aiDoneAt), hasVoiceConsent: await voice.eligibility.hasVoiceConsent(s), voiceAvailable: canUseVoice } : {};
-    const consent = await consentFields(consentTexts, { kind: consentKind(s), step: view.step, reconsent: await needsReconsent(req.tenantId, s) });
+    const consent = await sessionConsent(consentTexts, { kind: consentKind(s), step: view.step, reconsent: await mustReconsent(req.tenantId, s) });
     // Cara menjawab dipilih sekali, saat persetujuan pertama
     if ('consentText' in consent) consent.voiceConsentText = canUseVoice && !consent.reconsent ? await consentTexts.current(VOICE_CONSENT_KIND) : null;
     return res.json({ data: { ...view, ...voiceFields, ...consent, turns, transcriptVisible: true } });
@@ -133,7 +132,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     const body = req.body || {};
     const resource = `${submodule}.interview_consent`;
     const meta = { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] };
-    if (await needsReconsent(req.tenantId, s)) {
+    if (await mustReconsent(req.tenantId, s)) {
       let job = null;
       const consentVersion = await reconsent(req, {
         consentTexts, audit, store: stores.interviews, kind: consentKind(s), session: s, sent: body.consentVersion, resource, meta,

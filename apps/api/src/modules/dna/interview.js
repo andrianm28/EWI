@@ -7,7 +7,7 @@ const express = require('express');
 const { ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
-const { consentFields, reconsent, resultHeldError, LOCATION_CHANGED } = require('../../core/consent-texts/reconsent');
+const { needsReconsent, sessionConsent, reconsent, resultHeldError, LOCATION_CHANGED } = require('../../core/consent-texts/reconsent');
 const { DNA_THEMES } = require('../../ai/prompts');
 const { AiError } = require('../../ai/errors');
 const { callAi, callAiOr502 } = require('../interviews/ai-calls');
@@ -151,8 +151,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
   /** RV-1.4: usulan skor tertahan: penilaiannya gagal, dan lokasi AI yang disetujui karyawan bukan lokasi AI server ini. */
   const resultHeld = async (a) => a.tier === 'employee' && a.status === 'completed' && !a.scoredAt && Boolean(a.scoringError)
     && !(await consentTexts.locationAgreed(a.consentVersion));
-  /** Karyawan harus menyetujui teks yang berlaku sekarang sebelum jawabannya diproses lagi. */
-  const needsReconsent = async (a) => (a.status === 'in_progress' ? !(await consentTexts.stillAgreed(a.consentVersion)) : resultHeld(a));
+  const mustReconsent = (a) => needsReconsent(consentTexts, a, () => resultHeld(a));
   /** Status atasan untuk jabatan X: boleh menugaskan tim atau alasan tidak (A2, K6). */
   async function leaderGate(req, jobRoleId) {
     const done = await iv.latestCompletedLeader(req.tenantId, req.user.id, jobRoleId);
@@ -288,7 +287,11 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     if (!a || a.assigneeId !== req.user.id) throw notFound('Penugasan tidak ditemukan');
     return a;
   }
-  const requireActive = (a) => { if (a.status !== 'in_progress') throw invalidState('Wawancara ini tidak sedang berjalan'); };
+  /** Wawancaranya sedang berjalan, dan karyawan menyetujui teks yang berlaku sekarang (RV-1.4). */
+  const requireActive = async (a) => {
+    if (a.status !== 'in_progress') throw invalidState('Wawancara ini tidak sedang berjalan');
+    await consentTexts.requireAgreed(a.consentVersion);
+  };
   const snapshotOf = (req, a) => iv.competenciesByIds(req.tenantId, a.contextCompetencyIds || []);
 
   async function askNext(req, a, turns) {
@@ -322,11 +325,10 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     ]);
     const role = await stores.dna.getJobRole(req.tenantId, a.jobRoleId);
     if (turns.length) await audit.readIndividual(req, 'dna.interview_transcript', { employeeIds: [a.assigneeId], objectType: 'dna_assignment', objectIds: [a.id] });
-    const again = await needsReconsent(a);
     res.json({
       data: {
         assignment: { ...publicAssignment(a), jobRoleName: role ? role.name : null, restartsLeft: Math.max(0, MAX_RESTARTS - a.restartCount) },
-        ...(await consentFields(consentTexts, { kind: CONSENT_KIND[a.tier], step: stepOf(a), reconsent: again })),
+        ...(await sessionConsent(consentTexts, { kind: CONSENT_KIND[a.tier], step: stepOf(a), reconsent: await mustReconsent(a) })),
         turns: turns.map(publicTurn),
         answerCount: answerCountOf(turns),
         questionCount: QUESTION_COUNT,
@@ -339,7 +341,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
 
   r.post('/assignments/:id/consent', wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    if (await needsReconsent(a)) {
+    if (await mustReconsent(a)) {
       await reconsent(req, {
         consentTexts, audit, store: iv, kind: CONSENT_KIND[a.tier], session: a, sent: (req.body || {}).consentVersion,
         resource: 'dna.interview_consent', meta: { assignmentId: a.id },
@@ -361,8 +363,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
 
   r.post('/assignments/:id/turns', wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    requireActive(a);
-    await consentTexts.requireAgreed(a.consentVersion);
+    await requireActive(a);
     if (a.summaryAt) throw new HttpError(409, 'SUMMARY_EXISTS', 'Ringkasan sudah dibuat. Periksa ringkasan, atau ulangi wawancara.');
     const body = req.body || {};
     const turns = await iv.listTurns(req.tenantId, a.id);
@@ -383,8 +384,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
 
   r.post('/assignments/:id/summary', wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    requireActive(a);
-    await consentTexts.requireAgreed(a.consentVersion);
+    await requireActive(a);
     if (a.summaryAt) return res.json({ data: await summaryView(req, a, await iv.getSummary(req.tenantId, a.id), a.summaryAt) });
     const turns = await iv.listTurns(req.tenantId, a.id);
     if (answerCountOf(turns) < QUESTION_COUNT) throw invalidState('Jawab keempat pertanyaan dulu');
@@ -420,8 +420,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
 
   r.post('/assignments/:id/restart', wrap(async (req, res) => {
     const a = await ownAssignment(req);
-    requireActive(a);
-    await consentTexts.requireAgreed(a.consentVersion);
+    await requireActive(a);
     if (a.restartCount >= MAX_RESTARTS) throw new HttpError(409, 'RESTART_LIMIT', 'Wawancara hanya bisa diulang satu kali');
     const row = await iv.restart(req.tenantId, a.id, { maxRestarts: MAX_RESTARTS });
     if (!row) throw new HttpError(409, 'RESTART_LIMIT', 'Wawancara hanya bisa diulang satu kali');

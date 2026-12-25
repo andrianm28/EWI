@@ -10,10 +10,18 @@ const RECHECK_SECONDS = 3600;
 const resultHeldError = () => new HttpError(409, LOCATION_CHANGED, 'Hasil wawancara ini menunggu persetujuan karyawannya, karena lokasi AI server sudah berganti. Minta karyawan membuka wawancaranya dan menyetujui teks yang baru. Analisisnya lalu berjalan sendiri.');
 
 /**
+ * Karyawan harus menyetujui teks yang berlaku sekarang sebelum jawabannya diproses lagi. Berlaku untuk wawancara yang sedang
+ * berjalan, dan untuk yang sudah selesai bila `held()`: hasilnya tertahan. `session` null = belum ada wawancaranya.
+ */
+async function needsReconsent(consentTexts, session, held = async () => false) {
+  return session?.status === 'in_progress' ? !(await consentTexts.stillAgreed(session.consentVersion)) : held();
+}
+
+/**
  * Langkah sesi dan teks persetujuannya, untuk respons sesi ke karyawan. `reconsent`: jawabannya baru diproses lagi setelah ia
  * menyetujui teks yang berlaku. Wawancara yang sudah selesai tetap di langkah terakhirnya.
  */
-async function consentFields(consentTexts, { kind, step, reconsent }) {
+async function sessionConsent(consentTexts, { kind, step, reconsent }) {
   if (step !== 'consent' && !reconsent) return { step };
   return { step: step === 'done' ? step : 'consent', consentText: await consentTexts.current(kind), ...(reconsent && { reconsent }) };
 }
@@ -36,4 +44,4 @@ async function reconsent(req, { consentTexts, audit, store, kind, session, sent,
   return consentVersion;
 }
 
-module.exports = { consentFields, reconsent, resultHeldError, LOCATION_CHANGED, RECHECK_SECONDS };
+module.exports = { needsReconsent, sessionConsent, reconsent, resultHeldError, LOCATION_CHANGED, RECHECK_SECONDS };

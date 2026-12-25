@@ -32,7 +32,7 @@ export function tolakPersetujuan(berlaku: ConsentText | null, dikirim: unknown, 
 
 /**
  * Persetujuan sebuah wawancara di API tiruan. `teks` = teks yang berlaku saat itu (null = belum terbit); `disetujui` = teks yang
- * sudah disetujui karyawan sebelum test mulai. Aturannya sama dengan `requireAgreed` dan `consentFields` di API.
+ * sudah disetujui karyawan sebelum test mulai. Aturannya sama dengan `requireAgreed` dan `sessionConsent` di API.
  */
 export function persetujuanTiruan(teks: () => ConsentText | null, disetujui: ConsentText | null = null) {
   const perluLagi = () => !disetujui || teks()?.textHash !== disetujui.textHash
