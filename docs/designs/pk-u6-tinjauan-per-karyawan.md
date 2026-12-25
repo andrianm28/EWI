@@ -8,7 +8,7 @@ Penanda: `[⚠️ BELUM TERVERIFIKASI]` asumsi yang belum dikonfirmasi; `[⏳ DI
 
 Di UAT 11 Des (2:15:42–2:17:04) HR membuka "Langsung ke tinjauan HR" dari Gap OKR. Layar `review` (`TinjauanView.vue`) menampilkan temuan **semua karyawan** gap itu dalam satu daftar, lalu satu kartu "Solusi pelatihan" dan satu kartu "Tindakan perbaikan" untuk semuanya:
 
-- Tester tidak tahu temuan mana milik Aji dan mana milik Robby ("Dipecah nih Aji butuhnya apa, si Mas Robby butuhnya apa").
+- Tester tidak tahu temuan mana milik Dimas dan mana milik Sari ("Dipecah nih Dimas butuhnya apa, si Sari butuhnya apa"; nama contoh).
 - Satu klik "Tugaskan di EliteMentor" / "Buat tindakan di Improvement Needs" menjalankan solusi untuk semua orang sekaligus ("Solusinya juga harusnya solusinya enggak di situ tuh enggak di satu-satu", 2:16:53).
 - Dengan 120 karyawan layar ini tidak bisa dipakai ("Kalau ada 120 karyawan gua bingung").
 
@@ -73,6 +73,8 @@ Ketiga kartu mockup tidak berubah bentuk, hanya isinya disaring ke karyawan terp
 
 **Kotak modul** = course rencana atau rekomendasi milik orang terpilih bila ada, selain itu course/rekomendasi pertama di gap (perilaku sekarang). Alasannya: server hanya menghitung rekomendasi untuk temuan berkompetensi, dan temuan Gap OKR sering tanpa kompetensi; fallback UAT E-02 (`runTraining` memasang modul yang tampil ke rencana tanpa course) harus tetap jalan supaya penugasan tidak ditolak `NEEDS_MODULE`.
 
+> Diubah 25 Des (`perbaikan-review-25des-pr89.md` bagian 3 dan 4): course dihitung per temuan. Course karyawan lain hanya dipakai untuk temuan dengan kompetensi yang sama atau tanpa kompetensi, saat `tna.catalog_fallback` mati, dan bila gap hanya punya satu course. Proses solusi hanya mengerjakan temuan yang tampil saat klik.
+
 Teks baru dibatasi (riset UI ringkas 13 Des): label "Karyawan", "Semua karyawan", "Pilih karyawan", tombol "Berikutnya", status ≤ 3 kata, penghitung "{s}/{n} selesai". Tidak ada kotak penjelas baru.
 
 ### 4.4 Aksesibilitas (modern-web-guidance `accessibility`)
@@ -84,7 +86,7 @@ Teks baru dibatasi (riset UI ringkas 13 Des): label "Karyawan", "Semua karyawan"
 Di tabel "Karyawan" detail gap (`TnaGapView.vue`), bila tautan tinjauan sudah terbuka (`routeOpen('review', …)`, sama dengan "Langsung ke tinjauan HR") dan flag `tna.review_per_employee` menyala, baris dengan wawancara berstatus "Selesai" mendapat tautan teks **"Tinjau"** (`aria-label` "Tinjau {nama}") ke `review` dengan query gap + `tab` + `userId`. `[⏳ DITERIMA]` tabel hanya membawa sesi terbaru: orang yang ditugaskan wawancara baru setelah wawancara selesai tidak mendapat tautan (tetap bisa dipilih di layar tinjauan), dan wawancara selesai yang temuannya masih dianalisis membuka "Belum ada temuan AI untuk karyawan ini."
 
 ### 4.6 Skala 120 karyawan
-Per karyawan + "Berikutnya" + "{s}/{n} selesai" adalah alur yang diminta UAT ("Dipecah nih Aji butuhnya apa, si Mas Robby butuhnya apa. Solusinya juga harusnya solusinya enggak di situ tuh enggak di satu-satu", transkrip 2:16:53). Jalur massal tetap lewat opsi "Semua karyawan". Kolom status tinjauan di tabel detail gap ditolak untuk paket ini (butuh API detail gap membaca status tinjauan, lintas modul).
+Per karyawan + "Berikutnya" + "{s}/{n} selesai" adalah alur yang diminta UAT ("Dipecah nih Dimas butuhnya apa, si Sari butuhnya apa. Solusinya juga harusnya solusinya enggak di situ tuh enggak di satu-satu", transkrip 2:16:53, nama contoh). Jalur massal tetap lewat opsi "Semua karyawan". Kolom status tinjauan di tabel detail gap ditolak untuk paket ini (butuh API detail gap membaca status tinjauan, lintas modul).
 
 ## 5. Mengapa tanpa API baru
 
@@ -95,7 +97,7 @@ Biaya yang diketahui: `/review/solutions` mencocokkan katalog satu per satu untu
 Privasi: nama karyawan sudah ada di respons yang sama (`userName`) dan layar hanya untuk HR. Tidak ada `detail`/transkrip yang ditampilkan (PO-6 A: transkrip hanya untuk karyawan). Keputusan user 24 Nov (meta baris temuan hanya "· AI n%") tetap: nama tampil di pemilih, bukan di baris temuan. `userId` (UUID) masuk URL layar HR, sama seperti nama gap OKR yang sudah ada di query.
 
 ## 6. Alur uji ulang/pilot
-HR: Training Needs → Gap OKR → detail gap → "Langsung ke tinjauan HR" (atau "Tinjau" pada baris Aji) → pilih "Aji … · 2 belum ditinjau" → klasifikasi → "Tugaskan…"/"Buat tindakan…" hanya untuk Aji → "Berikutnya" → Robby.
+HR: Training Needs → Gap OKR → detail gap → "Langsung ke tinjauan HR" (atau "Tinjau" pada baris Dimas) → pilih "Dimas … · 2 belum ditinjau" → klasifikasi → "Tugaskan…"/"Buat tindakan…" hanya untuk Dimas → "Berikutnya" → Sari.
 
 ## 7. Test (ditulis lebih dulu, `mattpocock-skills:tdd`)
 
@@ -133,7 +135,7 @@ Tahap 2 (test merah, lalu layar)
 Titik cek: gate penuh (`npm run lint`, `npm test`, `npm run build`, `npm run e2e`).
 
 ## 9. Deploy
-Tidak ada migrasi. Staging (bdacc99) tidak disentuh sebelum uji ulang 15 Des. Pilot internal (tim Robby dan Aji) berjalan di tenant staging `elitery`; analisa UAT §7.9 menyatakan PK-U6 tidak memblokir pilot internal. Menyalakan `tna.review_per_employee` di tenant itu **mengubah layar di tengah pilot**, jadi waktunya keputusan user, lewat thread infra dengan persetujuan tertulis, lalu regresi penuh + validasi panduan UAT (aturan 11 Des). Panduan UAT langkah tinjauan (5-1..5-4) perlu menyebut pemilih "Karyawan". Untuk tenant ≥ 50 karyawan lihat syarat ukur di bagian 5.
+Tidak ada migrasi. Staging (bdacc99) tidak disentuh sebelum uji ulang 15 Des. Pilot internal (dua tim Service Delivery) berjalan di tenant staging `elitery`; analisa UAT §7.9 menyatakan PK-U6 tidak memblokir pilot internal. Menyalakan `tna.review_per_employee` di tenant itu **mengubah layar di tengah pilot**, jadi waktunya keputusan user, lewat thread infra dengan persetujuan tertulis, lalu regresi penuh + validasi panduan UAT (aturan 11 Des). Panduan UAT langkah tinjauan (5-1..5-4) perlu menyebut pemilih "Karyawan". Untuk tenant ≥ 50 karyawan lihat syarat ukur di bagian 5.
 
 ## 10. Triase review egm
 

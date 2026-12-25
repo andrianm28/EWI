@@ -38,7 +38,7 @@ To leave the caller something to work with, the synthesizer read the target and 
 ### 🟡 "Tinjau {nama}" can open a different person without saying so - Severity: Major
 * **Reviewer Lens:** `[zoom-out]` (synthesizer read)
 * **Affected Scope:** §4 line 62; §7 test 7 line 82
-* **Discrepancy Description**: An employee row with no findings still gets a "Tinjau" link labelled "Tinjau {nama}". The review screen then quietly selects a different employee (the first one not finished), and this is marked `[⏳ DITERIMA]`. For HR, clicking "Tinjau Budi" and seeing Aji is a trust and comprehension problem. It is worse at scale, where HR cannot easily tell that the switch happened.
+* **Discrepancy Description**: An employee row with no findings still gets a "Tinjau" link labelled "Tinjau {nama}". The review screen then quietly selects a different employee (the first one not finished), and this is marked `[⏳ DITERIMA]`. For HR, clicking "Tinjau Budi" and seeing Dimas is a trust and comprehension problem. It is worse at scale, where HR cannot easily tell that the switch happened.
 * **Rationale & Recommendation**: Hide the link on rows that have no findings or solutions (if the gap screen has that data). Otherwise, when the requested `userId` is not in the list, show a short line on the review screen such as "{nama} belum punya temuan". Re-examine whether this should really be an accepted gap.
 
 ### 🟡 The spec does not record its sequencing against the 13 Dec pilot decision - Severity: Major

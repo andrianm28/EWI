@@ -9,7 +9,7 @@ Penanda: `[⚠️ BELUM TERVERIFIKASI]` = asumsi yang belum dibuktikan; `[⏳ DI
 
 ## 0. Konteks
 
-- **UAT 11 Des 2026**: uji penerimaan ELGOS oleh HR dan atasan Elitery (penguji Abdan, Aji, Robby; Pak Eji = product
+- **UAT 11 Des 2026**: uji penerimaan ELGOS oleh HR dan atasan Elitery (penguji Bayu, Dimas, Sari, nama contoh; permintaan dari product
   owner). Rekaman, MoM, dan analisa di folder proyek `elgos-eksekusi/uat-11des/` (tidak di repo). Kode U-xx = temuan di
   `analisa-uat-11des.md`; stempel waktu (mis. 1:17:17) = posisi di rekaman.
 - **Rencana perbaikan** (GDoc "Rencana Perbaikan Temuan UAT ELGOS 11 Des 2026", salinan `rencana-perbaikan-uat-11des.html`):
@@ -34,7 +34,7 @@ Di UAT, fungsi 1 (impor DACUM) memakan hampir satu jam:
 - U-10: dua unggahan bersamaan belum dicek.
 - U-20: modul (mis. ST-B1) tidak tertelusur ke kompetensinya.
 
-Permintaan Pak Eji (1:17:17, 2:35:40): **satu unggahan hasil DACUM langsung mengisi kamus kompetensi, jenjang, learning
+Permintaan product owner (1:17:17, 2:35:40): **satu unggahan hasil DACUM langsung mengisi kamus kompetensi, jenjang, learning
 program, dan learning module**; format DACUM tiap perusahaan berbeda, jadi butuh pengubah format agentik (2:45:59).
 
 ## 2. Tujuan dan di luar cakupan
@@ -46,7 +46,7 @@ program, dan learning module**; format DACUM tiap perusahaan berbeda, jadi butuh
    boleh mengunduh workbook hasilnya untuk dikoreksi, lalu menyimpan. Dua jalur: pengenal form ETA (deterministik) dan
    agen AI Bedrock (format lain).
 
-"Learning program" dalam permintaan Pak Eji = **Program Wajib per jenjang** (lembar Jenjang) + **Level Program per
+"Learning program" dalam permintaan product owner = **Program Wajib per jenjang** (lembar Jenjang) + **Level Program per
 kompetensi/modul** (lembar Kamus/Modul). Keduanya sudah ada di model data (RG-1, B4).
 
 Di luar cakupan: lembar course katalog (tetap lewat impor Katalog course yang lulus di UAT 1b; review egm: mengganti
