@@ -1,13 +1,14 @@
-# RV-1.4 PR 1 · Review spek egm dan keputusan tiap temuan (25 Des 2026)
+# RV-1.4 PR 1 · Review egm dan keputusan tiap temuan (25 Des 2026)
 
-Target: `docs/designs/rv-1-4-persetujuan.md`. Reviewer hanya diberi path spek, daftar bacaan kode, `CLAUDE.md`, dan isi paket RV-1.4. Laporan mereka dipadatkan menjadi satu baris per temuan. Tidak ada temuan ESCALATE.
+Target putaran 1 dan 2: `docs/designs/rv-1-4-persetujuan.md`. Target review perubahan: diff PR ini terhadap `claude/project-thread-e9ajwy`. Reviewer spek hanya diberi path spek, daftar bacaan kode, `CLAUDE.md`, dan isi paket RV-1.4. Laporan mereka dipadatkan menjadi satu baris per temuan. Tidak ada temuan ESCALATE.
 
-Kategori menurut `egm-resolve`: **PROPOSE FIX** (diperbaiki di spek), **CONTEST** (tidak tepat, dengan rujukan), **DECLINE** (dicatat, tidak diperbaiki).
+Kategori menurut `egm-resolve`: **PROPOSE FIX** (diperbaiki; di spek untuk putaran 1 dan 2, di kode, test, atau dokumen untuk review perubahan), **CONTEST** (tidak tepat, dengan rujukan), **DECLINE** (dicatat, tidak diperbaiki).
 
 | Putaran | Lensa | Temuan | Berat |
 | --- | --- | --- | --- |
 | 1 | pemahaman, zoom out, desain, kesiapan implementasi, kecocokan dengan kode | 67 | 1 |
 | 2 (jatah ulangan) | pemahaman, desain, kesiapan implementasi | 38 | 1 |
+| Review perubahan | standar repo, kesesuaian dengan spek, kecocokan dengan kode, kesiapan implementasi | 34 | 1 |
 
 ## Putaran 1
 
@@ -96,3 +97,26 @@ Semua PROPOSE FIX. Kesiapan: tabel pesan galat, aturan teks sebagai kode, nilai 
 ### `egm:egm-implementation-readiness` (12)
 
 Semua PROPOSE FIX: keadaan sebelum test pertama, bentuk jawaban `publish`, teks dan cara mencocokkan peringatan, test saluran suara, 409 untuk keterangan legal yang berbeda dan nomor terlewati, jenis dan pembersihan baris yang ditulis langsung, pola `parseCode`, urutan pesan `details`, log yang digagalkan lewat injeksi, `limit=200` di `platform.test.js`, cabang `down` saat ada riwayat, dan letak token serta penulis folder ini. Test untuk `current()` tidak dibuat karena fungsi itu baru ada di PR 2.
+
+## Review perubahan
+
+Dijalankan setelah kode, test, dan dokumen selesai (commit `7381e66`). Dua lensa pertama dari `mattpocock-skills:code-review` (standar repo 11 temuan, kesesuaian dengan spek 6 temuan), dua lainnya agent egm (`egm:egm-codebase-details` 7 temuan, `egm:egm-implementation-readiness` 10 temuan). Tidak ada temuan pada tingkat Blocker, satu pada tingkat Major, dan tidak ada pekerjaan di luar spek. Temuan yang sama dari beberapa lensa digabung di tabel ini.
+
+| Temuan | Keputusan |
+| --- | --- |
+| Berat (Major). Urutan langkah di prosedur tidak bisa dijalankan sekali tempel: token diminta di tengah blok, dan langkah sesudahnya bergantung padanya | PROPOSE FIX: `docs/ewi/teks-persetujuan.md` ditulis ulang, tiap blok satu langkah, dan semua perintahnya dijalankan persis di stack lokal |
+| Prosedur: hash dihitung atas berkas yang belum tentu JSON sah; pemeriksaan sebaiknya di semua server dulu; arti `null` saat suara mati; arti tiap penolakan; pemulihan dari backup; langkah pemilik infra sebelum teks final | PROPOSE FIX di prosedur dan spek 3.10 |
+| Syarat `if (consentTexts)` di rute platform tidak pernah salah | PROPOSE FIX: dihapus, spek 3.6 disamakan |
+| Pemeriksaan "harus objek" ditulis berulang di `document.js` | PROPOSE FIX: satu fungsi yang juga mengembalikan hasilnya |
+| Batas 8 kalimat lokasi ditulis di dua tempat | PROPOSE FIX: satu konstanta, dipakai juga oleh pola kode teks |
+| Keadaan yang belum diuji: hanya rujukan legal yang berubah, membaca versi lama dan kalimat kedua, katalog kosong, cakupan yang cocok bukan di urutan pertama | PROPOSE FIX: empat test, masing-masing dibuktikan dengan merusak kodenya |
+| Test bergantung pada isi basis data atau baris log suite lain | PROPOSE FIX: `warnings` pada test pertama tidak lagi dianggap kosong, dan baris log contoh diganti |
+| Hak role aplikasi diberikan dan dicabut enam kali di `db-app-role.test.js` | PROPOSE FIX: satu kali untuk semua kasus |
+| ADR 0006 belum menyebut pengecualian flag (CLAUDE.md aturan 3) | PROPOSE FIX: ditambahkan sebagai aturan ketiga yang tidak dipakai |
+| `database-role-dan-migrasi.md` belum menyebut daftar tabel di skrip deploy | PROPOSE FIX |
+| Spek tidak sama dengan kode atau test: klaim `textHash`, perakitan rute, langkah prosedur, isi test, satu istilah, dan nasib versi lama setelah pemulihan | PROPOSE FIX di 3.2, 3.6, 3.10, 6.1 sampai 6.3, dan bagian 9 |
+| Pengaman turun belum ada untuk tabel baru | DECLINE: spek 3.5. PR 1 hanya bisa menyimpan teks latihan; PR 2 menambahkannya |
+| Cara membaca `dryRun` berbeda dari rute `/tenants` | DECLINE: rute itu sudah ada dan di luar paket. Di sini nilai yang salah ketik ditolak, supaya tidak dianggap memasang |
+| Nama `AUDIT_TABLES` sekarang mencakup tabel yang bukan log audit | DECLINE: kode bersama; arti daftarnya ditulis di komentarnya |
+| Label baris log di web memakai percabangan per jenis | DECLINE: pola yang sudah ada di `PlatformView.vue` |
+| Pernyataan INSERT dan hash contoh ditulis ulang di beberapa berkas test | DECLINE: tiap suite berdiri sendiri |

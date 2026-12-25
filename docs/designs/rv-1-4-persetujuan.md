@@ -1,6 +1,6 @@
 # RV-1.4 · Persetujuan dari satu sumber dan sesuai kenyataan · PR 1: katalog teks persetujuan (data dan API)
 
-Status: spek final dan sudah dibangun. Spek ini melewati dua putaran review egm (triase di bagian 10); perbedaan kecil antara rancangan dan kode sudah disamakan di sini dan dicatat di `docs/designs/egm/rv-1-4/`. Sumber: rencana perbaikan temuan review independen 24 Des 2026, paket RV-1.4 (dokumen internal, tidak disalin ke repo).
+Status: spek final dan sudah dibangun. Spek ini melewati dua putaran review egm, dan kodenya satu review perubahan (triase di bagian 10). Perbedaan kecil antara rancangan dan kode sudah disamakan di sini dan dicatat di `docs/designs/egm/rv-1-4/`. Sumber: rencana perbaikan temuan review independen 24 Des 2026, paket RV-1.4 (dokumen internal, tidak disalin ke repo).
 
 Base: branch `claude/project-thread-e9ajwy` (PR #89, belum digabung). PR ini dibuka sebagai draf dengan base itu dan dipindah ke branch integrasi `claude/project-thread-scbrmb` setelah PR #90 dan #89 digabung.
 
@@ -121,7 +121,7 @@ Aturan untuk setiap teks (`text` blok dan kalimat lokasi, butir `items`, dan `st
 | Nama | Isi yang di-hash | Dipakai untuk |
 | --- | --- | --- |
 | `hash` (hash dokumen) | `{ kind, text }`: semua blok, semua kalimat lokasi, dan pernyataannya. Paling besar 32768 byte | Disimpan di basis data, dicantumkan di dokumen legal, dan dicocokkan saat memasang |
-| `textHash` (hash teks) | `{ kind, blocks, statement }` untuk satu kode, dengan kalimat lokasinya sudah terisi | Penanda teks yang dibaca karyawan. Dua kode berbeda punya `textHash` berbeda, walau dari versi yang sama |
+| `textHash` (hash teks) | `{ kind, blocks, statement }` untuk satu kode, dengan kalimat lokasinya sudah terisi | Penanda teks yang dibaca karyawan. Dua kode punya `textHash` yang sama hanya bila jenis dan teksnya sama persis, misalnya draf yang disahkan tanpa perubahan |
 
 Siapa pun bisa menghitung `hash` sendiri dari berkas:
 
@@ -338,7 +338,7 @@ const consentTexts = stores.consentTexts && platformLog
   ? createConsentTextCatalog({ store: stores.consentTexts, platformLog, serverScopes: serverScopesOf(config), server: config.appBaseUrl }) : null;
 ```
 
-Katalog diteruskan ke `platformRouter({ …, consentTexts })`. Di sana kedua rute dipasang dalam `if (consentTexts)`, sebelum penangkap 404 di akhir router. Di router `/api`, `if (consentTexts) api.use('/consent-texts', consentTextRoutes({ consentTexts }))`, pola yang sama dengan `if (stores.userRoles)`. Test unit tanpa basis data tidak punya `stores.consentTexts`, jadi rutenya tidak ada di sana.
+Katalog diteruskan ke `platformRouter({ …, consentTexts })`. Di sana kedua rute dipasang sebelum penangkap 404 di akhir router, tanpa syarat: router itu hanya dirakit bila `stores.platform` ada, dan `createStores` selalu membuat `platform`, `platformLog`, dan `consentTexts` bersama. Di router `/api`, `if (consentTexts) api.use('/consent-texts', consentTextRoutes({ consentTexts }))`, pola yang sama dengan `if (stores.userRoles)`. Test unit tanpa basis data tidak punya `stores.consentTexts`, jadi rutenya tidak ada di sana.
 
 ### 3.7 API
 
@@ -403,9 +403,9 @@ Ditulis lengkap dengan perintah `curl` di `docs/ewi/teks-persetujuan.md`. Sebelu
 1. **Prasyarat.** Login di web sebagai Admin Platform. Flag `platform.console` menyala di organisasi akun itu (konsol "Admin Platform" bisa dibuka). Token sesi diambil dari `sessionStorage` kunci `ewi.token` di tab itu.
 2. **Tulis dokumen.** Nomor urutnya satu lebih besar dari versi terbaru di semua lingkungan tujuan (`GET /api/platform/consent-texts`). Muat kalimat lokasi untuk `serverScopes` setiap lingkungan tujuan, dan untuk pengaturan AI lain yang mungkin dipakai.
 3. **Untuk teks final:** hitung hash dokumen dengan perintah `jq` di 3.2 dan kirim bersama berkasnya ke legal, supaya hash itu tercantum di dokumen persetujuan legal. Cocokkan juga cakupan server dengan kenyataan (bagian 5, butir kedua).
-4. **Periksa** dengan `?dryRun=1`. Baca `server`, `aiLocation` di samping `serverScope`, `warnings`, dan `replaces`. Cocokkan `hash` dengan yang tercantum di dokumen legal.
-5. **Pasang** berkas yang sama dengan `?confirm=` dari hasil periksa, lalu pastikan `created: true`. Ulangi langkah 4 dan 5 di tiap lingkungan; `version`, `legalStatus`, dan `hash`-nya harus sama di semuanya.
-6. **Arsipkan** berkas JSON dan hash-nya bersama dokumen legal, di luar basis data. Setelah basis data dipulihkan dari backup, periksa ulang tiap berkas arsip mulai dari nomor terkecil: `publishedAt` terisi berarti versinya masih ada; bila tidak, pasang lagi.
+4. **Periksa di semua lingkungan tujuan** dengan `?dryRun=1`, sebelum memasang di mana pun. Dengan begitu dokumen yang ditolak satu lingkungan masih bisa diperbaiki tanpa menghabiskan nomor di lingkungan lain. Baca `server`, `aiLocation` di samping `serverScope`, `warnings`, dan `replaces`. Cocokkan `hash` dengan yang tercantum di dokumen legal. Bila suara mati, `serverScope` dan `aiLocation` `null`, jadi `texts[].scopes` dibandingkan sendiri dengan `VOICE_LOCATION` yang akan dipakai.
+5. **Pasang** berkas yang sama di tiap lingkungan dengan `?confirm=` dari hasil periksa lingkungan itu, lalu pastikan `created: true`. `version`, `legalStatus`, dan `hash`-nya harus sama di semuanya.
+6. **Arsipkan** berkas JSON dan hash-nya bersama dokumen legal, di luar basis data. Setelah basis data dipulihkan dari backup, periksa berkas arsip satu per satu mulai dari nomor terkecil, tanpa mengubahnya: `publishedAt` terisi berarti versinya masih ada; `null` berarti pasang lagi; ditolak 409 berarti versi itu tidak akan berlaku lagi di server ini, jadi dilewati dan buktinya tetap arsipnya.
 7. **Draf menjadi final.** Pasang teks yang sama dengan nomor berikutnya, `legalStatus: final`, dan `legalReference`. Hash-nya tidak berubah.
 8. **Teks salah.** Pasang versi baru. Bila perbaikannya belum siap, pasang ulang isi versi sebelumnya dengan nomor baru; hash-nya sama dengan yang dulu disetujui legal.
 9. **Sebelum mengganti pengaturan AI atau menyalakan suara:** pasang dulu versi yang memuat cakupan barunya, lalu ganti pengaturannya. Sesudahnya `status` tiap jenis di `GET /api/platform/consent-texts` harus `active`.
@@ -449,7 +449,7 @@ DATABASE_URL=postgres://… DB_SCHEMA=ewi NODE_ENV=test npx jest tests/integrati
 
 Fixture di `apps/api/tests/fixtures/consent-texts/`: `uji-v1.json` (dokumen contoh 3.2) dan `uji-suara-v1.json` (dua kalimat lokasi: `asia-south1` "di Google Cloud wilayah Mumbai, India", dan `asia-south1,us-central1` dengan tambahan cadangan di Amerika Serikat). Hash yang diharapkan dihitung dengan perintah `jq` di 3.2, bukan dengan kode yang diuji, lalu ditulis tetap di test.
 
-- Fixture sah dan hash-nya sama dengan nilai tetap. Hash tidak berubah bila kunci diacak, spasi JSON diubah, `sequence` diganti, atau draf dijadikan final; berubah bila satu karakter `text` atau `kind` berubah.
+- Fixture sah dan hash-nya sama dengan nilai tetap. Hash tidak berubah bila kunci diacak, `sequence` diganti, atau draf dijadikan final; berubah bila satu karakter `text` atau urutan bloknya berubah. Spasi di berkas JSON tidak diuji, karena yang masuk ke `prepare` sudah berupa objek; bahwa `kind` ikut di-hash dibuktikan nilai tetap dari `jq`.
 - Setiap baris tabel `details` di 3.6 punya satu kasus dengan pesan persis. Ditambah nilai batas: 60 dan 61 blok, 20 dan 21 butir, 8 dan 9 kalimat lokasi, 8 dan 9 `scopes`, teks 2000 dan 2001 karakter, `statement` 500 dan 501, `legalReference` 200 dan 201, `sequence` 0, 1, 999999, 1000000, dan 1,5.
 - Beberapa masalah sekaligus dikembalikan sekaligus.
 - Karakter tak terlihat: U+00A0, U+200B, U+202E, tab, baris baru, dan surrogate lepas ditolak; huruf beraksen, tanda pisah, dan emoji diterima.
@@ -463,12 +463,12 @@ Persiapan mengikuti `platform.test.js`: aplikasi dirakit dengan `createStores` d
 
 Semua versi di test ini berjenis `uji` atau `uji-suara`, dengan nomor dimulai dari versi terbaru ditambah satu. Suite lain berjalan paralel di basis data yang sama dan tidak memakai kedua jenis ini. Organisasi ujinya memakai stempel acak, bukan `Date.now()`: pembersihan `platform.test.js` menghapus semua organisasi yang slug-nya berakhir stempel waktunya, dan dua suite bisa mulai di milidetik yang sama.
 
-1. **Bukti temuan:** Admin Platform memeriksa dokumen (200, ada `confirm`, tidak ada yang ditulis), memasangnya (201), lalu karyawan organisasi lain membacanya lewat `GET /api/consent-texts/:code` dengan isi dan `textHash` yang sama, tanpa perubahan kode.
-2. **Kalimat lokasi mengikuti pengaturan server (P0-2 di tingkat katalog):** versi `uji` yang sama memberi `currentCode` `.1` di server Singapura dan `.2` di server profil global. Versi `uji-suara` yang sama memberi `.1` untuk `VOICE_LOCATION=asia-south1`, `.2` untuk `asia-south1,us-central1`, dan `channel_off` untuk `VOICE_PROVIDER=none`.
+1. **Bukti temuan:** Admin Platform memeriksa dokumen (200, ada `confirm`, tidak ada yang ditulis), memasangnya (201), lalu karyawan organisasi lain membacanya lewat `GET /api/consent-texts/:code` dengan isi dan `textHash` yang sama, tanpa perubahan kode. Setelah versi berikutnya terbit, versi sebelumnya dan kalimat lokasi kedua tetap terbaca lewat kodenya masing-masing.
+2. **Kalimat lokasi mengikuti pengaturan server (P0-2 di tingkat katalog):** versi `uji` yang sama memberi `currentCode` `.1` di server Singapura dan `.2` di server profil global. Versi `uji-suara` yang sama memberi `.1` untuk `VOICE_LOCATION=asia-south1`, `.2` untuk `asia-south1,us-central1`, dan `channel_off` untuk `VOICE_PROVIDER=none`. Cakupan server juga dikenali bila bukan yang pertama di `scopes`, dan katalog yang masih kosong memberi `no_version` untuk tiap jenis.
 3. Versi terbaru tanpa kalimat untuk server ini: periksa dan pasang ditolak 409 `CONSENT_TEXT_SCOPE_MISSING`; bila dipasang lewat server lain yang cakupannya cocok, `status` di server ini `no_matching_location` walau versi lama punya kalimat yang cocok. Bila salurannya mati, dokumen tetap bisa dipasang.
 4. Baris log audit platform tertulis dengan `resource = 'consent.text'`, `action = 'create'`, pelaku akun itu, dan `meta` sesuai 3.6.
-5. Pasang ulang dokumen yang sama → 200 `created: false`, tidak ada baris log kedua. Nomor sama dengan isi beda, nomor dan isi sama dengan `legalStatus` beda, dan nomor yang terlewati (pasang N+2, lalu N+1) → 409 `CONSENT_TEXT_NOT_NEWER` beserta pesannya, juga saat memeriksa; isi lama tetap.
-6. Pasang tanpa `confirm`, dengan `confirm` dokumen lain, dengan `sequence` atau `legalStatus` yang diubah setelah diperiksa, dengan `confirm` dari server lain, dan setelah versi lain terbit di antaranya → 409 `CONSENT_TEXT_NOT_CHECKED`, tidak ada yang ditulis. `dryRun=yes` → 400.
+5. Pasang ulang dokumen yang sama → 200 `created: false`, tidak ada baris log kedua. Nomor sama dengan isi beda, nomor dan isi sama dengan `legalStatus` atau `legalReference` beda, dan nomor yang terlewati (pasang N+2, lalu N+1) → 409 `CONSENT_TEXT_NOT_NEWER` beserta pesannya, juga saat memeriksa; isi lama tetap.
+6. Pasang tanpa `confirm`, dengan `confirm` dokumen lain, dengan `sequence`, `legalStatus`, atau `legalReference` yang diubah setelah diperiksa, dengan `confirm` dari server lain, dan setelah versi lain terbit di antaranya → 409 `CONSENT_TEXT_NOT_CHECKED`, tidak ada yang ditulis. `dryRun=yes` → 400.
 7. Dokumen tidak sah → 400 dengan `details`.
 8. Draf menggantikan final dan nomor melompat → `warnings` menyebutnya, pemasangan tetap berhasil, dan peringatannya ada di `meta`.
 9. Di berkas sendiri, `consent-texts-table.test.js`: `UPDATE`, `DELETE`, dan `TRUNCATE` langsung ke tabel ditolak trigger. `INSERT` langsung dengan hash salah, `kind` berbeda dari dokumen, dokumen `{}` dengan hash yang benar, dan `final` tanpa rujukan ditolak batasan.
@@ -483,7 +483,7 @@ Pembersihan di `afterAll` dalam mode pemeliharaan, seperti `platform-log.test.js
 
 - `apps/api/tests/unit/db-roles.test.js`: SQL hak role aplikasi memuat `consent_texts` di daftar hanya-tambah.
 - `apps/api/tests/integration/db-app-role.test.js`: role aplikasi bisa INSERT dan SELECT `consent_texts`; UPDATE, DELETE, dan TRUNCATE ditolak oleh hak. Bila hak itu diberikan ke role aplikasi, trigger tetap menolak, juga dalam mode pemeliharaan. Barisnya berjenis unik per proses dan dihapus di `afterAll`.
-- `apps/api/tests/integration/platform.test.js`: asersi "baris teratas log milik saya" diganti dengan mencari baris milik akun uji di `/log?limit=200`, karena suite lain juga menulis log platform secara paralel.
+- `apps/api/tests/integration/platform.test.js`: asersi "baris teratas log milik saya" diganti dengan mencari baris milik akun uji di `/log?limit=200`, karena suite lain juga menulis log audit platform secara paralel.
 - `apps/web/e2e/super-admin.spec.ts` (test 5): baris log `consent.text` tampil sebagai "Teks persetujuan: uji-v2 diterbitkan".
 
 ### 6.4 Bukti di stack uji
@@ -523,10 +523,10 @@ Tiap fase ditutup dengan lint dan test hijau, kecuali test 6.2 butir 1 yang ditu
 
 **Fase 5, dokumen**
 
-- [x] baru · `docs/adr/0006-katalog-teks-persetujuan.md`: teks persetujuan sebagai data platform yang hanya bisa ditambah, kalimat lokasi dipilih server, dan pengecualian audit tenant (3.3 butir 10)
+- [x] baru · `docs/adr/0006-katalog-teks-persetujuan.md`: teks persetujuan sebagai data platform yang hanya bisa ditambah, kalimat lokasi dipilih server, dan tiga aturan yang tidak dipakai (3.3 butir 10, 3.8)
 - [x] ubah · `CONTEXT.md`: enam istilah pertama di 3.1
 - [x] baru · `docs/ewi/teks-persetujuan.md`: format dokumen dan prosedur 3.10
-- [x] ubah · `docs/ewi/database-role-dan-migrasi.md`: `platform_audit_logs` dan `consent_texts` di daftar tabel yang hanya SELECT dan INSERT bagi role aplikasi; daftar pengaman turun merujuk `GUARDS`
+- [x] ubah · `docs/ewi/database-role-dan-migrasi.md`: `platform_audit_logs` dan `consent_texts` di daftar tabel yang hanya SELECT dan INSERT bagi role aplikasi; daftar tabel di skrip deploy disamakan dengan `AUDIT_TABLES`; daftar pengaman turun merujuk `GUARDS`
 - [x] baru · `docs/designs/rv-1-4-persetujuan.md` (spek ini), `docs/designs/egm/rv-1-4/` (ringkasan review dan keputusan tiap temuan, ditulis pembuat PR)
 
 ## 8. Risiko
@@ -562,6 +562,7 @@ Yang juga perlu ditangani PR 2:
 
 - **Draf awal lewat migrasi data**, supaya wawancara tidak tertutup setelah deploy. Migrasi menyimpan bentuk kanonik dan hash sebagai nilai tetap (test memastikan `prepare()` menghasilkan nilai yang sama), dan menulis log audit platform tanpa pelaku. Kolom "Pelaku" di layar log menampilkan "Akun dihapus" untuk baris seperti itu dan perlu disesuaikan.
 - **Pengaman turun** di `undo-guard.js`: `down` ditolak bila ada versi sungguhan yang dipasang lewat API atau persetujuan yang menunjuk versi di katalog. Untuk itu tabel mendapat kolom `source` yang membedakan versi dari API dan dari migrasi. Jenis latihan tidak dihitung.
+- **Memulihkan versi lama.** Setelah basis data dipulihkan dari backup, versi yang tidak punya kalimat untuk pengaturan server sekarang ditolak saat dipasang lagi, dan hanya tersisa di arsip (3.10 langkah 6). Untuk jenis yang sungguhan, PR 2 memutuskan apakah arsip cukup, atau perlu cara memasangnya kembali sebagai riwayat.
 - **Log galat saat boot** untuk tiap jenis yang `status`-nya `no_version` atau `no_matching_location`.
 - **Pemeriksaan boot suara** di `env.js` membaca konstanta di kode, jadi lokasi suara baru masih butuh ubah kode sampai pemeriksaan itu membaca katalog.
 - **Sesi suara yang sedang berjalan** diperiksa ulang berkala (`modules/voice`). Versi suara baru tidak boleh memutus percakapan yang sedang berlangsung; persetujuan ulang diminta saat sesi dilanjutkan.
@@ -593,5 +594,7 @@ Dua putaran review egm pada 25 Des. Putaran 1: lima lensa (pemahaman, zoom out, 
 | PR 1 hanya memuat jenis latihan; jenis sungguhan, kolom `source`, dan pengaman turun pindah ke PR 2 | 2 | desain, pemahaman |
 | `status` per jenis, prosedur sebelum mengganti pengaturan AI, dan log galat saat boot di PR 2 | 2 | desain, pemahaman |
 | Teks peringatan, pola kode, urutan pesan galat, dan cara test memasang serta membersihkan baris | 2 | kesiapan |
+
+Setelah kodenya selesai, perubahannya direview sekali dengan empat lensa (standar repo, kesesuaian dengan spek, kecocokan dengan kode, kesiapan implementasi). Tidak ada temuan yang mengubah rancangan. Yang berubah: prosedur ditulis ulang, empat test ditambah, dan spek ini disamakan dengan kode.
 
 Keputusan untuk tiap temuan ada di `docs/designs/egm/rv-1-4/goldfish_review_report.md`.

@@ -10,10 +10,11 @@ Admin Platform lewat `/api/platform/consent-texts`. Versi yang sudah terbit tida
 kalimat lokasi AI untuk tiap pengaturan yang mungkin, dan server memakai kalimat yang cakupannya sama persis dengan
 pengaturannya. Tanpa kalimat yang cocok, tidak ada teks yang berlaku dan wawancara jenis itu tertutup.
 
-Katalog ini berlaku untuk semua tenant, jadi dua aturan yang biasa tidak dipakai:
+Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog ini berlaku untuk semua tenant:
 
 - **Tanpa `tenant_id`.** Aturan arsitektur 2 di `CLAUDE.md` mengatur data bisnis tenant. Teks persetujuan adalah data platform, seperti `platform_settings`.
 - **Dicatat di log audit platform saja.** ADR 0002 meminta perubahan lintas tenant juga dicatat di audit tenant sasaran. Pemasangan teks tidak punya tenant sasaran.
+- **Tanpa flag baru.** Aturan arsitektur 3 meminta fitur baru di balik flag yang default mati. Rute memasang memakai flag `platform.console` yang sudah ada. Rute membaca tanpa flag, karena teks persetujuan harus terbaca di semua organisasi yang wawancaranya hidup (spek 3.8). Persetujuan Andrian atas butir ini adalah syarat gabung.
 
 ## Pilihan yang ditimbang
 
