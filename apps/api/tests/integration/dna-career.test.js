@@ -5,6 +5,7 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { makeConfig, sessionSigner } = require('../helpers');
+const consent = require('../../src/core/consent');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
@@ -395,6 +396,12 @@ run('B16 Career & Promotion (Postgres)', () => {
     await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.lim', true)`, { t: tenant.id });
     expect(await ev('ani')).toBeNull(); // flag lim.reinterview mati
     await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'lim.reinterview', true)`, { t: tenant.id });
+    // RV-1.14 (C-8, LEG-3, DK-15): teks persetujuan wawancara ulang melarang pemakaian untuk keputusan promosi, jadi
+    // hasilnya tidak tampil di bukti promosi walau modul dan flag menyala
+    expect(await ev('ani')).toBeNull();
+    expect(await ev('budi')).toBeNull();
+    // Teks persetujuan yang mengizinkan (belum ada; disimulasikan untuk versi 'v1') membuka kembali verdict
+    const izin = jest.spyOn(consent, 'consentPermitsPromotionUse').mockImplementation((s, v) => s === 'lim' && v === 'v1');
 
     const ani = await ev('ani');
     expect(ani).toEqual({ verdict: 'confirmed', completedAt: expect.any(String) });
@@ -430,5 +437,7 @@ run('B16 Career & Promotion (Postgres)', () => {
     expect((await ev('cici')).verdict).toBe('missing');
     // tenant lain tidak membaca wawancara tenant ini
     expect((await get(`/employees/${u.ani}/evidence`, 'luar')).status).toBe(404);
+    expect(izin).toHaveBeenCalledWith('lim', 'v1');
+    izin.mockRestore();
   });
 });
