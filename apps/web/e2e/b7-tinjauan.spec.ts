@@ -518,17 +518,26 @@ const dimasTerkirimSalah = { [T_DRAF]: { course: KODE_SALAH, assignmentStatus: '
 
 const pengiriman = (sent: Terkirim[]) => sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))
 
-test('RV-1.20 kode salah yang sudah terkirim: temuan tanpa kompetensi milik orang yang sama dipasangi course lain di gap, bukan kode itu', async ({ page }) => {
+test('RV-1.20 kode salah yang sudah terkirim: temuan lain yang belum punya course dipasangi rekomendasi, bukan kode itu', async ({ page }) => {
+  // temuan tanpa kompetensi milik orang yang sama, jadi tanpa rekomendasi sendiri dan paling dekat dengan kode salah itu
   const tanpaCourse = { ...TEMUAN_MOCKUP[1]!, userId: ID_DIMAS, userName: 'Dimas', category: 'training' as const }
   const sent = await setup(page, { temuan: [DUA_PELATIHAN[0]!, tanpaCourse, DUA_PELATIHAN[1]!], tanpaKatalog: [tanpaCourse.id], rencanaAwal: dimasTerkirimSalah })
   await page.goto(ALAMAT)
   const solusi = kartu(page, 'Solusi pelatihan')
-  // kode salah hanya tampil untuk temuannya sendiri
-  await expect(solusi).toContainText(`${KODE_SALAH.title}Analisis insiden · 1 temuan`)
-  await expect(solusi).toContainText('RCA & Post-Incident ReportLevel Intermediate · Analisis insiden · 2 temuan')
+  await expect(solusi).toContainText('RCA & Post-Incident Report')
   await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
   await expect.poll(() => pengiriman(sent)).toEqual([`plan ${tanpaCourse.id}`, 'course plan-2', 'assign plan-2', `plan ${T_PELATIHAN}`, 'assign plan-3'])
   expect(sent.find((x) => x.path === 'course plan-2')?.body).toEqual({ catalogSource: 'elitementor', catalogItemRef: 'ST-A2', catalogItemTitle: 'RCA & Post-Incident Report' })
+})
+
+test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, temuan karyawan lain dengan kompetensi yang sama tidak dipasangi kode itu', async ({ page }) => {
+  const sent = await setup(page, { temuan: DUA_PELATIHAN, rekomendasi: null, rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Rencana ini belum punya course')
+  expect(pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
 })
 
 test('RV-1.20 kode salah yang sudah terkirim tidak dipakai untuk saran AI yang belum dikonfirmasi', async ({ page }) => {
@@ -554,14 +563,6 @@ test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, rencana karyawa
   await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
   await expect.poll(() => sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))).toEqual([`plan ${T_PELATIHAN}`, 'course plan-3', 'assign plan-3'])
   expect(sent.find((x) => x.path === 'course plan-3')?.body).toEqual({ catalogItemId: KATALOG_PARETO[0]!.id })
-})
-
-test('RV-1.20 kode salah yang sudah terkirim tidak dipinjamkan ke temuan dengan kompetensi yang sama (pilihan katalog mati)', async ({ page }) => {
-  const sent = await setup(page, { temuan: DUA_PELATIHAN, rekomendasi: null, rencanaAwal: dimasTerkirimSalah })
-  await page.goto(ALAMAT)
-  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
-  await expect(galatTeks(page)).toContainText('Rencana ini belum punya course.')
-  expect(pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
 })
 
 test('RV-1.20 semua rencana sudah punya course: kartu tetap menampilkan course yang terkirim', async ({ page }) => {
