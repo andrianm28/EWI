@@ -976,3 +976,15 @@ test('LMS sendiri, pilihan katalog mati: rencana lama tanpa course yang kini pun
   await expect.poll(() => alur(sent)).toEqual([`plan ${T_PELATIHAN}`, 'course plan-3'])
   await expect(solusi.getByRole('button', { name: 'Buat rencana' })).toHaveCount(0)
 })
+
+test('Unduh daftar gap: temuan yang sudah punya rekomendasi server tidak ikut dibuatkan rencana', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN, fallback: FALLBACK,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: RCA }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } },
+  })
+  await page.goto(ALAMAT)
+  const unduh = page.waitForEvent('download')
+  await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
+  await unduh
+  expect(alur(sent)).toEqual([`plan ${T_PELATIHAN}`, 'export.csv'])
+})

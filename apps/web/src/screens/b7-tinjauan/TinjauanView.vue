@@ -401,7 +401,8 @@ async function planAndDownload() {
   if (!confirmed.ok) { errors.value = failed; busy.value = false; return }
   let wrote = false
   const shownCourses = courses.value
-  for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId) && !x.planItem && (shownCourses.get(x.findingId)?.picked ?? true))) {
+  const withoutServerCourse = (id: string) => { const c = shownCourses.get(id); return !c || !!c.picked }
+  for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId) && !x.planItem && withoutServerCourse(x.findingId))) {
     if (stale(run)) return
     try { await lna.planFinding(t.findingId); wrote = true } catch (e) { failed.push({ message: `${t.title}: ${message(e, 'gagal diproses')}` }) }
   }
