@@ -340,6 +340,23 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect(after).toBe(before);
   });
 
+  it('percakapan dan ringkasan tersimpan terenkripsi', async () => {
+    const kolom = await db.query(`SELECT text AS isi FROM dna_interview_turns WHERE assignment_id = :id
+      UNION ALL SELECT options FROM dna_interview_turns WHERE assignment_id = :id AND options IS NOT NULL
+      UNION ALL SELECT summary FROM dna_assignments WHERE id = :id`, { replacements: { id: empAni }, type: 'SELECT' });
+    expect(kolom).toHaveLength(8 + 4 + 1);
+    expect(kolom.map((k) => k.isi).join('\n')).not.toMatch(/analisis log|insiden|pendampingan/i);
+    expect((await stores.dnaInterview.listTurns(tenant.id, empAni))[1].text).toBe('Analisis log sudah rutin');
+  });
+
+  it('atasan langsung hanya melihat status wawancara timnya yang sudah selesai', async () => {
+    const { jobs } = (await get(iv('/assignments'), 'spv')).body.data;
+    const { team } = jobs.find((j) => j.jobRoleId === role.id);
+    expect(team.find((m) => m.userId === u.ani)).toEqual({ userId: u.ani, name: 'Nama ani', assignment: { id: empAni, status: 'completed' } });
+    expect((await get(iv(`/assignments/${empAni}/session`), 'spv')).status).toBe(404);
+    expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'spv')).status).toBe(403);
+  });
+
   let scoreList;
   it('HR melihat usulan skor dengan skor sekarang; menyetujui menjadi asesmen bertanggal selesai wawancara', async () => {
     expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'eta')).status).toBe(403);

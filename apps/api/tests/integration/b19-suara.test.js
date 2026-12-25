@@ -7,6 +7,8 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createAiProvider } = require('../../src/ai');
+const { memoryStorage } = require('../../src/integrations/storage');
+const { createFakeVoiceProvider } = require('../../src/voice/fake-provider');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -16,6 +18,13 @@ const TEKS = 'tna-v1.1';
 const TEKS_SUARA = 'tna-suara-v1.1';
 const KODE_LAMA = 'tna-voice-consent-id-v0.3';
 const TEKS_LOKASI_LAIN = 'tna-v1.2';
+// Suara yang bisa dikenali: tulisan yang diulang. Panjangnya kelipatan tiga, jadi base64-nya hanya punya tiga bentuk, di mana pun
+// potongannya dimulai
+const BUNYI = { karyawan: 'SUARA-KARYAWAN-UJI', ai: 'SUARA-AI-UJI' };
+const rekaman = (bunyi) => Buffer.from(bunyi.repeat(200)).toString('base64');
+/** Bunyi itu dalam semua bentuk yang mungkin tersimpan: apa adanya, heksadesimal (kolom bytea), dan base64. */
+const bentukTersimpan = (bunyi) => [bunyi, Buffer.from(bunyi).toString('hex'),
+  ...[0, 1, 2].map((geser) => Buffer.from(bunyi.slice(geser) + bunyi.slice(0, geser)).toString('base64'))];
 
 /** Klien WS kecil: kumpulkan pesan, tunggu pesan dengan syarat tertentu, dan kode tutup. */
 function connect(port, sid, { origin = `http://127.0.0.1:${port}` } = {}) {
@@ -112,7 +121,7 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     };
     tenant = await mk('a'); other = await mk('b');
     await flag(tenant.id, 'voice.realtime', true);
-    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi', 'ira', 'juni', 'kiki', 'lina']) await addUser(tenant.id, k, 'learner');
+    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi', 'ira', 'juni', 'kiki', 'lina', 'mira']) await addUser(tenant.id, k, 'learner');
     await addUser(tenant.id, 'eta', 'eta_admin');
     await addUser(other.id, 'luar', 'learner');
     const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B19') RETURNING id`, { replacements: { t: tenant.id } });
@@ -162,6 +171,56 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     await app.locals.analysis.drain();
     const audits = await q("SELECT action FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.voice_session' AND meta->'objectIds' ? :sid ORDER BY id", { t: tenant.id, sid });
     expect(audits.map((a) => a.action)).toEqual(['create', 'update']);
+  });
+
+  // RV-1.4: teks suara menyebut "ELGOS tidak menyimpan rekaman suara, hanya teks percakapannya" (docs/ewi/janji-persetujuan.md)
+  it('suara karyawan dan suara AI tidak tersimpan di tabel mana pun, di penyimpanan berkas, atau di isi yang dienkripsi', async () => {
+    const storage = memoryStorage();
+    const tiruan = createFakeVoiceProvider();
+    const diterimaPenyedia = [];
+    const voiceProvider = {
+      ...tiruan,
+      async openSession(opsi) {
+        const s = await tiruan.openSession(opsi);
+        const { emit, sendAudio } = s;
+        s.emit = (nama, isi) => emit.call(s, nama, nama === 'audio' ? { data: rekaman(BUNYI.ai) } : isi);
+        s.sendAudio = (data) => { diterimaPenyedia.push(data); sendAudio(data); };
+        return s;
+      },
+    };
+    const enkripsi = jest.spyOn(stores.cipher, 'encrypt');
+    const sendiri = await pasangServer({ storage, voiceProvider });
+    try {
+      const sid = await voiceReady('mira');
+      const { c } = await openStream('mira', sid, sendiri);
+      for (const n of [1, 2, 3]) {
+        await c.wait((m) => m.type === 'turn' && m.turn.text.includes(`Pertanyaan ${n}`));
+        c.send({ type: 'audio', data: rekaman(BUNYI.karyawan) });
+        c.send({ type: 'end_turn' });
+      }
+      expect(await c.wait((m) => m.type === 'ended')).toEqual({ type: 'ended', reason: 'done' });
+      const kirim = (langkah) => request(sendiri.app).post(`${base(sid)}/${langkah}`).set(as('mira')).send({});
+      expect([(await kirim('summary')).status, (await kirim('summary/confirm')).status]).toEqual([201, 202]);
+      await sendiri.app.locals.analysis.drain();
+      // Kedua suara memang lewat server ini
+      expect(diterimaPenyedia).toEqual(Array(3).fill(rekaman(BUNYI.karyawan)));
+      expect(c.msgs.filter((m) => m.type === 'audio').map((m) => m.data)).toContain(rekaman(BUNYI.ai));
+
+      const tabel = await q(`SELECT format('%I.%I', table_schema, table_name) AS nama FROM information_schema.tables
+                              WHERE table_schema = :skema AND table_type = 'BASE TABLE'`, { skema: process.env.DB_SCHEMA || 'ewi' });
+      /** Banyaknya baris, di seluruh tabel dan di kolom mana pun, yang memuat salah satu tulisan ini. */
+      const barisDengan = async (tulisan) => (await q(
+        `SELECT sum(n)::int AS n FROM (${tabel.map(({ nama }) => `SELECT count(*) AS n FROM ${nama} x WHERE x::text LIKE ANY (ARRAY[:pola])`).join(' UNION ALL ')}) semua`,
+        { pola: tulisan.map((t) => `%${t}%`) },
+      ))[0].n;
+      const suara = [...bentukTersimpan(BUNYI.karyawan), ...bentukTersimpan(BUNYI.ai)];
+      expect(await barisDengan([sid])).toBeGreaterThan(0);
+      expect(await barisDengan(suara)).toBe(0);
+      const dienkripsi = enkripsi.mock.calls.map(([, isi]) => String(isi));
+      expect(dienkripsi).toContain('Jawaban suara 1');
+      expect(dienkripsi.filter((isi) => suara.some((bentuk) => isi.includes(bentuk)))).toEqual([]);
+      expect(storage.files.size).toBe(0);
+    } finally { enkripsi.mockRestore(); await sendiri.tutup(); }
   });
 
   it('persetujuan suara: flag mati 403, tanpa versi suara 400, versi salah 409', async () => {
