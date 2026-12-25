@@ -135,6 +135,48 @@ Fixed point `cd5d42a` (PR #102). Empat pemeriksa membaca perubahan yang sama tan
 
 Perintah di panduan yang berubah dicoba pada API sungguhan dengan basis data coba: memasang versi 2, memulihkan backup dari sebelum versi itu, menutup dan membuka wawancara, dan mengganti lokasi AI.
 
+## Ulangan review perubahan (23 temuan)
+
+Satu ulangan, karena review di atas menemukan Blocker. Cakupannya perbaikan atas 29 temuan itu dan bagian yang disentuhnya. Kedua agen membaca perubahan yang sama tanpa saling melihat hasilnya.
+
+### `egm:egm-codebase-details` (1 Blocker, 4 Major, 6 Nit)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| CD1 | Blocker. Teksnya menulis atasan melihat "temuan yang sudah ditinjau HR", sedangkan judul temuan terkait di satu daftar belum mengikuti aturan itu | PROPOSE FIX di API, test-first: judul terkait mengikuti tinjauan HR (PM-5) |
+| CD2 | Major. Hitungan di panduan bisa tidak pernah nol, karena memuat wawancara akun nonaktif dan rencana yang diarsipkan | PROPOSE FIX: keduanya tidak dihitung, dan alasannya ditulis |
+| CD3 | Major. Karyawan masih bisa mulai di antara hitungan dan pergantian pengaturan | PROPOSE FIX: wawancara ditutup dulu, lalu dihitung lagi |
+| CD4 | Major. Mikrofon bisa tetap menyala setelah layarnya ditinggalkan | PROPOSE FIX, test-first |
+| CD5 | Major. Daftar pemanggil AI untuk PR 3 belum memuat `…/summary` dan `…/voice/switch` | PROPOSE FIX: tabel di spek bagian 9 |
+| CD6 | "Lanjut ke wawancara" tidak bisa ditekan selama izin mikrofon belum dijawab, juga setelah pindah ke "Ketik" | PROPOSE FIX, test-first |
+| CD7 | Tabel cakupan di panduan belum memuat semua awalan profil dan nilai bawaannya | PROPOSE FIX |
+| CD8 | Kunci yang sudah dimatikan sebelumnya bisa ikut menyala saat wawancara dibuka lagi | PROPOSE FIX: dicatat dulu, lalu dikeluarkan dari perintahnya |
+| CD9 | `summaryState` juga dikirim ke atasan, padahal teksnya hanya menyebut status wawancara | PROPOSE FIX, test-first. Spek B6 A11 disamakan |
+| CD10 | Sesi lama tanpa kode teks belum ada di tabel kode lama | PROPOSE FIX: baris baru di spek bagian 9 |
+| CD11 | Data yang dikirim ke EliteMentor saat HR menugaskan course tidak disebut di teks | DECLINE di sini: terjadi setelah wawancara dan tidak memuat isinya. Diteruskan ke legal sebagai catatan RV-2.3 (spek bagian 5) |
+
+### `egm:egm-implementation-readiness` (10 Major, 2 Nit)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| IR1 | Major. Sama dengan CD8 | PROPOSE FIX |
+| IR2 | Major. Tidak disebut siapa yang memberi tahu Admin Platform saat basis data dipulihkan, dan di mana arsipnya | PROPOSE FIX: pemanggilnya ditulis di panduan. Letak arsip ditetapkan bersama legal sebelum teks final yang pertama |
+| IR3 | Major. Tidak jelas kapan hitungan harus nol, dan apa yang dilakukan bila tidak | PROPOSE FIX: tabel menurut pengaturan yang berubah, dan langkah untuk tiap jenis hitungan |
+| IR4 | Major. Pelaku tiap langkah dan tindakan untuk tiap `status` tidak disebut | PROPOSE FIX |
+| IR5 | Major. Sama dengan CD7 | PROPOSE FIX |
+| IR6 | Major. Sama dengan CD5 | PROPOSE FIX |
+| IR7 | Major. Nasib sesi yang tidak bisa disetujui ulang belum disebut | PROPOSE FIX: keputusan 5 untuk spek PR 3 |
+| IR8 | Major. Satu fungsi pemeriksa tidak cukup untuk sesi berjalan dan sesi selesai | PROPOSE FIX: aturan tiap pemanggil di spek bagian 9 |
+| IR9 | Major. `POST …/consent` juga memulai wawancaranya, jadi tidak bisa dipakai begitu saja untuk setuju ulang | PROPOSE FIX: keputusan 2 untuk spek PR 3 |
+| IR10 | Major. Test tabel klaim hanya memeriksa satu arah | PROPOSE FIX: dua arah, di spek bagian 9 |
+| IR11 | Tabel lokasi kode lama berbeda dengan spek PD-2b, yang menulis teksnya "tidak menyebut lokasi" | CONTEST: riwayat git menunjukkan tiap kode menyebut Singapura sejak commit pertamanya (`3716638`, `9cae98c`, `78e349c`, `e66ba1a`, `5d6d259`). Yang dimaksud PD-2b adalah berkas kodenya. Catatannya ditambahkan di bawah tabel |
+| IR12 | Jeda sebelum PR 3 ditulis "diterima" di satu tempat dan "menunggu Andrian" di tempat lain, dan flag untuk PR 3 belum disebut | PROPOSE FIX |
+
+Saat memeriksa lagi perbaikan CD4, satu keadaan lagi ditemukan dan diperbaiki test-first: jawaban persetujuan suara yang datang setelah karyawan pindah ke wawancara lain membuka panel suara di sana.
+
+Jatah review perubahan PR 2 (satu putaran dan satu ulangan) sudah habis.
+
 ## Verifikasi
 
-Setelah perbaikan, kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong.
+- Kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong. Isinya tidak berubah lagi setelah review perubahan yang pertama.
+- Semua perintah di panduan bagian 5 dicoba lagi pada API sungguhan dengan basis data coba, termasuk kueri hitungannya: wawancara karyawan aktif, analisis yang gagal, dan usulan skor yang tertunda dihitung; wawancara akun nonaktif, rencana yang diarsipkan, dan persetujuan yang ditarik tidak.

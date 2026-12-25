@@ -78,10 +78,10 @@ Aturan untuk kalimat lokasi AI:
 
   | Pengaturan | Cakupannya |
   |---|---|
-  | `BEDROCK_MODEL_ID` berawalan `global.` atau `apac.` | `cross-region:global` atau `cross-region:apac`, apa pun isi `BEDROCK_REGION` |
-  | `BEDROCK_MODEL_ID` tanpa awalan itu, atau kosong | `in-region:` ditambah isi `BEDROCK_REGION`, misalnya `in-region:ap-southeast-1` |
+  | `BEDROCK_MODEL_ID` berawalan profil lintas region, misalnya `global.` atau `apac.`, juga bila awalannya di dalam ARN (`…:inference-profile/global.…`) | `cross-region:` ditambah awalannya, misalnya `cross-region:global`, apa pun isi `BEDROCK_REGION` |
+  | `BEDROCK_MODEL_ID` tanpa awalan seperti itu, atau kosong | `in-region:` ditambah isi `BEDROCK_REGION`. Bila `BEDROCK_REGION` kosong, `in-region:ap-southeast-1` |
   | `BEDROCK_MODEL_ID` berupa ARN application inference profile | Menurut `BEDROCK_PROFILE_SCOPE`: `global` dan `apac` seperti baris pertama, `in-region` seperti baris kedua |
-  | `VOICE_LOCATION` | Isinya tanpa spasi, misalnya `asia-south1,us-central1`. Urutannya berarti: yang pertama lokasi utama, yang kedua cadangan |
+  | `VOICE_LOCATION` | Isinya tanpa spasi. Bila kosong, `asia-south1,us-central1`. Urutannya berarti: yang pertama lokasi utama, yang kedua cadangan |
 
 - Arti lokasi yang sering dipakai: `ap-southeast-1` Singapura, `ap-southeast-3` Jakarta, `apac` pusat data di Asia Pasifik, `global` pusat data di berbagai negara, `asia-south1` Mumbai di India, dan `us-central1` Amerika Serikat.
 - Tulis kalimat lokasi untuk pengaturan semua server tujuan, dan untuk pengaturan lain yang mungkin dipakai nanti. Satu kalimat boleh dipakai beberapa pengaturan. Versi 1 memuat keempat pengaturan wawancara ketik di atas (Singapura, Jakarta, Asia Pasifik, global), dan keempat susunan Mumbai dan Amerika Serikat untuk suara. Bawa semuanya ke versi berikutnya.
@@ -124,7 +124,7 @@ Contoh di bawah memakai berkas latihan `uji-v1.json`. Ganti dengan nama berkas A
 
    Bila suara mati di server itu (`VOICE_PROVIDER=none`), `serverScope`, `aiLocation`, `currentCode`, dan `replaces` untuk `tna-suara` dan `uji-suara` selalu `null`, dan server tidak bisa memeriksa cakupannya. Bandingkan sendiri `texts[].scopes` dengan `VOICE_LOCATION` yang akan dipakai.
 
-3. **Untuk teks final, minta pengesahan legal** setelah dokumennya lolos periksa sebagai `draft` di semua server. Kirim berkas dan hash-nya, supaya hash itu tercantum di dokumen persetujuan mereka. Setelah disahkan, ganti `legalStatus` menjadi `final`, isi `legalReference`, dan ulangi langkah 1 dan 2. Hash-nya harus sama dengan yang tercantum di dokumen legal. Untuk teks final yang pertama di sebuah server, selesaikan juga dua hal di awal bagian 5.
+3. **Untuk teks final, minta pengesahan legal** setelah dokumennya lolos periksa sebagai `draft` di semua server. Kirim berkas dan hash-nya, supaya hash itu tercantum di dokumen persetujuan mereka. Setelah disahkan, ganti `legalStatus` menjadi `final`, isi `legalReference`, dan ulangi langkah 1 dan 2. Hash-nya harus sama dengan yang tercantum di dokumen legal. Untuk teks final yang pertama di sebuah server, selesaikan juga daftar di awal bagian 5.
 4. **Pasang** di tiap server, dengan berkas yang sama dan kode `confirm` dari hasil periksa di server itu:
 
    ```bash
@@ -133,7 +133,7 @@ Contoh di bawah memakai berkas latihan `uji-v1.json`. Ganti dengan nama berkas A
 
    `created: true` berarti terpasang, dan `currentCode` adalah kode teks yang sekarang berlaku. Mengulang perintah yang sama aman: jawabannya `created: false`. `version`, `legalStatus`, dan `hash` harus sama di semua server.
 
-5. **Arsipkan** berkas JSON, hash-nya, dan daftar server yang menerimanya, bersama dokumen legal dan di luar basis data. Daftar server itu dipakai saat basis data dipulihkan dari backup.
+5. **Arsipkan** berkas JSON, hash-nya, dan daftar server yang menerimanya, bersama dokumen legal dan di luar basis data. Tanpa arsip ini, teks yang hilang karena pemulihan basis data tidak bisa dipasang kembali. Letak arsip dan pemegangnya: **belum ditetapkan** (bagian 5).
 
 Setiap pemasangan tampil di **Konfigurasi platform › Log audit platform**.
 
@@ -167,10 +167,11 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 ## 5. Keadaan khusus
 
-**Sebelum teks final yang pertama di sebuah server.** Dua hal ini dikerjakan pemilik infra server itu:
+**Sebelum teks final yang pertama di sebuah server:**
 
-- Daftar tabel hanya-tambah di skrip hak basis data server sama dengan `AUDIT_TABLES` di `apps/api/src/db/app-role.js`.
-- `serverScopes` sesuai kenyataan. Nilainya dibaca dari konfigurasi server. Bila `BEDROCK_MODEL_ID` berupa ARN application inference profile, cakupannya berasal dari isian `BEDROCK_PROFILE_SCOPE`, jadi cocokkan dengan region di `models` pada jawaban perintah ini:
+- Letak dan pemegang arsip (bagian 3 langkah 5) ditetapkan bersama legal, lalu ditulis di dokumen ini.
+- Pemilik infra server itu memastikan daftar tabel hanya-tambah di skrip hak basis data server sama dengan `AUDIT_TABLES` di `apps/api/src/db/app-role.js`.
+- Pemilik infra memastikan `serverScopes` sesuai kenyataan. Nilainya dibaca dari konfigurasi server. Bila `BEDROCK_MODEL_ID` berupa ARN application inference profile, cakupannya berasal dari isian `BEDROCK_PROFILE_SCOPE`, jadi cocokkan dengan region di `models` pada jawaban perintah ini:
 
   ```bash
   aws bedrock get-inference-profile --inference-profile-identifier <isi BEDROCK_MODEL_ID> --region <isi BEDROCK_REGION>
@@ -180,62 +181,98 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 **Teks yang terpasang ternyata salah.** Pasang versi baru yang sudah diperbaiki. Bila perbaikannya belum siap, pasang lagi isi versi sebelumnya dengan nomor baru. Hash-nya sama dengan yang dulu disetujui legal.
 
-**Sebelum mengganti pengaturan AI server** (`BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `BEDROCK_PROFILE_SCOPE`, atau `VOICE_LOCATION`).
-
-Di staging dan produksi, pengaturan ini dan basis datanya dipegang pemilik infra server.
-
-1. Tentukan cakupan barunya dari tabel di bagian 2, lalu pastikan versi terbaru tiap jenis punya kalimat untuk cakupan itu, dari `versions[].texts[].scopes` di daftar katalog. Bila belum, pasang versi yang memuatnya. Cara ini juga cukup untuk lokasi suara yang baru, tanpa mengubah kode.
-2. Pastikan tidak ada wawancara yang berjalan dan tidak ada analisis yang menunggu. Wawancara yang sudah disetujui tidak diminta setuju ulang, sedangkan lokasinya akan berbeda dari yang dibaca karyawan. Kueri ini hanya menghitung, dan semua hasilnya harus 0:
-
-   ```sql
-   SELECT 'Wawancara Training Needs' AS yang_dihitung, count(*) FROM ewi.lna_interview_sessions WHERE status = 'in_progress'
-   UNION ALL SELECT 'Wawancara Core Competencies', count(*) FROM ewi.cca_assignments WHERE status = 'in_progress'
-   UNION ALL SELECT 'Wawancara Developmental Needs', count(*) FROM ewi.dna_assignments WHERE status = 'in_progress'
-   UNION ALL SELECT 'Wawancara ulang hasil pelatihan', count(*) FROM ewi.lim_reinterviews WHERE status = 'in_progress'
-   UNION ALL SELECT 'Analisis Training Needs', count(*) FROM ewi.lna_analysis_jobs WHERE status <> 'done' AND last_error IS DISTINCT FROM 'CONSENT_WITHDRAWN'
-   UNION ALL SELECT 'Usulan skor Developmental Needs', count(*) FROM ewi.dna_assignments WHERE tier = 'employee' AND status = 'completed' AND scored_at IS NULL;
-   ```
-
-   Wawancara yang sudah dimulai tidak bisa dibatalkan HR, hanya diselesaikan karyawannya. Analisis dan usulan skor yang gagal ikut dihitung, karena HR bisa mengulangnya kapan saja: minta HR mengulangnya dulu. Bila hitungannya tetap tidak 0, tunda pergantiannya.
-3. Ganti pengaturannya, lalu nyalakan ulang API. Pengaturan baru dibaca saat API menyala.
-4. Jalankan `katalog`. `serverScopes` harus sama dengan cakupan yang ditentukan di langkah 1. Bila masih yang lama, API-nya belum memakai pengaturan baru, dan `status` di bawah ini masih menilai lokasi yang lama.
-5. `status` tiap jenis yang dipakai harus `active`:
-
-   | `status` | Artinya |
-   |---|---|
-   | `active` | Ada teks yang berlaku |
-   | `no_version` | Jenis ini belum punya versi, jadi wawancaranya tertutup |
-   | `no_matching_location` | Versi terbarunya tidak punya kalimat untuk pengaturan server ini, jadi wawancaranya tertutup |
-   | `channel_off` | Suara mati di server ini |
-
-   Untuk `tna-suara`, yang tertutup hanya pilihan Suara. Wawancaranya tetap bisa dijawab dengan mengetik. Jenis yang tertutup juga tercatat di log API saat menyala, dengan awalan `Teks persetujuan <jenis>:`.
-
-**Sebelum memakai model selain Claude, atau penyedia suara selain Gemini Live.** Teksnya menyebut nama itu, sedangkan `scopes` hanya memuat lokasi, jadi aplikasi tidak bisa menutup wawancaranya sendiri. Siapkan versi yang menyebut nama barunya, lalu pasang bersamaan dengan pergantian modelnya, saat tidak ada wawancara yang berjalan.
-
 **Sebelum merilis perubahan aplikasi yang membuat sebuah kalimat tidak benar lagi**, misalnya data baru yang dikirim ke AI atau peran lain yang bisa melihat hasilnya. Pasang versi yang sudah disesuaikan lebih dulu.
 
 **Sebelum menyalakan suara untuk organisasi sungguhan** (flag `voice.realtime`). Versi terbaru `tna-suara` di server itu harus berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke Amerika Serikat ([ADR 0005](../adr/0005-lokasi-cadangan-gemini-live.md)). Aplikasi tidak memeriksa ini. Versi 1 berstatus `draft`, jadi suara hanya untuk demo dan organisasi uji.
 
-**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang, dan versi sebelumnya berlaku lagi tanpa pesan apa pun. Kerjakan segera setelah pemulihan, di terminal dari bagian 1:
+### Menutup dan membuka wawancara
 
-1. Tutup wawancaranya di semua organisasi, supaya tidak ada yang menyetujui teks lama. Selama itu modul Training Needs tertutup seluruhnya:
+Kedua prosedur di bawah menutup semua wawancara AI di semua organisasi untuk sementara. Modul Training Needs ikut tertutup seluruhnya. Kerjakan di terminal dari bagian 1, sebagai Admin Platform.
+
+1. Siapkan perintahnya, lalu lihat fitur yang sudah dimatikan sebelumnya:
 
    ```bash
+   saklar() { for KUNCI in "${@:2}"; do curl -sS -X PUT "$ALAMAT/api/admin/kill-switches/$KUNCI" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "{\"active\":$1,\"reason\":\"Menyesuaikan teks persetujuan\"}" | jq -c .; done; }
    curl -sS "$ALAMAT/api/admin/flags" -H "Authorization: Bearer $TOKEN" | jq -r '.data[] | select(.killSwitch) | .key'
-   saklar() { for KUNCI in module.tna cca.interview dna.interview lim.reinterview; do curl -sS -X PUT "$ALAMAT/api/admin/kill-switches/$KUNCI" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$1" | jq -c .; done; }
-   saklar '{"active":true,"reason":"Memulihkan teks persetujuan"}'
    ```
 
-   Perintah pertama menampilkan fitur yang memang sudah dimatikan sebelumnya. Bila salah satu dari keempat kunci itu ada di sana, matikan lagi setelah langkah 4.
-2. Kembalikan versi yang hilang. Versi 1 dari migrasi tidak perlu dipasang ulang. Untuk versi lain, ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
+   Catat hasilnya. Bila salah satu kunci di langkah 2 ada di sana, fitur itu dimatikan untuk alasan lain. Hapus kuncinya dari perintah tutup dan perintah buka, supaya tidak ikut menyala nanti.
+2. Tutup. Tiap baris jawabannya harus memuat `"active":true`:
+
+   ```bash
+   saklar true module.tna cca.interview dna.interview lim.reinterview
+   ```
+
+3. Buka lagi, hanya bila prosedurnya sudah menyuruh. Tiap baris jawabannya harus memuat `"active":false`:
+
+   ```bash
+   saklar false module.tna cca.interview dna.interview lim.reinterview
+   ```
+
+### Mengganti pengaturan AI server
+
+Berlaku untuk `BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `BEDROCK_PROFILE_SCOPE`, dan `VOICE_LOCATION`. Pengaturan dan basis data staging dan produksi dipegang pemilik infra, sedangkan katalog dan kunci wawancara dipegang Admin Platform. Karena itu keduanya mengerjakan ini bersama.
+
+Tentukan dulu cakupan barunya dari tabel di bagian 2, lalu bandingkan dengan `serverScopes` sekarang:
+
+| Yang berubah | Yang dikerjakan |
+|---|---|
+| Tidak ada, misalnya model Claude lain di region yang sama | Langkah 4 saja |
+| Hanya `serverScopes.voice` | Langkah 1, 4, dan 5. Persetujuan suara diperiksa lagi tiap menyambung, jadi wawancara suara yang sedang berjalan dilanjutkan dengan mengetik |
+| `serverScopes.text` | Semua langkah. Wawancara yang sudah disetujui tidak diminta setuju ulang, jadi tidak boleh ada yang masih berjalan saat lokasinya berpindah |
+
+1. **Siapkan teksnya** (Admin Platform). Versi terbaru tiap jenis yang terkena harus punya kalimat untuk cakupan baru itu. Lihat `versions[].texts[].scopes` di daftar katalog. Bila belum ada, pasang versi yang memuatnya. Untuk lokasi suara yang baru, cara ini juga cukup, tanpa mengubah kode.
+2. **Hitung yang masih berjalan** (pemilik infra). Kueri ini hanya membaca, dan hasilnya harus kosong:
+
+   ```sql
+   SELECT o.name AS organisasi, w.yang_dihitung, count(*) AS jumlah
+     FROM (
+       SELECT tenant_id, interviewee_id AS karyawan, 'Wawancara Training Needs' AS yang_dihitung FROM ewi.lna_interview_sessions WHERE status = 'in_progress'
+       UNION ALL SELECT tenant_id, assignee_id, 'Wawancara Core Competencies' FROM ewi.cca_assignments WHERE status = 'in_progress'
+       UNION ALL SELECT tenant_id, assignee_id, 'Wawancara Developmental Needs' FROM ewi.dna_assignments WHERE status = 'in_progress'
+       UNION ALL SELECT r.tenant_id, r.user_id, 'Wawancara ulang hasil pelatihan' FROM ewi.lim_reinterviews r JOIN ewi.lim_plans p ON p.id = r.plan_id WHERE r.status = 'in_progress' AND p.status = 'active'
+       UNION ALL SELECT tenant_id, NULL, 'Analisis Training Needs' FROM ewi.lna_analysis_jobs WHERE status <> 'done' AND last_error IS DISTINCT FROM 'CONSENT_WITHDRAWN'
+       UNION ALL SELECT tenant_id, NULL, 'Usulan skor Developmental Needs' FROM ewi.dna_assignments WHERE tier = 'employee' AND status = 'completed' AND scored_at IS NULL
+     ) w
+     JOIN ewi.tenants o ON o.id = w.tenant_id
+     LEFT JOIN ewi.users u ON u.id = w.karyawan
+    WHERE u.status IS DISTINCT FROM 'disabled'
+    GROUP BY 1, 2 ORDER BY 1, 2;
+   ```
+
+   Bila tidak kosong:
+
+   - **Wawancara** selesai saat karyawannya mengirimnya. Untuk Training Needs yang sudah punya jawaban, HR juga bisa menutupnya lewat `POST /api/tna/sessions/:id/complete`. Tombolnya belum ada.
+   - **Analisis dan usulan skor** yang gagal ikut dihitung, karena HR bisa mengulangnya kapan saja. Minta HR mengulangnya dulu.
+   - **Bila ada yang tidak akan selesai**, tunda pergantiannya dan hubungi tim produk.
+
+   Wawancara milik akun nonaktif dan di rencana pengukuran yang diarsipkan tidak dihitung, karena tidak bisa dilanjutkan selama keadaannya begitu.
+3. **Tutup wawancaranya** (Admin Platform), lalu jalankan lagi kueri tadi (pemilik infra). Bila hasilnya tidak kosong, ada yang sempat mulai atau selesai di antaranya: buka lagi, lalu ulangi dari langkah 2.
+4. **Ganti pengaturannya, lalu nyalakan ulang API** (pemilik infra). Pengaturan baru dibaca saat API menyala.
+5. **Periksa** dengan `katalog` (Admin Platform). `serverScopes` harus sama dengan cakupan yang ditentukan di awal. Bila masih yang lama, API-nya belum memakai pengaturan baru, dan `status` masih menilai lokasi yang lama. Setelah itu lihat `status` tiap jenis yang dipakai:
+
+   | `status` | Artinya | Tindakan |
+   |---|---|---|
+   | `active` | Ada teks yang berlaku | Tidak ada |
+   | `no_version` | Jenis ini belum punya versi, jadi wawancaranya tertutup | Pasang versinya |
+   | `no_matching_location` | Versi terbarunya tidak punya kalimat untuk pengaturan server ini, jadi wawancaranya tertutup | Pasang versi yang memuatnya, atau kembalikan pengaturan lama |
+   | `channel_off` | Suara mati di server ini | Tidak ada, bila memang disengaja |
+
+   Untuk `tna-suara`, yang tertutup hanya pilihan Suara. Wawancaranya tetap bisa dijawab dengan mengetik. Jenis yang tertutup juga tercatat di log API saat menyala, dengan awalan `Teks persetujuan <jenis>:`.
+6. **Buka lagi wawancaranya** (Admin Platform).
+
+**Model selain Claude, atau penyedia suara selain Gemini Live.** Teksnya menyebut nama itu, sedangkan `scopes` hanya memuat lokasi, jadi aplikasi tidak bisa menutup wawancaranya sendiri. Kerjakan semua langkah di atas walau cakupannya tidak berubah, dan pasang versi yang menyebut nama barunya di antara langkah 3 dan 4.
+
+### Memulihkan basis data dari backup
+
+Versi teks yang dipasang setelah backup itu hilang, dan versi sebelumnya berlaku lagi tanpa pesan apa pun. Karena itu pemilik infra memanggil Admin Platform sebelum aplikasinya dibuka lagi, dan Admin Platform mengerjakan ini begitu aplikasinya menyala:
+
+1. **Tutup wawancaranya**, supaya tidak ada yang menyetujui teks lama. Kill switch yang dinyalakan setelah backup itu juga ikut hilang; nyalakan lagi menurut catatan insidennya.
+2. **Kembalikan versi yang hilang.** Versi 1 dari migrasi tidak perlu dipasang ulang. Untuk versi lain, ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
    - `publishedAt` terisi: versinya masih ada, lanjut ke berkas berikutnya.
    - `publishedAt` `null`: pasang lagi, baru lanjut ke berkas berikutnya.
    - Ditolak `CONSENT_TEXT_SCOPE_MISSING` atau `CONSENT_TEXT_NOT_NEWER`: lewati. Versi itu tidak akan berlaku lagi di server ini, dan buktinya tetap ada di arsip. Versi sesudahnya lalu memberi peringatan `sequence: melompat`, dan itu wajar.
-3. Jalankan `katalog`, lalu bandingkan `versions` dengan arsip. Setiap versi yang tidak dilewati harus ada, dengan `version`, `legalStatus`, dan `hash` yang sama, dan `currentCode` tiap jenis harus menunjuk versi terbarunya. `status` `active` saja tidak cukup, karena versi lama juga `active`.
-4. Buka lagi wawancaranya:
+3. **Bandingkan** `versions` di jawaban `katalog` dengan arsip. Setiap versi yang tidak dilewati harus ada, dengan `version`, `legalStatus`, dan `hash` yang sama, dan `currentCode` tiap jenis harus menunjuk versi terbarunya. `status` `active` saja tidak cukup, karena versi lama juga `active`.
+4. **Buka lagi wawancaranya.**
 
-   ```bash
-   saklar '{"active":false}'
-   ```
-
-Bila `katalog` menjawab `INTERNAL`, backup itu berasal dari sebelum rilis yang membawa katalog teks. Minta pemilik infra memasang ulang rilis yang sama, supaya migrasinya dijalankan, lalu mulai lagi dari langkah 1.
+Bila `katalog` menjawab `INTERNAL`, backup itu berasal dari sebelum rilis yang membawa katalog teks. Minta pemilik infra memasang ulang rilis yang sama, supaya migrasinya dijalankan, lalu lanjutkan dari langkah 2. Wawancaranya tetap tertutup selama itu.
