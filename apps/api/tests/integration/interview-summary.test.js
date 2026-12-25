@@ -511,6 +511,74 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     await flag(tenant.id, 'tna.interview_summary', true);
   });
 
+  describe('RV-1.5 catatan model dan versi prompt per analisis', () => {
+    const META = { model: 'model-uji', promptVersion: 'tna-0123456789ab', temperature: null, extraFields: null };
+    const meta = async (sid) => (await q(`SELECT s.summary_ai_meta AS "summaryMeta", j.ai_meta AS "jobMeta"
+                                            FROM lna_interview_sessions s LEFT JOIN lna_analysis_jobs j ON j.session_id = s.id
+                                           WHERE s.id = :sid`, { sid }))[0];
+    /** AI tiruan yang mengembalikan catatan dan mencatat topik yang diterimanya. */
+    function metaAi(seen = []) {
+      const base = createStubProvider();
+      return { ...base, async analyzeTna(args) { seen.push(args.focus); return { ...(await base.analyzeTna(args)), meta: { ...META, pass: args.pass } }; } };
+    }
+    async function focusSession(who) {
+      const [[comp]] = await db.query(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'core', :name) RETURNING id`,
+        { replacements: { t: tenant.id, name: `Analisis insiden ${who}` } });
+      const sid = await openSession(who, { recordIds: [] });
+      await db.query(`UPDATE lna_interview_sessions SET focus_kind = 'competency', focus_label = 'Analisis insiden', focus_competency_id = :c WHERE id = :id`,
+        { replacements: { id: sid, c: comp.id } });
+      return { sid, compId: comp.id };
+    }
+
+    it('ringkasan dan job menyimpan catatan; topik kompetensi (dengan ID) sampai ke analisis', async () => {
+      const seen = [];
+      const app = createApp({ config, stores, ai: metaAi(seen) });
+      const { sid, compId } = await focusSession('ani');
+      const a = api(app, sid);
+      await a.summary('ani').expect(201);
+      expect((await meta(sid)).summaryMeta).toEqual({ ...META, pass: 1 });
+      await a.confirm('ani', {}).expect(202);
+      await app.locals.analysis.drain();
+      expect((await meta(sid)).jobMeta).toEqual({ pass1: { ...META, pass: 1 }, pass2: { ...META, pass: 2 } });
+      expect(seen).toEqual([
+        { kind: 'competency', label: 'Analisis insiden', competencyId: compId },
+        { kind: 'competency', label: 'Analisis insiden', competencyId: compId },
+      ]);
+    });
+
+    it('ulangi wawancara mengosongkan catatan ringkasan', async () => {
+      const app = createApp({ config, stores, ai: metaAi() });
+      const { sid } = await focusSession('cici');
+      await api(app, sid).summary('cici').expect(201);
+      await api(app, sid).restart('cici').expect(200);
+      expect((await meta(sid)).summaryMeta).toBeNull();
+    });
+
+    it('ringkasan lama tanpa catatan: pass1 null; HR menutup tanpa ringkasan: pass1 dari panggilan model', async () => {
+      const app = createApp({ config, stores, ai: metaAi() });
+      const { sid } = await focusSession('fani');
+      await api(app, sid).summary('fani').expect(201);
+      await db.query('UPDATE lna_interview_sessions SET summary_ai_meta = NULL WHERE id = :id', { replacements: { id: sid } });
+      await api(app, sid).confirm('fani', {}).expect(202);
+      await app.locals.analysis.drain();
+      expect((await meta(sid)).jobMeta).toEqual({ pass1: null, pass2: { ...META, pass: 2 } });
+
+      const { sid: closed } = await focusSession('gita');
+      await api(app, closed).complete('hr').expect(202);
+      await app.locals.analysis.drain();
+      expect((await meta(closed)).jobMeta).toEqual({ pass1: { ...META, pass: 1 }, pass2: { ...META, pass: 2 } });
+    });
+
+    it('hapus data karyawan mengosongkan catatan ringkasan', async () => {
+      const app = createApp({ config, stores, ai: metaAi() });
+      const { sid } = await focusSession('hadi');
+      await api(app, sid).summary('hadi').expect(201);
+      const w = await stores.dataRequests.withdrawConsent(tenant.id, u.hadi, null);
+      await stores.dataRequests.resolveWithdrawal(tenant.id, w.request.id, { resolvedBy: u.hr, note: null, erase: true });
+      expect((await meta(sid)).summaryMeta).toBeNull();
+    });
+  });
+
   it('sesi DNA tidak punya langkah ringkasan', async () => {
     await flag(tenant.id, 'module.dna', true);
     await flag(tenant.id, 'dna.ai_interview', true);

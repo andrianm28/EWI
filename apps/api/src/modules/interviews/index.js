@@ -249,7 +249,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const out = await callAi({ stores, aiConfig, tenantId: req.tenantId, session: s },
         () => ai.analyzeTna({ transcript, triggers: ctx.triggers, competencies: ctx.competencies, focus: ctx.focus, pass: 1 }));
       const saved = await stores.interviews.saveSummary(req.tenantId, s.id, out.findings, {
-        restartCount: s.restartCount, turnCount: transcript.length, editedAt: s.transcriptEditedAt || null,
+        restartCount: s.restartCount, turnCount: transcript.length, editedAt: s.transcriptEditedAt || null, aiMeta: out.meta || null,
       });
       const stored = await stores.interviews.getSummary(req.tenantId, s.id);
       // Kalah balapan: pakai ringkasan pemenang; bila sesi sudah diulang atau ditutup, hasil ini dibuang.
