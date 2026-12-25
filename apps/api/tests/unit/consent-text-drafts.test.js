@@ -1,0 +1,36 @@
+// RV-1.4 PR 2: teks persetujuan awal yang dipasang migrasi 20261225010410 untuk semua jenis wawancara.
+// Spek: docs/designs/rv-1-4-pr2-layar-persetujuan.md bagian 3.6, 3.7, dan 6.1.
+const fs = require('fs');
+const path = require('path');
+const { KINDS, prepare, textsOf, locationWarnings } = require('../../src/core/consent-texts/document');
+const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+
+const FOLDER = path.join(__dirname, '../../migrations/20261225010410-consent-text-drafts');
+const teksAwal = fs.readdirSync(FOLDER).map((nama) => [nama, JSON.parse(fs.readFileSync(path.join(FOLDER, nama), 'utf8'))]);
+// Pengaturan AI yang punya kalimat lokasi sejak rilis ini (spek 3.7)
+const CAKUPAN = {
+  text: ['in-region:ap-southeast-1', 'in-region:ap-southeast-3', 'cross-region:apac', 'cross-region:global'],
+  voice: ['asia-south1,us-central1', 'asia-south1', 'us-central1', 'us-central1,asia-south1'],
+};
+
+describe('RV-1.4 teks persetujuan awal', () => {
+  it('tiap jenis yang dipakai layar punya tepat satu teks awal, dan jenis latihan tidak', () => {
+    expect(teksAwal.map(([nama]) => nama).sort()).toEqual([
+      'cca-karyawan-v1.json', 'cca-pimpinan-v1.json', 'dna-posisi-v1.json', 'dna-validasi-v1.json',
+      'lim-v1.json', 'tna-dampak-v1.json', 'tna-suara-v1.json', 'tna-v1.json',
+    ]);
+    const jenis = teksAwal.map(([, doc]) => doc.kind).sort();
+    expect(Object.keys(KINDS).filter((kind) => !KINDS[kind].practice).sort()).toEqual(jenis);
+    expect(Object.keys(DRAFT_HASHES).sort()).toEqual(jenis);
+  });
+
+  it.each(teksAwal)('%s sah, berstatus draf, dan isinya sama dengan hash yang dikunci migrasi', (nama, doc) => {
+    expect(prepare(doc)).toMatchObject({ kind: doc.kind, sequence: 1, legalStatus: 'draft', legalReference: null, hash: DRAFT_HASHES[doc.kind] });
+    expect(nama).toBe(`${doc.kind}-v1.json`);
+  });
+
+  it.each(teksAwal)('%s menyebut lokasi AI hanya di kalimat lokasinya, satu untuk tiap pengaturan server', (_nama, doc) => {
+    expect(textsOf(prepare(doc)).map((t) => t.scopes)).toEqual(CAKUPAN[KINDS[doc.kind].channel].map((scope) => [scope]));
+    expect(locationWarnings(doc.text)).toEqual([]);
+  });
+});

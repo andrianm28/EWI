@@ -10,7 +10,6 @@ const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createStubProvider } = require('../../src/ai/stub-provider');
 const { FLAGS } = require('../../src/core/flags');
-const { currentConsentVersion } = require('../../src/core/consent');
 const { makeConfig } = require('../helpers');
 const { siapkanTenant, tambahPengguna, pembuatMasuk, hapusTenant, langkah, kodeGalat } = require('../alur/driver');
 const { JABATAN, KOMPETENSI, KARYAWAN_LAIN, TENANT_LAIN, tanggalWib: hari } = require('../alur/data');
@@ -125,7 +124,7 @@ run('Alur pengukuran dampak belajar (HR, atasan)', () => {
     // karyawan tidak membaca hasil HR, termasuk hasilnya sendiri (T-6: hanya percakapan di layar sesinya)
     expect((await a.mentah('get', `/api/lim/plans/${rencana.id}/reinterviews/${orang.karyawan.id}`, orang.karyawan)).status).toBe(403);
     // karyawan lain tanpa jadwal tidak bisa memulai
-    expect((await a.mentah('post', `/api/lim/me/reinterviews/${rencana.id}/consent`, orang.lain, { consentVersion: currentConsentVersion('lim') })).status).toBe(404);
+    expect((await a.mentah('post', `/api/lim/me/reinterviews/${rencana.id}/consent`, orang.lain, { consentVersion: 'lim-v1.1' })).status).toBe(404);
   });
 
   it('tanpa paket full_suite rute ditolak meski flag menyala; tenant lain tidak melihat rencana', async () => {

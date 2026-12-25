@@ -44,8 +44,8 @@ test('menu karyawan sesuai mockup, tanpa butir peralihan; undangan membuka sesi'
 test('undangan berjalan bisa dilanjutkan; undangan lewat tanpa tombol', async ({ page }) => {
   await masuk(page, 'karyawan', {}, {
     invitations: [
-      { sessionId: 's2', submodule: 'tna', status: 'in_progress', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: true, consentVersionRequired: null },
-      { sessionId: 's3', submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: false, consentVersionRequired: null },
+      { sessionId: 's2', submodule: 'tna', status: 'in_progress', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: true },
+      { sessionId: 's3', submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: false },
     ],
   })
   const undangan = page.getByTestId('my-invitations')
@@ -55,7 +55,7 @@ test('undangan berjalan bisa dilanjutkan; undangan lewat tanpa tombol', async ({
 })
 
 test('undangan menyebut topik sesuai jenis gap: kompetensi, OKR, KPI (uji ulang UAT)', async ({ page }) => {
-  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false, consentVersionRequired: null }
+  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false }
   await masuk(page, 'karyawan', {}, {
     invitations: [
       { ...u, sessionId: 's4', focusKind: 'competency', focusLabel: 'Root Cause Analysis', focusMetricType: null },
@@ -72,7 +72,7 @@ test('undangan menyebut topik sesuai jenis gap: kompetensi, OKR, KPI (uji ulang 
 })
 
 test('undangan wawancara ukur dampak menyebut wawancara ulang setelah tindakan perbaikan (INA 11.2)', async ({ page }) => {
-  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false, consentVersionRequired: null }
+  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false }
   await masuk(page, 'karyawan', {}, {
     invitations: [
       { ...u, sessionId: 's7', focusKind: 'okr', focusLabel: 'First Contact Resolution (%) (ukur dampak)', focusMetricType: 'kpi', focusImpact: true },
@@ -161,7 +161,7 @@ async function dataSaya(page: Page, o: { peran?: Peran; permintaan?: unknown[]; 
     if (batal) { sent.push({ method: 'DELETE', path: req.path, body: null }); rows = []; return data({ id: batal.id, status: 'cancelled' }) }
     return undefined
   })
-  await masuk(page, o.peran ?? 'karyawan', {}, { interviews: [{ sessionId: 's0', submodule: 'tna', status: 'completed', endedAt: '2026-11-10T03:00:00.000Z', consentVersion: 'tna-consent-id-v1.1', consentWithdrawnAt: null, transcriptPath: '/api/tna/sessions/s0/transcript' }] })
+  await masuk(page, o.peran ?? 'karyawan', {}, { interviews: [{ sessionId: 's0', submodule: 'tna', status: 'completed', endedAt: '2026-11-10T03:00:00.000Z', consentVersion: 'tna-v1.1', consentWithdrawnAt: null, transcriptPath: '/api/tna/sessions/s0/transcript' }] })
   return sent
 }
 

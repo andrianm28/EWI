@@ -1,5 +1,7 @@
 # B19 · Wawancara suara langsung (Gemini Live)
 
+> **Diganti sebagian oleh RV-1.4 (25 Des 2026).** Teks persetujuan suara, kode versinya, dan kecocokannya dengan `VOICE_LOCATION` sekarang ada di katalog teks persetujuan. Yang berlaku adalah [spek RV-1.4 PR 2](rv-1-4-pr2-layar-persetujuan.md) bagian 3.5 dan [panduannya](../ewi/teks-persetujuan.md). Itu menggantikan bagian dokumen ini yang menyebut `tna-voice-consent-id-v0.x`, "teks v1.0", dan lokasi yang wajib tercakup teks (2, 4.5, 7, 9, 10). "Sampai teks v1.0 terbit" kini berarti: sampai versi terbaru `tna-suara` berstatus `final`.
+
 Status: spek v2 (25 Nov 2026, setelah review spek egm, bagian 13), ditulis dari rencana bangun yang sudah disetujui user 19 Nov ("Rencana bangun wawancara suara Gemini Live", Claude Doc https://claude.ai/artifact/3nYwDgps2KWAByMpfAE4ef) dan keputusan user 25 Nov 01.20 WIB: **rencana penuh B19**, bukan versi potong. Base: `claude/project-thread-scbrmb` (889a714). Bergantung pada B6 (`docs/designs/b6-wawancara-akar-masalah.md`) yang sudah digabung.
 
 Penanda: `[⚠️ BELUM TERVERIFIKASI]` = asumsi yang belum terbukti; `[⏳ DITERIMA]` = celah yang disadari dan sengaja ditunda. Kode keputusan (PD-, PM-, PO-, V-) merujuk ke `/mnt/project-files/ewi-grilling/teknis.md` (Ronde 4, V1–V9r) dan `/mnt/project-files/ewi-grilling/keputusan-master-semua-grilling.md`. Fakta protokol Gemini Live: `docs/research/gemini-live-vertex.md`.

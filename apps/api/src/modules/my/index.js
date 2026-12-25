@@ -8,7 +8,6 @@ const { FLAGS, requireFlag } = require('../../core/flags');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { deliveryFor } = require('../../core/settings');
 const { forbidden } = require('../../core/errors');
-const { currentConsentVersion } = require('../../core/consent');
 const { isImpactLabel } = require('../interviews/focus-impact');
 const { computeGap } = require('../dna/gap');
 const { binderCookie } = require('../lti');
@@ -46,7 +45,6 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
         sessionId: s.id, submodule: 'tna', status: s.status, inviteExpiresAt: s.inviteExpiresAt, ...inviteActions(s, now),
         // topik undangan per jenis gap (kompetensi / OKR-KPI-SLA); null = undangan alur lama dari data kinerja
         focusKind: s.focusKind ?? null, focusLabel: s.focusLabel ?? null, focusMetricType: s.focusMetricType ?? null, focusImpact: isImpactLabel(s.focusLabel),
-        consentVersionRequired: currentConsentVersion('tna'),
       }));
       interviews = sessions.filter((s) => s.status === 'completed' || (s.status === 'abandoned' && s.consentAt)).map((s) => ({
         sessionId: s.id, submodule: 'tna', status: s.status, endedAt: s.endedAt, consentVersion: s.consentVersion ?? null,

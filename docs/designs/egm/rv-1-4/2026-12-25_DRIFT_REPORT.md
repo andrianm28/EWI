@@ -12,3 +12,15 @@ Dicek setelah review perubahan, terhadap `core/consent-texts/*`, migrasi `202612
   - Langkah periksa, pasang, dan pemulihan mengikuti prosedur yang sudah dicoba (3.10).
   - Test yang ditambahkan setelah review perubahan (6.1, 6.2).
 - Sisa: tidak ada drift.
+
+## rv-1-4-pr2-layar-persetujuan.md
+
+Dicek setelah ulangan review perubahan, terhadap semua berkas di bagian 7: `core/consent-texts/*`, migrasi `20261225010410-consent-text-drafts.js` dan delapan berkasnya, `db/undo-guard.js`, modul `interviews`, `cca`, `dna`, `lim`, `my`, dan `voice`, `server.js`, `config/env.js`, `TeksPersetujuan.vue`, keempat layar, `topik.ts`, `PanelSuara.vue`, test di bagian 6, dan dokumen di fase 4. Daftar berkas di bagian 7 dicocokkan dua arah dengan `git diff`.
+
+- Drift yang ditemukan dan sudah diselaraskan di spek:
+  - `GET /api/tna/findings/non-training` dan `GET …/sessions/:id` disamakan dengan kalimat "siapa melihat apa" (3.4), beserta test-nya (6.2) dan berkasnya (bagian 7). Semula tidak ada di rancangan.
+  - Mikrofon mati di semua keadaan karyawan meninggalkan wawancaranya, dan pilihan "Ketik" tidak menunggu izin mikrofon (3.8, 6.3). Rancangan awal hanya menyebut tombol "Tidak sekarang", pilihan "Ketik", dan centang suara.
+  - `CONTEXT.md` belum ada di daftar berkas (bagian 7).
+  - Bagian 9 disusun ulang menurut pemanggil AI yang ada di kode.
+- Drift di dokumen lain: spek B6 A11 menulis bahwa peran selain karyawan mendapat `summaryState`. Sudah disamakan.
+- Sisa: tidak ada drift.

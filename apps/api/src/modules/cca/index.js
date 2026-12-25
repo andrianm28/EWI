@@ -70,7 +70,7 @@ const idParam = (req, label) => {
 module.exports = {
   key: 'cca',
   title: 'Core Competencies',
-  router({ stores, flags, audit, ai, aiConfig } = {}) {
+  router({ stores, flags, audit, ai, aiConfig, consentTexts } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
     const programOf = (req) => loadProgram(stores, req);
@@ -364,7 +364,7 @@ module.exports = {
       res.json({ data: { ...publicAssignment(a), assigneeId: a.assigneeId, themes: summary.themes } });
     }));
 
-    mountInterview(r, { stores, ai, aiConfig, audit, interview });
+    mountInterview(r, { stores, ai, aiConfig, audit, interview, consentTexts });
 
     return r;
   },

@@ -1,4 +1,5 @@
 .iv-consent { display: grid; gap: 12px; font-size: 14px; }
+.iv-consent__text { display: grid; gap: inherit; }
 .iv-consent ul { margin: 0; padding-left: 20px; list-style: disc; }
 .iv-h3 { font-size: 15px; font-weight: 600; margin: 4px 0 0; }
 .iv-actions { display: flex; gap: 12px; flex-wrap: wrap; }

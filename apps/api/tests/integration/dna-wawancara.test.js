@@ -12,8 +12,8 @@ const { getKind } = require('../../src/modules/imports/kinds');
 const { validateRows } = require('../../src/modules/imports/engine');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
-const LEADER_CONSENT = 'dna-validasi-consent-id-v1.0';
-const EMPLOYEE_CONSENT = 'dna-posisi-consent-id-v1.0';
+const LEADER_CONSENT = 'dna-validasi-v1.1';
+const EMPLOYEE_CONSENT = 'dna-posisi-v1.1';
 
 run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
   let db; let app; let stores; let tenant; let other; const u = {}; const tok = {};
@@ -158,9 +158,13 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
   });
 
   it('sesi atasan: persetujuan, empat pertanyaan, ringkasan dengan usulan, konfirmasi menyalin usulan', async () => {
-    const bad = await send('post', iv(`/assignments/${leaderA}/consent`), { consentVersion: 'dna-consent-id-v0' }, 'spv');
-    expect(bad.status).toBe(400);
-    expect(bad.body.error.code).toBe('CONSENT_VERSION_INVALID');
+    const awal = (await get(iv(`/assignments/${leaderA}/session`), 'spv')).body.data;
+    expect(awal).toMatchObject({ step: 'consent', consentText: { kind: 'dna-validasi', code: LEADER_CONSENT } });
+    expect(awal).not.toHaveProperty('consentVersionRequired');
+    for (const consentVersion of [EMPLOYEE_CONSENT, 'dna-validasi-consent-id-v1.0']) {
+      const bad = await send('post', iv(`/assignments/${leaderA}/consent`), { consentVersion }, 'spv');
+      expect([bad.status, bad.body.error.code]).toEqual([409, 'CONSENT_VERSION_OUTDATED']);
+    }
     expect((await get(iv(`/assignments/${leaderA}/session`), 'hr')).status).toBe(404);
     expect((await get(iv(`/assignments/${leaderA}/session`), 'eta')).status).toBe(403);
 
@@ -174,7 +178,10 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     // muat ulang: usulan tetap ada
     const session = await get(iv(`/assignments/${leaderA}/session`), 'spv');
     expect(session.body.data.step).toBe('summary');
-    expect(session.body.data.consentVersionRequired).toBe(LEADER_CONSENT);
+    expect(session.body.data).not.toHaveProperty('consentText');
+    const [[bukti]] = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'dna.interview_consent' AND meta->>'assignmentId' = :id`,
+      { replacements: { t: tenant.id, id: leaderA } });
+    expect(bukti.meta).toMatchObject({ consentVersion: LEADER_CONSENT, textHash: awal.consentText.textHash });
     expect(session.body.data.summary.proposals).toHaveLength(2);
     // konteks AI tanpa data orang
     const q = calls.find((x) => x.op === 'question');
@@ -311,6 +318,8 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
 
   it('sesi karyawan: ringkasan tanpa usulan dan skor; konfirmasi menilai di latar menjadi usulan skor, belum asesmen', async () => {
     const before = (await db.query('SELECT count(*)::int AS n FROM lna_assessments WHERE tenant_id = :t AND user_id = :u', { replacements: { t: tenant.id, u: u.ani } }))[0][0].n;
+    const awal = (await get(iv(`/assignments/${empAni}/session`), 'ani')).body.data;
+    expect(awal).toMatchObject({ step: 'consent', consentText: { kind: 'dna-posisi', code: EMPLOYEE_CONSENT } });
     const s = await wawancara('ani', empAni, EMPLOYEE_CONSENT, ['Analisis log sudah rutin', 'Penanganan insiden kadang', 'belum', 'pendampingan'], { confirm: false });
     expect(s.proposals).toBeUndefined();
     const ok = await send('post', iv(`/assignments/${empAni}/summary/confirm`), {}, 'ani');

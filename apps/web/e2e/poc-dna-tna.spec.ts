@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import { teksPersetujuan } from './support/teks-persetujuan'
 
 // Alur POC DNA + TNA dengan API di-mock (tanpa backend/LLM).
 const ACCESS = { submodules: ['cca', 'dna', 'tna', 'ina'], flags: { 'module.dna': true, 'module.tna': true, 'module.cca': false, 'module.ina': false } as Record<string, boolean> }
@@ -177,7 +178,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.route('**/api/tna/findings', (r) => r.fulfill({ json: state === 'completed' ? { data: [{ id: 'f1', userId: 'u-1', userName: 'Dimas', title: 'Kesulitan mencapai target SLA', status: 'open', competencyName: null, metricName: null, target: null, actual: null }] } : empty }))
   await page.route('**/api/tna/plan-items', (r) => r.fulfill({ json: empty }))
   await page.route('**/api/tna/sessions', (r) => r.fulfill({ json: { data: state === 'completed' ? [] : [{ id: 's1', projectId: 'p1', intervieweeId: 'u-1', intervieweeName: 'Dimas', status: state, triggerCount: 1 }] } }))
-  await page.route('**/api/tna/sessions/s1', (r) => r.fulfill({ json: { data: { id: 's1', status: state, turns: [] } } }))
+  await page.route('**/api/tna/sessions/s1', (r) => r.fulfill({ json: { data: { id: 's1', status: state, turns: [], ...(state === 'scheduled' && { consentText: teksPersetujuan('tna') }) } } }))
   let consentBody: unknown = null
   await page.route('**/api/tna/sessions/s1/consent', (r) => { consentBody = r.request().postDataJSON(); state = 'in_progress'; return r.fulfill({ json: { data: { question: { speaker: 'ai', text: 'Target "SLA respons" belum tercapai. Apa penyebabnya?', at: '' } } } }) })
   await page.route('**/api/tna/sessions/s1/turns', (r) => r.fulfill({ json: { data: { question: null, done: true } } }))
@@ -196,7 +197,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.getByTestId('consent-check').check()
   await start.click()
   await expect(page.getByTestId('turn-ai')).toContainText('SLA respons')
-  expect(consentBody).toEqual({ consentVersion: 'tna-consent-id-v1.1' })
+  expect(consentBody).toEqual({ consentVersion: 'tna-v1.1' })
   await page.getByLabel('Jawaban').fill('Saya sulit memahami kontrak proyek.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Selesai dan kirim' }).click()

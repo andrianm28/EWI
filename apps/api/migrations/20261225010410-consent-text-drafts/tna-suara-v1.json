@@ -1,0 +1,20 @@
+{
+  "kind": "tna-suara",
+  "sequence": 1,
+  "legalStatus": "draft",
+  "text": {
+    "blocks": [
+      { "type": "paragraph", "text": "Dengan suara, AI bertanya dengan suara dan Anda menjawab lewat mikrofon. Anda bisa pindah ke mengetik kapan saja." },
+      { "type": "ai_location" },
+      { "type": "paragraph", "text": "Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." },
+      { "type": "paragraph", "text": "**ELGOS tidak menyimpan rekaman suara**, hanya teks percakapannya, yang disimpan terenkripsi." }
+    ],
+    "aiLocations": [
+      { "scopes": ["asia-south1,us-central1"], "text": "Selama wawancara suara, suara dan percakapan Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India, atau, bila wilayah itu sedang tidak tersedia, wilayah Amerika Serikat." },
+      { "scopes": ["asia-south1"], "text": "Selama wawancara suara, suara dan percakapan Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India." },
+      { "scopes": ["us-central1"], "text": "Selama wawancara suara, suara dan percakapan Anda diproses oleh Google Gemini Live di Google Cloud wilayah Amerika Serikat." },
+      { "scopes": ["us-central1,asia-south1"], "text": "Selama wawancara suara, suara dan percakapan Anda diproses oleh Google Gemini Live di Google Cloud wilayah Amerika Serikat, atau, bila wilayah itu sedang tidak tersedia, wilayah Mumbai, India." }
+    ],
+    "statement": "Saya setuju suara saya diproses seperti dijelaskan di atas."
+  }
+}

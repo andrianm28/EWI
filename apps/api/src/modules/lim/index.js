@@ -91,11 +91,11 @@ async function planFields(body, { stores, tenantId, create }) {
 module.exports = {
   key: 'lim',
   title: 'Learning Impact Measurement',
-  router({ stores, audit, flags, ai, aiConfig, mailer, appBaseUrl = '' } = {}) {
+  router({ stores, audit, flags, ai, aiConfig, mailer, appBaseUrl = '', consentTexts } = {}) {
     const r = express.Router();
     // B15 tahap 3: wawancara ulang AI. Rute karyawan dipasang sebelum pembatas peran HR/atasan (spek 12.3).
     const reinterview = requireFlag(flags, FLAGS.LIM_REINTERVIEW, 'Wawancara ulang AI belum diaktifkan untuk perusahaan Anda');
-    mountMine(r, { stores, ai, aiConfig, audit, gate: reinterview });
+    mountMine(r, { stores, ai, aiConfig, audit, gate: reinterview, consentTexts });
     r.use(requireRole(...HR_ROLES, ...LEADER_ROLES));
     const hr = requireRole(ROLES.HR_ADMIN);
     const idParam = (req, _res, next) => (UUID.test(req.params.id) ? next() : next(notFound()));
