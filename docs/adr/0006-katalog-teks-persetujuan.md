@@ -1,7 +1,7 @@
 # ADR 0006 · Teks persetujuan disimpan di katalog yang hanya bisa ditambah; server memilih kalimat lokasi AI-nya
 
 - Status: **Diusulkan** (25 Des 2026, paket RV-1.4; menunggu review Andrian)
-- Spek: `docs/designs/rv-1-4-persetujuan.md` (katalog, PR #102) dan `docs/designs/rv-1-4-pr2-layar-persetujuan.md` (layar)
+- Spek: `docs/designs/rv-1-4-persetujuan.md` (katalog, PR #102), `docs/designs/rv-1-4-pr2-layar-persetujuan.md` (layar, PR #105), dan `docs/designs/rv-1-4-pr3-setuju-ulang.md` (setuju ulang)
 - Mengganti: pemeriksaan lokasi suara saat boot di ADR 0005
 
 Teks persetujuan wawancara AI ditulis di lima layar dan kode versinya di tiga berkas lain. Akibatnya teks dari legal hanya
@@ -15,6 +15,11 @@ Satu kode teks berarti tepat satu teks. Karena itu teksnya tidak punya isian: to
 ditampilkan aplikasi di atas teks, bukan di dalamnya. Layar menerima teks yang berlaku bersama jawaban sesi dan menampilkannya
 apa adanya.
 
+Persetujuan mengikat tepat satu teks. Bila teks yang berlaku berganti selagi wawancara berjalan, karyawan setuju ulang sebelum
+menjawab, meringkas, atau mengirim, kecuali isi teksnya sama persis. Karyawan yang wawancaranya sudah selesai tidak bisa ditanya
+lagi, jadi yang diperiksa tinggal lokasinya: jawabannya tidak dikirim ke AI bila lokasi AI yang ia setujui bukan lokasi server
+sekarang.
+
 Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog ini berlaku untuk semua tenant:
 
 - **Tanpa `tenant_id`.** Aturan arsitektur 2 di `CLAUDE.md` mengatur data bisnis tenant. Teks persetujuan adalah data platform, seperti `platform_settings`.
@@ -27,11 +32,15 @@ Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog in
 - **Tabel yang bisa diubah, dengan riwayat**: mudah memperbaiki salah ketik, tetapi bukti "teks mana yang disetujui karyawan" jadi bergantung pada riwayat yang harus dijaga sendiri. Ditolak.
 - **Satu dokumen per pengaturan AI**: sekitar 18 dokumen yang hanya berbeda satu kalimat, dan versi lama bisa berlaku lagi saat pengaturan berganti. Ditolak.
 - **Isian di dalam teks** (`{kompetensi}`): kalimat tujuan bisa menyebut topiknya, tetapi satu kode lalu mewakili banyak teks, dan nilai isiannya harus ikut disimpan sebagai bukti. Ditolak.
+- **Wawancara yang sedang berjalan diselesaikan dengan teks lama**: karyawan tidak terganggu, tetapi jawabannya diproses di tempat atau dilihat pihak yang tidak ia setujui. Ditolak.
+- **Wawancara yang sedang berjalan dikembalikan ke awal saat teksnya berganti**: memakai langkah persetujuan yang sudah ada, tetapi jawabannya hilang atau undangannya sudah berakhir. Ditolak.
 - **Aplikasi menolak boot bila ada jenis tanpa teks yang cocok**: satu teks yang kurang mematikan seluruh aplikasi, padahal memperbaikinya butuh aplikasi yang hidup. Ditolak; yang tertutup hanya jenis itu.
 
 ## Konsekuensi
 
 - Teks yang salah diperbaiki dengan memasang versi baru. Tidak ada penarikan.
+- Memasang versi yang isinya berubah membuat semua karyawan yang wawancaranya sedang berjalan setuju ulang. Memasang ulang teks yang sama, misalnya dari draf menjadi final, tidak.
+- Tiap kalimat di teks persetujuan dipasangkan dengan penjaganya di tabel janji (`docs/ewi/janji-persetujuan.md`), dan test memeriksa bahwa tidak ada kalimat yang terlewat.
 - Pemasangan langsung berlaku untuk semua tenant, jadi dua langkah: periksa dulu, lalu pasang dengan kode konfirmasi dari pemeriksaan itu.
 - Sebelum mengganti pengaturan AI server, versi yang memuat kalimat untuk pengaturan baru harus terpasang. Bila tidak, wawancaranya tertutup.
 - Berkas teks dan hash-nya diarsipkan bersama dokumen legal, di luar basis data. Prosedurnya di `docs/ewi/teks-persetujuan.md`.

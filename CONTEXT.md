@@ -193,6 +193,18 @@ _Avoid_: ID consent
 Kumpulan semua versi teks persetujuan yang pernah terbit, sama untuk semua tenant. Hanya bisa ditambah.
 _Avoid_: tabel consent, CMS
 
+**Setuju ulang**:
+Karyawan menyetujui teks persetujuan yang berlaku sekarang untuk wawancara yang sudah ia mulai dengan teks sebelumnya. Jawabannya tetap ada, dan wawancaranya dilanjutkan.
+_Avoid_: re-consent, perbarui persetujuan, ulangi persetujuan
+
+**Tabel janji**:
+Daftar semua kalimat di teks persetujuan beserta yang menjaganya tetap benar: test otomatis, prosedur janji, atau keterangan bahwa kalimat itu bukan janji.
+_Avoid_: tabel klaim ("klaim" dipakai untuk penguncian pekerjaan, lihat **Impor data**), matriks klaim
+
+**Prosedur janji**:
+Langkah yang dikerjakan orang, bukan aplikasi, supaya sebuah kalimat di teks persetujuan tetap benar. Ditandatangani pemiliknya sebelum teks final dipasang.
+_Avoid_: SOP consent
+
 **Tarik persetujuan**:
 Permintaan karyawan untuk menghentikan wawancara akar masalah yang sudah atau akan ia setujui; datanya tetap tersimpan sampai HR menghapusnya.
 _Avoid_: cabut consent, hapus wawancara
