@@ -713,6 +713,7 @@ test('PK-U1 409 COURSE_ALREADY_SET saat Tugaskan: rencana itu tidak ditugaskan d
 // --- Review 25 Des (docs/designs/perbaikan-review-25des-pr89.md): course per temuan dan pindah halaman di tengah proses ---
 const RCA = { source: 'elitementor', ref: 'RCA-B', title: 'RCA Dasar', url: null, programTier: 'basic' }
 const KOM = { source: 'elitementor', ref: 'KOM-B', title: 'Komunikasi Dasar', url: null, programTier: 'basic' }
+const T_BARU = 'f0000000-0000-4000-8000-000000000007'
 const GAP_LAIN = '9b9b9b9b-9b9b-49b9-89b9-9b9b9b9b9b9b'
 const alur = (sent: { path: string }[]) => sent.map((x) => x.path).filter((x) => /^(classify|plan|course|assign|handoff|export)/.test(x))
 /** Pindah gap di dalam aplikasi (tanpa memuat ulang halaman). */
@@ -883,7 +884,6 @@ test('selama gap baru dimuat, kartu gap lama tidak bisa diklik', async ({ page }
 })
 
 test('temuan yang disetujui HR lain setelah layar dimuat tidak ikut ditugaskan', async ({ page }) => {
-  const T_BARU = 'f0000000-0000-4000-8000-000000000007'
   const sent = await setup(page, {
     temuan: [TEMUAN_MOCKUP[0]!],
     galat: (path, temuan) => {
@@ -897,6 +897,29 @@ test('temuan yang disetujui HR lain setelah layar dimuat tidak ikut ditugaskan',
   await expect.poll(() => alur(sent)).toEqual([`classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1'])
   await expect(tugaskan).toBeEnabled()
   expect(alur(sent)).toHaveLength(3)
+})
+
+test('pilihan katalog mati: temuan tanpa course memakai satu-satunya course untuk kompetensi yang sama, bukan course kompetensi lain', async ({ page }) => {
+  // HR tidak bisa memilih course di layar; tanpa ini penugasan pasti ditolak NEEDS_MODULE (regresi HR-10)
+  const temuan = [
+    { ...TEMUAN_MOCKUP[0]!, reviewStatus: 'approved' as const }, TEMUAN_MOCKUP[2]!,
+    { ...TEMUAN_MOCKUP[2]!, id: T_BARU, title: 'Belum rutin memberi kabar ke pelanggan' },
+  ]
+  const sent = await setup(page, {
+    temuan,
+    perTemuan: {
+      [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: null },
+      [T_PELATIHAN]: { competencyName: ' analisis  Insiden', rekomendasi: RCA },
+      [T_BARU]: { competencyName: 'Komunikasi', rekomendasi: null },
+    },
+  })
+  await page.goto(ALAMAT)
+  await expect(kartu(page, 'Solusi pelatihan')).toContainText('RCA Dasar')
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => alur(sent).filter((x) => x.startsWith('assign')).length).toBeGreaterThanOrEqual(2)
+  const pasang = sent.filter((x) => x.path.startsWith('course '))
+  expect(pasang.map((x) => x.path)).toEqual(['course plan-1'])
+  expect(pasang[0]!.body).toMatchObject({ catalogItemRef: 'RCA-B' })
 })
 
 test('course karyawan lain tidak ditugaskan bila belum tampil di kartu orang itu saat klik', async ({ page }) => {

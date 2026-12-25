@@ -61,11 +61,12 @@ temuan pelatihan di gap, berurutan:
 2. rekomendasi server untuk temuan itu sendiri;
 3. course pilihan HR **untuk kompetensi temuan itu** (dialog "Ambil dari modul Pareto"). Kunci = nama kompetensi yang dinormalisasi seperti di server;
    temuan tanpa kompetensi satu kelompok sendiri. Pilihan dikosongkan saat gap atau karyawan berganti dan setelah tombol solusi selesai;
-4. hanya bila `fallback` mati (HR tidak bisa memilih course di layar) dan temuan **tanpa kompetensi** (UAT E-02): satu-satunya course milik orang itu;
-   bila orang itu tidak punya course sama sekali, satu-satunya course di gap. Lebih dari satu course = tidak ditebak;
+4. hanya bila `fallback` mati (HR tidak bisa memilih course di layar, jadi rencana tanpa course pasti ditolak `NEEDS_MODULE`): satu-satunya course milik
+   orang itu; bila orang itu tidak punya course sama sekali, satu-satunya course di gap (UAT E-02). Temuan yang punya kompetensi hanya melihat temuan
+   dengan kompetensi yang sama. Lebih dari satu course = tidak ditebak;
 5. tidak ada.
 
-Invarian: temuan yang punya kompetensi tidak pernah menerima course temuan lain. Course karyawan lain hanya bisa dipakai lewat butir 4, dan course itu
+Invarian: temuan yang punya kompetensi tidak pernah menerima course dari kompetensi lain. Course karyawan lain hanya bisa dipakai lewat butir 4, dan course itu
 tampil di kartu sebelum HR mengklik.
 
 Kartu dan tombol solusi memakai hasil yang sama:
@@ -197,3 +198,10 @@ tanpa tombol pemasangan. Tanpa test baru: pesan LMS sendiri yang menunjuk tombol
 
 Tidak diubah: `COURSE_ALREADY_SET` tetap tanpa pesan (perilaku PK-U1); nama branch ditentukan sesi; pemecahan `TinjauanView.vue` dan penggabungan aturan kecil
 yang berulang (kunci kompetensi, akun aktif, atribut cookie) ditunda karena tidak mengubah perilaku.
+
+## 12. Temuan regresi (25 Des)
+
+Suite regresi kasus HR-10 gagal pada versi pertama: di data demo hanya satu dari empat temuan "Analisis insiden" yang punya course dan
+`tna.catalog_fallback` mati, sehingga temuan lain tidak bisa ditugaskan dan HR tidak punya cara melengkapinya. Butir 4 bagian 3 dilonggarkan: course boleh
+dipakai bersama untuk kompetensi yang sama. Ini lebih longgar dari saran review ("hanya untuk temuan tanpa kompetensi"), tetapi course kompetensi lain tetap
+tidak pernah terpasang, course-nya tampil di kartu lebih dulu, dan aturan ini tidak berlaku saat HR bisa memilih course.

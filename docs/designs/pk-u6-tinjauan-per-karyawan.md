@@ -73,7 +73,7 @@ Ketiga kartu mockup tidak berubah bentuk, hanya isinya disaring ke karyawan terp
 
 **Kotak modul** = course rencana atau rekomendasi milik orang terpilih bila ada, selain itu course/rekomendasi pertama di gap (perilaku sekarang). Alasannya: server hanya menghitung rekomendasi untuk temuan berkompetensi, dan temuan Gap OKR sering tanpa kompetensi; fallback UAT E-02 (`runTraining` memasang modul yang tampil ke rencana tanpa course) harus tetap jalan supaya penugasan tidak ditolak `NEEDS_MODULE`.
 
-> Diubah 25 Des (`perbaikan-review-25des-pr89.md` bagian 3 dan 4): course dihitung per temuan. Course karyawan lain hanya dipakai untuk temuan tanpa kompetensi, saat `tna.catalog_fallback` mati, dan bila gap hanya punya satu course. Proses solusi hanya mengerjakan temuan yang tampil saat klik.
+> Diubah 25 Des (`perbaikan-review-25des-pr89.md` bagian 3 dan 4): course dihitung per temuan. Course karyawan lain hanya dipakai untuk temuan dengan kompetensi yang sama atau tanpa kompetensi, saat `tna.catalog_fallback` mati, dan bila gap hanya punya satu course. Proses solusi hanya mengerjakan temuan yang tampil saat klik.
 
 Teks baru dibatasi (riset UI ringkas 13 Des): label "Karyawan", "Semua karyawan", "Pilih karyawan", tombol "Berikutnya", status ≤ 3 kata, penghitung "{s}/{n} selesai". Tidak ada kotak penjelas baru.
 
