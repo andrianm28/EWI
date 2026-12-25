@@ -1,5 +1,6 @@
 'use strict';
 const { isFrozen } = require('./frozen-sql');
+const { CANCEL_ASSIGNED_SQL } = require('./lna-stores');
 // B9 Improvement Needs: tindakan perbaikan dan verifikasi AI. Setiap query memfilter tenant_id; id dari klien
 // selalu dicari ulang dalam tenant. Teks bebas dienkripsi per tenant (R2-3).
 const { QueryTypes } = require('sequelize');
@@ -28,7 +29,8 @@ const ACTION_COLS = `a.id, a.title, a.detail, a.category, a.sub_label AS "subLab
   a.evidence_file_size AS "evidenceFileSize", a.evidence_file_at AS "evidenceFileAt",
   a.impact_session_id AS "impactSessionId", imp.status AS "impactStatus", a.impact_requested_at AS "impactRequestedAt",
   EXISTS (SELECT 1 FROM lna_findings f JOIN lna_interview_sessions fs ON fs.id = f.session_id AND fs.tenant_id = f.tenant_id
-           WHERE f.tenant_id = a.tenant_id AND f.id = a.finding_id AND fs.submodule = 'tna' AND fs.focus_kind IS NOT NULL) AS "impactAvailable",
+                   JOIN users fu ON fu.id = f.user_id AND fu.tenant_id = f.tenant_id
+           WHERE f.tenant_id = a.tenant_id AND f.id = a.finding_id AND fs.submodule = 'tna' AND fs.focus_kind IS NOT NULL AND fu.status <> 'disabled') AS "impactAvailable",
   (o.id IS NOT NULL AND o.status <> 'disabled' AND ${OWNER_ROLE_SQL('o')}) AS "ownerEligible"`;
 // verifikasi terakhir yang masih bermakna (yang dibatalkan atau ditarik tidak ditampilkan)
 const ACTION_FROM = `FROM ina_actions a
@@ -149,6 +151,8 @@ function createInaStores(sequelize, { cipher } = {}) {
      * effects (opsional) dijalankan dalam transaksi yang sama, jadi tindakan dan efek sampingnya tersimpan bersama atau
      * tidak sama sekali: `cancelVerifications` membatalkan verifikasi terbuka, `finding: { id, status }` mengubah status
      * temuan asal. Hasil efek ada di `action.effects` ({ cancelled: [id], finding: { id, from, to } | null }).
+     * Tindakan yang meninggalkan Selesai melepas wawancara ukur dampaknya (yang belum dimulai dibatalkan), supaya dampak
+     * bisa diukur lagi setelah Selesai berikutnya: `effects.impactReleased` = { sessionId, cancelled } | null.
      */
     async updateAction(tenantId, id, patch, fromStatus, effects = {}) {
       const sets = []; const rep = { tenantId, id, fromStatus };
@@ -170,19 +174,27 @@ function createInaStores(sequelize, { cipher } = {}) {
       // ditandai menyangkut individu -> berkas dilepas (dihapus pemanggil setelah commit). HR menandai Selesai: berkas tetap.
       const dropFile = (patch.status !== undefined && patch.status !== 'done') || patch.ownerUserId !== undefined || patch.involvesIndividual === true;
       if (dropFile) sets.push(...EVIDENCE_FILE_CLEAR);
+      const reopened = fromStatus === 'done' && patch.status !== undefined && patch.status !== 'done';
+      if (reopened) sets.push('impact_session_id = NULL', 'impact_requested_at = NULL');
       const done = await sequelize.transaction(async (transaction) => {
-        let removedFileKey = null;
+        let removedFileKey = null; let impactSessionId = null;
         if (dropFile) {
-          const [[row]] = await sequelize.query(`SELECT evidence_file_key AS key FROM ina_actions WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`,
-            { replacements: rep, transaction });
+          const [[row]] = await sequelize.query(`SELECT evidence_file_key AS key, impact_session_id AS "impactSessionId" FROM ina_actions
+                                                  WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`,
+          { replacements: rep, transaction });
           removedFileKey = row ? row.key : null;
+          impactSessionId = (reopened && row && row.impactSessionId) || null;
         }
         if (sets.length) {
           const [rows] = await sequelize.query(`UPDATE ina_actions SET ${sets.join(', ')}, updated_at = now()
                                    WHERE tenant_id = :tenantId AND id = :id AND status = :fromStatus RETURNING id`, { replacements: rep, transaction });
           if (!rows.length) return null;
         }
-        const out = { cancelled: [], finding: null, removedFileKey };
+        const out = { cancelled: [], finding: null, removedFileKey, impactReleased: null };
+        if (impactSessionId) {
+          const [stopped] = await sequelize.query(CANCEL_ASSIGNED_SQL, { replacements: { tenantId, id: impactSessionId }, transaction });
+          out.impactReleased = { sessionId: impactSessionId, cancelled: stopped.length > 0 };
+        }
         if (effects.cancelVerifications) out.cancelled = await cancelOpen(tenantId, id, transaction);
         if (effects.finding) out.finding = await moveFinding(tenantId, effects.finding.id, effects.finding.status, transaction);
         return out;
@@ -271,9 +283,11 @@ function createInaStores(sequelize, { cipher } = {}) {
     async impactSource(tenantId, actionId) {
       return one(`SELECT s.id AS "sessionId", s.project_id AS "projectId", f.user_id AS "userId", s.job_role_id AS "jobRoleId",
                          s.focus_kind AS kind, s.focus_competency_id AS "competencyId", s.focus_metric_type AS "metricType",
-                         s.focus_metric_key AS "metricKey", s.focus_period AS period, s.focus_label AS label
+                         s.focus_metric_key AS "metricKey", s.focus_period AS period, s.focus_label AS label,
+                         u.status <> 'disabled' AS "employeeActive"
                     FROM ina_actions a
                     JOIN lna_findings f ON f.id = a.finding_id AND f.tenant_id = a.tenant_id
+                    JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
                     JOIN lna_interview_sessions s ON s.id = f.session_id AND s.tenant_id = f.tenant_id
                    WHERE a.tenant_id = :tenantId AND a.id = :actionId AND s.submodule = 'tna' AND s.focus_kind IS NOT NULL`, { tenantId, actionId });
     },

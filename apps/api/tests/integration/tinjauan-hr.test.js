@@ -182,6 +182,43 @@ run('B7 tinjauan HR (Postgres)', () => {
       f.race = race;
     });
 
+    // Review 25 Des PR86-2: tombol solusi menyimpan saran AI yang tampil, bukan keputusan baru
+    it('confirmSuggestion: hanya menyimpan draf yang belum diputus dan tidak ditahan; keputusan HR lain tidak ditimpa', async () => {
+      const a = app();
+      const confirm = (id, classification, confirmSuggestion = true) => request(a).post(`/api/tna/findings/${id}/classify`).set(as('hr')).send({ classification, confirmSuggestion });
+      const simpan = async (id) => { const r = await stores.tna.getReviewItem(tenant.id, id); return { status: r.reviewStatus, category: r.category, held: Boolean(r.heldAt) }; };
+
+      const draf = (await finding('ani', { title: 'Saran belum diputus' })).id;
+      expect((await confirm(draf, 'training')).status).toBe(200);
+      expect(await simpan(draf)).toMatchObject({ status: 'approved', category: 'training' });
+      // sudah disimpan dengan kategori yang sama: 200 tanpa perubahan
+      expect((await confirm(draf, 'training')).status).toBe(200);
+
+      const lain = (await finding('ani', { title: 'Diputus HR lain' })).id;
+      expect((await classify(a, lain, 'improvement', 'hr2')).status).toBe(200);
+      const res = await confirm(lain, 'training');
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('ALREADY_REVIEWED');
+      expect(await simpan(lain)).toMatchObject({ status: 'edited', category: 'non_training' });
+
+      const tahan = (await finding('ani', { title: 'Ditahan HR lain' })).id;
+      expect((await classify(a, tahan, 'needs_review', 'hr2')).status).toBe(200);
+      expect((await confirm(tahan, 'training')).body.error.code).toBe('ALREADY_REVIEWED');
+      expect(await simpan(tahan)).toMatchObject({ status: 'draft', held: true });
+      // klik HR langsung pada pilihan klasifikasi tetap boleh memutus temuan yang ditahan
+      expect((await classify(a, tahan, 'training')).status).toBe(200);
+
+      expect((await confirm(draf, 'training', 'ya')).status).toBe(400);
+      expect((await confirm(draf, 'needs_review')).status).toBe(400);
+    });
+
+    it('reviewFinding requireNotHeld: temuan yang ditahan di antara baca dan tulis tidak disetujui', async () => {
+      const id = (await finding('ani', { title: 'Tahanan bersamaan' })).id;
+      await stores.tna.holdFinding(tenant.id, id, { reviewerId: u.hr2 });
+      expect(await stores.tna.reviewFinding(tenant.id, id, { decision: 'approved', reviewerId: u.hr, requireNotHeld: true })).toBeNull();
+      expect(await stores.tna.reviewFinding(tenant.id, id, { decision: 'approved', reviewerId: u.hr })).toMatchObject({ reviewStatus: 'approved' });
+    });
+
     // P9 CD-3: classify hanya dipakai layar tinjauan per gap (PO-6 A), jadi responsnya tanpa rincian dan catatan ringkasan
     it('respons classify tanpa detail, originalDetail, dan summaryNote (semua cabang)', async () => {
       const a = app();

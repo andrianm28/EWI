@@ -132,6 +132,55 @@ run('Wawancara ulang ukur dampak tindakan perbaikan', () => {
     expect(res.body.data.impact.sessionId).not.toBe(impact.sessionId);
   });
 
+  // Review 25 Des PR89-2: dampak diukur setelah penyelesaian; tindakan yang dibuka lagi harus bisa diukur ulang
+  describe('tindakan Selesai dibuka lagi', () => {
+    const ubah = (aid, status) => ina('patch', `/actions/${aid}`, orang.hr, { status });
+    const statusSesi = async (id) => (await sql('SELECT status FROM lna_interview_sessions WHERE id = :id', { id }))[0].status;
+
+    it('wawancara dampak yang belum dimulai dibatalkan dan dilepas; setelah Selesai lagi bisa diminta baru', async () => {
+      const { impact } = await lihat(orang.a1);
+      expect(impact.status).toBe('scheduled');
+      const buka = await ubah(orang.a1, 'in_progress');
+      expect(buka.status).toBe(200);
+      expect(buka.body.data.impact).toBeNull();
+      expect(await statusSesi(impact.sessionId)).toBe('abandoned');
+      const [audit] = await sql(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'ina.action' AND meta ? 'impactReleased' ORDER BY id DESC LIMIT 1`, { t: tenantId });
+      expect(audit.meta.impactReleased).toEqual({ sessionId: impact.sessionId, cancelled: true });
+
+      expect((await ubah(orang.a1, 'done')).status).toBe(200);
+      const res = await dampak(orang.a1);
+      expect(res.status).toBe(201);
+      expect(res.body.data.impact.sessionId).not.toBe(impact.sessionId);
+      orang.sesiDampak = res.body.data.impact.sessionId;
+    });
+
+    it('wawancara dampak yang sudah selesai: hasilnya tetap, hanya tautannya dilepas', async () => {
+      await db.query(`UPDATE lna_interview_sessions SET status = 'completed', started_at = now(), ended_at = now() WHERE id = :id`, { replacements: { id: orang.sesiDampak } });
+      expect((await ubah(orang.a1, 'in_progress')).body.data.impact).toBeNull();
+      expect(await statusSesi(orang.sesiDampak)).toBe('completed');
+      expect((await ubah(orang.a1, 'done')).status).toBe(200);
+      const res = await dampak(orang.a1);
+      expect(res.status).toBe(201);
+      expect((await a.gap.batalkan(orang.hr, res.body.data.impact.sessionId)).status).toBe(200);
+    });
+  });
+
+  // Review 25 Des PR89-3
+  it('akun karyawan nonaktif: impactAvailable false, permintaan 409 EMPLOYEE_INACTIVE; status yang sudah ada tetap', async () => {
+    await db.query("UPDATE users SET status = 'disabled' WHERE id = :id", { replacements: { id: orang.x.id } });
+    try {
+      expect(await lihat(orang.a1)).toMatchObject({ impactAvailable: false, impact: { status: 'abandoned' } });
+      const sebelum = await sql('SELECT count(*)::int AS n FROM lna_interview_sessions WHERE tenant_id = :t', { t: tenantId });
+      const res = await dampak(orang.a1);
+      expect(res.status).toBe(409);
+      expect(kodeGalat(res)).toBe('EMPLOYEE_INACTIVE');
+      expect(await sql('SELECT count(*)::int AS n FROM lna_interview_sessions WHERE tenant_id = :t', { t: tenantId })).toEqual(sebelum);
+    } finally {
+      await db.query("UPDATE users SET status = 'active' WHERE id = :id", { replacements: { id: orang.x.id } });
+    }
+    expect((await lihat(orang.a1)).impactAvailable).toBe(true);
+  });
+
   it('temuan tanpa sesi wawancara bergap: impactAvailable false, permintaan 409 NO_INTERVIEW; tindakan tanpa temuan juga', async () => {
     const aid = await tindakan('Laporan dari survei, bukan wawancara', null);
     await selesaikan(aid);

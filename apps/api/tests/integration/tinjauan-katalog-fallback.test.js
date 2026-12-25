@@ -24,17 +24,17 @@ run('PK-U1 katalog fallback (Postgres)', () => {
     const [[row]] = await q(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'job', :name) RETURNING id`, { t, name });
     c[key] = row.id;
   };
-  const course = async (key, { source = 'elitementor', ref, title, active = true, t = tenant.id }) => {
+  const course = async (key, { source = 'elitementor', ref, title, active = true, tier = null, t = tenant.id }) => {
     const [[row]] = await q(
-      `INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, url, active) VALUES (:t, :source, :ref, :title, :url, :active) RETURNING id`,
-      { t, source, ref, title, url: `https://em.test/${ref}`, active },
+      `INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, url, active, program_tier) VALUES (:t, :source, :ref, :title, :url, :active, :tier) RETURNING id`,
+      { t, source, ref, title, url: `https://em.test/${ref}`, active, tier },
     );
     ci[key] = row.id;
   };
-  const libModule = async (key, { code, name, competencyKeys = [], courseKey = null, t = tenant.id }) => {
+  const libModule = async (key, { code, name, competencyKeys = [], courseKey = null, level = 'basic', t = tenant.id }) => {
     const [[row]] = await q(
-      `INSERT INTO li_modules (tenant_id, code, name, level, catalog_item_id) VALUES (:t, :code, :name, 'basic', :ci) RETURNING id`,
-      { t, code, name, ci: courseKey ? ci[courseKey] : null },
+      `INSERT INTO li_modules (tenant_id, code, name, level, catalog_item_id) VALUES (:t, :code, :name, :level, :ci) RETURNING id`,
+      { t, code, name, level, ci: courseKey ? ci[courseKey] : null },
     );
     m[key] = row.id;
     for (const k of competencyKeys) {
@@ -171,6 +171,95 @@ run('PK-U1 katalog fallback (Postgres)', () => {
     });
   });
 
+  // Review 25 Des PR87-1: abjad judul menaruh "… - Advance" di depan "… - Basic". Judul di sini sengaja berlawanan dengan tingkat.
+  describe('urutan course bila kompetensi punya beberapa course', () => {
+    const rec = async (key) => {
+      const id = await finding(key);
+      return (await solutions(key)).body.data.training.find((t) => t.findingId === id).recommendation;
+    };
+    const map = (courseKey, competencyKey) => q('INSERT INTO lna_catalog_item_competencies (tenant_id, catalog_item_id, competency_id) VALUES (:t, :ci, :c)', { t: tenant.id, ci: ci[courseKey], c: c[competencyKey] });
+
+    beforeAll(async () => {
+      await setFlag('tna.catalog_fallback', true);
+      await competency('bertingkat', 'Penanganan Insiden');
+      await course('insAdv', { ref: 'INS-ADV', title: 'Insiden - Advance' });
+      await course('insBasic', { ref: 'INS-BSC', title: 'Insiden - Basic' });
+      await course('insMid', { ref: 'INS-MID', title: 'Insiden - Akhir', tier: 'intermediate' });
+      await libModule('insAdv', { code: 'SD-A1-01', name: 'Insiden lanjut', competencyKeys: ['bertingkat'], courseKey: 'insAdv', level: 'advanced' });
+      await libModule('insBasic', { code: 'SD-B1-31', name: 'Insiden dasar', competencyKeys: ['bertingkat'], courseKey: 'insBasic', level: 'basic' });
+      await libModule('insMid', { code: 'SD-I1-01', name: 'Insiden menengah', competencyKeys: ['bertingkat'], courseKey: 'insMid', level: 'basic' });
+    });
+
+    it('lewat modul Library: tingkat terendah, bukan abjad judul, dan tingkatnya ikut dikirim', async () => {
+      expect(await rec('bertingkat')).toMatchObject({ ref: 'INS-BSC', title: 'Insiden - Basic', programTier: 'basic' });
+    });
+
+    it('tingkat course tetap dikirim setelah course terpasang di rencana; tanpa tingkat katalog dipakai tingkat modul', async () => {
+      const terpasang = async (key, programTier) => {
+        const id = await finding(key);
+        await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({ programTier });
+        return (await solutions(key)).body.data.training.find((t) => t.findingId === id).planItem;
+      };
+      expect(await terpasang('bertingkat', 'intermediate')).toMatchObject({ catalogItemRef: 'INS-MID', catalogItemTier: 'intermediate' });
+      expect(await terpasang('bertingkat')).toMatchObject({ catalogItemRef: 'INS-BSC', catalogItemTier: 'basic' });
+    });
+
+    it('programTier yang diminta saat membuat rencana menang atas tingkat terendah', async () => {
+      const plan = (programTier) => finding('bertingkat').then((id) => request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({ programTier }));
+      expect((await plan('advanced')).body.data.catalogItemRef).toBe('INS-ADV');
+      expect((await plan('intermediate')).body.data.catalogItemRef).toBe('INS-MID');
+      expect((await plan(undefined)).body.data.catalogItemRef).toBe('INS-BSC');
+    });
+
+    it('modul milik kompetensi temuan itu sendiri menang atas kompetensi jabatan lain bernama sama', async () => {
+      await competency('eskA', 'Eskalasi Vendor');
+      await competency('eskB', 'eskalasi  vendor');
+      await course('eskA', { ref: 'EV-A', title: 'Alur A' });
+      await course('eskB', { ref: 'EV-B', title: 'Bahan B' });
+      await libModule('eskA', { code: 'EV-01', name: 'A', competencyKeys: ['eskA'], courseKey: 'eskA' });
+      await libModule('eskB', { code: 'EV-02', name: 'B', competencyKeys: ['eskB'], courseKey: 'eskB', level: 'intermediate' });
+      expect(await rec('eskB')).toMatchObject({ ref: 'EV-B', programTier: 'intermediate' });
+      expect(await rec('eskA')).toMatchObject({ ref: 'EV-A', programTier: 'basic' });
+    });
+
+    it('pemetaan katalog langsung memakai urutan yang sama; course tanpa tingkat paling akhir', async () => {
+      await competency('langsung', 'Pemantauan Layanan');
+      await course('pmTanpa', { ref: 'PM-0', title: 'A tanpa tingkat' });
+      await course('pmAdv', { ref: 'PM-A', title: 'B Advance', tier: 'advanced' });
+      await course('pmBasic', { ref: 'PM-B', title: 'C Basic', tier: 'basic' });
+      for (const k of ['pmTanpa', 'pmAdv', 'pmBasic']) await map(k, 'langsung');
+      expect(await rec('langsung')).toMatchObject({ ref: 'PM-B', programTier: 'basic' });
+      await setFlag('tna.catalog_fallback', false);
+      try { expect(await rec('langsung')).toMatchObject({ ref: 'PM-B', programTier: 'basic' }); } finally { await setFlag('tna.catalog_fallback', true); }
+    });
+
+    it('pencocokan ulang setelah impor katalog memakai urutan yang sama', async () => {
+      await competency('ulang', 'Serah Terima Shift');
+      const id = await finding('ulang');
+      const planId = (await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({})).body.data.id;
+      await course('stTanpa', { ref: 'ST-0', title: 'A tanpa tingkat' });
+      await course('stAdv', { ref: 'ST-A', title: 'B Advance', tier: 'advanced' });
+      await course('stBasic', { ref: 'ST-B', title: 'C Basic', tier: 'basic' });
+      for (const k of ['stTanpa', 'stAdv', 'stBasic']) await map(k, 'ulang');
+      await stores.catalog.rematchNeedsModule(tenant.id, ['elitementor']);
+      expect((await stores.tna.getPlanItem(tenant.id, planId)).catalogItemRef).toBe('ST-B');
+    });
+
+    it('rencana tanpa course diberi rekomendasi sendiri juga saat flag pilihan katalog mati', async () => {
+      await setFlag('tna.catalog_fallback', false);
+      try {
+        await competency('susulan', 'Manajemen Perubahan');
+        const id = await finding('susulan');
+        await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({});
+        await course('mp', { ref: 'MP-1', title: 'Perubahan', tier: 'basic' });
+        await map('mp', 'susulan');
+        const row = (await solutions('susulan')).body.data.training.find((t) => t.findingId === id);
+        expect(row.planItem.catalogItemRef).toBeNull();
+        expect(row.recommendation).toMatchObject({ ref: 'MP-1', programTier: 'basic' });
+      } finally { await setFlag('tna.catalog_fallback', true); }
+    });
+  });
+
   describe('pilihan saat tidak ada modul', () => {
     beforeAll(async () => {
       await setFlag('tna.catalog_fallback', true);
@@ -279,6 +368,43 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('COURSE_ALREADY_SET');
       expect((await stores.tna.getPlanItem(tenant.id, id)).catalogItemRef).toBe('ALP-1');
+    });
+
+    // Review 25 Des PR87-9: penjaga yang belum punya test
+    it('persetujuan wawancara ditarik: course pilihan HR tidak bisa dipasang', async () => {
+      const [[sesi]] = await q(`INSERT INTO lna_interview_sessions (tenant_id, project_id, submodule, interviewee_id, status) VALUES (:t, :p, 'tna', :u, 'completed') RETURNING id`, { t: tenant.id, p: projectId, u: u.ani });
+      const id = await finding('tanpaModul', { sessionId: sesi.id });
+      const planId = (await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({})).body.data.id;
+      await q(`UPDATE lna_interview_sessions SET consent_withdrawn_at = now() WHERE id = :s`, { s: sesi.id });
+      const res = await patch(planId, { catalogItemId: ci.alpha });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('CONSENT_WITHDRAWN');
+      expect((await stores.tna.getPlanItem(tenant.id, planId)).catalogItemRef).toBeNull();
+    });
+
+    it('rencana yang sedang dikirim atau terkirim tidak diisi course; yang gagal boleh', async () => {
+      for (const [status, http] of [['sending', 409], ['sent', 409], ['failed', 200]]) {
+        const id = await plan('tanpaModul');
+        await q('UPDATE lna_training_plan_items SET assignment_status = :status WHERE id = :id', { status, id });
+        expect((await patch(id, { catalogItemId: ci.alpha })).status).toBe(http);
+      }
+    });
+
+    it('membuat rencana tidak memakai course modul dari sumber yang tidak bisa ditugaskan', async () => {
+      const id = await finding('moodleSaja');
+      const res = await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({});
+      expect(res.status).toBe(201);
+      expect(res.body.data.catalogItemRef).toBeNull();
+    });
+
+    it('/review/catalog pada gap OKR: terkait menurut kompetensi temuan pelatihannya', async () => {
+      const [[perf]] = await q(`INSERT INTO lna_performance_records (tenant_id, project_id, user_id, metric_type, name, target, actual, is_met, period, direction)
+        VALUES (:t, :p, :u, 'okr', 'Kepatuhan SLA', 95, 80, false, '2026-Q4', 'higher') RETURNING id`, { t: tenant.id, p: projectId, u: u.ani });
+      await finding('jabatanB', { performanceRecordId: perf.id });
+      const query = new URLSearchParams({ kind: 'okr', metricType: 'okr', name: 'Kepatuhan SLA', period: '2026-Q4' });
+      const res = await request(app()).get(`/api/tna/review/catalog?${query}`).set(as('hr'));
+      expect(res.status).toBe(200);
+      expect(res.body.data.filter((x) => x.related).map((x) => x.ref)).toEqual(['SD-BASIC']);
     });
   });
 });

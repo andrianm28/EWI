@@ -9,7 +9,7 @@ const KPIS = { total: 1, done: 0, process: 0, culture: 1, overdue: 0 }
 const TENGGAT = tanggalWib(7)
 
 const PENDING = {
-  id: 'a-1', title: 'Kerja sama antar shift kurang', category: 'budaya', subLabel: null, ownerUserId: 'u-spv', ownerName: 'Aji', ownerJobRoleName: 'Supervisor L1',
+  id: 'a-1', title: 'Kerja sama antar shift kurang', category: 'budaya', subLabel: null, ownerUserId: 'u-spv', ownerName: 'Dimas', ownerJobRoleName: 'Supervisor L1',
   sourceRef: null, dueDate: null, status: 'new', overdue: false, lastVerification: null, findingId: 'f-1', involvesIndividual: false,
   approvalStatus: 'pending', actionText: 'Bahas masalah ini dalam pertemuan tim dan sepakati cara kerja bersama.', isMine: false, completion: null,
   suggestion: { category: 'budaya', subLabel: null, action: 'Bahas masalah ini dalam pertemuan tim dan sepakati cara kerja bersama.', reason: 'Saran otomatis dari kata kunci judul temuan.', source: 'aturan' },
@@ -49,7 +49,7 @@ test('HR: baris Perlu persetujuan, saran AI dimuat, tenggat wajib, Setujui dan k
       action = { ...action, approvalStatus: 'approved', dueDate: approveBody!.dueDate, notifiedAt: '2026-12-12T01:00:00Z' }
       return json(r, { data: action, notified: true })
     }
-    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Aji', jobRoleName: 'Supervisor L1', canOwn: true }, { id: 'u-k', name: 'Karyawan', jobRoleName: null, canOwn: false }] })
+    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Dimas', jobRoleName: 'Supervisor L1', canOwn: true }, { id: 'u-k', name: 'Karyawan', jobRoleName: null, canOwn: false }] })
     if (path === '/access') return json(r, { data: [] })
     return json(r, { data: [] })
   })
@@ -74,7 +74,7 @@ test('HR: baris Perlu persetujuan, saran AI dimuat, tenggat wajib, Setujui dan k
   await expect(form.getByLabel('Tenggat')).toHaveAttribute('aria-invalid', 'true')
   await form.getByLabel('Tenggat').fill(TENGGAT)
   await form.getByRole('button', { name: 'Setujui dan kirim ke pemilik' }).click()
-  await expect(page.getByTestId('ina-info')).toHaveText('Tindakan disetujui dan dikirim ke Aji lewat email dan pengingat di aplikasi.')
+  await expect(page.getByTestId('ina-info')).toHaveText('Tindakan disetujui dan dikirim ke Dimas lewat email dan pengingat di aplikasi.')
   expect(approveBody).toEqual({ category: 'budaya', subLabel: null, actionText: 'Adakan sesi kesepakatan serah terima antar shift.', dueDate: TENGGAT, ownerUserId: 'u-spv' })
   await expect(table.getByText('Perlu persetujuan')).toHaveCount(0)
 })
@@ -89,7 +89,7 @@ test('HR: email gagal terkirim memberi tombol Kirim ulang email', async ({ page 
     if (path === '/actions/a-1' && method === 'GET') return json(r, { data: { ...action, detail: null } })
     if (path === '/actions/a-1/approve') { action = { ...action, approvalStatus: 'approved', dueDate: TENGGAT }; return json(r, { data: action, notified: false }) }
     if (path === '/actions/a-1/notify') { notified += 1; action = { ...action, notifiedAt: '2026-12-12T01:00:00Z' }; return json(r, { data: action, notified: true }) }
-    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Aji', jobRoleName: null, canOwn: true }] })
+    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Dimas', jobRoleName: null, canOwn: true }] })
     return json(r, { data: [] })
   })
   await login(page, 'hr_admin')
@@ -97,9 +97,9 @@ test('HR: email gagal terkirim memberi tombol Kirim ulang email', async ({ page 
   const form = page.getByTestId('ina-form')
   await form.getByLabel('Tenggat').fill(TENGGAT)
   await form.getByRole('button', { name: 'Setujui dan kirim ke pemilik' }).click()
-  await expect(page.getByTestId('ina-info')).toContainText('Email ke Aji belum terkirim')
+  await expect(page.getByTestId('ina-info')).toContainText('Email ke Dimas belum terkirim')
   await page.getByRole('button', { name: 'Kirim ulang email' }).click()
-  await expect(page.getByTestId('ina-info')).toHaveText('Email terkirim ke Aji.')
+  await expect(page.getByTestId('ina-info')).toHaveText('Email terkirim ke Dimas.')
   expect(notified).toBe(1)
 })
 
@@ -113,7 +113,7 @@ test('atasan: pengingat tindakan baru, Mulai kerjakan, Tandai selesai dengan cat
     if (path === '/actions/a-1/owner-status') {
       const body = r.request().postDataJSON(); bodies.push(body)
       action = body.status === 'done'
-        ? { ...action, status: 'done', completion: { note: body.note, evidenceUrl: body.evidenceUrl, completedByName: 'Aji', completedAt: '2026-12-12T02:00:00Z' } }
+        ? { ...action, status: 'done', completion: { note: body.note, evidenceUrl: body.evidenceUrl, completedByName: 'Dimas', completedAt: '2026-12-12T02:00:00Z' } }
         : { ...action, status: body.status }
       return json(r, { data: action })
     }
@@ -153,7 +153,7 @@ test('atasan: pengingat tindakan baru, Mulai kerjakan, Tandai selesai dengan cat
 test('HR melihat penyelesaian: catatan, penyelesai, dan tautan bukti di tab baru', async ({ page }) => {
   const action = {
     ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done',
-    completion: { note: 'Sesi tim sudah dilakukan.', evidenceUrl: 'https://drive.google.com/notulen', completedByName: 'Aji', completedAt: '2026-12-12T02:00:00Z' },
+    completion: { note: 'Sesi tim sudah dilakukan.', evidenceUrl: 'https://drive.google.com/notulen', completedByName: 'Dimas', completedAt: '2026-12-12T02:00:00Z' },
   }
   await page.route('**/api/ina/**', async (r) => {
     const path = pathOf(r); const method = r.request().method()
@@ -167,7 +167,7 @@ test('HR melihat penyelesaian: catatan, penyelesai, dan tautan bukti di tab baru
   await page.goto('/ina?ubah=a-1')
   const done = page.getByTestId('ina-penyelesaian')
   await expect(done).toContainText('Sesi tim sudah dilakukan.')
-  await expect(done).toContainText('Aji')
+  await expect(done).toContainText('Dimas')
   await expect(done).toContainText('12 Des 2026')
   const link = done.getByRole('link', { name: /Buka tautan bukti/ })
   await expect(link).toHaveAttribute('href', 'https://drive.google.com/notulen')
@@ -179,7 +179,7 @@ test('HR menerima laporan penyelesaian: pengingat Lihat, chip Baru selesai, ring
   // MoM final UAT 11 Des action item 4; spek docs/designs/mom-uat-final-15des.md bagian 1
   const selesai = {
     ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done', completionSeen: false,
-    completion: { note: 'Sesi tim sudah dilakukan.', evidenceUrl: 'https://drive.google.com/notulen', completedByName: 'Aji', completedAt: '2026-12-12T02:00:00Z' },
+    completion: { note: 'Sesi tim sudah dilakukan.', evidenceUrl: 'https://drive.google.com/notulen', completedByName: 'Dimas', completedAt: '2026-12-12T02:00:00Z' },
   }
   const lain = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: TENGGAT, status: 'in_progress', completionSeen: true }
   let action: Record<string, unknown> = selesai
@@ -213,7 +213,7 @@ test('HR menerima laporan penyelesaian: pengingat Lihat, chip Baru selesai, ring
   await expect(ringkasan).toContainText('Adakan sesi kesepakatan serah terima antar shift.')
   const done = ringkasan.getByTestId('ina-penyelesaian')
   await expect(done).toContainText('Sesi tim sudah dilakukan.')
-  await expect(done).toContainText('Aji')
+  await expect(done).toContainText('Dimas')
   const link = done.getByRole('link', { name: /Buka tautan bukti/ })
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
@@ -249,7 +249,7 @@ test('MoM putaran 2: atasan Tandai selesai dari status Baru dengan berkas bukti 
     if (path === '/actions/a-1/owner-status') {
       const body = r.request().postDataJSON(); calls.push(JSON.stringify(body))
       action = body.status === 'done'
-        ? { ...action, status: 'done', completion: { note: body.note, evidenceUrl: null, evidenceFile: action.evidenceFile, completedByName: 'Aji', completedAt: '2026-12-15T08:00:00Z' } }
+        ? { ...action, status: 'done', completion: { note: body.note, evidenceUrl: null, evidenceFile: action.evidenceFile, completedByName: 'Dimas', completedAt: '2026-12-15T08:00:00Z' } }
         : { ...action, status: body.status }
       return json(r, { data: action })
     }
@@ -285,7 +285,7 @@ test('MoM putaran 2: HR mengunduh berkas bukti dan memicu wawancara ulang ukur d
   let action: Record<string, unknown> = {
     ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done', completionSeen: true, impact: null, impactAvailable: true,
     evidenceFile: { name: 'SOP shift.pdf', mime: 'application/pdf', size: 12, uploadedAt: '2026-12-15T08:00:00Z' },
-    completion: { note: 'SOP baru dibagikan.', evidenceUrl: null, evidenceFile: { name: 'SOP shift.pdf', mime: 'application/pdf', size: 12 }, completedByName: 'Aji', completedAt: '2026-12-15T08:00:00Z' },
+    completion: { note: 'SOP baru dibagikan.', evidenceUrl: null, evidenceFile: { name: 'SOP shift.pdf', mime: 'application/pdf', size: 12 }, completedByName: 'Dimas', completedAt: '2026-12-15T08:00:00Z' },
   }
   const posted: unknown[] = []
   let gagal = true
@@ -322,6 +322,25 @@ test('MoM putaran 2: HR mengunduh berkas bukti dan memicu wawancara ulang ukur d
   expect(posted).toEqual([{}, {}])
 })
 
+test('Ukur dampak pada akun karyawan nonaktif: status wawancara yang sudah ada tetap tampil, tombolnya tidak', async ({ page }) => {
+  const action = {
+    ...structuredClone(SARAN_AI), approvalStatus: 'approved', dueDate: TENGGAT, status: 'done', completionSeen: true,
+    impact: { sessionId: 's-9', status: 'abandoned' }, impactAvailable: false,
+    completion: { note: 'SOP baru dibagikan.', evidenceUrl: null, evidenceFile: null, completedByName: 'Atasan Contoh', completedAt: '2026-12-15T08:00:00Z' },
+  }
+  await page.route('**/api/ina/**', async (r) => {
+    const path = pathOf(r)
+    if (path === '/access/me') return json(r, { data: { level: 'manage', pendingVerifications: 0, assignedActions: 0, completedForHr: 0 } })
+    if (path === '/actions') return json(r, { data: [action], kpis: { ...KPIS, done: 1 }, meta: { level: 'manage', hiddenIndividual: 0, pending: 0 } })
+    return json(r, { data: [] })
+  })
+  await login(page, 'hr_admin')
+  await page.goto('/ina?lihat=a-1')
+  const ringkasan = page.getByTestId('ina-ringkasan')
+  await expect(ringkasan.getByTestId('ina-dampak')).toHaveText('Wawancara ukur dampak: Dibatalkan')
+  await expect(ringkasan.getByRole('button', { name: 'Wawancara ulang untuk ukur dampak' })).toHaveCount(0)
+})
+
 test('HR: tindakan pending yang ditolak bisa dibuka lagi; pemilik lama tetap tampil di tindakan yang disetujui', async ({ page }) => {
   let ditolak: Record<string, unknown> = { ...structuredClone(PENDING), status: 'rejected' }
   const lama = { ...structuredClone(SARAN_AI), id: 'a-2', title: 'Headset sering rusak', approvalStatus: 'approved', dueDate: null, ownerUserId: 'u-x', ownerName: 'Mantan Atasan', ownerEligible: false }
@@ -335,7 +354,7 @@ test('HR: tindakan pending yang ditolak bisa dibuka lagi; pemilik lama tetap tam
       return json(r, { data: ditolak })
     }
     if (/^\/actions\/a-\d$/.test(path)) return json(r, { data: { ...(path.endsWith('2') ? lama : ditolak), detail: null } })
-    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Aji', jobRoleName: null, canOwn: true }, { id: 'u-x', name: 'Mantan Atasan', jobRoleName: null, canOwn: false }] })
+    if (path === '/owners') return json(r, { data: [{ id: 'u-spv', name: 'Dimas', jobRoleName: null, canOwn: true }, { id: 'u-x', name: 'Mantan Atasan', jobRoleName: null, canOwn: false }] })
     return json(r, { data: [] })
   })
   await login(page, 'hr_admin')
