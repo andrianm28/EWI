@@ -19,6 +19,11 @@ describe('parseArgs', () => {
       .toMatchObject({ cmd: 'terapkan', periksa: false, oleh: 'Andrian', konfirmasi: 'elitery' });
   });
 
+  test('review diff: opsi bernilai tanpa nilai ditolak, bukan menelan opsi berikutnya', () => {
+    expect(() => parseArgs(['terapkan', 'tahap-ukur', 'elitery', '--oleh', '--periksa'])).toThrow('--oleh butuh nilai');
+    expect(() => parseArgs(['terapkan', 'tahap-ukur', 'elitery', '--periksa', '--konfirmasi'])).toThrow('--konfirmasi butuh nilai');
+  });
+
   test('perintah, profil, atau opsi yang tidak dikenal ditolak', () => {
     expect(() => parseArgs([])).toThrow('Pakai:');
     expect(() => parseArgs(['hapus', 'tahap-ukur', 'elitery'])).toThrow('Pakai:');

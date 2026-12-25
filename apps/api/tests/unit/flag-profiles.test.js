@@ -78,6 +78,8 @@ describe('validateProfile', () => {
   test('flag wajib mati yang menyala ditolak', () => {
     const p = profilUji({ 'module.tna': { nilai: true }, 'voice.realtime': { nilai: true } });
     expect(validateProfile(p)).toContain('voice.realtime wajib mati di setiap profil');
+    const q = profilUji({ 'module.ina': { nilai: true }, 'ina.dashboard': { nilai: true }, 'ina.ai_verification': { nilai: true } });
+    expect(validateProfile(q)).toEqual(['ina.ai_verification wajib mati di setiap profil']);
   });
 
   test('prasyarat mati ditolak, termasuk promosi tanpa module.dna dan bukti berkas tanpa alur INA', () => {
