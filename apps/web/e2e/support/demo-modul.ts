@@ -1,5 +1,6 @@
 import { cocok, responsData as data, type Penangan } from './api'
 import { tanggalWib } from './tanggal'
+import { teksPersetujuan } from './teks-persetujuan'
 
 // Demo langsung 25 Nov: penangan API layar modul untuk e2e/demo-alur.spec.ts. Data karangan tangan; bentuknya sama
 // dengan mock di spec paket masing-masing (core-competencies, b4-dna, improvement-needs, li, ld, lim, b16-cp,
@@ -224,7 +225,7 @@ export const penanganLdDemo: Penangan = (req) => {
     })
   }
   if (cocok(req, 'GET /ld/trainings')) return data([LD_ONLINE, LD_OFFLINE])
-  if (cocok(req, 'GET /ld/options')) return data({ vendorName: VENDOR, storageReady: true, webhookSync: false, jobRoles: [{ id: 'jr-1', name: 'Engineer', people: 2 }], employees: [] })
+  if (cocok(req, 'GET /ld/options')) return data({ vendorName: VENDOR, storageReady: true, webhookSync: false, emCourses: [], jobRoles: [{ id: 'jr-1', name: 'Engineer', people: 2 }], employees: [] })
   if (cocok(req, 'GET /ld/trainings/t-2')) return data(LD_DETAIL)
   return undefined
 }
@@ -426,11 +427,11 @@ export function penanganWawancaraUlangDemo(): Penangan {
   const tanya = [['scenario', 'RCA & Post-Incident Report', 'Insiden P1 baru selesai ditangani. Apa langkah pertama analisis akar masalah Anda?'],
     ['verify', 'RCA & Post-Incident Report', 'Bagaimana Anda memastikan akar masalahnya benar?'], ['apply', null, 'Apa yang berubah di pekerjaan Anda sejak pelatihan?']]
     .map(([kind, competency, text], i) => ({ position: i * 2 + 1, role: 'ai', kind, competency, text, options: opsi }))
-  const sesi = { step: 'consent', consentVersionRequired: 'lim-consent-id-v1.0', competencies: ['RCA & Post-Incident Report'], turns: [] as unknown[], answerCount: 0, questionCount: 3 }
+  const sesi = { step: 'consent', competencies: ['RCA & Post-Incident Report'], turns: [] as unknown[], answerCount: 0, questionCount: 3 }
   let status = 'open'
   return (req) => {
     if (cocok(req, 'GET /lim/me/reinterviews')) return data([{ planId: 'p-1', planTitle: 'Pilot L1', scheduledOn: '2026-11-24', status, competencies: ['RCA & Post-Incident Report'] }])
-    if (cocok(req, 'GET /lim/me/reinterviews/p-1/session')) return data(sesi)
+    if (cocok(req, 'GET /lim/me/reinterviews/p-1/session')) return data({ ...sesi, ...(sesi.step === 'consent' && { consentText: teksPersetujuan('lim') }) })
     if (cocok(req, 'POST /lim/me/reinterviews/p-1/consent')) {
       sesi.step = 'chat'; status = 'in_progress'; sesi.turns.push(tanya[0]); return data({ question: tanya[0] })
     }

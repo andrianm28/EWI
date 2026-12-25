@@ -33,7 +33,12 @@ export interface Dashboard {
   actions: { key: string; trainingId: string; kind: ActionKind; title: string; detail: string }[]
   generatedBy: string
 }
-export interface Options { jobRoles: { id: string; name: string; people: number }[]; employees: { id: string; name: string | null; email: string; jobRoleName: string | null }[]; vendorName: string; storageReady: boolean; webhookSync: boolean }
+export interface Options {
+  jobRoles: { id: string; name: string; people: number }[]; employees: { id: string; name: string | null; email: string; jobRoleName: string | null }[]
+  /** RV-1.20: course EliteMentor yang aktif di katalog, pilihan untuk kode asesmen. */
+  emCourses: { ref: string; title: string }[]
+  vendorName: string; storageReady: boolean; webhookSync: boolean
+}
 
 const token = () => useSessionStore().token
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(`/ld${path}`, init, token())

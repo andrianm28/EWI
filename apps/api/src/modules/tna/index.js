@@ -6,16 +6,17 @@
 // hanya target merah (default, C3) atau semua karyawan di job role tertentu.
 // PK-23 (PM-8 ★ B+C+D+E, PM-6 dijawab 17 Nov): status rencana K-3, permintaan training ditunda di balik flag
 // (BT-31), daftar ringkas non-training untuk HR dan atasan yang diberi akses HR, di balik flag. Undangan 7 hari + pengingat: modules/interviews.
-// Terbuka: BT-30 (rumus Pareto), BT-31 (alur request training), K-1 (LMS).
+// Terbuka: BT-31 (alur request training), K-1 (LMS).
 // PK-18/PK-20 (17 Nov): katalog course statis (Moodle) + aturan toleransi KPI (PM-1 ★ B).
 const crypto = require('crypto');
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
-const { INTERVIEW_SCOPES } = require('../../core/settings');
+const { INTERVIEW_SCOPES, allowedSources } = require('../../core/settings');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { interviewRouter, wrap } = require('../interviews');
+const { assertProjectOpen } = require('../projects');
 const { inviteExpiry } = require('../interviews/invitation');
 const { metricKey, METRIC_TYPES } = require('./performance');
 const { selectInterviewees } = require('./targeting');
@@ -28,15 +29,17 @@ const {
   reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
 } = require('./review-workspace');
 const { gapRouter } = require('./gap-routes');
+const { findCourse, unknownCourseMessage } = require('../../integrations/catalog');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
+const { isUuid } = require('./assignment');
 const CATEGORIES = ['training', 'non_training'];
 
 module.exports = {
   key: 'tna',
   title: 'Training Needs Analysis',
-  router({ stores, ai, aiConfig, settings, catalog, flags, audit, analysis, assignments, ltiAssignments, voice } = {}) {
+  router({ stores, ai, aiConfig, settings, catalog, flags, entitlements, audit, analysis, assignments, ltiAssignments, voice, consentTexts } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -55,7 +58,7 @@ module.exports = {
       const { rows, period, projectId } = req.body || {};
       if (!Array.isArray(rows) || !rows.length || rows.length > 5000) throw badRequest('rows wajib berisi 1-5000 baris');
       if (!period) throw badRequest('period wajib diisi (mis. 2026-Q4)');
-      if (projectId && !(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
+      if (projectId) await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
       const kind = getKind('tna_performance');
       const ctx = { stores, tenantId: req.tenantId, options: { period, projectId } };
       const { accepted, rejected } = await validateRows(kind, rows, ctx);
@@ -119,7 +122,7 @@ module.exports = {
       if (await flags.isEnabled(req.tenantId, FLAGS.TNA_INTERVIEW_ASSIGNMENT)) {
         throw new HttpError(409, 'LEGACY_FLOW_RETIRED', 'Undangan massal sudah diganti penugasan dari gap. Tugaskan wawancara lewat halaman Training Needs.');
       }
-      if (!(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
+      await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
       const conf = await settings.get(req.tenantId);
       const scope = (req.body || {}).scope || conf.tna.interviewScope;
       if (!scope) {
@@ -153,7 +156,7 @@ module.exports = {
     // B5: papan gap dan penugasan wawancara akar masalah (flag tna.gap_board, tna.interview_assignment)
     r.use(gapRouter({ stores, flags, audit }));
 
-    r.use('/sessions', interviewRouter({ submodule: 'tna', stores, ai, aiConfig, audit, analysis, flags, voice }));
+    r.use('/sessions', interviewRouter({ submodule: 'tna', stores, ai, aiConfig, audit, analysis, flags, voice, consentTexts }));
 
     // --- Review hasil AI oleh HR (PK-14: PD-14 ★A, PM-3 ★A, PM-5 ★A) ---
     // Temuan dari analisis AI berstatus draf. Draf tidak terlihat atasan dan karyawan, dan tidak dihitung di
@@ -241,7 +244,7 @@ module.exports = {
     }));
 
     // B7: klasifikasi tiga tombol, solusi, penugasan, ekspor gap, serah ke Improvement Needs (flag tna.review_workspace)
-    r.use(reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assignments, ltiAssignments, wrap }));
+    r.use(reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements, audit, assignments, ltiAssignments, wrap }));
 
     // PM-6 (jawaban user 17 Nov): temuan "bukan masalah pelatihan" tampil untuk HR secara bawaan, ringkas,
     // tanpa rencana aksi. Atasan langsung melihat temuan timnya hanya bila HR memberinya akses (bisa dicabut,
@@ -326,7 +329,9 @@ module.exports = {
       if (!REVIEWED.includes(f.reviewStatus)) throw new HttpError(409, 'REVIEW_PENDING', 'Setujui temuan ini di antrean review sebelum membuat training plan');
       const conf = await settings.get(req.tenantId);
       const competency = f.competencyId ? await stores.dna.getCompetency(req.tenantId, f.competencyId) : null;
-      const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, tier: req.body?.programTier });
+      // PK-U1: flag menyala -> course juga dicari lewat modul Library (sumber yang bisa ditugaskan saja)
+      const moduleSources = (await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK)) ? allowedSources(conf) : [];
+      const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, tier: req.body?.programTier, moduleSources });
       // B7: temuan dikunci dan diperiksa ulang saat rencana disimpan (klasifikasi bisa berubah sejak dibaca di atas)
       const item = await stores.tna.planFromFinding(req.tenantId, f.id, {
         userId: f.userId, origin: 'hr', status: initialStatus('hr'),
@@ -373,19 +378,61 @@ module.exports = {
       const item = await stores.tna.getPlanItem(req.tenantId, req.params.id);
       const scope = await scopeFor(req, stores.people);
       if (!item || !inScope(scope, item.userId)) throw notFound('Item training plan tidak ditemukan');
-      const { status, catalogItemRef, catalogItemTitle, catalogSource } = req.body || {};
+      const { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId } = req.body || {};
       if (status && !PLAN_STATUSES.includes(status)) throw badRequest(`status harus salah satu: ${PLAN_STATUSES.join(', ')}`);
       if (await stores.tna.isPlanFrozen(req.tenantId, item.id)) throw frozenError();
+      if (catalogItemId !== undefined) return setCourseFromCatalog(req, res, item, { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId });
       if (status && status !== item.status && !canTransition(item.status, status)) {
         throw new HttpError(409, 'INVALID_TRANSITION', `Status "${PLAN_STATUS_LABEL[item.status]}" tidak bisa diubah menjadi "${PLAN_STATUS_LABEL[status]}"`);
       }
-      const saved = await stores.tna.updatePlanItem(req.tenantId, item.id, { status, catalogItemRef, catalogItemTitle, catalogSource });
-      // B7: course rencana yang sedang atau sudah ditugaskan ke EliteMentor tidak boleh diganti
-      if (!saved) throw new HttpError(409, 'ALREADY_ASSIGNED', 'Rencana ini sudah ditugaskan, course-nya tidak bisa diganti');
-      const changed = Object.fromEntries(Object.entries({ status, catalogItemRef, catalogItemTitle, catalogSource }).filter(([, v]) => v !== undefined));
+      const course = await courseChange(req, item, { catalogSource, catalogItemRef, catalogItemTitle });
+      const saved = await stores.tna.updatePlanItem(req.tenantId, item.id, { status, ...course });
+      if (!saved) throw alreadyAssigned();
+      const changed = { ...(status !== undefined && { status }), ...course };
       await audit.record(req, 'update', 'tna.plan_item', { employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status }, changed });
       res.json({ data: saved });
     }));
+
+    // B7: course rencana yang sedang atau sudah ditugaskan ke EliteMentor tidak boleh diganti
+    const alreadyAssigned = () => new HttpError(409, 'ALREADY_ASSIGNED', 'Rencana ini sudah ditugaskan, course-nya tidak bisa diganti');
+
+    /**
+     * RV-1.20: course yang dipasang harus dikenal katalog, dan judulnya diambil dari sana, bukan dari klien. Isian yang
+     * tidak dikirim memakai nilai rencana. Tanpa isian course hasilnya kosong, jadi hanya status yang berubah.
+     */
+    async function courseChange(req, item, { catalogSource, catalogItemRef, catalogItemTitle }) {
+      if (catalogSource == null && catalogItemRef == null && catalogItemTitle == null) return {};
+      if (['sending', 'sent'].includes(item.assignmentStatus)) throw alreadyAssigned();
+      const source = String(catalogSource ?? item.catalogSource ?? '').trim();
+      const ref = String(catalogItemRef ?? item.catalogItemRef ?? '').trim();
+      if (!source || !ref) throw badRequest('catalogSource dan catalogItemRef wajib diisi');
+      const course = await findCourse(stores.catalog, req.tenantId, { source, ref });
+      if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', unknownCourseMessage({ source, ref }));
+      return { catalogSource: course.source, catalogItemRef: course.ref, catalogItemTitle: course.title };
+    }
+
+    /**
+     * PK-U1 (flag tna.catalog_fallback): pasang course pilihan HR dari katalog. Sumber, kode, dan judul diambil dari
+     * katalog tenant (aktif, sumber yang bisa ditugaskan), dan hanya ditulis bila rencana belum punya course dan belum
+     * ditugaskan (pilihan HR tidak menimpa course yang diisi orang lain atau impor katalog sementara itu).
+     */
+    async function setCourseFromCatalog(req, res, item, body) {
+      if (!(await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK))) throw forbidden('FEATURE_DISABLED', 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
+      if (['status', 'catalogItemRef', 'catalogItemTitle', 'catalogSource'].some((k) => body[k] !== undefined)) {
+        throw badRequest('catalogItemId tidak boleh digabung dengan isian lain');
+      }
+      if (!isUuid(body.catalogItemId)) throw badRequest('catalogItemId tidak valid');
+      const conf = await settings.get(req.tenantId);
+      const course = await stores.catalog.getActiveItem(req.tenantId, body.catalogItemId, allowedSources(conf));
+      if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', 'Course tidak ditemukan di katalog');
+      const saved = await stores.tna.setPlanCourseIfEmpty(req.tenantId, item.id, course);
+      if (!saved) throw new HttpError(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.');
+      await audit.record(req, 'update', 'tna.plan_item', {
+        employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status },
+        changed: { catalogItemId: course.id, catalogSource: course.source, catalogItemRef: course.ref },
+      });
+      return res.json({ data: saved });
+    }
 
     // Ringkasan dashboard sesuai peran
     r.get('/dashboard', wrap(async (req, res) => {

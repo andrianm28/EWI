@@ -1,0 +1,256 @@
+{
+  "nama": "tahap-ukur",
+  "keterangan": "Tahap ukur pilot: fungsi 1 sampai 5 skrip UAT, tanpa keputusan tentang orang. Sebelas flag usulan review Fable 24 Des (bagian lingkup tahap ukur); usulan awal yang dicoba pada kandidat. Spek: docs/designs/rv-1-14-profil-flag.md",
+  "flag": {
+    "admin.tenant": {
+      "nilai": true,
+      "alasan": "Fungsi 1: impor data lewat Admin Organisasi › Impor data & integrasi",
+      "pemilik": "Pak Eji"
+    },
+    "assistant": {
+      "nilai": false,
+      "alasan": "Fungsi 9 mati: langkah 9-3 belum dijalankan penguji (RV-1.15)",
+      "pemilik": "Pak Eji"
+    },
+    "auth.multi_role": {
+      "nilai": true,
+      "alasan": "Fungsi 1-5: akun HR yang juga Admin Organisasi, dan atasan yang juga karyawan, berpindah tampilan",
+      "pemilik": "Pak Eji"
+    },
+    "auth.session_idle": {
+      "nilai": false,
+      "alasan": "Batas diam sesi belum dipakai (keputusan konfigurasi platform)",
+      "pemilik": "Andrian"
+    },
+    "auth.sso": {
+      "nilai": false,
+      "alasan": "SSO IdP klien belum dipakai; login lewat tautan email",
+      "pemilik": "Andrian"
+    },
+    "cca.interview": {
+      "nilai": false,
+      "alasan": "Core Competencies di luar skrip UAT",
+      "pemilik": "Pak Eji"
+    },
+    "channel.whatsapp": {
+      "nilai": false,
+      "alasan": "Kanal WhatsApp belum dibangun",
+      "pemilik": "Andrian"
+    },
+    "cost.per_session": {
+      "nilai": false,
+      "alasan": "Biaya per sesi belum dipakai di layar",
+      "pemilik": "Andrian"
+    },
+    "dashboard.main": {
+      "nilai": true,
+      "alasan": "Fungsi 2: Dashboard utama HR dan Dashboard tim atasan",
+      "pemilik": "Pak Eji"
+    },
+    "dna.ai_interview": {
+      "nilai": false,
+      "alasan": "Wawancara AI DNA POC ditahan sejak cadence 11 Nov (C2)",
+      "pemilik": "Andrian"
+    },
+    "dna.assessment_correction": {
+      "nilai": false,
+      "alasan": "RV-3.17 (PR #104): koreksi hasil asesmen oleh HR belum ditinjau dan belum diuji di staging. Butuh dna.development",
+      "pemilik": "Andrian"
+    },
+    "dna.dacum_agent": {
+      "nilai": false,
+      "alasan": "Agen AI pengubah DACUM mentah di luar skrip; jalur form ETA tidak butuh AI",
+      "pemilik": "Pak Eji"
+    },
+    "dna.dacum_package": {
+      "nilai": true,
+      "alasan": "Fungsi 1: Paket DACUM satu unggahan (langkah 1a)",
+      "pemilik": "Pak Eji"
+    },
+    "dna.development": {
+      "nilai": true,
+      "alasan": "Fungsi 1: kamus per job function dan pengesahan kamus (layar Developmental Needs)",
+      "pemilik": "Pak Eji"
+    },
+    "dna.interview": {
+      "nilai": false,
+      "alasan": "Wawancara AI DNA dua tahap di luar skrip UAT",
+      "pemilik": "Pak Eji"
+    },
+    "em.gaps_autosend": {
+      "nilai": false,
+      "alasan": "Kirim gap otomatis ke EliteMentor di luar skrip",
+      "pemilik": "Andrian"
+    },
+    "em.lti": {
+      "nilai": false,
+      "alasan": "Fungsi 7 mati: model integrasi EliteMentor lama (Fable P1-37)",
+      "pemilik": "Pak Eji"
+    },
+    "em.module_start": {
+      "nilai": false,
+      "alasan": "Mendarat langsung di modul (PR #95) belum diuji dengan peluncuran sungguhan, dan pasangannya di EliteMentor belum terpasang. Butuh em.lti",
+      "pemilik": "Andrian"
+    },
+    "em.sso": {
+      "nilai": false,
+      "alasan": "Lompat SSO ke EliteMentor di luar skrip",
+      "pemilik": "Andrian"
+    },
+    "em.webhook_sync": {
+      "nilai": false,
+      "alasan": "Sinkron webhook EliteMentor di luar skrip",
+      "pemilik": "Andrian"
+    },
+    "ina.ai_verification": {
+      "nilai": false,
+      "alasan": "Wajib mati di semua profil: \"Verifikasi AI\" tidak memakai AI dan salah mengklasifikasi (I-01, SPK-5). Dibangun ulang atau diberi label jujur di RV-3.26",
+      "pemilik": "Andrian"
+    },
+    "ina.dashboard": {
+      "nilai": false,
+      "alasan": "Fungsi 6 mati di tahap ukur (LEG-5)",
+      "pemilik": "Pak Eji"
+    },
+    "ina.evidence_file": {
+      "nilai": false,
+      "alasan": "Fungsi 6 mati di tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "ina.impact_interview": {
+      "nilai": false,
+      "alasan": "Fungsi 6 mati di tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "ina.workflow": {
+      "nilai": false,
+      "alasan": "Fungsi 6 mati di tahap ukur (LEG-5)",
+      "pemilik": "Pak Eji"
+    },
+    "lang.en": {
+      "nilai": false,
+      "alasan": "Bahasa Inggris belum dipakai",
+      "pemilik": "Andrian"
+    },
+    "learner.home": {
+      "nilai": true,
+      "alasan": "Fungsi 4: karyawan membuka Hasil saya dan undangan wawancara",
+      "pemilik": "Pak Eji"
+    },
+    "lim.reinterview": {
+      "nilai": false,
+      "alasan": "LIM di luar skrip; teks persetujuan melarang pemakaian untuk promosi (LEG-3)",
+      "pemilik": "Pak Eji"
+    },
+    "module.cca": {
+      "nilai": false,
+      "alasan": "Core Competencies di luar skrip UAT (Fable, lingkup tahap ukur)",
+      "pemilik": "Pak Eji"
+    },
+    "module.dna": {
+      "nilai": true,
+      "alasan": "Fungsi 1: Paket DACUM dan kamus kompetensi",
+      "pemilik": "Pak Eji"
+    },
+    "module.ina": {
+      "nilai": false,
+      "alasan": "Fungsi 6 mati di tahap ukur: keluhan tentang atasan bisa sampai ke atasan itu (LEG-5, RV-1.16)",
+      "pemilik": "Pak Eji"
+    },
+    "module.ld": {
+      "nilai": false,
+      "alasan": "Learning Delivery di luar skrip tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "module.li": {
+      "nilai": false,
+      "alasan": "Rencana belajar dan tombol solusi mati di tahap ukur (Fable P0-6)",
+      "pemilik": "Pak Eji"
+    },
+    "module.lim": {
+      "nilai": false,
+      "alasan": "LIM di luar skrip; hasilnya bertabrakan dengan teks persetujuan (C-8, LEG-3)",
+      "pemilik": "Pak Eji"
+    },
+    "module.tna": {
+      "nilai": true,
+      "alasan": "Fungsi 2-5: Training Needs",
+      "pemilik": "Pak Eji"
+    },
+    "platform.console": {
+      "nilai": false,
+      "alasan": "Konsol Admin Platform tidak dinyalakan di organisasi pilot",
+      "pemilik": "Andrian"
+    },
+    "projects.lifecycle": {
+      "nilai": false,
+      "alasan": "RV-3.17 (PR #104): menutup dan mengarsipkan proyek menunggu keputusan PRJ-3, karena wawancara ulang untuk mengukur dampak menolak proyek yang ditutup",
+      "pemilik": "Pak Eji"
+    },
+    "promotion.recommendation": {
+      "nilai": false,
+      "alasan": "Fungsi 8 mati: tahap ukur tanpa keputusan tentang orang, syarat promosi belum diputuskan",
+      "pemilik": "Pak Eji"
+    },
+    "tna.catalog_fallback": {
+      "nilai": false,
+      "alasan": "Pilihan tanpa modul ada di tinjauan versi baru, mati di tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "tna.gap_board": {
+      "nilai": true,
+      "alasan": "Fungsi 2: papan gap kompetensi dan OKR, bahan memilih siapa yang diwawancarai",
+      "pemilik": "Pak Eji"
+    },
+    "tna.interview_assignment": {
+      "nilai": true,
+      "alasan": "Fungsi 3: penugasan wawancara akar masalah per gap",
+      "pemilik": "Pak Eji"
+    },
+    "tna.interview_summary": {
+      "nilai": true,
+      "alasan": "Fungsi 4: karyawan memeriksa ringkasan temuan AI sebelum dikirim ke HR",
+      "pemilik": "Pak Eji"
+    },
+    "tna.new_module_options": {
+      "nilai": false,
+      "alasan": "\"Pesan ke vendor\" dan \"Buat modul dengan ELGOS\" disembunyikan sampai alurnya siap dipakai (rapat 23 Des, RV-1.19). Butuh tna.catalog_fallback dan module.li",
+      "pemilik": "Pak Eji"
+    },
+    "tna.non_training_hr": {
+      "nilai": false,
+      "alasan": "Daftar temuan non-training untuk HR bagian dari Improvement Needs, mati di tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "tna.review_per_employee": {
+      "nilai": false,
+      "alasan": "Butuh tinjauan versi baru (tna.review_workspace), mati di tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "tna.review_workspace": {
+      "nilai": false,
+      "alasan": "Fungsi 5 lewat antrean lama; layar tinjauan per gap dan tombol solusi mati (Fable P0-6)",
+      "pemilik": "Pak Eji"
+    },
+    "tna.stage_lag": {
+      "nilai": false,
+      "alasan": "Gap per tahap (B5b) di luar skrip UAT",
+      "pemilik": "Pak Eji"
+    },
+    "tna.training_request": {
+      "nilai": false,
+      "alasan": "Permintaan training karyawan ditunda (PM-8 B, BT-31)",
+      "pemilik": "Pak Eji"
+    },
+    "voice.realtime": {
+      "nilai": false,
+      "alasan": "Wajib mati di semua profil: empat syarat DPIA suara belum selesai dan teks persetujuan suara belum final (LEG-11, P0-2)",
+      "pemilik": "Andrian"
+    },
+    "voice.tts": {
+      "nilai": false,
+      "alasan": "Suara mati (LEG-11)",
+      "pemilik": "Andrian"
+    }
+  }
+}

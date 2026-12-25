@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import { teksPersetujuan } from './support/teks-persetujuan'
 
 // Alur POC DNA + TNA dengan API di-mock (tanpa backend/LLM).
 const ACCESS = { submodules: ['cca', 'dna', 'tna', 'ina'], flags: { 'module.dna': true, 'module.tna': true, 'module.cca': false, 'module.ina': false } as Record<string, boolean> }
@@ -177,7 +178,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.route('**/api/tna/findings', (r) => r.fulfill({ json: state === 'completed' ? { data: [{ id: 'f1', userId: 'u-1', userName: 'Dimas', title: 'Kesulitan mencapai target SLA', status: 'open', competencyName: null, metricName: null, target: null, actual: null }] } : empty }))
   await page.route('**/api/tna/plan-items', (r) => r.fulfill({ json: empty }))
   await page.route('**/api/tna/sessions', (r) => r.fulfill({ json: { data: state === 'completed' ? [] : [{ id: 's1', projectId: 'p1', intervieweeId: 'u-1', intervieweeName: 'Dimas', status: state, triggerCount: 1 }] } }))
-  await page.route('**/api/tna/sessions/s1', (r) => r.fulfill({ json: { data: { id: 's1', status: state, turns: [] } } }))
+  await page.route('**/api/tna/sessions/s1', (r) => r.fulfill({ json: { data: { id: 's1', status: state, turns: [], ...(state === 'scheduled' && { consentText: teksPersetujuan('tna') }) } } }))
   let consentBody: unknown = null
   await page.route('**/api/tna/sessions/s1/consent', (r) => { consentBody = r.request().postDataJSON(); state = 'in_progress'; return r.fulfill({ json: { data: { question: { speaker: 'ai', text: 'Target "SLA respons" belum tercapai. Apa penyebabnya?', at: '' } } } }) })
   await page.route('**/api/tna/sessions/s1/turns', (r) => r.fulfill({ json: { data: { question: null, done: true } } }))
@@ -196,10 +197,11 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.getByTestId('consent-check').check()
   await start.click()
   await expect(page.getByTestId('turn-ai')).toContainText('SLA respons')
-  expect(consentBody).toEqual({ consentVersion: 'tna-consent-id-v1.0' })
+  expect(consentBody).toEqual({ consentVersion: 'tna-v1.1' })
   await page.getByLabel('Jawaban').fill('Saya sulit memahami kontrak proyek.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Selesai dan kirim' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
   // B6: setelah dikirim kembali ke daftar wawancara, lalu buka Training Needs
   await expect(page).toHaveURL(/\/iv$/)
   await page.goto('/m/tna')
@@ -386,4 +388,25 @@ test('PO-6 A: HR membuka sesi wawancara tanpa melihat percakapan', async ({ page
   await page.goto('/m/tna/sessions/s9')
   await expect(page.getByTestId('transcript-private')).toBeVisible()
   await expect(page.getByTestId('turn-human')).toHaveCount(0)
+})
+
+test('RV-1.29 wawancara DNA lama: jawaban mengirim id pertanyaan; jawaban yang sudah tersimpan tidak dikembalikan', async ({ page }) => {
+  const turns: { speaker: string; text: string; at: string; id?: string }[] = [{ speaker: 'ai', text: 'Ceritakan pekerjaan terakhir Anda.', at: '', id: '201' }]
+  const bodies: unknown[] = []
+  await page.route('**/api/dna/sessions/d1', (r) => r.fulfill({ json: { data: { id: 'd1', status: 'in_progress', transcriptVisible: true, turns } } }))
+  await page.route('**/api/dna/sessions/d1/turns', (r) => {
+    const body = r.request().postDataJSON() as { text: string }
+    bodies.push(body)
+    // Kiriman pertama dianggap sudah tersimpan sebelumnya (respons hilang di jaringan)
+    turns.push({ speaker: 'human', text: body.text, at: '', id: '202' }, { speaker: 'ai', text: 'Apa kendala terbesar Anda?', at: '', id: '203' })
+    return r.fulfill({ status: 409, json: { error: { code: 'TURN_DUPLICATE', message: 'Jawaban ini sudah tersimpan.' } } })
+  })
+  await loginAs(page, 'learner')
+  await page.goto('/m/dna/sessions/d1')
+  await page.getByLabel('Jawaban').fill('Menangani tiket insiden.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByText('Apa kendala terbesar Anda?')).toBeVisible()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+  await expect(page.getByTestId('turn-human')).toHaveCount(1)
+  expect(bodies).toEqual([{ text: 'Menangani tiket insiden.', afterTurnId: '201' }])
 })

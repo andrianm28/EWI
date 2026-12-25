@@ -24,7 +24,7 @@ export interface EmployeeDetail {
   completions: { programTier: string; status: string; source: string }[]
 }
 export interface Session { id: string; projectId: string; intervieweeId: string; intervieweeName: string | null; status: string; triggerCount: number; inviteExpiresAt?: string; inviteExtendedCount?: number }
-export interface Turn { speaker: 'ai' | 'human'; text: string; at: string }
+export interface Turn { speaker: 'ai' | 'human'; text: string; at: string; id?: string | number }
 export interface Finding { id: string; userId: string; userName: string | null; title: string; category?: 'training' | 'non_training'; status: string; competencyName: string | null; metricName: string | null; target: number | null; actual: number | null }
 export interface ParetoRow { key: string; label: string; people: number; avgMiss: number; score: number; share: number; cumulativeShare: number }
 export interface PlanItem { id: string; userId: string; userName: string | null; findingTitle: string | null; origin: string; status: string; catalogItemTitle: string | null; catalogSource?: string | null; catalogItemRef?: string | null; assignmentStatus?: string | null; needsModule?: boolean; catalogItemUrl?: string | null; courseStatus?: string | null; note: string | null }
@@ -47,17 +47,34 @@ export type ReviewCounts = Record<ReviewStatus, number> & { held: number; overdu
 export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {
   id: string; status: string; needsModule: boolean; catalogSource: string | null; catalogItemRef: string | null; catalogItemTitle: string | null
+  /** RV-1.20: course rencana ini ada dan aktif di katalog tenant; false juga bila rencana belum punya course. */
+  courseInCatalog: boolean
   assignmentStatus: 'sending' | 'sent' | 'failed' | null; assignmentTarget: 'elitementor' | null; assignedAt: string | null
+  /** Tingkat course terpasang di katalog; kosong bila katalog tidak mencatatnya. */
+  catalogItemTier?: string | null
 }
 export interface TrainingSolution {
   findingId: string; userId: string; userName: string | null; title: string; competencyName: string | null
-  recommendation: { source: string; ref: string; title: string; url: string | null; programTier: string | null } | null
+  // PK-U1: catalogItemId ada bila course dari katalog tenant (flag tna.catalog_fallback); dipasang lewat PATCH catalogItemId
+  recommendation: { source: string; ref: string; title: string; url: string | null; programTier: string | null; catalogItemId?: string } | null
   planItem: SolutionPlanItem | null
 }
 export interface ImprovementSolution { findingId: string; userId: string; userName: string | null; title: string; handedOffAt: string | null }
 export interface ReviewSolutions {
   training: TrainingSolution[]; improvement: ImprovementSolution[]
   delivery: { target: 'elitementor' | 'lms'; label: string; assignAvailable: boolean }; inaEnabled: boolean
+  /** PK-U1 (flag tna.catalog_fallback): bahan pilihan saat tidak ada modul yang cocok. Tidak ada = flag mati. */
+  fallback?: ReviewFallback
+}
+export interface ReviewFallback {
+  /** Jumlah course di dialog "Ambil dari modul Pareto". */
+  catalogCount: number
+  /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor" dan "Buat modul dengan ELGOS"; enabled = flag tna.new_module_options menyala dan Learning Intervention aktif. */
+  vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }
+}
+/** PK-U1: satu course di katalog modul Pareto. related = tertaut ke modul Library untuk kompetensi gap ini. */
+export interface ReviewCatalogItem {
+  id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean
 }
 /** Paritas B7 web: rujukan gap untuk tinjauan per gap (bentuk sama dengan `GapRef` B5 dan query /tna/gaps/detail). */
 export type ReviewGapQuery = { kind: 'competency'; competencyId: string } | { kind: 'okr'; metricType: string; name: string; period: string }
@@ -68,7 +85,7 @@ export interface MyResults {
   person: { id: string; name: string | null; jobRoleName: string | null; careerLevelName: string | null } | null
   competencies: { items: { competencyId: string; code: string | null; name: string; required: number; score: number | null; status: MyCompetencyStatus }[]
     summary: { total: number; assessed: number; met: number; partial: number; gaps: number } } | null
-  invitations: { sessionId: string; submodule: 'tna'; status: string; inviteExpiresAt: string | null; expired: boolean; canStart: boolean; canContinue: boolean; consentVersionRequired: string | null }[] | null
+  invitations: { sessionId: string; submodule: 'tna'; status: string; inviteExpiresAt: string | null; expired: boolean; canStart: boolean; canContinue: boolean; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean }[] | null
   interviews: { sessionId: string; submodule: 'tna'; status: string; endedAt: string | null; consentVersion: string | null; consentWithdrawnAt: string | null; transcriptPath: string }[] | null
   plan: { total: number; byStatus: Record<string, number> } | null
   privacy: { exportPath: string; requestsPath: string; openRequests: DataRequest[] }
@@ -91,6 +108,8 @@ export interface DataRequestRow extends DataRequest {
 export interface NonTrainingGrant { supervisorId: string; supervisorName: string | null; supervisorEmail: string; grantedAt: string; grantedByName: string | null }
 export interface NonTrainingFinding { id: string; userId: string; userName: string | null; title: string; metricName: string | null; linkedTrainingTitle: string | null; createdAt: string }
 export interface Project { id: string; name: string; status: string }
+/** RV-3.17: satu langkah per permintaan (tutup, buka lagi, arsipkan, kembalikan). */
+export type ProjectChange = { status: 'active' | 'closed' } | { archived: boolean }
 
 function call<T>(path: string, init: RequestInit = {}) {
   return api<T>(path, init, useSessionStore().token)
@@ -99,6 +118,10 @@ const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST',
 
 export const lna = {
   projects: () => call<{ data: Project[] }>('/projects'),
+  /** RV-3.17: arsip tidak pernah ikut di `projects`; daftar ini dan `changeProject` untuk HR di balik flag projects.lifecycle. */
+  archivedProjects: () => call<{ data: Project[] }>('/projects?archived=true'),
+  createProject: (name: string) => post<{ data: Project }>('/projects', { name }),
+  changeProject: (id: string, change: ProjectChange) => call<{ data: Project }>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
   dnaEmployees: () => call<{ data: EmployeeProfile[] }>('/dna/employees'),
   dnaEmployee: (id: string) => call<{ data: EmployeeDetail }>(`/dna/employees/${id}`),
   sessions: (key: 'dna' | 'tna') => call<{ data: Session[] }>(`/${key}/sessions`),
@@ -107,17 +130,23 @@ export const lna = {
   // PM-9 A: persetujuan menyebut kode versi teks yang ditampilkan
   consent: (key: 'dna' | 'tna', id: string, consentVersion: string) =>
     post<{ data: { question: Turn | null; consentVersion: string } }>(`/${key}/sessions/${id}/consent`, { consentVersion }),
-  answer: (key: 'dna' | 'tna', id: string, text: string) => post<{ data: { question: Turn | null; done: boolean } }>(`/${key}/sessions/${id}/turns`, { text }),
+  // RV-1.29: afterTurnId = id giliran terakhir yang dilihat karyawan (null bila belum ada); undefined = tidak dikirim
+  answer: (key: 'dna' | 'tna', id: string, text: string, afterTurnId?: string | number | null) =>
+    post<{ data: { question: Turn | null; done: boolean } }>(`/${key}/sessions/${id}/turns`, afterTurnId === undefined ? { text } : { text, afterTurnId }),
   complete: (key: 'dna' | 'tna', id: string) => post<{ data: { status: string; analysis?: { status: string } } }>(`/${key}/sessions/${id}/complete`, {}),
   /** `gap`: rujukan gap (parameter sama dengan /tna/gaps/detail) untuk tinjauan per gap; respons lalu memuat `gap`. */
   reviewQueue: (status: 'draft' | 'reviewed' | 'all' = 'draft', gap?: ReviewGapQuery) =>
     call<{ data: ReviewItem[]; counts: ReviewCounts; targetDays: number; gap?: { key: string; label: string } }>(`/tna/review?${new URLSearchParams({ status, ...gap })}`),
-  classifyFinding: (id: string, classification: ReviewClassification, note?: string) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, note }),
-  reviewSolutions: (gap?: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions${gap ? `?${new URLSearchParams(gap)}` : ''}`),
+  classifyFinding: (id: string, classification: ReviewClassification) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification }),
+  /** Simpan saran AI yang tampil (tombol solusi). 409 bila temuan sudah diputus lain atau ditahan HR lain. */
+  confirmSuggestion: (id: string, classification: ReviewClassification) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, confirmSuggestion: true }),
+  // rujukan gap wajib: tanpa filter, API menjawab untuk seluruh organisasi
+  reviewSolutions: (gap: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions?${new URLSearchParams(gap)}`),
+  reviewCatalog: (gap: ReviewGapQuery) => call<{ data: ReviewCatalogItem[] }>(`/tna/review/catalog?${new URLSearchParams(gap)}`),
   assignPlanItem: (id: string) => post<{ data: PlanItem }>(`/tna/plan-items/${id}/assign`, {}),
   /** B7: ekspor daftar gap (CSV) untuk LMS klien; diunduh lewat fetch karena butuh token. `gap`: hanya rencana gap itu (P9 IR-5). */
-  async downloadGapCsv(gap?: ReviewGapQuery) {
-    await downloadFile(`/tna/plan-items/export.csv${gap ? `?${new URLSearchParams(gap)}` : ''}`, `elgos-gap-${new Date().toISOString().slice(0, 10)}.csv`)
+  async downloadGapCsv(gap: ReviewGapQuery) {
+    await downloadFile(`/tna/plan-items/export.csv?${new URLSearchParams(gap)}`, `elgos-gap-${new Date().toISOString().slice(0, 10)}.csv`)
   },
   handoffImprovement: (findingIds: string[]) => post<{ data: { handedOff: string[]; already: string[]; skipped: string[]; actionsCreated?: number } }>('/tna/review/improvement-handoff', { findingIds }),
   reviewFinding: (id: string, body: ReviewDecision) => post<{ data: ReviewItem }>(`/tna/findings/${id}/review`, body),
@@ -149,6 +178,8 @@ export const lna = {
   setPlanStatus: (id: string, status: string) => call<{ data: PlanItem }>(`/tna/plan-items/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   setPlanCourse: (id: string, course: { catalogSource: string; catalogItemRef: string; catalogItemTitle: string }) =>
     call<{ data: PlanItem }>(`/tna/plan-items/${id}`, { method: 'PATCH', body: JSON.stringify(course) }),
+  /** PK-U1: pasang course katalog; server mengambil sumber/kode/judul dan menolak (409) bila rencana sudah punya course. */
+  setPlanCourseById: (id: string, catalogItemId: string) => call<{ data: PlanItem }>(`/tna/plan-items/${id}`, { method: 'PATCH', body: JSON.stringify({ catalogItemId }) }),
   // Cakupan sesuai kebutuhan perusahaan: hanya target merah (default) atau semua karyawan di job role tertentu
   tnaJobRoles: () => call<{
     data: { id: string; name: string; division: string | null }[]
@@ -185,6 +216,15 @@ export const FLAG_TRAINING_REQUEST = 'tna.training_request'
 export const FLAG_NON_TRAINING_HR = 'tna.non_training_hr'
 export const formatWib = (iso: string) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 export const ASSESSMENT_SOURCE_LABEL: Record<string, string> = {
-  manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang ETA',
+  manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang Admin Platform',
 }
 export const TIER_LABEL: Record<string, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced' }
+
+/**
+ * RV-1.29: giliran yang dijawab, dikirim bersama jawaban. null bila belum ada giliran; undefined bila giliran terakhir
+ * belum punya id (jawaban karyawan yang baru ditambahkan di layar), sehingga server memakai perilaku lama.
+ */
+export function afterTurnIdOf(turns: readonly { id?: string | number }[]): string | number | null | undefined {
+  if (!turns.length) return null
+  return turns[turns.length - 1]!.id ?? undefined
+}

@@ -5,8 +5,8 @@ import { ID_KOMPETENSI } from './tna-gap'
 // Data karangan tangan mengikuti kontrak docs/designs/b7-tinjauan-hr.md; alur yang sama terhadap API sungguhan:
 // apps/api/tests/integration/tinjauan-hr.test.js (blok "tinjauan per gap").
 
-const ID_DIMAS = 'e1111111-1111-4111-8111-111111111111'
-const ID_SARI = 'e2222222-2222-4222-8222-222222222222'
+export const ID_DIMAS = 'e1111111-1111-4111-8111-111111111111'
+export const ID_SARI = 'e2222222-2222-4222-8222-222222222222'
 export const T_DRAF = 'f0000000-0000-4000-8000-000000000001'
 export const T_PERBAIKAN = 'f0000000-0000-4000-8000-000000000002'
 export const T_PELATIHAN = 'f0000000-0000-4000-8000-000000000003'
@@ -31,6 +31,8 @@ function butir(t: Temuan) {
   }
 }
 
+export interface Rekomendasi { source: string; ref: string; title: string; url: string | null; programTier: string | null; catalogItemId?: string }
+
 export interface OpsiTinjauan {
   /** Bawaan: EliteMentor, penugasan langsung tersedia. */
   delivery?: { target: 'elitementor' | 'lms'; label: string; assignAvailable: boolean }
@@ -39,7 +41,7 @@ export interface OpsiTinjauan {
   /** Ganti daftar temuan awal (bawaan tiga temuan mockup). */
   temuan?: Temuan[]
   /** Rekomendasi katalog untuk temuan pelatihan tanpa rencana (bawaan ST-A2). null = perlu modul baru. */
-  rekomendasi?: { source: string; ref: string; title: string; url: string | null; programTier: string | null } | null
+  rekomendasi?: Rekomendasi | null
   /**
    * Jawaban galat: dipanggil dengan path yang dicatat di `terkirim` (mis. `assign plan-3`, `classify <id>`,
    * `GET /tna/review`) dan daftar temuan milik mock (boleh diubah, mis. HR lain sudah memutus). Kembalikan
@@ -52,9 +54,27 @@ export interface OpsiTinjauan {
    * rencananya dibuat tanpa course, dan penugasan ditolak 409 NEEDS_MODULE sampai course dipasang (PATCH).
    */
   tanpaKatalog?: string[]
+  /** Rencana yang sudah ada saat layar dibuka, per id temuan. RV-1.20: `dikenal: false` = kode course-nya tidak ada di katalog tenant. */
+  rencanaAwal?: Record<string, { course: { source: string; ref: string; title: string }; assignmentStatus: 'sent' | null; dikenal?: boolean }>
+  /** Kompetensi dan course per temuan (gap OKR berisi beberapa kompetensi). Bawaan: satu kompetensi dan `rekomendasi` untuk semua. */
+  perTemuan?: Record<string, { competencyName: string | null; rekomendasi: Rekomendasi | null }>
   /** Tunda jawaban GET solusi (ms) untuk menguji status memuat. */
   tundaSolusiMs?: number
+  /**
+   * PK-U1 (flag tna.catalog_fallback): kunci `fallback` di solusi dan isi GET /tna/review/catalog. undefined = flag mati
+   * (tanpa kunci fallback, seperti API lama).
+   */
+  fallback?: { catalogCount: number; vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] } }
+  katalog?: KursusKatalog[]
 }
+
+export interface KursusKatalog { id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean }
+
+export const KATALOG_PARETO: KursusKatalog[] = [
+  { id: 'c0000000-0000-4000-8000-000000000001', source: 'elitementor', ref: 'SD-BASIC', title: 'Service Delivery - Basic', url: null, modules: [{ code: 'SD-B1-01', name: 'Fondasi layanan' }], related: true },
+  { id: 'c0000000-0000-4000-8000-000000000002', source: 'elitementor', ref: 'ST-B1-02', title: 'Ticket Life Cycle', url: null, modules: [{ code: 'SD-B1-02', name: 'Siklus tiket' }], related: false },
+  { id: 'c0000000-0000-4000-8000-000000000003', source: 'elitementor', ref: 'COM-01', title: 'Komunikasi Pelanggan', url: null, modules: [], related: false },
+]
 
 /** Respons galat berbentuk amplop API ELGOS. */
 export const galatApi = (status: number, code: string, message: string): ResponsApi => ({ status, json: { error: { code, message } } })
@@ -74,10 +94,14 @@ const REKOMENDASI = { source: 'elitementor', ref: 'ST-A2', title: 'RCA & Post-In
 export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkirim: Terkirim[] } {
   const terkirim: Terkirim[] = []
   const temuan = (o.temuan ?? TEMUAN_MOCKUP).map((t) => ({ ...t }))
-  const rencana = new Map<string, { id: string; assignmentStatus: 'sent' | null; course: { source: string; ref: string; title: string } | null }>()
+  const rencana = new Map<string, { id: string; assignmentStatus: 'sent' | null; course: { source: string; ref: string; title: string } | null; dikenal?: boolean }>(
+    Object.entries(o.rencanaAwal ?? {}).map(([id, r]) => [id, { id: `plan-${id.slice(-1)}`, ...r }]),
+  )
   const tanpaKatalog = new Set(o.tanpaKatalog ?? [])
   const delivery = o.delivery ?? { target: 'elitementor', label: 'EliteMentor', assignAvailable: true }
   const rekomendasi = o.rekomendasi === undefined ? REKOMENDASI : o.rekomendasi
+  const kompetensiDari = (id: string) => (o.perTemuan?.[id] ? o.perTemuan[id].competencyName : tanpaKatalog.has(id) ? null : 'Analisis insiden')
+  const courseDari = (id: string): Rekomendasi | null => (o.perTemuan?.[id] ? o.perTemuan[id].rekomendasi : tanpaKatalog.has(id) ? null : rekomendasi)
 
   const gagal = (path: string) => o.galat?.(path, temuan)
   const penangan: Penangan = async (req) => {
@@ -102,7 +126,9 @@ export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkiri
       terkirim.push({ path: `classify ${kl.id}`, body: req.body })
       const g = await gagal(`classify ${kl.id}`); if (g) return g
       const t = temuan.find((x) => x.id === kl.id)!
-      const c = (req.body as { classification: string }).classification
+      const { classification: c, confirmSuggestion } = req.body as { classification: string; confirmSuggestion?: boolean }
+      const sudah = t.reviewStatus !== 'draft' && t.category !== (c === 'training' ? 'training' : 'non_training')
+      if (confirmSuggestion && (t.held || sudah)) return galatApi(409, 'ALREADY_REVIEWED', 'Temuan ini sudah direview')
       if (c === 'needs_review') t.held = true
       else { t.category = c === 'training' ? 'training' : 'non_training'; t.reviewStatus = t.reviewStatus === 'draft' ? 'approved' : 'edited' }
       return data(butir(t))
@@ -116,31 +142,46 @@ export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkiri
         training: putus.filter((t) => t.category === 'training').map((t) => {
           const p = rencana.get(t.id)
           return {
-            findingId: t.id, userId: t.userId, userName: t.userName, title: t.title, competencyName: 'Analisis insiden',
-            recommendation: p || tanpaKatalog.has(t.id) ? null : rekomendasi,
+            findingId: t.id, userId: t.userId, userName: t.userName, title: t.title, competencyName: kompetensiDari(t.id),
+            recommendation: p?.course ? null : courseDari(t.id),
             planItem: p ? {
               id: p.id, status: 'new', needsModule: !p.course, catalogSource: p.course?.source ?? null, catalogItemRef: p.course?.ref ?? null,
-              catalogItemTitle: p.course?.title ?? null, assignmentStatus: p.assignmentStatus, assignmentTarget: p.assignmentStatus ? 'elitementor' : null, assignedAt: null,
+              catalogItemTitle: p.course?.title ?? null, courseInCatalog: !!p.course && p.dikenal !== false,
+              assignmentStatus: p.assignmentStatus, assignmentTarget: p.assignmentStatus ? 'elitementor' : null, assignedAt: null,
             } : null,
           }
         }),
         improvement: putus.filter((t) => t.category === 'non_training').map((t) => ({ findingId: t.id, userId: t.userId, userName: t.userName, title: t.title, handedOffAt: t.handedOffAt })),
         delivery, inaEnabled: o.inaEnabled ?? true,
+        ...(o.fallback ? { fallback: o.fallback } : {}),
       })
     }
     const pl = cocok(req, 'POST /tna/findings/:id/plan')
     if (pl) {
       terkirim.push({ path: `plan ${pl.id}`, body: req.body })
       const g = await gagal(`plan ${pl.id}`); if (g) return g
-      const course = tanpaKatalog.has(pl.id) || !rekomendasi ? null : { source: rekomendasi.source, ref: rekomendasi.ref, title: rekomendasi.title }
+      const rek = courseDari(pl.id)
+      const course = rek ? { source: rek.source, ref: rek.ref, title: rek.title } : null
       const p = { id: `plan-${pl.id.slice(-1)}`, assignmentStatus: null, course }
       rencana.set(pl.id, p)
       return data({ id: p.id, status: 'new', catalogSource: course?.source ?? null, catalogItemRef: course?.ref ?? null, catalogItemTitle: course?.title ?? null }, 201)
+    }
+    if (cocok(req, 'GET /tna/review/catalog')) {
+      terkirim.push({ path: 'GET /tna/review/catalog', body: Object.fromEntries(req.query) })
+      const g = await gagal('GET /tna/review/catalog'); if (g) return g
+      return data(o.katalog ?? KATALOG_PARETO)
     }
     const pc = cocok(req, 'PATCH /tna/plan-items/:id')
     if (pc) {
       terkirim.push({ path: `course ${pc.id}`, body: req.body })
       const g = await gagal(`course ${pc.id}`); if (g) return g
+      const byId = (req.body as { catalogItemId?: string }).catalogItemId
+      if (byId) {
+        const k = (o.katalog ?? KATALOG_PARETO).find((x) => x.id === byId)
+        if (!k) return galatApi(400, 'COURSE_NOT_FOUND', 'Course tidak ditemukan di katalog')
+        for (const p of rencana.values()) if (p.id === pc.id) p.course = { source: k.source, ref: k.ref, title: k.title }
+        return data({ id: pc.id, status: 'new' })
+      }
       const b = req.body as { catalogSource: string; catalogItemRef: string; catalogItemTitle: string }
       for (const p of rencana.values()) if (p.id === pc.id) p.course = { source: b.catalogSource, ref: b.catalogItemRef, title: b.catalogItemTitle }
       return data({ id: pc.id, status: 'new', catalogItemRef: b.catalogItemRef })

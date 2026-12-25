@@ -18,14 +18,22 @@ function effectiveRule(valueType, { direction = 'higher', tolerance = 0 } = {}) 
   return { direction: direction === 'lower' ? 'lower' : 'higher', tolerance: Number(tolerance) || 0 };
 }
 
-/** missRatio 0..1: seberapa jauh target meleset (0 = tercapai, termasuk yang masih dalam toleransi). */
-function evaluate({ target, actual, direction = 'higher', tolerance = 0 }) {
+// RV-3.19: keterlambatan tenggat dibanding satu kuartal (siklus OKR). Nilainya nomor hari sejak 1970, jadi membaginya
+// dengan nilai target sendiri selalu mendekati nol. [⏳ DITERIMA]
+const TENGGAT_SPAN_DAYS = 90;
+
+/**
+ * missRatio 0..1: seberapa jauh target meleset (0 = tercapai, termasuk yang masih dalam toleransi).
+ * null = meleset, tetapi jaraknya tidak bisa diukur (target ya/tidak atau target 0).
+ */
+function evaluate({ target, actual, direction = 'higher', tolerance = 0, valueType }) {
   const t = Number(target); const a = Number(actual);
   if (!Number.isFinite(t) || !Number.isFinite(a)) return { isMet: null, missRatio: null };
   const tol = Math.max(0, Number(tolerance) || 0);
   const isMet = direction === 'lower' ? a <= t + tol : a >= t - tol;
   if (isMet) return { isMet: true, missRatio: 0 };
-  const denom = Math.abs(t) || 1;
+  const denom = valueType === 'tenggat' ? TENGGAT_SPAN_DAYS : Math.abs(t);
+  if (valueType === 'biner' || !denom) return { isMet: false, missRatio: null };
   const miss = direction === 'lower' ? (a - t) / denom : (t - a) / denom;
   return { isMet: false, missRatio: Math.min(1, Math.max(0, miss)) };
 }

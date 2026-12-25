@@ -39,7 +39,7 @@ run('LTI 1.3 Platform (Postgres)', () => {
       client_id: login.searchParams.get('client_id'), redirect_uri: `${BASE}/em-sim/lti/launch`,
       login_hint: login.searchParams.get('login_hint'), lti_message_hint: login.searchParams.get('lti_message_hint'), state: 'st-1', nonce: `n-${Math.random()}`,
     });
-    const res = await request(app).get('/api/lti/authorize').query(params).set('Cookie', cookie ?? cookieOf(start));
+    const res = await request(app).get('/api/lti/authorize').query(params).set('Cookie', cookie ? cookie(cookieOf(start)) : cookieOf(start));
     const m = /name="id_token" value="([^"]+)"/.exec(res.text || '');
     return { start, login, params, res, cookie: cookieOf(start), idToken: m && m[1] };
   }
@@ -76,6 +76,7 @@ run('LTI 1.3 Platform (Postgres)', () => {
       await db.query(`INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url)
         VALUES (:t, 'EliteMentor (simulasi)', :cid, 'dep-1', '/em-sim/lti/login', '/em-sim/lti/launch', ARRAY['/em-sim/lti/launch'], :jwks)`, { replacements: { t, cid, jwks: TOOL_JWKS } });
     }
+    await db.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title) VALUES (:t, 'elitementor', 'SD-B1', 'Root Cause Analysis')`, { replacements: { t: tenant.id } });
     [[{ id: planId }]] = await db.query(`INSERT INTO lna_training_plan_items (tenant_id, user_id, origin, status, program_tier, catalog_source, catalog_item_ref, catalog_item_title)
       VALUES (:t, :u, 'hr', 'new', 'basic', 'elitementor', 'SD-B1', 'Root Cause Analysis') RETURNING id`, { replacements: { t: tenant.id, u: u.ani } });
     [[{ id: trainingId }]] = await db.query(`INSERT INTO ld_trainings (tenant_id, title, mode, source, status, starts_on, ends_on, assessment_mode, assessment_ref, session_count)
@@ -132,7 +133,7 @@ run('LTI 1.3 Platform (Postgres)', () => {
     expect(start.status).toBe(200);
     expect(login.origin + login.pathname).toBe(`${BASE}/em-sim/lti/login`);
     expect(login.searchParams.get('iss')).toBe(ISSUER);
-    expect(start.headers['set-cookie'][0]).toMatch(/elgos_lti=.+HttpOnly.+SameSite=Lax/i);
+    expect(start.headers['set-cookie'][0]).toMatch(/^elgos_lti_[0-9a-f]{16}=.+HttpOnly.+SameSite=Lax/i);
     expect(res.status).toBe(200);
     expect(res.headers['content-security-policy']).toBe(`default-src 'none'; script-src 'nonce-${/nonce="([^"]+)"/.exec(res.text)[1]}'; style-src 'unsafe-inline'; form-action ${BASE}; base-uri 'none'; frame-ancestors 'none'`);
     expect(res.headers['cache-control']).toBe('no-store');
@@ -147,17 +148,56 @@ run('LTI 1.3 Platform (Postgres)', () => {
     s.sub = claims.sub;
   });
 
+  test('em.module_start: hanya bila flag menyala, id_token meminta EliteMentor mendarat di modul (em-mulai-modul.md)', async () => {
+    const claimsOf = (r) => jwt.verify(r.idToken, crypto.createPublicKey({ key: s.jwk, format: 'jwk' }), { algorithms: ['RS256'], audience: clientId, issuer: ISSUER });
+    const off = await launch('ani', s.link);
+    expect(claimsOf(off)[CLAIM.custom].em_start).toBeUndefined();
+    await flag('em.module_start', true);
+    try {
+      const on = await launch('ani', s.link);
+      expect(claimsOf(on)[CLAIM.custom]).toMatchObject({ mode: 'online', em_start: 'next_module' });
+    } finally {
+      await flag('em.module_start', false);
+    }
+  });
+
   test('tiket hanya sekali pakai, butuh cookie pengikat, dan redirect_uri persis', async () => {
     const first = await launch('ani', s.link);
     const replay = await request(app).get('/api/lti/authorize').query(first.params).set('Cookie', first.cookie);
     expect(replay.status).toBe(400);
     expect(replay.text).toContain('Kembali ke ELGOS');
     expect(replay.text).not.toContain('id_token');
-    expect((await launch('ani', s.link, { cookie: 'elgos_lti=palsu' })).res.status).toBe(400);
+    // nama cookie benar, isinya bukan pengikat tiket itu
+    expect((await launch('ani', s.link, { cookie: (asli) => `${asli.split('=')[0]}=palsu` })).res.status).toBe(400);
     expect((await launch('ani', s.link, { mutate: (p) => ({ ...p, redirect_uri: `${BASE}/em-sim/lti/launch/` }) })).res.status).toBe(400);
     expect((await launch('ani', s.link, { mutate: (p) => ({ ...p, redirect_uri: 'https://jahat.test/ambil' }) })).res.status).toBe(400);
     expect((await launch('ani', s.link, { mutate: (p) => ({ ...p, client_id: otherClientId }) })).res.status).toBe(400);
     expect((await launch('ani', s.link, { mutate: (p) => ({ ...p, login_hint: 'orang-lain' }) })).res.status).toBe(400);
+  });
+
+  // Review 25 Des PR88-1: klik ulang saat EliteMentor lambat; browser menyimpan kedua cookie
+  test('dua peluncuran berdekatan: tab pertama dan kedua sama-sama terbuka; cookie satu tiket tidak berlaku untuk tiket lain', async () => {
+    const mulai = () => request(app).post('/api/my/elitementor/launch').set(as('ani')).send({ linkId: s.link });
+    const buka = (start, jar) => {
+      const login = new URL(start.body.data.url);
+      return request(app).get('/api/lti/authorize').set('Cookie', jar).query({
+        scope: 'openid', response_type: 'id_token', response_mode: 'form_post', client_id: clientId, redirect_uri: `${BASE}/em-sim/lti/launch`,
+        login_hint: login.searchParams.get('login_hint'), lti_message_hint: login.searchParams.get('lti_message_hint'), state: 's', nonce: 'n',
+      });
+    };
+    const [a, b] = [await mulai(), await mulai()];
+    // seperti browser: cookie bernama sama ditimpa yang terakhir
+    const jar = [...new Map([a, b].map((x) => cookieOf(x)).map((c) => [c.split('=')[0], c])).values()].join('; ');
+    const tabA = await buka(a, jar);
+    expect(tabA.status).toBe(200);
+    // authorize tab A hanya menghapus cookie tab A
+    const dihapus = tabA.headers['set-cookie'].map((c) => c.split('=')[0]);
+    expect(dihapus).toEqual([cookieOf(a).split('=')[0]]);
+    expect((await buka(b, jar.split('; ').filter((c) => !dihapus.includes(c.split('=')[0])).join('; '))).status).toBe(200);
+
+    const [x, y] = [await mulai(), await mulai()];
+    expect((await buka(y, cookieOf(x))).status).toBe(400);
+    expect((await request(app).get('/api/lti/authorize').set('Cookie', cookieOf(x))).status).toBe(400);
   });
 
   test('tiket kedaluwarsa ditolak; POST form authorize diterima', async () => {

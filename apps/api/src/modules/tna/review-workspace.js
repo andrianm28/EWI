@@ -6,7 +6,7 @@
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
-const { deliveryFor } = require('../../core/settings');
+const { deliveryFor, allowedSources } = require('../../core/settings');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
 const { reviewDue, suggestedClassification, CLASSIFICATIONS, categoryFor } = require('./review-sla');
 const { PLAN_STATUS_LABEL } = require('./plan-status');
@@ -15,6 +15,8 @@ const { gapKeyOf, findingsInGap, GAP_MATCH_COLUMNS } = require('./gaps');
 const { metricKey } = require('./performance');
 const { parseGapQuery } = require('./assignment');
 const { inferCategory, ruleSuggestion } = require('../ina/domain');
+const { submoduleActive } = require('../../core/entitlement/guard');
+const { findCourse, unknownCourseMessage } = require('../../integrations/catalog');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_PLAN = ['new', 'in_progress'];
@@ -74,7 +76,7 @@ function toReviewItem(row, targetDays, now = new Date()) {
   };
 }
 
-function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assignments, ltiAssignments, wrap }) {
+function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements, audit, assignments, ltiAssignments, wrap }) {
   const r = express.Router();
   const hr = requireRole(ROLES.HR_ADMIN);
   const flag = requireFlag(flags, FLAGS.TNA_REVIEW_WORKSPACE, 'Tinjauan HR versi baru belum diaktifkan untuk organisasi Anda');
@@ -99,8 +101,11 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
   // Hanya dipakai layar tinjauan per gap, jadi respons tanpa rincian dan catatan ringkasan (PO-6 A, P9 CD-3)
   const classifiedItem = (row, conf) => withoutDetail(toReviewItem(row, conf.tna.reviewTargetDays));
   r.post('/findings/:id/classify', hr, flag, wrap(async (req, res) => {
-    const { classification, note } = req.body || {};
+    const { classification, note, confirmSuggestion } = req.body || {};
     if (!CLASSIFICATIONS.includes(classification)) throw badRequest(`classification harus ${CLASSIFICATIONS.join(', ')}`);
+    // tombol solusi menyimpan saran AI yang tampil, bukan keputusan baru: keputusan atau tahanan HR lain tidak ditimpa
+    if (confirmSuggestion !== undefined && typeof confirmSuggestion !== 'boolean') throw badRequest('confirmSuggestion harus true atau false');
+    if (confirmSuggestion && classification === 'needs_review') throw badRequest('confirmSuggestion hanya untuk training atau improvement');
     const cleanNote = note == null ? undefined : String(note).trim();
     if (cleanNote && cleanNote.length > 2000) throw badRequest('note maksimal 2000 karakter');
     const current = UUID.test(req.params.id) ? await stores.tna.getReviewItem(req.tenantId, req.params.id) : null;
@@ -120,7 +125,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
         const category = categoryFor(classification);
         decision = category === current.category ? 'approved' : 'edited';
         out = await stores.tna.reviewFinding(req.tenantId, current.id, {
-          decision, category: decision === 'edited' ? category : undefined, note: cleanNote, reviewerId: base.reviewerId,
+          decision, category: decision === 'edited' ? category : undefined, note: cleanNote, reviewerId: base.reviewerId, requireNotHeld: confirmSuggestion === true,
         });
       }
       if (!out) throw reviewed;
@@ -129,6 +134,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     } else {
       const category = categoryFor(classification);
       if (category === current.category) return res.json({ data: classifiedItem(current, conf) });
+      if (confirmSuggestion) throw reviewed;
       out = await stores.tna.reclassifyFinding(req.tenantId, current.id, { category, reviewerId: base.reviewerId });
       if (!out) throw conflict('ALREADY_ACTIONED', 'Temuan ini sudah ditindaklanjuti, klasifikasinya tidak bisa diubah lagi');
       decision = 'reclassified';
@@ -138,6 +144,23 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     });
     return res.json({ data: classifiedItem(out, conf) });
   }));
+
+  /**
+   * PK-U1: bahan pilihan "tidak ada modul". catalogCount = course yang bisa dipilih di dialog; vendor = modul Library
+   * terkait kompetensi temuan pelatihan gap ini (untuk "Pesan ke vendor" dan "Buat modul dengan ELGOS"), hanya bila flag
+   * tna.new_module_options menyala (RV-1.19) dan Learning Intervention aktif.
+   */
+  async function fallbackFor(tenantId, conf, rows) {
+    const competencyIds = [...new Set(rows.filter((f) => f.category === 'training' && f.competencyId).map((f) => f.competencyId))];
+    const [catalogCount, newModules, liActive] = await Promise.all([
+      stores.catalog.countForReview(tenantId, allowedSources(conf)),
+      flags.isEnabled(tenantId, FLAGS.TNA_NEW_MODULE_OPTIONS),
+      submoduleActive({ entitlements, flags }, tenantId, 'li'),
+    ]);
+    const enabled = newModules && liActive;
+    const modules = enabled ? await stores.catalog.modulesForCompetencies(tenantId, competencyIds) : [];
+    return { catalogCount, vendor: { enabled, modules } };
+  }
 
   // --- Solusi: rekomendasi course untuk temuan pelatihan, daftar temuan perbaikan ---
   r.get('/review/solutions', hr, flag, wrap(async (req, res) => {
@@ -149,21 +172,54 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
       flags.isEnabled(req.tenantId, FLAGS.MODULE_INA),
     ]);
     const rows = gap ? gap.keep(all) : all;
+    const fallbackOn = await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK);
+    const moduleSources = fallbackOn ? allowedSources(conf) : [];
+    // PK-U1: satu gap biasanya satu kompetensi; cocokkan sekali per kompetensi dalam permintaan ini
+    const matched = new Map();
+    const matchFor = (competencyId) => {
+      if (!matched.has(competencyId)) {
+        matched.set(competencyId, stores.dna.getCompetency(req.tenantId, competencyId)
+          .then((competency) => catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, moduleSources })));
+      }
+      return matched.get(competencyId);
+    };
     const training = [];
     for (const f of rows.filter((x) => x.category === 'training')) {
       let recommendation = null;
-      if (!f.planItem && f.competencyId) {
-        const competency = await stores.dna.getCompetency(req.tenantId, f.competencyId);
-        const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency });
-        if (hit) recommendation = { source: hit.source, ref: hit.ref, title: hit.title, url: hit.url || null, programTier: hit.programTier || null };
+      // rencana yang belum punya course juga diberi rekomendasinya sendiri, supaya layar tidak meminjam course temuan lain
+      const needsCourse = !f.planItem || !f.planItem.catalogItemRef;
+      if (needsCourse && f.competencyId) {
+        const hit = await matchFor(f.competencyId);
+        if (hit) {
+          recommendation = { source: hit.source, ref: hit.ref, title: hit.title, url: hit.url || null, programTier: hit.programTier || null };
+          // hanya course yang bisa dipasang lewat pilihan katalog (PATCH catalogItemId memeriksa allowedSources yang sama)
+          if (fallbackOn && hit.catalogItemId && moduleSources.includes(hit.source)) recommendation.catalogItemId = hit.catalogItemId;
+        }
       }
       training.push({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, competencyName: f.competencyName, recommendation, planItem: f.planItem });
     }
     const improvement = rows.filter((x) => x.category === 'non_training')
       .map((f) => ({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, handedOffAt: f.handedOffAt }));
     const delivery = { ...deliveryFor(conf, null), assignAvailable: !(await assignGate(req.tenantId, conf)).blocked };
+    const fallback = fallbackOn ? await fallbackFor(req.tenantId, conf, rows) : undefined;
     await audit.readIndividual(req, 'tna.review_solutions', { employeeIds: rows.map((f) => f.userId), objectType: 'tna_finding', objectIds: rows.map((f) => f.findingId) });
-    res.json({ data: { training, improvement, delivery, inaEnabled } });
+    res.json({ data: { training, improvement, delivery, inaEnabled, ...(fallback ? { fallback } : {}) } });
+  }));
+
+  // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari modul Pareto" (tanpa data individu) ---
+  const fallbackFlag = requireFlag(flags, FLAGS.TNA_CATALOG_FALLBACK, 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
+  r.get('/review/catalog', hr, flag, fallbackFlag, wrap(async (req, res) => {
+    const gap = await gapFilterOf(req, stores);
+    const conf = await settings.get(req.tenantId);
+    // kompetensi gap: gap kompetensi = kompetensinya; gap OKR = kompetensi temuan pelatihannya (sama dengan fallbackFor)
+    let competencyIds = [];
+    if (gap && gap.query.kind === 'competency') competencyIds = [gap.query.competencyId];
+    else if (gap) {
+      const rows = gap.keep(await stores.tna.listReviewedForSolutions(req.tenantId, { projectId: projectIdOf(req), gap: gap.query }));
+      competencyIds = [...new Set(rows.filter((f) => f.category === 'training' && f.competencyId).map((f) => f.competencyId))];
+    }
+    const items = await stores.catalog.listForReview(req.tenantId, { sources: allowedSources(conf), competencyIds });
+    res.json({ data: items });
   }));
 
   // --- Penugasan satu rencana ke EliteMentor. Urutan cek mengikuti tabel keputusan di spek ---
@@ -178,6 +234,9 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assign
     const gate = await assignGate(req.tenantId, conf);
     if (gate.blocked) throw gate.blocked;
     if (plan.catalogSource !== 'elitementor') throw conflict('COURSE_NOT_IN_TARGET', 'Course rencana ini bukan course EliteMentor. Ekspor daftar gap untuk LMS perusahaan.');
+    // RV-1.20: EliteMentor membuat program kosong untuk kode yang tidak dikenalnya, jadi kode dicek ke katalog sebelum klaim
+    const courseKey = { source: plan.catalogSource, ref: plan.catalogItemRef };
+    if (!(await findCourse(stores.catalog, req.tenantId, courseKey))) throw conflict('COURSE_NOT_IN_CATALOG', unknownCourseMessage(courseKey));
     const claimedAt = await stores.tna.claimPlanAssignment(req.tenantId, plan.id);
     if (!claimedAt) throw conflict('ASSIGN_IN_PROGRESS', 'Penugasan rencana ini sedang dikirim. Coba lagi sebentar.');
 

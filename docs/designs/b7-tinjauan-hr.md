@@ -76,7 +76,7 @@ Semua di router `tna`, jadi lewat `requireSubmodule('tna')`. Semua hanya HR (`re
 
 Aturan CLAUDE.md nomor 3: klasifikasi, tahan, solusi, penugasan, ekspor, dan serah ke Improvement Needs adalah perilaku baru, jadi semuanya di balik satu flag. Flag mati → `403 FEATURE_DISABLED`.
 
-2. `POST /api/tna/findings/:id/classify` body `{ classification: 'training' | 'improvement' | 'needs_review', note? }`. Respons butir antrean tanpa `detail`, `originalDetail`, dan `summaryNote` di semua cabang: endpoint ini hanya dipakai layar tinjauan per gap (PO-6 A, paritas P9 CD-3).
+2. `POST /api/tna/findings/:id/classify` body `{ classification: 'training' | 'improvement' | 'needs_review', note?, confirmSuggestion? }` (`confirmSuggestion`: tombol solusi menyimpan saran AI yang tampil; tidak menimpa keputusan atau tahanan HR lain, `perbaikan-review-25des-pr89.md` bagian 5). Respons butir antrean tanpa `detail`, `originalDetail`, dan `summaryNote` di semua cabang: endpoint ini hanya dipakai layar tinjauan per gap (PO-6 A, paritas P9 CD-3).
    - Temuan dari sesi yang persetujuannya ditarik (B8), draf maupun sudah diputus → `409 CONSENT_WITHDRAWN` (dibekukan, keputusan user 19 Nov; B8 "Aturan baca").
    - Temuan `draft`: `training`/`improvement` memakai `stores.tna.reviewFinding` (bersyarat `review_status = 'draft'`, dua HR bersamaan tidak saling timpa; yang kalah `409 ALREADY_REVIEWED`); `needs_review` memakai `stores.tna.holdFinding` (bersyarat `draft`).
    - Temuan `approved`/`edited`: hanya `training`/`improvement`, lewat `stores.tna.reclassifyFinding` (satu `UPDATE` bersyarat: `status = 'open'`, belum ada baris rencana untuk temuan itu, dan `improvement_handoff_at IS NULL`; `original_category` diisi bila belum terisi; `review_status` menjadi `edited`). Tidak memenuhi syarat → `409 ALREADY_ACTIONED`. Kategori sama → `200` tanpa perubahan. `needs_review` → `409 ALREADY_REVIEWED`.
@@ -89,12 +89,13 @@ Aturan CLAUDE.md nomor 3: klasifikasi, tahan, solusi, penugasan, ekspor, dan ser
        "training": [{ "findingId", "userId", "userName", "title", "competencyName",
                       "recommendation": { "source", "ref", "title", "url", "programTier" } | null,
                       "planItem": { "id", "status", "needsModule", "catalogSource", "catalogItemRef", "catalogItemTitle",
-                                    "assignmentStatus", "assignmentTarget", "assignedAt" } | null }],
+                                    "assignmentStatus", "assignmentTarget", "assignedAt", "courseInCatalog" } | null }],
        "improvement": [{ "findingId", "userId", "userName", "title", "handedOffAt" }],
        "delivery": { "target", "label", "assignAvailable" },
        "inaEnabled": true | false } }
    ```
    - Hanya temuan `approved`/`edited`. `planItem` = rencana terbaru untuk temuan itu yang tidak `rejected`. `recommendation` hanya dihitung bila belum ada `planItem` dan temuan punya kompetensi, dari `catalog.match`. `null` berarti perlu modul baru, termasuk temuan tanpa kompetensi (katalog dicocokkan per kompetensi, jadi tidak dicari). Satu panggilan per temuan `[⏳ DITERIMA]` (antrean pilot puluhan baris).
+   - `planItem.courseInCatalog` (RV-1.20): `true` bila sumber dan kode course rencana ada dan aktif di katalog organisasi. Layar tidak memasang course yang `false` ke rencana lain ([rv-1-20-kode-course.md](rv-1-20-kode-course.md)).
    - Daftar `improvement` tampil untuk HR tanpa flag `tna.non_training_hr` maupun `module.ina`: HR sudah melihat temuan yang sama di antrean review. Tombol serah ke Improvement Needs di web memakai `inaEnabled`.
    - `delivery.label`: `EliteMentor` atau `lms.lmsName`. `delivery.assignAvailable`: lihat tabel keputusan.
    - Tidak pernah memuat giliran percakapan. Audit `readIndividual` `tna.review_solutions`.
@@ -109,7 +110,8 @@ Aturan CLAUDE.md nomor 3: klasifikasi, tahan, solusi, penugasan, ekspor, dan ser
    | 5 | `lms.delivery = 'lms_export'` | `409 ASSIGN_VIA_EXPORT` |
    | 6 | Flag `em.gaps_autosend` mati, adapter tidak terpasang, atau `lms.elitementorOrganizationId` kosong | `409 ASSIGN_UNAVAILABLE` |
    | 7 | `catalog_source` rencana bukan `elitementor` | `409 COURSE_NOT_IN_TARGET` |
-   | 8 | Klaim gagal (permintaan lain sedang mengirim) | `409 ASSIGN_IN_PROGRESS` |
+   | 8 | Course rencana tidak ada atau tidak aktif di katalog organisasi (RV-1.20) | `409 COURSE_NOT_IN_CATALOG` |
+   | 9 | Klaim gagal (permintaan lain sedang mengirim) | `409 ASSIGN_IN_PROGRESS` |
 
    - `delivery.assignAvailable` di butir 3 = baris 5 dan 6 lolos.
    - Klaim: `UPDATE ... SET assignment_status = 'sending', assignment_target = 'elitementor', assignment_claimed_at = clock_timestamp() WHERE tenant_id = :tenantId AND id = :id AND status IN ('new','in_progress') AND catalog_item_ref IS NOT NULL AND catalog_source = 'elitementor' AND (assignment_status IS NULL OR assignment_status = 'failed' OR (assignment_status = 'sending' AND assignment_claimed_at < now() - interval '5 minutes')) RETURNING assignment_claimed_at`. Syarat diulang di klaim karena rencana bisa berubah sejak dibaca. Hanya pemenang klaim yang memanggil EliteMentor.
@@ -129,7 +131,7 @@ Aturan CLAUDE.md nomor 3: klasifikasi, tahan, solusi, penugasan, ekspor, dan ser
 ### Perubahan pada endpoint yang ada
 
 - `POST /api/tna/findings/:id/plan`: temuan dikunci dan diperiksa ulang dalam satu transaksi (`UPDATE ... SET status = 'planned' WHERE ... category = 'training' AND status = 'open' AND review_status IN ('approved','edited')`). Gagal (klasifikasi berubah sejak dibaca, atau rencana sudah dibuat) → `409 ALREADY_ACTIONED`.
-- `PATCH /api/tna/plan-items/:id`: mengganti course rencana yang `assignment_status`-nya `sending`/`sent` → `409 ALREADY_ASSIGNED`.
+- `PATCH /api/tna/plan-items/:id`: mengganti course rencana yang `assignment_status`-nya `sending`/`sent` → `409 ALREADY_ASSIGNED`. Course yang tidak ada atau tidak aktif di katalog organisasi → `400 COURSE_NOT_FOUND`; judul yang disimpan diambil dari katalog (RV-1.20).
 
 ### Kontrak untuk B9 (Improvement Needs, thread T6)
 

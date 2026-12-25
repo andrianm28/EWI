@@ -8,16 +8,23 @@ const { buildContext, aiContext, callAi } = require('./ai-calls');
 const { requireRole, denyRoles, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
-const { currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, hasValidVoiceConsent } = require('../../core/consent');
 const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES, EXTEND_MAX_DAYS } = require('./invitation');
 const { FLAGS, requireFlag } = require('../../core/flags');
+const { MAX_INTERVIEW_RUNS_PER_GAP } = require('../tna/assignment');
+const { assertProjectOpen } = require('../projects');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
+const { parseAfterTurnId, lastTurnId, staleTurn } = require('./turn-order');
+const { needsReconsent, sessionConsent, reconsent, resultHeldError } = require('../../core/consent-texts/reconsent');
+const { VOICE_CONSENT_KIND } = require('../voice/eligibility');
+const { isImpactLabel } = require('./focus-impact');
 const { MAX_RESTARTS, NOTE_MIN, NOTE_MAX, questionLimit, publicSummary, sessionView, listView, summaryStateOf, parseConfirmation } = require('./summary');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// RV-1.4: untuk HR yang menutup wawancara karyawan, padahal teks yang disetujui karyawan itu tidak berlaku lagi
+const EMPLOYEE_MUST_AGREE = 'Persetujuan karyawan untuk wawancara ini perlu diperbarui. Minta karyawan membuka wawancaranya dan menyetujui teks yang baru, lalu tutup lagi. Bila teks yang baru belum terbit, hubungi Admin Platform.';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis, flags, voice = null }) {
+function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis, flags, voice = null, consentTexts }) {
   const r = express.Router();
   // Regresi staging 11 Des (SEC-10/SEC-12): ID sesi yang bukan UUID tidak diteruskan ke Postgres (galat tipe = 500).
   // Diperlakukan sama dengan sesi yang tidak ada, jadi tidak membocorkan apa pun.
@@ -30,6 +37,15 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
   // B6: langkah ringkasan hanya untuk wawancara TNA (router ini juga dipakai DNA tanpa `flags`)
   const summarySupported = submodule === 'tna' && Boolean(flags);
   const summaryEnabled = async (tenantId) => summarySupported && flags.isEnabled(tenantId, FLAGS.TNA_INTERVIEW_SUMMARY);
+
+  /** RV-1.4: jenis teks persetujuan sesi ini. Wawancara lama /api/dna/sessions tidak punya teks, jadi langkah persetujuannya tertutup. */
+  const consentKind = (s) => (submodule !== 'tna' ? null : isImpactLabel(s.focusLabel) ? 'tna-dampak' : 'tna');
+
+  /** Hasil wawancara yang selesai tertahan: analisisnya gagal, dan lokasi AI yang disetujui karyawan bukan lokasi AI server ini. */
+  const resultHeld = async (tenantId, s) => s.status === 'completed' && !s.consentWithdrawnAt
+    && (await stores.analysis.forSession(tenantId, s.id))?.status === 'failed' && !(await consentTexts.locationAgreed(s.consentVersion));
+  /** Wawancara yang jenisnya tidak punya teks tidak bisa disetujui ulang. */
+  const mustReconsent = async (tenantId, s) => Boolean(consentKind(s)) && needsReconsent(consentTexts, s, () => resultHeld(tenantId, s));
 
   /** Pertanyaan berikutnya dari transkrip (termasuk jawaban yang belum disimpan). Batas kuota ditegakkan di sini. */
   async function nextQuestion(tenantId, session, transcript) {
@@ -64,7 +80,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     r.post('/', requireRole(ROLES.HR_ADMIN), wrap(async (req, res) => {
       const { projectId, intervieweeIds } = req.body || {};
       if (!projectId || !Array.isArray(intervieweeIds) || !intervieweeIds.length) throw badRequest('projectId dan intervieweeIds wajib diisi');
-      if (!(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
+      await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
       const open = await stores.interviews.openFor(req.tenantId, { projectId, submodule });
       const created = [];
       for (const id of intervieweeIds) {
@@ -87,19 +103,20 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
 
   r.get('/:id', wrap(async (req, res) => {
     const s = await loadVisible(req);
-    // B6 (A11): kolom ringkasan mentah tidak pernah ikut; peran lain hanya melihat langkah dan status ringkasan
+    // B6 (A11): kolom ringkasan mentah tidak pernah ikut; peran lain hanya melihat langkah sesi, dan HR juga status ringkasannya
     if (!isInterviewee(req, s)) {
-      return res.json({ data: { ...sessionView(s, { withdrawal: req.user.role === ROLES.HR_ADMIN }), turns: undefined, transcriptVisible: false } });
+      return res.json({ data: { ...sessionView(s, { hr: req.user.role === ROLES.HR_ADMIN }), turns: undefined, transcriptVisible: false } });
     }
     const turns = await stores.interviews.turns(req.tenantId, s.id);
     const view = sessionView(s, { interviewee: true, answerCount: turns.filter((t) => t.speaker === 'human').length, aiConfig });
     // R2-2: baca transkrip individu selalu dicatat
     await audit.readIndividual(req, `${submodule}.interview_transcript`, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] });
-    const voiceFields = voiceSupported ? {
-      aiDone: Boolean(s.aiDoneAt), hasVoiceConsent: hasValidVoiceConsent(submodule, s), voiceAvailable: Boolean(await voiceAvailable(req.tenantId)),
-      voiceConsentVersionRequired: currentVoiceConsentVersion(submodule),
-    } : {};
-    return res.json({ data: { ...view, ...voiceFields, turns, transcriptVisible: true, consentVersionRequired: currentConsentVersion(submodule) } });
+    const canUseVoice = await voiceAvailable(req.tenantId);
+    const voiceFields = voiceSupported ? { aiDone: Boolean(s.aiDoneAt), hasVoiceConsent: await voice.eligibility.hasVoiceConsent(s), voiceAvailable: canUseVoice } : {};
+    const consent = await sessionConsent(consentTexts, { kind: consentKind(s), step: view.step, reconsent: await mustReconsent(req.tenantId, s) });
+    // Cara menjawab dipilih sekali, saat persetujuan pertama
+    if ('consentText' in consent) consent.voiceConsentText = canUseVoice && !consent.reconsent ? await consentTexts.current(VOICE_CONSENT_KIND) : null;
+    return res.json({ data: { ...view, ...voiceFields, ...consent, turns, transcriptVisible: true } });
   }));
 
   r.get('/:id/transcript', wrap(async (req, res) => {
@@ -110,35 +127,34 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     res.json({ data: turns });
   }));
 
-  // PM-9 A: persetujuan wajib menyebut kode versi teks yang ditampilkan; versi disimpan bersama waktunya.
+  // PM-9 A, RV-1.4: persetujuan menyebut kode teks yang dibaca karyawan. Kodenya disimpan bersama waktunya, dan hash teksnya masuk log audit.
   r.post('/:id/consent', wrap(async (req, res) => {
     const s = await loadVisible(req);
     mustBeInterviewee(req, s);
+    const body = req.body || {};
+    const resource = `${submodule}.interview_consent`;
+    const meta = { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] };
+    if (await mustReconsent(req.tenantId, s)) {
+      let job = null;
+      const consentVersion = await reconsent(req, {
+        consentTexts, audit, store: stores.interviews, kind: consentKind(s), session: s, sent: body.consentVersion, resource, meta,
+        andThen: async (transaction) => { if (s.status === 'completed') job = await stores.analysis.requeue(req.tenantId, s.id, { transaction }); },
+      });
+      if (job) analysis.kick(req.tenantId, job.id);
+      return res.json({ data: { status: s.status, consentVersion, question: null } });
+    }
     if (s.status !== 'scheduled') throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah dimulai atau selesai');
     // Q38: undangan berlaku 7 hari. Sesi yang sudah berjalan boleh diselesaikan (BT-28 belum dibangun).
     if (isExpired(s.inviteExpiresAt)) throw new HttpError(409, 'INVITATION_EXPIRED', 'Undangan wawancara sudah berakhir. Minta HR memperpanjang undangan Anda.');
-    const current = currentConsentVersion(submodule);
-    if (!current) throw new HttpError(409, 'CONSENT_TEXT_PENDING', 'Teks persetujuan untuk wawancara ini belum terbit');
-    const consentVersion = String((req.body || {}).consentVersion || '').trim();
-    if (!consentVersion) throw badRequest(`consentVersion wajib diisi (versi berlaku: ${current})`);
-    if (!isAcceptedConsentVersion(submodule, consentVersion)) {
-      throw new HttpError(409, 'CONSENT_VERSION_OUTDATED', `Teks persetujuan sudah berubah. Baca dan setujui versi ${current}`);
-    }
+    const { code: consentVersion, textHash } = await consentTexts.agree(consentKind(s), body.consentVersion);
     // B19 7.1: mode suara butuh flag dan persetujuan suara berversi; pertanyaan pertama diucapkan gateway, bukan dibuat di sini
-    const body = req.body || {};
     if (body.mode === 'voice') {
       if (!(await voiceEnabled(req.tenantId))) throw forbidden('FEATURE_DISABLED', 'Wawancara suara belum diaktifkan untuk organisasi Anda');
-      const voiceConsentVersion = String(body.voiceConsentVersion || '').trim();
-      const currentVoice = currentVoiceConsentVersion(submodule);
-      if (!voiceConsentVersion) throw badRequest(`voiceConsentVersion wajib diisi untuk mode suara (versi berlaku: ${currentVoice})`);
-      if (!isAcceptedVoiceConsentVersion(submodule, voiceConsentVersion)) {
-        throw new HttpError(409, 'CONSENT_VERSION_OUTDATED', `Teks persetujuan suara sudah berubah. Baca dan setujui versi ${currentVoice}`);
-      }
+      const { code: voiceConsentVersion, textHash: voiceTextHash } = await consentTexts.agree(VOICE_CONSENT_KIND, body.voiceConsentVersion);
       const startedVoice = await stores.interviews.start(req.tenantId, s.id, { consentAt: new Date(), consentVersion, mode: 'voice', voiceConsentVersion });
       if (!startedVoice) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah dimulai, selesai, atau dihentikan');
-      const meta = { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] };
-      await audit.record(req, 'create', `${submodule}.interview_consent`, { ...meta, consentVersion });
-      await audit.record(req, 'create', `${submodule}.interview_voice_consent`, { ...meta, voiceConsentVersion });
+      await audit.record(req, 'create', resource, { ...meta, consentVersion, textHash });
+      await audit.record(req, 'create', `${submodule}.interview_voice_consent`, { ...meta, voiceConsentVersion, textHash: voiceTextHash });
       return res.json({ data: { status: 'in_progress', consentVersion, mode: 'voice', question: null } });
     }
     // Pertanyaan dibuat dulu: bila AI gagal, sesi tetap 'scheduled' dan persetujuan bisa diulang.
@@ -146,7 +162,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     // B8: mulai bersyarat, supaya penarikan persetujuan atau permintaan ganda yang tiba bersamaan tidak tertimpa.
     const started = await stores.interviews.start(req.tenantId, s.id, { consentAt: new Date(), consentVersion });
     if (!started) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah dimulai, selesai, atau dihentikan');
-    await audit.record(req, 'create', `${submodule}.interview_consent`, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id], consentVersion });
+    await audit.record(req, 'create', resource, { ...meta, consentVersion, textHash });
     const turn = q ? await stores.interviews.addTurn(req.tenantId, s.id, 'ai', q) : null;
     if (q && !turn) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah dihentikan');
     res.json({ data: { status: 'in_progress', consentVersion, question: turn } });
@@ -179,13 +195,21 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     const text = String((req.body || {}).text || '').trim();
     if (!text) throw badRequest('Jawaban tidak boleh kosong');
     const answer = text.slice(0, 8000);
+    const afterTurnId = parseAfterTurnId(req.body || {});
     // Pertanyaan dibuat sebelum jawaban disimpan: bila AI gagal, tidak ada yang tersimpan dan jawaban bisa dikirim ulang.
     const turns = await stores.interviews.turns(req.tenantId, s.id);
+    // RV-1.29: kiriman ulang untuk pertanyaan yang sudah dijawab ditolak sebelum AI dipanggil
+    if (afterTurnId !== undefined && lastTurnId(turns) !== afterTurnId) throw staleTurn(turns, afterTurnId, answer);
+    // RV-1.4: sesudah pemeriksaan kiriman ulang. Bila lebih dulu, jawaban yang sudah tersimpan kembali ke kotak teks, dan karyawan
+    // mengirimnya lagi sebagai jawaban pertanyaan berikutnya.
+    await consentTexts.requireAgreed(s.consentVersion);
     const q = await nextQuestion(req.tenantId, s, [...turns, { speaker: 'human', text: answer }]);
     // B8: giliran hanya tersimpan selama sesi masih berjalan (sesi bisa dihentikan saat AI menyusun pertanyaan).
     // Penjaga di store: bila ringkasan dibuat atau sesi diulang saat AI masih bekerja, giliran ini tidak tersimpan.
     const opts = { guard: { restartCount: s.restartCount, mode: 'text' } };
-    const saved = await stores.interviews.addTurn(req.tenantId, s.id, 'human', answer, opts);
+    // RV-1.29: kiriman bersamaan lolos pemeriksaan di atas; store memeriksa ulang secara atomik saat menyimpan jawaban
+    const saved = await stores.interviews.addTurn(req.tenantId, s.id, 'human', answer, afterTurnId === undefined ? opts : { guard: { ...opts.guard, afterTurnId } });
+    if (saved && saved.error === 'TURN_STALE') throw staleTurn(await stores.interviews.turns(req.tenantId, s.id), afterTurnId, answer);
     if (!saved) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
     const turn = q ? await stores.interviews.addTurn(req.tenantId, s.id, 'ai', q, opts) : null;
     // Ringkasan atau ulangi masuk di antara dua simpan: jangan biarkan layar menunggu pertanyaan yang tidak tersimpan
@@ -205,6 +229,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     if (s.intervieweeId === req.user.id && (await summaryEnabled(req.tenantId))) {
       throw new HttpError(409, 'SUMMARY_REQUIRED', 'Periksa ringkasan temuan sebelum mengirim ke HR.');
     }
+    await consentTexts.requireAgreed(s.consentVersion, isInterviewee(req, s) ? undefined : EMPLOYEE_MUST_AGREE);
     const transcript = await stores.interviews.turns(req.tenantId, s.id);
     if (!transcript.some((t) => t.speaker === 'human')) throw badRequest('Belum ada jawaban di sesi ini');
     // Penutupan bersyarat: dari dua permintaan bersamaan hanya satu yang lolos, jadi job tidak dibuat ganda.
@@ -234,6 +259,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const s = await loadVisible(req);
       mustOwnSummary(req, s);
       if (s.status !== 'in_progress') throw new HttpError(409, 'INVALID_STATE', 'Sesi belum dimulai atau sudah selesai');
+      await consentTexts.requireAgreed(s.consentVersion);
       const existing = await stores.interviews.getSummary(req.tenantId, s.id);
       if (existing) {
         await readAudit(req, s);
@@ -248,7 +274,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const out = await callAi({ stores, aiConfig, tenantId: req.tenantId, session: s },
         () => ai.analyzeTna({ transcript, triggers: ctx.triggers, competencies: ctx.competencies, focus: ctx.focus, pass: 1 }));
       const saved = await stores.interviews.saveSummary(req.tenantId, s.id, out.findings, {
-        restartCount: s.restartCount, turnCount: transcript.length, editedAt: s.transcriptEditedAt || null,
+        restartCount: s.restartCount, turnCount: transcript.length, editedAt: s.transcriptEditedAt || null, aiMeta: out.meta || null,
       });
       const stored = await stores.interviews.getSummary(req.tenantId, s.id);
       // Kalah balapan: pakai ringkasan pemenang; bila sesi sudah diulang atau ditutup, hasil ini dibuang.
@@ -277,6 +303,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const s = await loadVisible(req);
       mustBeInterviewee(req, s);
       if (s.status !== 'in_progress') throw new HttpError(409, 'INVALID_STATE', 'Sesi belum dimulai atau sudah selesai');
+      await consentTexts.requireAgreed(s.consentVersion);
       const decision = parseConfirmation(req.body);
       if (!decision) throw badRequest(`Bila ringkasan tidak sesuai, tulis catatan ${NOTE_MIN}-${NOTE_MAX} karakter untuk HR`);
       if (!s.summaryAt) throw new HttpError(409, 'SUMMARY_MISSING', 'Ringkasan temuan belum dibuat');
@@ -298,6 +325,11 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       if (s.status !== 'in_progress') throw new HttpError(409, 'INVALID_STATE', 'Sesi belum dimulai atau sudah selesai');
       if ((s.restartCount || 0) >= MAX_RESTARTS) {
         throw new HttpError(409, 'RESTART_LIMIT', `Wawancara hanya bisa diulang ${MAX_RESTARTS} kali. Kirim ringkasan ke HR, dengan catatan bila tidak sesuai.`);
+      }
+      // MoM UAT final (c): biaya token, paling banyak 3 run per karyawan per gap per proyek (sesi tanpa fokus gap: tidak berlaku)
+      const used = submodule === 'tna' ? await stores.interviews.runsUsed(req.tenantId, s.id) : null;
+      if (used !== null && used >= MAX_INTERVIEW_RUNS_PER_GAP) {
+        throw new HttpError(409, 'INTERVIEW_LIMIT', `Batas ${MAX_INTERVIEW_RUNS_PER_GAP} wawancara untuk gap ini sudah tercapai. Kirim ringkasan ke HR, dengan catatan bila tidak sesuai.`);
       }
       // Ditolak sebelum apa pun dihapus: persetujuan ulang pasti gagal bila undangan sudah lewat
       if (isExpired(s.inviteExpiresAt)) {
@@ -335,46 +367,43 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const { to, voiceConsentVersion } = req.body || {};
       if (!['text', 'voice'].includes(to)) throw badRequest("to harus 'text' atau 'voice'");
       if (s.status !== 'in_progress' || s.summaryAt || s.aiDoneAt) throw new HttpError(409, 'INVALID_STATE', 'Sesi tidak bisa berpindah mode sekarang');
+      await consentTexts.requireAgreed(s.consentVersion);
       if (to === 'voice') {
         if (!(await voiceEnabled(req.tenantId))) throw forbidden('FEATURE_DISABLED', 'Wawancara suara belum diaktifkan untuk organisasi Anda');
-        let version = null;
-        if (!hasValidVoiceConsent(submodule, s)) {
-          version = String(voiceConsentVersion || '').trim();
-          if (!version) throw badRequest(`voiceConsentVersion wajib diisi (versi berlaku: ${currentVoiceConsentVersion(submodule)})`);
-          if (!isAcceptedVoiceConsentVersion(submodule, version)) throw new HttpError(409, 'CONSENT_VERSION_OUTDATED', 'Teks persetujuan suara sudah berubah');
+        let agreed = null;
+        if (!(await voice.eligibility.hasVoiceConsent(s))) {
+          // Tombol "Kembali ke suara" tidak mengirim kode: teks yang pernah disetujui karyawan sudah berganti
+          if (s.voiceConsentAt && !voiceConsentVersion) throw new HttpError(409, 'CONSENT_VERSION_OUTDATED', 'Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.');
+          agreed = await consentTexts.agree(VOICE_CONSENT_KIND, voiceConsentVersion);
         }
-        // B19b: setuju ulang versi baru juga dicatat bila sesi sudah di mode suara (versi lama dicabut)
-        if (s.mode !== 'voice' || version) {
-          const row = await stores.interviews.setMode(req.tenantId, s.id, 'voice', { voiceConsentVersion: version });
+        // B19b: setuju ulang juga dicatat bila sesi sudah di mode suara
+        if (s.mode !== 'voice' || agreed) {
+          const row = await stores.interviews.setMode(req.tenantId, s.id, 'voice', { voiceConsentVersion: agreed && agreed.code });
           if (!row) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
           const meta = { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] };
-          if (version) await audit.record(req, 'create', `${submodule}.interview_voice_consent`, { ...meta, voiceConsentVersion: version });
+          if (agreed) await audit.record(req, 'create', `${submodule}.interview_voice_consent`, { ...meta, voiceConsentVersion: agreed.code, textHash: agreed.textHash });
           await audit.record(req, 'update', `${submodule}.interview_mode`, { ...meta, to: 'voice' });
         }
         return res.json({ data: { mode: 'voice' } });
       }
       // Sudah di mode teks: 200 tanpa perubahan (7.1)
-      if (s.mode === 'text') return res.json({ data: { mode: 'text', question: null } });
-      {
-        // Hentikan sesi suara dulu supaya giliran terbukanya tersimpan dengan epoch lama (6.1), baru epoch dinaikkan
-        await stopVoice(s.id, 'switched');
-        const row = await stores.interviews.setMode(req.tenantId, s.id, 'text');
-        if (!row) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
-        await audit.record(req, 'update', `${submodule}.interview_mode`, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id], to: 'text' });
-      }
-      // Giliran terakhir bukan pertanyaan AI yang utuh: buat pertanyaan teks berikutnya supaya karyawan tidak menunggu
+      if (s.mode === 'text') return res.json({ data: { mode: 'text', question: null, done: false } });
+      // Hentikan sesi suara dulu supaya giliran terbukanya tersimpan dengan epoch lama (6.1), baru epoch dinaikkan
+      await stopVoice(s.id, 'switched');
+      // Giliran terakhir bukan pertanyaan AI yang utuh: buat pertanyaan teks berikutnya supaya karyawan tidak menunggu.
+      // RV-1.19: dibuat sebelum mode dipindah (seperti /consent), jadi bila AI gagal "Ketik saja" bisa diulang.
       const turns = await stores.interviews.turns(req.tenantId, s.id);
       const last = turns[turns.length - 1];
-      let question = null;
-      if (!last || last.speaker !== 'ai' || last.interrupted) {
-        const transcript = turns.filter((t) => !(t.speaker === 'ai' && t.interrupted));
-        const q = await nextQuestion(req.tenantId, s, transcript);
-        if (q) {
-          question = await stores.interviews.addTurn(req.tenantId, s.id, 'ai', q, { guard: { restartCount: s.restartCount, mode: 'text' } });
-          if (!question) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
-        }
-      }
-      return res.json({ data: { mode: 'text', question } });
+      const needed = !last || last.speaker !== 'ai' || last.interrupted;
+      const q = needed ? await nextQuestion(req.tenantId, s, turns.filter((t) => !(t.speaker === 'ai' && t.interrupted))) : null;
+      const row = await stores.interviews.setMode(req.tenantId, s.id, 'text');
+      if (!row) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
+      await audit.record(req, 'update', `${submodule}.interview_mode`, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id], to: 'text' });
+      const question = q ? await stores.interviews.addTurn(req.tenantId, s.id, 'ai', q, { guard: { restartCount: s.restartCount, mode: 'text' } }) : null;
+      if (q && !question) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
+      // RV-1.19: tidak ada pertanyaan lagi dan sudah ada jawaban, jadi layar lanjut ke ringkasan (sama dengan done di /turns)
+      const done = needed && !q && turns.some((t) => t.speaker === 'human');
+      return res.json({ data: { mode: 'text', question, done } });
     }));
   }
 
@@ -409,6 +438,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
   // HR mengulang analisis yang gagal permanen (setelah batas percobaan otomatis habis).
   r.post('/:id/analysis/retry', requireRole(ROLES.HR_ADMIN), wrap(async (req, res) => {
     const s = await loadVisible(req);
+    if (await resultHeld(req.tenantId, s)) throw resultHeldError();
     const job = await stores.analysis.requeue(req.tenantId, s.id);
     if (!job) throw new HttpError(409, 'INVALID_STATE', 'Hanya analisis yang gagal yang bisa diulang');
     analysis.kick(req.tenantId, job.id);

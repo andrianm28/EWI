@@ -9,7 +9,8 @@ export interface ImportField { key: string; header: string; required: boolean; o
 export interface ImportOption { key: string; label: string; type: 'text' | 'date' | 'project' | 'lim_plan' | 'jobRole'; required?: boolean }
 export interface ImportKind { key: string; label: string; description: string; fields: ImportField[]; options: ImportOption[] }
 export type Mapping = Record<string, string | null>
-export interface ImportResult { imported: number; rejectedCount: number; rejected: { row: number; reason: string }[]; [k: string]: unknown }
+/** older (hasil DNA, RV-3.17): nomor baris yang tersimpan tetapi belum dipakai karena sudah ada hasil yang lebih baru. */
+export interface ImportResult { imported: number; rejectedCount: number; rejected: { row: number; reason: string }[]; older?: number[]; [k: string]: unknown }
 export interface ImportBatch {
   id: string; kind: string; filename: string; status: 'uploaded' | 'committed'; rowCount: number; headers: string[]
   mapping: Mapping; options: Record<string, string>; result: ImportResult | null; createdAt: string; committedAt: string | null

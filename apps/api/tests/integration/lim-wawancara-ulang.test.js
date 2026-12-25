@@ -10,7 +10,7 @@ const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const day = (offset) => new Date(Date.now() + 7 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
-const CONSENT = 'lim-consent-id-v1.0';
+const CONSENT = 'lim-v1.1';
 
 run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
   let db; let app; let stores; let tenant; let role; let role2; let k1; let k2; let plan; const u = {}; const tok = {};
@@ -107,17 +107,20 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
     expect((await get(me('c', '/session'), 'c')).status).toBe(404);
   });
 
-  it('persetujuan: versi salah 400; versi benar membuat wawancara, mencatat audit, dan mengirim pertanyaan pertama', async () => {
-    const s0 = await get(me('a', '/session'), 'a');
-    expect(s0.body.data).toMatchObject({ step: 'consent', consentVersionRequired: CONSENT, questionCount: 5, answerCount: 0, turns: [] });
-    expect((await send('post', me('a', '/consent'), { consentVersion: 'cca-consent-id-v1.0' }, 'a')).status).toBe(400);
+  it('persetujuan: kode teks lain 409; teks yang berlaku membuat wawancara, mencatat audit, dan mengirim pertanyaan pertama', async () => {
+    const s0 = (await get(me('a', '/session'), 'a')).body.data;
+    expect(s0).toMatchObject({ step: 'consent', consentText: { kind: 'lim', code: CONSENT }, questionCount: 5, answerCount: 0, turns: [] });
+    expect(s0).not.toHaveProperty('consentVersionRequired');
+    const lama = await send('post', me('a', '/consent'), { consentVersion: 'lim-consent-id-v1.0' }, 'a');
+    expect([lama.status, lama.body.error.code]).toEqual([409, 'CONSENT_VERSION_OUTDATED']);
     const res = await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a');
     expect(res.status).toBe(200);
     expect(res.body.data.question).toMatchObject({ position: 1, kind: 'scenario', competency: 'Eskalasi Insiden' });
     expect(res.body.data.question.options).toHaveLength(3);
     expect((await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a')).status).toBe(409);
-    const audit = await q("SELECT 1 FROM audit_logs WHERE tenant_id = :t AND resource = 'lim.reinterview_consent'", { t: tenant.id });
-    expect(audit).toHaveLength(1);
+    const audit = await q("SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'lim.reinterview_consent'", { t: tenant.id });
+    expect(audit).toEqual([{ meta: expect.objectContaining({ consentVersion: CONSENT, textHash: s0.consentText.textHash }) }]);
+    expect((await get(me('a', '/session'), 'a')).body.data).not.toHaveProperty('consentText');
   });
 
   it('jawaban: giliran terenkripsi, jawaban paralel kalah 409, jawaban terakhir menilai dan menutup', async () => {
@@ -136,6 +139,9 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
     expect(raw.length).toBeGreaterThan(0);
     expect(raw.map((x) => x.text).join(' ')).not.toMatch(/matriks/);
     expect((await send('post', me('a', '/turns'), { text: 'x'.repeat(2001) }, 'a')).status).toBe(400);
+    // RV-1.4: karyawan membaca percakapannya selama wawancara berlangsung
+    const berjalan = (await get(me('a', '/session'), 'a')).body.data;
+    expect([berjalan.step, berjalan.turns.map((t) => t.text)]).toEqual(['chat', expect.arrayContaining(['Saya cek matriks eskalasi.'])]);
     const last = await answerAll('a');
     expect(last.body.data).toEqual({ question: null, done: true });
     const s = await get(me('a', '/session'), 'a');
@@ -145,6 +151,19 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
       FROM lim_measurements m JOIN lim_reinterviews r ON r.plan_id = m.plan_id AND r.user_id = m.user_id WHERE m.user_id = :u`, { u: u.a });
     expect(rows).toEqual([{ s: 'done', score: 60, linked: true }, { s: 'done', score: 60, linked: true }]);
     expect((await send('post', me('a', '/turns'), { text: 'lagi' }, 'a')).status).toBe(409);
+  });
+
+  it('wawancara yang selesai tidak bisa diulang, oleh karyawannya maupun lewat jadwal baru dari HR', async () => {
+    const hasil = () => q('SELECT id, status, completed_at, summary FROM lim_reinterviews WHERE user_id = :u', { u: u.a });
+    const semula = await hasil();
+    expect(semula).toEqual([expect.objectContaining({ status: 'completed' })]);
+    const setuju = await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a');
+    expect([setuju.status, setuju.body.error.code]).toEqual([409, 'INVALID_STATE']);
+    const jadwal = await send('post', `/plans/${plan.id}/queue/schedule`, { userIds: [u.a], date: day(5) }, 'hr');
+    expect(jadwal.body.data).toMatchObject({ scheduled: [], skipped: [{ userId: u.a, reason: 'done' }] });
+    expect((await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a')).status).toBe(409);
+    expect((await get(me('a', '/session'), 'a')).body.data.step).toBe('done');
+    expect(await hasil()).toEqual(semula);
   });
 
   it('antrean HR: canView dan reinterviewId; hasil HR berisi skor dan alasan tanpa transkrip, dengan audit baca individu', async () => {

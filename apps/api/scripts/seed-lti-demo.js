@@ -49,7 +49,10 @@ async function seedLtiDemo(c, { slug = 'demo', env = process.env } = {}) {
                           assigned_at = COALESCE(assigned_at, now()) WHERE tenant_id = $1 AND id = $2`, [t.id, p.id, link.id]);
   }
 
-  // Pelatihan offline dengan ujian di EliteMentor (check-in kode sesi), untuk semua karyawan (peran learner) tenant
+  // Pelatihan offline dengan ujian di EliteMentor (check-in kode sesi), untuk semua karyawan (peran learner) tenant.
+  // Kode asesmennya harus course di katalog (RV-1.20).
+  await c.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title) VALUES ($1, 'elitementor', $2, $3)
+                 ON CONFLICT (tenant_id, source, external_ref) DO NOTHING`, [t.id, OFFLINE_REF, OFFLINE_TITLE]);
   const { rows: [hr] } = await c.query(`SELECT id FROM users WHERE tenant_id = $1 AND role = 'hr_admin' ORDER BY created_at LIMIT 1`, [t.id]);
   let { rows: [training] } = await c.query('SELECT id FROM ld_trainings WHERE tenant_id = $1 AND title = $2', [t.id, OFFLINE_TITLE]);
   if (!training) {

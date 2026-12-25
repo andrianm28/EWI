@@ -182,7 +182,7 @@ Hanya `assignee_id = req.user.id`; orang lain 404. Bentuk, keadaan, konkurensi (
 - **A7 Privasi.** Transkrip hanya untuk peserta (PO-6). Ringkasan `leader` tidak punya endpoint HR; HR melihat `reason` per usulan. Ringkasan `employee` tidak keluar dari peserta; HR melihat usulan skor dan `evidence`. Atasan melihat status timnya, dan setelah HR menyetujui skor, rencana dan tahap timnya di B4 seperti asesmen lain (§7). Penilaian karyawan memakai `assessCompetenciesPrompt` yang ada, yang meminta "bukti dari jawaban karyawan"; `evidence` dipotong ≤ 300 karakter. [⚠️ BELUM TERVERIFIKASI: prompt itu tidak melarang kutipan langsung; DN-1 tidak mengubah prompt bersama B6 agar POC tidak berubah. Risiko sisa: potongan kalimat karyawan bisa sampai ke HR, sama dengan perilaku B6/PK-14 sekarang.]
 - **A8 Ulangi.** Satu kali per penugasan (B10 D-5). Ulangi membuang giliran dan ringkasan; persetujuan dan potret tetap.
 - **A9 Hapus dan ekspor (PK-15).** Giliran, ringkasan, dan usulan terhapus lewat CASCADE bila penugasan atau karyawan dihapus. Ekspor karyawan sendiri (`modules/employees`) memuat penugasan DNA-nya (tier, jabatan, status, tanggal) dan ringkasan `themes`. Penarikan persetujuan mengikuti CCA (belum ada untuk CCA; DN-1 juga tidak menambahkannya). Asesmen yang sudah disetujui mengikuti aturan hapus `lna_assessments` yang ada.
-- **A10 Pensiun kompetensi (K7).** Kompetensi dengan `retired_at` terisi tidak diikutkan oleh pembaca DNA/B4 dan TNA di `lna-stores.js`: kamus (`listJobCompetencies`), kurikulum, tahap, rencana, overview, gap per karyawan, status kamus (A7 B4), dan konteks AI TNA/DNA. Impor kamus dengan nama yang sama dengan kompetensi pensiun mengaktifkannya lagi (`retired_at` NULL). Modul lain (Library, intervensi, dampak, INA, admin tenant) tetap menampilkan tautan lama apa adanya. [⚠️ BELUM TERVERIFIKASI: daftar pembaca yang disaring diperiksa ulang saat implementasi dengan `grep "FROM lna_competencies"`; tiap pembaca yang tidak disaring dicatat alasannya di PR.]
+- **A10 Pensiun kompetensi (K7).** Kompetensi dengan `retired_at` terisi tidak diikutkan oleh pembaca DNA/B4 dan TNA di `lna-stores.js`: kamus (`listJobCompetencies`), kurikulum, tahap, rencana, overview, gap per karyawan, status kamus (A7 B4), dan konteks AI TNA/DNA. RV-3.17: impor menolak atau melewati kompetensi pensiun, dan hanya HR yang mengaktifkannya lagi (`rv-3-17-koreksi-data.md` 7.3 dan 7.4); semula impor kamus dengan nama yang sama mengaktifkannya. Modul lain (Library, intervensi, dampak, INA, admin tenant) tetap menampilkan tautan lama apa adanya. [⚠️ BELUM TERVERIFIKASI: daftar pembaca yang disaring diperiksa ulang saat implementasi dengan `grep "FROM lna_competencies"`; tiap pembaca yang tidak disaring dicatat alasannya di PR.]
 
 ## 9. Layar
 
@@ -209,7 +209,7 @@ Hanya `assignee_id = req.user.id`; orang lain 404. Bentuk, keadaan, konkurensi (
   - atasan tanpa leader selesai → 409 `LEADER_INTERVIEW_REQUIRED`; ada usulan pending → 409 `DICTIONARY_REVIEW_PENDING`; bawahan berjabatan lain → rejected; batal PATCH;
   - alur leader penuh: versi persetujuan salah 400, 4 jawaban, ringkasan dengan usulan (juga lewat `GET /session` setelah muat ulang), konfirmasi menyalin usulan;
   - keputusan: `add`/`change`/`retire` mengubah kamus, mereset pengesahan seluruh kamus (termasuk `retire` atas satu-satunya baris belum sah → `approved=false`), usulan saudara menjadi `stale`, dua `accept` paralel → satu menang 409 lainnya, kompetensi terhapus → `PROPOSAL_STALE`;
-  - pensiun: kompetensi pensiun hilang dari kamus, kurikulum, rencana, dan gap; asesmen lamanya tetap ada; impor ulang nama yang sama mengaktifkannya;
+  - pensiun: kompetensi pensiun hilang dari kamus, kurikulum, rencana, dan gap; asesmen lamanya tetap ada; impor ulang nama yang sama ditolak (RV-3.17; semula mengaktifkannya);
   - alur employee penuh: konfirmasi → `drain()` → usulan `pending`, tidak ada baris `lna_assessments` baru; stub menerima transkrip `speaker:'human'` berisi jawaban peserta dan tanpa `requiredScore`;
   - setujui → asesmen baru, `assessed_at = completed_at`, tahap B4 berubah; tolak; dua persetujuan paralel → satu asesmen; karyawan pindah jabatan → skipped;
   - AI gagal saat penilaian → `unscored` → `POST /score` → usulan; klaim ganda → 409;
@@ -279,7 +279,7 @@ Empat reviewer goldfish (zoom-out ZO, comprehension CO, design DE, implementatio
 - [x] `apps/web/e2e/dn1-wawancara.spec.ts`, `apps/web/e2e/b4-dna.spec.ts`
 - [x] `docs/designs/demo-25nov-aksi-mockup.md`, `docs/designs/b4-developmental-needs.md` (catatan C7 dan pensiun kompetensi)
 
-Tambahan saat implementasi: `apps/api/src/modules/imports/kinds/competencies.js` (aktifkan ulang kompetensi pensiun), `apps/api/src/modules/dashboard/index.js` (hitungan kamus belum sah tanpa yang pensiun), `apps/api/src/server.js` (penyapu 120 detik), `apps/web/src/api/dna-interview.ts`, `DnaInterviewSessionView.vue`.
+Tambahan saat implementasi: `apps/api/src/modules/imports/kinds/competencies.js` (aktifkan ulang kompetensi pensiun; dihapus di RV-3.17), `apps/api/src/modules/dashboard/index.js` (hitungan kamus belum sah tanpa yang pensiun), `apps/api/src/server.js` (penyapu 120 detik), `apps/web/src/api/dna-interview.ts`, `DnaInterviewSessionView.vue`.
 
 ## 14. Review diff egm (8 Des) dan triase
 
@@ -294,7 +294,7 @@ Agen `egm:egm-codebase-details` dan `egm:egm-implementation-readiness` membaca d
 | Hitungan kamus belum sah di dashboard ikut menghitung kompetensi pensiun | Sedang | **Diperbaiki** (`activeOnly`). |
 | Super Admin: spek meminta `INTERVIEW_CONTENT_PRIVATE`, mount `/api/dna` memberi `EMPLOYEE_CONTENT_PRIVATE` | Sedang | **Diterima.** Lebih ketat; dicatat di PR sebagai penyimpangan. |
 | `change`/`add` menulis SQL sendiri, bukan `updateCompetency`/`createCompetency` | Sedang | **Diterima.** Fungsi lama tidak menerima transaksi; menambahkannya mengubah kode bersama. Diserahkan ke Andrian. |
-| Impor hasil DNA masih mencocokkan nama kompetensi pensiun; reaktivasi berbasis jenjang | Rendah | **Ditunda** (catatan untuk Andrian). |
+| Impor hasil DNA masih mencocokkan nama kompetensi pensiun; reaktivasi berbasis jenjang | Rendah | **Selesai di RV-3.17** (semula ditunda). |
 | Kegagalan non-AI menjadi `SCORING_FAILED` dan keluar dari penyapu; lease 10 menit vs dua panggilan AI | Major/nit | **Diterima.** HR melihatnya di "Belum dinilai AI" dan bisa menilai ulang. Duplikasi usulan dicegah oleh `saveScores` bersyarat. |
 | Cakupan test: batas 60, ulangi setelah ringkasan, audit transkrip, superseded, migrasi up-down-up | Rendah | **Ditunda;** dicatat di PR. |
 

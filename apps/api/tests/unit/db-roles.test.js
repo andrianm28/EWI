@@ -31,10 +31,10 @@ describe('PK-07 / PD-8 pemisahan user database', () => {
     expect(appRoleFromEnv({})).toBe('');
   });
 
-  it('SQL hak: tanpa DDL, audit_logs tanpa UPDATE/DELETE/TRUNCATE, sequelize_meta hanya baca', () => {
+  it('SQL hak: tanpa DDL, tabel hanya-tambah tanpa UPDATE/DELETE/TRUNCATE, sequelize_meta hanya baca', () => {
     const sql = grantSql({ schema: 'ewi', role: 'elgos_app', owner: 'elgos_owner' });
     expect(sql).toMatch(/GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "ewi" TO "elgos_app"/);
-    expect(sql).toMatch(/REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON "ewi"\."audit_logs", "ewi"\."platform_audit_logs" FROM "elgos_app"/);
+    expect(sql).toMatch(/REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON "ewi"\."audit_logs", "ewi"\."platform_audit_logs", "ewi"\."consent_texts" FROM "elgos_app"/);
     expect(sql).toMatch(/REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "ewi"\."sequelize_meta"/);
     expect(sql).not.toMatch(/GRANT[^;]*CREATE/);
     expect(sql).not.toMatch(/TRUNCATE ON ALL TABLES/);
@@ -99,6 +99,9 @@ describe('PK-07 / R-3 pengaman turun migrasi enkripsi', () => {
       '20261113000008-tenant-keys.js', '20261117000400-ai-review.js', '20261117000501-consent-version.js',
       '20261119000200-user-roles.js', '20261119000800-permintaan-data-karyawan.js',
       '20261123001000-cca-wawancara.js', '20261123003000-lim-wawancara-ulang.js', '20261125001900-b19-wawancara-suara.js',
+      '20261225010400-consent-texts.js', '20261225010410-consent-text-drafts.js',
+      '20261225010500-rv-1-5-versi-analisis.js',
+      '20261225080000-rv-3-17-koreksi-data.js',
     ]);
   });
 });
@@ -118,6 +121,14 @@ describe('Audit 24 Nov: pengaman turun migrasi yang menghapus data hukum/akses',
     ['20261117000400-ai-review.js', { reviewed_by: 5 }, /keputusan review HR/],
     ['20261123001000-cca-wawancara.js', { 'cca_assignments WHERE consent_version': 2 }, /persetujuan wawancara Core Competencies/],
     ['20261123003000-lim-wawancara-ulang.js', { lim_reinterviews: 1 }, /wawancara ulang dampak belajar/],
+    ['20261225010400-consent-texts.js', { 'sequence > 1': 1 }, /1 versi teks persetujuan selain teks awal/],
+    ['20261225010400-consent-texts.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
+    ['20261225010410-consent-text-drafts.js', { 'sequence > 1': 1 }, /1 versi teks persetujuan selain teks awal/],
+    ['20261225010410-consent-text-drafts.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
+    ['20261225010500-rv-1-5-versi-analisis.js', { summary_ai_meta: 2 }, /catatan versi analisis/],
+    ['20261225010500-rv-1-5-versi-analisis.js', { 'ai_meta IS NOT NULL': 1 }, /catatan versi analisis/],
+    ['20261225080000-rv-3-17-koreksi-data.js', { 'corrected_at IS NOT NULL': 2 }, /2 hasil asesmen yang dikoreksi HR/],
+    ['20261225080000-rv-3-17-koreksi-data.js', { 'archived_at IS NOT NULL': 1 }, /1 proyek yang diarsipkan/],
   ];
   it.each(cases)('%s ditolak bila ada data (%o)', async (migration, counts, reason) => {
     const [r] = await checkUndo(q(counts), [migration]);

@@ -126,6 +126,8 @@ menjawab 501 `STORAGE_NOT_CONFIGURED`; bagian lain tetap berjalan.
    `score_source = vendor_manual` dan layar memberi catatan "tidak bisa diaudit per jawaban" (mockup).
    ELGOS tidak mengirim tautan ke EliteMentor di paket ini; `elitementor` hanya menandai bahwa skor ditunggu dari
    webhook, wajib `assessmentRef`, dan hanya boleh dipilih bila flag `em.webhook_sync` menyala (403 `FEATURE_DISABLED`).
+   `assessmentRef` harus course EliteMentor yang aktif di katalog organisasi (400 `COURSE_NOT_FOUND`); HR memilihnya dari
+   daftar, tidak mengetik (RV-1.20, [rv-1-20-kode-course.md](rv-1-20-kode-course.md)).
    Pelatihan `elitementor`/`lms` hanya-baca: peserta, kehadiran, asesmen, skor, dan dokumen dijawab 409
    `READ_ONLY_SOURCE`; `PATCH` hanya `startsOn`, `endsOn`, `status`, `moduleId`. `[⏳ DITERIMA]` Pengiriman tautan asesmen butuh endpoint EliteMentor yang belum ada.
 5. **Kelengkapan data** (fungsi murni `readiness(row)`, `row` = baris pelatihan + hitungan peserta dari store). Tiap
@@ -200,7 +202,7 @@ menjawab 501 `STORAGE_NOT_CONFIGURED`; bagian lain tetap berjalan.
 | --- | --- | --- |
 | GET | `/api/ld/` | probe modul `{ module, title, tenantId, role }` (dipakai test gerbang) |
 | GET | `/api/ld/dashboard` | `{ kpis, insights, actions, generatedBy, today }` |
-| GET | `/api/ld/options` | `{ jobRoles, employees, vendorName, storageReady, webhookSync }` untuk form peserta |
+| GET | `/api/ld/options` | `{ jobRoles, employees, vendorName, storageReady, webhookSync, emCourses }` untuk form peserta dan asesmen; `emCourses` = `[{ ref, title }]` course EliteMentor aktif di katalog |
 | GET | `/api/ld/trainings?state=running\|upcoming\|done\|cancelled&mode=online\|offline` | daftar baris pelatihan + `participants` (angka), `completed`, `failed`, `inactive`, `group`, `progressPct`, `health`, `checks` (4 cek ringkas), `assessmentStatus` |
 | POST | `/api/ld/trainings` | tambah pelatihan offline (`sessionCount` bilangan bulat 1–100) |
 | GET | `/api/ld/trainings/:id` | detail: semua kolom daftar + `readiness` (cek lengkap), `participantList`, `documents`, `storageReady` |
@@ -222,6 +224,7 @@ lain → 404. Bentuk galat: `{ error: { code, message } }`.
 | Status | Kode | Kapan |
 | --- | --- | --- |
 | 400 | `BAD_REQUEST` | isian tidak valid (tanggal, jumlah sesi, peserta, kehadiran, skor, cara asesmen, jenis/isi berkas, tanpa penerima pengingat) |
+| 400 | `COURSE_NOT_FOUND` | kode asesmen `elitementor` tidak ada atau tidak aktif di katalog organisasi (RV-1.20) |
 | 403 | `NOT_ENTITLED` / `FEATURE_DISABLED` | tenant tanpa `full_suite` / flag `module.ld` mati; `FEATURE_DISABLED` juga untuk asesmen `elitementor` saat `em.webhook_sync` mati |
 | 403 | `ROLE_FORBIDDEN` | bukan HR; admin ETA membuka isi dokumentasi |
 | 404 | `NOT_FOUND` | pelatihan, peserta, atau dokumen tidak ada di tenant ini |

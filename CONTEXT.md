@@ -26,6 +26,10 @@ _Avoid_: undangan, jadwal TNA
 Wawancara AI dengan satu karyawan untuk mencari penyebab sebuah gap dan membedakan penyebab yang bisa diatasi pelatihan dari yang tidak.
 _Avoid_: interview TNA, asesmen
 
+**Wawancara ukur dampak**:
+Wawancara akar masalah yang diulang dengan karyawan asal temuan setelah tindakan perbaikannya selesai, untuk melihat apakah gapnya sudah berkurang.
+_Avoid_: wawancara dampak, wawancara ulang (di teks bebas boleh; sebagai nama, itu wawancara setelah pelatihan)
+
 **Ringkasan temuan**:
 Daftar temuan wawancara yang diperiksa karyawan sendiri sebelum dikirim ke HR; yang dikirim menjadi bahan tinjauan HR.
 _Avoid_: hasil analisis, laporan wawancara
@@ -37,6 +41,18 @@ _Avoid_: kebutuhan training (di teks bebas boleh), TNA (TNA adalah submodulnya)
 **Improvement Needs**:
 Temuan yang penyebabnya di luar pelatihan, misalnya SOP, tools, sistem, akses, beban kerja, atau koordinasi.
 _Avoid_: non-training needs, temuan non-pelatihan (istilah teknis lama)
+
+**Prioritas Training Needs**:
+Urutan Training Needs yang ditangani lebih dulu: jumlah orang × **Besar meleset** × **Kepentingan** kompetensinya, lebih tinggi lagi bila kompetensinya **Kompetensi inti**. Di layar: "Pareto 20/80" (dashboard) dan "Prioritas kebutuhan training" (Training Needs). "Prioritas Pareto" di Library berarti modul untuk kebutuhan teratas.
+_Avoid_: ranking gap, Pareto gap (papan gap diurutkan menurut besar gap saja)
+
+**Besar meleset**:
+Seberapa jauh realisasi dari satu target kerja, 0 sampai 100%. Untuk target bertipe tenggat: jumlah hari telat dibanding satu kuartal. Temuan yang jaraknya tidak bisa diukur (tanpa target, tanpa realisasi, target ya/tidak, atau target 0) dihitung 25%, setara satu level asesmen.
+_Avoid_: deviasi, selisih (itu angka dalam satuan targetnya)
+
+**Kepentingan**:
+Angka 1 sampai 5 (5 paling penting) untuk satu kompetensi di kamus: seberapa penting kompetensi itu bagi jabatannya, diisi SME. Kosong berarti belum diisi, dan ELGOS memakai 3 sampai diisi.
+_Avoid_: bobot, prioritas (itu hasil hitungnya)
 
 **Saran AI**:
 Kategori dan teks tindakan perbaikan yang ELGOS usulkan untuk satu Improvement Needs, dari AI atau, bila AI tidak tersedia, dari kata kunci judul (saran aturan). HR boleh mengubahnya sebelum **Persetujuan tindakan**.
@@ -50,6 +66,10 @@ _Avoid_: approval, validasi, Beri akses (itu izin melihat tindakan tim)
 Pemilik tindakan (bawaan: atasan langsung karyawan asal temuan) memulai lalu menandai tindakan selesai dengan catatan dan tautan bukti.
 _Avoid_: solve, closing
 
+**Laporan penyelesaian**:
+Kabar ke HR setelah pemilik menandai tindakan perbaikan selesai: pengingat di aplikasi dan email tanpa isi temuan. HR membukanya sebagai ringkasan baca-saja (catatan, penyelesai, tanggal, tautan bukti); membuka ringkasan menandai laporan sudah dilihat untuk semua HR.
+_Avoid_: notifikasi selesai, closing report
+
 **Perlu ditinjau HR**:
 Keadaan gap yang sudah diwawancarai tetapi temuannya belum disetujui HR atau berisi Training Needs dan Improvement Needs sekaligus.
 _Avoid_: pending review
@@ -57,6 +77,14 @@ _Avoid_: pending review
 **Ditahan**:
 Keadaan satu temuan yang HR tandai "Perlu ditinjau HR" di layar tinjauan: temuan tetap belum disetujui dan belum terlihat di luar antrean. Berbeda dari keadaan gap **Perlu ditinjau HR**.
 _Avoid_: pending, hold (di teks bebas)
+
+**Tinjauan per karyawan**:
+Layar tinjauan satu gap yang dipecah per karyawan: HR memilih satu orang, memutus temuannya, lalu menjalankan solusi hanya untuk orang itu. Status orang: belum ditinjau (ada draf, termasuk yang ditahan), solusi belum jalan, atau selesai. Pilihan "Semua karyawan" adalah tinjauan gabungan lama.
+_Avoid_: review per user, tinjauan individu
+
+**Batas wawancara per gap**:
+Paling banyak 3 run wawancara AI untuk satu karyawan pada satu gap di satu proyek. Satu run = satu kali sesi dimulai atau satu kali "Ulangi wawancara". Pengaman biaya token, bukan pengaturan tenant.
+_Avoid_: kuota wawancara, batas ulang (itu batas 2 kali ulang dalam satu sesi)
 
 **Belum diwawancarai**:
 Keadaan gap yang belum punya wawancara selesai maupun temuan apa pun.
@@ -80,6 +108,10 @@ _Avoid_: edit transkrip
 
 ### Core Competencies (CCA)
 
+**Kompetensi inti**:
+Kompetensi berjenis inti di kamus, dinilai per karyawan seperti kompetensi jabatan. Berlaku untuk semua jabatan, atau untuk satu jabatan bila kamus melekatkannya ke jabatan itu.
+_Avoid_: Persyaratan kompetensi inti (itu target tingkat perusahaan)
+
 **Persyaratan kompetensi inti**:
 Satu kemampuan yang diturunkan dari visi, misi, atau nilai korporasi tenant, dengan target dan nilai aktual tingkat perusahaan (bukan per karyawan). Selisihnya disebut gap persyaratan, berbeda dari **Gap kompetensi** jabatan.
 _Avoid_: kompetensi CC, gap CC per karyawan
@@ -87,6 +119,20 @@ _Avoid_: kompetensi CC, gap CC per karyawan
 **Indikator perilaku**:
 Persyaratan kompetensi inti yang diturunkan dari satu nilai korporasi.
 _Avoid_: perilaku nilai, value item
+
+### Developmental Needs (DNA)
+
+**Hasil asesmen**:
+Skor 0 sampai 4 milik satu karyawan untuk satu kompetensi, beserta tanggal asesmennya. Asalnya impor hasil DNA, wawancara AI, atau penilaian ulang Admin Platform. Bila ada beberapa untuk kompetensi yang sama, yang dihitung hanya **hasil terbaru**: yang tanggal asesmennya paling akhir.
+_Avoid_: nilai, hasil wawancara (itu **Ringkasan temuan**)
+
+**Koreksi hasil asesmen**:
+HR membetulkan skor atau tanggal satu hasil asesmen yang salah dicatat, atau menghapusnya, dan ELGOS mencatat nilai lamanya. Bukan penilaian ulang: asesmen yang diulang masuk sebagai hasil asesmen baru.
+_Avoid_: edit skor, revisi nilai, **Koreksi jawaban** (itu milik karyawan di wawancara)
+
+**Kompetensi pensiun**:
+Kompetensi yang keluar dari kamus jabatannya karena HR menerima usulan atasan untuk memensiunkannya. Tidak dihitung lagi dan tidak menerima data baru lewat impor, tetapi riwayat asesmennya tetap ada; hanya HR yang bisa mengaktifkannya lagi.
+_Avoid_: kompetensi dihapus, kompetensi nonaktif
 
 ### Organisasi karyawan
 
@@ -110,6 +156,18 @@ _Avoid_: rencana contoh karyawan lain, preview rencana
 Satu perusahaan klien beserta seluruh datanya di ELGOS; data satu tenant tidak pernah terlihat oleh tenant lain.
 _Avoid_: klien, org. Di teks layar tenant ditulis **organisasi** (keputusan user 13 Des 2026); di kode, rute, flag, dan DB tetap `tenant`.
 Jangan tertukar dengan **Organisasi** di bagian Divisi/Departemen (struktur organisasi di dalam satu tenant).
+
+**Profil flag**:
+Daftar tertulis nilai setiap flag fitur (menyala atau mati) untuk satu keperluan, lengkap dengan alasan dan pemilik tiap nilai. Tenant dinilai sesuai profil bila setiap fitur benar-benar menyala atau mati seperti profil itu (saklar darurat ikut dihitung) dan hak akses komersialnya membuka setiap modul yang menyala di profil.
+_Avoid_: preset, konfigurasi flag, daftar flag demo
+
+**Profil tahap ukur**:
+Profil flag untuk tahap ukur pilot: hanya fungsi 1 sampai 5 skrip UAT (impor, dashboard dan papan gap, penugasan, wawancara teks, tinjauan HR lewat antrean) yang menyala, tanpa keputusan tentang orang.
+_Avoid_: profil pilot, profil produksi
+
+**Profil uji ulang**:
+Profil tahap ukur ditambah flag yang dibutuhkan langkah fungsi 6 sampai 9 skrip UAT (Improvement Needs, belajar di EliteMentor, promosi, Asisten). Dipakai di stack uji, bukan di organisasi pilot.
+_Avoid_: profil UAT, profil lengkap
 
 **Admin Platform** (label layar sejak 13 Des 2026; dulu **Super Admin**, kode `eta_admin`):
 Orang tim ETA yang mengelola semua tenant dari konsol platform: membuat tenant, menyalakan modul, dan mengatur konfigurasi platform. Tidak melihat isi jawaban wawancara karyawan.
@@ -140,7 +198,7 @@ Kebijakan yang berlaku untuk semua tenant, misalnya batas waktu sesi dan target 
 _Avoid_: pengaturan tenant (itu milik satu tenant)
 
 **Kesepakatan AI–HR**:
-Persentase temuan AI yang disetujui HR tanpa diubah saat tinjauan; dipantau harian sebagai angka pendamping, bukan angka akurasi resmi (PM-2).
+Persentase temuan AI yang disetujui HR tanpa diubah saat tinjauan; dipantau harian sebagai angka pendamping, bukan angka akurasi resmi (PM-2). Di Dashboard utama kartunya bernama "Temuan AI disetujui HR".
 _Avoid_: akurasi AI
 
 **Log audit platform**:
@@ -153,6 +211,46 @@ _Avoid_: log percobaan, log login
 
 ### Privasi karyawan
 
+**Teks persetujuan**:
+Keterangan yang dibaca dan disetujui karyawan sebelum wawancara AI.
+_Avoid_: consent, form persetujuan
+
+**Jenis persetujuan**:
+Wawancara atau cara menjawab yang dimintai persetujuan sendiri, misalnya wawancara Training Needs atau menjawab dengan suara.
+_Avoid_: tipe consent, modul
+
+**Versi teks persetujuan**:
+Satu teks persetujuan bernomor urut untuk satu jenis, yang sudah terbit dan tidak bisa diubah lagi. Ditulis `uji-v2`.
+_Avoid_: revisi, edisi
+
+**Kalimat lokasi AI**:
+Bagian teks persetujuan yang menyebut di mana jawaban karyawan diproses AI. Satu versi bisa memuat beberapa, dan tiap kalimat berlaku untuk satu atau beberapa pengaturan AI.
+_Avoid_: klausul region, disclaimer
+
+**Kode teks persetujuan**:
+Penanda tepat satu teks yang dibaca karyawan: versi ditambah nomor kalimat lokasi AI-nya. Ditulis `uji-v2.1`.
+_Avoid_: ID consent
+
+**Katalog teks persetujuan**:
+Kumpulan semua versi teks persetujuan yang pernah terbit, sama untuk semua tenant. Hanya bisa ditambah.
+_Avoid_: tabel consent, CMS
+
+**Setuju ulang**:
+Karyawan menyetujui teks persetujuan yang berlaku sekarang untuk wawancara yang sudah ia mulai dengan teks sebelumnya. Jawabannya tetap ada, dan wawancara atau analisisnya dilanjutkan. Di kode: `reconsent`.
+_Avoid_: re-consent, ulangi persetujuan, perbarui persetujuan (di kalimat kepada karyawan dan HR boleh: "persetujuan Anda perlu diperbarui"; sebagai nama tindakannya tidak)
+
+**Analisis tertahan**:
+Analisis atau usulan skor AI dari wawancara yang sudah selesai, yang tidak bisa dijalankan karena lokasi AI server bukan lokasi yang disetujui karyawannya. Berjalan lagi setelah karyawannya setuju ulang, atau setelah lokasinya cocok kembali.
+_Avoid_: analisis gagal (itu galat AI), analisis diblokir
+
+**Tabel janji**:
+Daftar semua kalimat di teks persetujuan beserta yang menjaganya tetap benar: test otomatis, prosedur janji, atau keterangan bahwa kalimat itu bukan janji.
+_Avoid_: tabel klaim ("klaim" dipakai untuk penguncian pekerjaan, lihat **Impor data**), matriks klaim
+
+**Prosedur janji**:
+Langkah yang dikerjakan orang, bukan aplikasi, supaya sebuah kalimat di teks persetujuan tetap benar. Ditandatangani pemiliknya.
+_Avoid_: SOP consent
+
 **Tarik persetujuan**:
 Permintaan karyawan untuk menghentikan wawancara akar masalah yang sudah atau akan ia setujui; datanya tetap tersimpan sampai HR menghapusnya.
 _Avoid_: cabut consent, hapus wawancara
@@ -161,11 +259,19 @@ _Avoid_: cabut consent, hapus wawancara
 Permintaan karyawan atas datanya sendiri yang harus ditindaklanjuti HR: tarik persetujuan atau hapus data.
 _Avoid_: tiket privasi, request DSR
 
+**Modul Pareto**:
+Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
+_Avoid_: prioritas Pareto (itu modul Library untuk **Prioritas Training Needs** teratas), modul Library
+
 ### Integrasi EliteMentor (LTI)
 
 **Tool LTI**:
 Aplikasi belajar yang diluncurkan dari ELGOS lewat LTI 1.3, saat ini EliteMentor; terdaftar per tenant dengan client_id dan deployment_id.
 _Avoid_: plugin, app eksternal
+
+**Kode course**:
+Kode yang mengenali satu course di katalog tenant, ditulis sama persis dengan kode program course itu di EliteMentor atau shortname-nya di Moodle; huruf besar dan kecil dibedakan. Kode asesmen EliteMentor pada pelatihan offline adalah kode course.
+_Avoid_: kode modul (itu kode modul Library)
 
 **Resource link**:
 Satu modul EliteMentor yang ditugaskan ke karyawan (dari rencana belajar) atau ke peserta pelatihan offline; dibuat saat HR menekan "Tugaskan di EliteMentor".
@@ -200,7 +306,7 @@ _Avoid_: jabatan aktif, kamus terimpor
 ### Model kompetensi (DACUM)
 
 **Paket DACUM**:
-Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, tidak pernah menghapus data, dan tidak mengesahkan kamus.
+Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, kecuali bagian milik **Kompetensi pensiun**, yang dilewati. Tidak pernah menghapus data dan tidak mengesahkan kamus.
 _Avoid_: berkas impor kamus, template DACUM
 
 **DACUM mentah**:

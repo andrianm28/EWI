@@ -3,7 +3,7 @@
 // B4: kolom Kode, Rumpun, Level Program (BIA), dan Job Function. Baris yang kompetensinya sudah ada dan mengisi
 // salah satu kolom B4 memperbarui kompetensi itu (hanya kolom B4), sehingga kamus POC bisa dilengkapi.
 const v = require('../values');
-const { TIER_CHOICES } = require('./common');
+const { TIER_CHOICES, retiredError, retiredCodeError } = require('./common');
 
 const SOURCE_CHOICES = { hr_rule: ['aturan hr', 'hr', 'dokumen hr'], dacum: ['dacum'], cca: ['cca'], both: ['keduanya', 'hr + dacum'] };
 const KIND_CHOICES = { job: ['jabatan', 'teknis', 'kompetensi jabatan'], core: ['inti', 'umum', 'kompetensi inti'] };
@@ -61,7 +61,11 @@ module.exports = {
     for (const r of roles) jobFunctions.set(r.id, new Map((await stores.dna.listJobFunctions(tenantId, r.id)).map((f) => [f.order, f.id])));
     const codeKey = (jobRoleId, code) => `${jobRoleId}|${code.trim().toLowerCase()}`;
     const codes = new Map(comps.filter((c) => c.code).map((c) => [codeKey(c.jobRoleId, c.code), c.id]));
-    return { roles, existing: new Map(comps.map((c) => [keyOf(c), { id: c.id, kind: c.kind, code: c.code, stream: c.stream, programTier: c.programTier, stage: c.stage, retired: c.retired === true }])), keyOf, seen: new Set(), defaultRole, jobFunctions, codeKey, codes };
+    const retired = comps.filter((c) => c.retired);
+    const retiredCodes = new Map(retired.filter((c) => c.code).map((c) => [codeKey(c.jobRoleId, c.code), c.name]));
+    // RV-3.17: yang aktif ditulis belakangan, jadi menang dari yang pensiun dengan nama, jabatan, dan jenjang yang sama
+    const existing = new Map([...retired, ...comps.filter((c) => !c.retired)].map((c) => [keyOf(c), c]));
+    return { roles, existing, keyOf, seen: new Set(), defaultRole, jobFunctions, codeKey, codes, retiredCodes };
   },
   validate(row, ctx, options = {}) {
     const name = v.text(row.name);
@@ -120,19 +124,20 @@ module.exports = {
     }
     const key = ctx.keyOf({ jobRoleId, careerLevelId, name });
     const found = ctx.existing.get(key);
+    if (found && found.retired) return { error: retiredError(found.name) };
     const existingId = found ? found.id : undefined;
     // A12: kind kompetensi yang sudah ada menang atas kolom Jenis di file
     if (found && jobFunctionIds && found.kind !== 'job') return { error: 'Job Function hanya untuk kompetensi jabatan' };
     const hasB4 = Boolean(code || stream || programTier || stage || jobFunctionIds);
-    // DN-1 (A10): nama yang sama dengan kompetensi pensiun mengaktifkannya lagi
-    const reactivate = Boolean(found && found.retired);
-    if (existingId && !hasB4 && !reactivate) return { error: 'Kompetensi ini sudah ada di kamus' };
+    if (existingId && !hasB4) return { error: 'Kompetensi ini sudah ada di kamus' };
     if (ctx.seen.has(key)) return { error: 'Kompetensi muncul lebih dari sekali di file' };
     if (code) {
       const ck = ctx.codeKey(jobRoleId, code);
       const owner = ctx.codes.get(ck);
       const self = existingId || `baris:${key}`; // baris baru dikenali lewat kunci kamusnya
-      if (owner !== undefined && owner !== self) return { error: `Kode ${code} sudah dipakai kompetensi lain di job role ini` };
+      if (owner !== undefined && owner !== self) {
+        return { error: ctx.retiredCodes.has(ck) ? retiredCodeError(code, ctx.retiredCodes.get(ck)) : `Kode ${code} sudah dipakai kompetensi lain di job role ini` };
+      }
       ctx.codes.set(ck, self);
     }
     ctx.seen.add(key);
@@ -143,8 +148,8 @@ module.exports = {
       if (stream && stream !== found.stream) patch.stream = stream;
       if (programTier && programTier !== found.programTier) patch.programTier = programTier;
       if (stage && stage !== found.stage) patch.stage = stage;
-      if (!Object.keys(patch).length && !jobFunctionIds && !reactivate) return { error: 'Kompetensi ini sudah ada di kamus (tidak ada perubahan)' };
-      return { value: { id: existingId, patch, jobFunctionIds, ...(reactivate ? { reactivate: true } : {}) } };
+      if (!Object.keys(patch).length && !jobFunctionIds) return { error: 'Kompetensi ini sudah ada di kamus (tidak ada perubahan)' };
+      return { value: { id: existingId, patch, jobFunctionIds } };
     }
     const indicators = v.text(row.indicators).split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
     return { value: { jobRoleId, careerLevelId, kind, name, definition: v.text(row.definition) || null, indicators, requiredScore, importance, source, code, stream, programTier, stage, jobFunctionIds } };
@@ -154,7 +159,6 @@ module.exports = {
     for (const { jobFunctionIds, ...c } of values) {
       let id = c.id;
       if (id) {
-        if (c.reactivate) await stores.dna.reactivateCompetency(tenantId, id);
         if (Object.keys(c.patch).length) await stores.dna.updateCompetency(tenantId, id, c.patch);
         updated += 1;
       } else { id = (await stores.dna.createCompetency(tenantId, c)).id; created += 1; }

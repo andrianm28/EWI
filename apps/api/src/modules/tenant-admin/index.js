@@ -9,7 +9,7 @@ const { denyEmployeeContent } = require('../../core/rbac');
 const { badRequest, forbidden, notFound, HttpError } = require('../../core/errors');
 const { RATE, sendPendingInvites } = require('../../core/auth/email-link');
 const { importRouter, configKind } = require('../imports');
-const { requireSubmodule, submoduleOpenForAdmin } = require('../../core/entitlement/guard');
+const { requireSubmodule, submoduleActive, submoduleOpenForAdmin } = require('../../core/entitlement/guard');
 const { getKind } = require('../imports/kinds');
 const { IMPORT_STEPS, IMPORT_AREAS, PACKAGE_KIND, PACKAGE_STEPS } = require('./import-steps');
 const { dacumRouter } = require('../dacum/routes');
@@ -68,7 +68,7 @@ async function assertRecoveryGrant(req, role, db) {
 module.exports = {
   key: 'tenant-admin',
   title: 'Admin Organisasi',
-  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, ai, aiConfig }) {
+  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, lti, ai, aiConfig }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
     r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
@@ -286,16 +286,19 @@ module.exports = {
 
     // ---------- Impor data & integrasi ----------
     r.get('/imports/summary', wrap(async (req, res) => {
-      const [roles, periods, perfBatches, tenant, conf, sso, webhookSync] = await Promise.all([
+      const [roles, periods, perfBatches, tenant, conf, sso, webhookSync, ltiTool] = await Promise.all([
         jobRoleRows(req.tenantId), db.performanceByPeriod(req.tenantId), stores.imports.listCommitted(req.tenantId, ['tna_performance']),
         db.tenantInfo(req.tenantId), settings.get(req.tenantId),
         flags.isEnabled(req.tenantId, FLAGS.SSO_ELITEMENTOR), flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC),
+        lti ? lti.available(req.tenantId) : null,
       ]);
       // PK-U3: panel Paket DACUM hanya tampil bila rutenya terbuka (flag paket + kamus per job function)
       const dacumPackage = (await flags.isEnabled(req.tenantId, FLAGS.DNA_DACUM_PACKAGE)) && (await flags.isEnabled(req.tenantId, FLAGS.DNA_DEVELOPMENT));
       const organizationMapped = Boolean(tenant && tenant.organizationMapped);
       // hanya boolean: URL, client id, secret, dan id organisasi tidak pernah dikirim ke klien
       const serverConfigured = Boolean(elitementor.baseUrl && elitementor.tokenUrl && elitementor.clientId && elitementor.clientSecret);
+      // RV-1.19: tersambung lewat API (server + organisasi dipetakan) atau lewat tool LTI yang aktif; salah satu cukup
+      const apiReady = serverConfigured && organizationMapped;
       res.json({
         data: {
           dacumPackage,
@@ -310,7 +313,14 @@ module.exports = {
             return { ...p, lastImport: info };
           }),
           integrations: {
-            elitementor: { status: serverConfigured && organizationMapped ? 'terkonfigurasi' : 'belum_dikonfigurasi', organizationMapped, sso, webhookSync },
+            elitementor: {
+              status: apiReady || ltiTool ? 'terkonfigurasi' : 'belum_dikonfigurasi', organizationMapped, lti: Boolean(ltiTool),
+              sso: sso && apiReady,
+              // rute webhook hanya terpasang bila server punya rahasianya; ld/sync.js mencocokkan event lewat id organisasi dan
+              // mengabaikannya bila Learning Delivery tertutup
+              webhookSync: webhookSync && organizationMapped && Boolean(elitementor.webhookSecret)
+                && (await submoduleActive({ entitlements, flags }, req.tenantId, 'ld')),
+            },
             lms: { targets: conf.lms.targets, gapExport: true },
           },
           steps: await importSteps(req),
@@ -327,7 +337,10 @@ module.exports = {
       const open = {};
       for (const sm of IMPORT_AREAS) open[sm] = await submoduleOpenForAdmin({ entitlements, flags }, req.tenantId, sm);
       const configOnly = req.user.role === ROLES.ETA_ADMIN;
-      const batches = await stores.imports.listCommitted(req.tenantId, [...IMPORT_STEPS.map((x) => x.key), PACKAGE_KIND]);
+      const [batches, ready] = await Promise.all([
+        stores.imports.listCommitted(req.tenantId, [...IMPORT_STEPS.map((x) => x.key), PACKAGE_KIND]),
+        db.prerequisiteData(req.tenantId),
+      ]);
       const steps = [];
       for (const step of IMPORT_STEPS) {
         const kind = getKind(step.key);
@@ -338,7 +351,8 @@ module.exports = {
         const last = batches.find((b) => b.kind === step.key || (b.kind === PACKAGE_KIND && PACKAGE_STEPS.has(step.key)));
         const info = batchInfo(last);
         if (info) delete info.source;
-        steps.push({ no: step.no, key: step.key, area, label: kind.label, description: kind.description, lastImport: info });
+        // RV-1.19: hanya langkah prasyarat yang membawa dataReady, supaya layar bisa memperingatkan urutan yang terlewat
+        steps.push({ no: step.no, key: step.key, area, label: kind.label, description: kind.description, lastImport: info, ...(step.key in ready ? { dataReady: ready[step.key] } : {}) });
       }
       return steps;
     }
@@ -354,7 +368,7 @@ module.exports = {
       ]);
       res.json({
         data: {
-          projects: projects.map((x) => ({ id: x.id, name: x.name })),
+          projects: projects.filter((x) => x.status !== 'closed').map((x) => ({ id: x.id, name: x.name })),
           programs: programs.map((x) => ({ key: x.key, name: x.name })),
           plans: plans.map((x) => ({ id: x.id, name: x.title })),
         },

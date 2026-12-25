@@ -6,6 +6,8 @@
 // 255 karakter. Bila sudah ada data terenkripsi (hasil enkripsi kolom atau scripts/encrypt-existing.js), turun
 // berarti data tidak bisa dibaca lagi selamanya. Karena itu undo ditolak selama ada kunci tenant atau nilai "enc:".
 
+const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+
 // Kolom terenkripsi (sama dengan scripts/encrypt-existing.js).
 const ENCRYPTED_COLUMNS = [
   ['lna_assessments', 'evidence'],
@@ -47,6 +49,20 @@ function rowsCheck(items) {
   };
 }
 
+// Turun = teks yang disetujui karyawan hilang, padahal persetujuannya hanya menyimpan kodenya (RV-1.4). Teks awal
+// boleh ikut turun, karena migrasinya bisa memasangnya lagi.
+const consentTextCheck = rowsCheck([
+  ['versi teks persetujuan selain teks awal', `SELECT count(*)::int AS n FROM consent_texts
+    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${Object.values(DRAFT_HASHES).map((h) => `'${h}'`).join(', ')}))`],
+  ['persetujuan yang menunjuk katalog', `SELECT count(*)::int AS n FROM (
+      SELECT consent_version AS code FROM lna_interview_sessions
+      UNION ALL SELECT voice_consent_version FROM lna_interview_sessions
+      UNION ALL SELECT consent_version FROM cca_assignments
+      UNION ALL SELECT consent_version FROM dna_assignments
+      UNION ALL SELECT consent_version FROM lim_reinterviews
+    ) c JOIN consent_texts t ON starts_with(c.code, t.kind || '-v' || t.sequence || '.')`],
+]);
+
 /** Nama migrasi -> pemeriksaan async(query) yang mengembalikan alasan penolakan (string) atau null. */
 const GUARDS = {
   '20261113000008-tenant-keys.js': encryptedDataCheck,
@@ -81,6 +97,18 @@ const GUARDS = {
   '20261125001900-b19-wawancara-suara.js': rowsCheck([
     ['persetujuan wawancara suara', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE voice_consent_at IS NOT NULL'],
     ['koreksi jawaban wawancara', 'SELECT count(*)::int AS n FROM lna_interview_turns WHERE corrected_text IS NOT NULL'],
+  ]),
+  '20261225010400-consent-texts.js': consentTextCheck,
+  '20261225010410-consent-text-drafts.js': consentTextCheck,
+  // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
+  '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
+    ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
+    ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
+  ]),
+  // turun = tanda koreksi hilang (skor tidak lagi cocok dengan teks buktinya tanpa penjelasan) dan arsip muncul lagi (RV-3.17)
+  '20261225080000-rv-3-17-koreksi-data.js': rowsCheck([
+    ['hasil asesmen yang dikoreksi HR', 'SELECT count(*)::int AS n FROM lna_assessments WHERE corrected_at IS NOT NULL'],
+    ['proyek yang diarsipkan', 'SELECT count(*)::int AS n FROM lna_projects WHERE archived_at IS NOT NULL'],
   ]),
 };
 

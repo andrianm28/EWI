@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import {
-  ina, CATEGORY_LABEL, STATUS_LABEL, NEXT_STATUS, VERIFICATION_LABEL, REPORTED_LABEL,
+  ina, CATEGORY_LABEL, STATUS_LABEL, NEXT_STATUS, VERIFICATION_LABEL, REPORTED_LABEL, IMPACT_LABEL, EVIDENCE_ACCEPT,
   type ActionCategory, type ActionStatus, type InaAction, type InaKpis, type InaLevel, type OwnerOption, type SupervisorAccess, type Verification,
 } from '@/api/ina'
 import { useSessionStore } from '@/stores/session'
@@ -58,6 +58,7 @@ const owners = ref<OwnerOption[]>([])
 const supervisors = ref<SupervisorAccess[]>([])
 const verifications = ref<Verification[]>([])
 
+const evidence = reactive({ on: false, maxBytes: 0 })
 const fail = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.')
 
 async function load() {
@@ -72,6 +73,12 @@ async function load() {
       owners.value = o.data
       supervisors.value = s.data
       verifications.value = v.data
+    }
+    // MoM putaran 2: isian berkas bukti hanya bila flag dan penyimpanan server ada (dibaca dari access/me)
+    if (workflowOn.value && res.meta.level !== 'manage' && res.data.some((a) => a.isMine)) {
+      const me = await ina.me().catch(() => null)
+      evidence.on = me?.data.evidenceFile === true
+      evidence.maxBytes = me?.data.evidenceMaxBytes ?? 0
     }
     level.value = res.meta.level
     actions.value = res.data
@@ -105,7 +112,9 @@ const columns = computed<UiColumn[]>(() => [
   { key: 'dueDate', label: 'Tenggat', sortable: true },
   { key: 'status', label: 'Status', sortable: true },
 ])
-const rows = computed(() => actions.value as unknown as Record<string, unknown>[])
+// MoM final: ?selesai=1 (dari pengingat laporan) menyaring daftar ke tindakan Selesai; KPI tetap dari daftar utuh
+const onlyDone = computed(() => route.query.selesai === '1')
+const rows = computed(() => (onlyDone.value ? actions.value.filter((a) => a.status === 'done') : actions.value) as unknown as Record<string, unknown>[])
 const asAction = (row: Record<string, unknown>) => row as unknown as InaAction
 // POC30 IN-8: status berupa chip terisi (mockup: Berjalan c-rv, Selesai c-ok); pengelola membuka menu status berikut
 const STATUS_TONE: Record<ActionStatus, ChipTone> = { new: 'training', in_progress: 'review', done: 'success', rejected: 'neutral' }
@@ -165,11 +174,20 @@ const resend = ref<{ id: string; name: string } | null>(null)
 const route = useRoute()
 const router = useRouter()
 const editTo = (row: Record<string, unknown>) => {
-  if (manage.value) return { query: { ...route.query, ubah: String(row.id) } }
+  // MoM final: tindakan yang sudah diselesaikan dibuka sebagai ringkasan baca-saja (?lihat), bukan formulir
+  if (manage.value && workflowOn.value && isReport(row as unknown as InaAction)) return { query: { ...withoutKeys(['ubah']), lihat: String(row.id) } }
+  if (manage.value) return { query: { ...withoutKeys(['lihat']), ubah: String(row.id) } }
   // PK-U5 (U-16): pemilik membuka panel Tindak lanjut untuk tindakan miliknya
   if (workflowOn.value && (row as unknown as InaAction).isMine) return { query: { ...route.query, tindak: String(row.id) } }
   return null
 }
+/** Query rute tanpa kunci tertentu (?ubah dan ?lihat tidak pernah terbuka bersamaan). */
+function withoutKeys(keys: string[]) {
+  const query = { ...route.query }
+  for (const k of keys) delete query[k]
+  return query
+}
+const isReport = (a: InaAction | null | undefined) => !!a && a.status === 'done' && !!a.completion
 const formEl = ref<{ $el: HTMLElement } | null>(null)
 const formTitle = ref<HTMLElement | null>(null)
 // id yang sudah dicari di daftar "menyangkut individu", supaya pencarian tidak berulang
@@ -330,6 +348,54 @@ async function rejectPending(a: InaAction) {
   await changeStatus(a, 'rejected')
 }
 
+// ---------- MoM final: ringkasan penyelesaian untuk HR (baca-saja) ----------
+const viewTitle = ref<HTMLElement | null>(null)
+const viewing = computed(() => {
+  const id = typeof route.query.lihat === 'string' ? route.query.lihat : ''
+  return id && manage.value && workflowOn.value ? actions.value.find((a) => a.id === id && isReport(a)) ?? null : null
+})
+watch(viewing, (a, old) => {
+  if (!a || a.id === old?.id) return
+  if (formOpen.value) formOpen.value = false
+  void nextTick(() => { viewTitle.value?.scrollIntoView?.({ block: 'nearest' }); viewTitle.value?.focus({ preventScroll: true }) })
+  // laporan dibuka: tandai sudah dilihat sekali, perbarui baris lokal tanpa memuat ulang daftar
+  if (a.completionSeen === false) {
+    ina.completionSeen(a.id).then((res) => {
+      actions.value = actions.value.map((x) => (x.id === a.id ? { ...x, completionSeen: res.data.completionSeen ?? true } : x))
+    }).catch(() => { /* penanda gagal: laporan tetap terlihat, pengingat tetap ada */ })
+  }
+})
+// MoM putaran 2: unduh berkas bukti dan wawancara ulang ukur dampak dari ringkasan
+const viewErrors = ref<{ message: string }[]>([])
+const impactBusy = ref(false)
+async function downloadEvidence(a: InaAction) {
+  viewErrors.value = []
+  try {
+    await ina.downloadEvidence(a.id, a.completion?.evidenceFile?.name ?? 'bukti')
+  } catch (e) { viewErrors.value = [{ message: fail(e) }] }
+}
+const canRequestImpact = (a: InaAction) => a.impactAvailable === true && (!a.impact || a.impact.status === 'abandoned')
+async function requestImpact(a: InaAction) {
+  if (impactBusy.value) return
+  viewErrors.value = []; notice.value = ''; impactBusy.value = true
+  try {
+    const res = await ina.impactInterview(a.id)
+    actions.value = actions.value.map((x) => (x.id === a.id ? { ...x, ...res.data } : x))
+    notice.value = 'Wawancara ukur dampak dijadwalkan. Karyawan menerima undangan di halaman wawancaranya.'
+  } catch (e) { viewErrors.value = [{ message: fail(e) }] } finally { impactBusy.value = false }
+}
+watch(viewing, () => { viewErrors.value = [] })
+// ?lihat yang tidak dikenal, bukan Selesai, atau level bukan manage dibuang setelah daftar termuat
+watch([actions, () => route.query.lihat, level], () => {
+  if (!loading.value && route.query.lihat !== undefined && !viewing.value) dropQuery('lihat')
+})
+async function closeView(id?: string) {
+  dropQuery('lihat')
+  if (!id) return
+  await nextTick()
+  document.querySelector<HTMLAnchorElement>(`.ina__table a[href*="lihat=${CSS.escape(id)}"]`)?.focus()
+}
+
 // ---------- PK-U5: tindak lanjut pemilik (U-16) ----------
 const followTitle = ref<HTMLElement | null>(null)
 const following = computed(() => {
@@ -341,10 +407,13 @@ const finishing = ref(false)
 const ownerSaving = ref(false)
 const ownerErrors = ref<{ message: string; fieldId?: string }[]>([])
 const done = reactive({ note: '', evidenceUrl: '' })
+const evidencePicked = ref<File | null>(null)
+const onEvidencePick = (e: Event) => { evidencePicked.value = (e.target as HTMLInputElement).files?.[0] ?? null }
+const mb = (bytes: number) => `${Math.max(1, Math.floor(bytes / (1024 * 1024)))} MB`
 const ownerFieldError = (fieldId: string) => ownerErrors.value.find((e) => e.fieldId === fieldId)?.message
 watch(following, (a, old) => {
   if (a && a.id !== old?.id) {
-    finishing.value = false; ownerErrors.value = []; Object.assign(done, { note: '', evidenceUrl: '' })
+    finishing.value = false; ownerErrors.value = []; Object.assign(done, { note: '', evidenceUrl: '' }); evidencePicked.value = null
     void nextTick(() => { followTitle.value?.scrollIntoView?.({ block: 'nearest' }); followTitle.value?.focus({ preventScroll: true }) })
   }
 })
@@ -374,19 +443,33 @@ async function ownerUpdate(a: InaAction, status: 'in_progress' | 'done') {
   if (status === 'done') {
     const errs: { message: string; fieldId?: string }[] = []
     if (done.note.trim().length < 10) errs.push({ message: 'Tulis catatan penyelesaian, minimal 10 karakter.', fieldId: 'ina-catatan' })
-    if (!isEvidenceUrl(done.evidenceUrl.trim())) errs.push({ message: 'Isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-bukti' })
+    const url = done.evidenceUrl.trim()
+    if (evidence.on) {
+      // MoM putaran 2 (spek 11.1): bukti = berkas atau tautan, salah satu wajib
+      const file = evidencePicked.value
+      if (file && evidence.maxBytes && file.size > evidence.maxBytes) errs.push({ message: `Berkas bukti melebihi batas ${mb(evidence.maxBytes)}.`, fieldId: 'ina-berkas' })
+      else if (!file && !a.evidenceFile && !url) errs.push({ message: 'Lampirkan berkas bukti atau isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-berkas' })
+      if (url && !isEvidenceUrl(url)) errs.push({ message: 'Isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-bukti' })
+    } else if (!isEvidenceUrl(url)) errs.push({ message: 'Isi tautan bukti yang diawali https:// atau http://.', fieldId: 'ina-bukti' })
     ownerErrors.value = errs
     if (errs.length) return
   }
   ownerSaving.value = true
   notice.value = ''
   try {
+    if (status === 'done' && evidence.on && evidencePicked.value) {
+      // berkas hanya bisa dilampirkan saat Berjalan: tindakan Baru dimulai dulu
+      if (a.status === 'new') await ina.ownerStatus(a.id, { status: 'in_progress' })
+      await ina.uploadEvidence(a.id, evidencePicked.value)
+    }
     await ina.ownerStatus(a.id, status === 'done' ? { status, note: done.note.trim(), evidenceUrl: done.evidenceUrl.trim() } : { status })
     notice.value = `Status "${a.title}" menjadi ${STATUS_LABEL[status]}.`
     await load()
     await closeFollow(a.id)
   } catch (e) {
     ownerErrors.value = [{ message: fail(e) }]
+    // langkah awal (Mulai kerjakan, unggah berkas) mungkin sudah tersimpan: muat ulang supaya status di layar sesuai server
+    if (status === 'done' && a.status === 'new') await load()
   } finally {
     ownerSaving.value = false
   }
@@ -477,6 +560,11 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiButton v-if="!formOpen" variant="tonal" size="sm" data-testid="ina-tambah" @click="openForm(); dropUbah()">Tambah tindakan</UiButton>
           </div>
         </div>
+
+        <UiNote v-if="onlyDone" class="ina__section" data-testid="ina-saring-selesai">
+          Menampilkan tindakan berstatus Selesai.
+          <UiButton variant="text" size="sm" :to="{ query: withoutKeys(['selesai']) }">Tampilkan semua</UiButton>
+        </UiNote>
 
         <UiCard v-if="formOpen" ref="formEl" class="ina__section" data-testid="ina-form">
           <h2 ref="formTitle" class="el-h3" tabindex="-1">{{ formTitleText }}</h2>
@@ -575,8 +663,46 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             >{{ STATUS_LABEL[asAction(row).status] }}</UiMenu>
             <UiChip v-else-if="isPending(asAction(row))" tone="review">Perlu persetujuan</UiChip>
             <UiChip v-else :tone="STATUS_TONE[asAction(row).status]">{{ STATUS_LABEL[asAction(row).status] }}</UiChip>
+            <UiChip v-if="manage && asAction(row).completionSeen === false" tone="review" class="ina__overdue">Baru selesai</UiChip>
           </template>
         </UiDataTable>
+
+        <!-- MoM final (action item 4): HR membaca laporan penyelesaian atasan tanpa formulir ubah -->
+        <UiCard v-if="viewing" class="ina__section" data-testid="ina-ringkasan">
+          <h2 ref="viewTitle" class="el-h3" tabindex="-1">Ringkasan penyelesaian</h2>
+          <dl class="ina__dl">
+            <dt>Temuan</dt><dd>{{ viewing.title }}</dd>
+            <dt>Kategori</dt><dd>{{ CATEGORY_LABEL[viewing.category] }}{{ viewing.subLabel ? ` · ${viewing.subLabel}` : '' }}</dd>
+            <dt>Tindakan</dt><dd>{{ viewing.actionText ?? viewing.title }}</dd>
+            <dt>Pemilik</dt><dd>{{ viewing.ownerName ?? 'Belum ditentukan' }}</dd>
+            <dt>Tenggat</dt><dd>{{ formatDate(viewing.dueDate) }}</dd>
+          </dl>
+          <div v-if="viewing.completion" class="ina__sub ina__done" data-testid="ina-penyelesaian">
+            <h3 class="el-h3">Penyelesaian</h3>
+            <p>{{ viewing.completion.note ?? 'Diselesaikan HR tanpa catatan.' }}</p>
+            <p class="el-muted">Oleh {{ viewing.completion.completedByName ?? 'akun yang sudah dihapus' }}, {{ formatDateTime(viewing.completion.completedAt) }} WIB</p>
+            <p v-if="viewing.completion.evidenceUrl">
+              <a :href="viewing.completion.evidenceUrl" target="_blank" rel="noopener noreferrer">Buka tautan bukti (tab baru)</a>
+            </p>
+            <p v-if="viewing.completion.evidenceFile">
+              <UiButton variant="text" icon="download" @click="viewing && downloadEvidence(viewing)">Unduh berkas bukti ({{ viewing.completion.evidenceFile.name }})</UiButton>
+            </p>
+          </div>
+          <UiErrorSummary :errors="viewErrors" />
+          <!-- MoM putaran 2 (spek 11.2): wawancara ulang karyawan asal temuan untuk mengukur dampak -->
+          <div v-if="viewing.impactAvailable || viewing.impact" class="ina__sub">
+            <h3 class="el-h3">Ukur dampak</h3>
+            <p v-if="viewing.impact" class="el-muted" data-testid="ina-dampak">Wawancara ukur dampak: {{ IMPACT_LABEL[viewing.impact.status] }}</p>
+            <template v-if="canRequestImpact(viewing)">
+              <p class="el-muted">Karyawan asal temuan diwawancarai ulang tentang gap yang sama untuk melihat apakah masalahnya sudah berkurang.</p>
+              <UiButton variant="tonal" :disabled="impactBusy" @click="viewing && requestImpact(viewing)">Wawancara ulang untuk ukur dampak</UiButton>
+            </template>
+          </div>
+          <div class="ina__row ina__sub">
+            <UiButton @click="closeView(viewing?.id)">Tutup</UiButton>
+            <UiButton variant="text" :to="{ query: { ...withoutKeys(['lihat']), ubah: viewing.id } }">Ubah tindakan</UiButton>
+          </div>
+        </UiCard>
 
         <!-- PK-U5 (U-16): panel tindak lanjut pemilik -->
         <UiCard v-if="following" class="ina__section" data-testid="ina-tindak">
@@ -593,7 +719,11 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
             <UiField id="ina-catatan" v-slot="{ attrs }" label="Catatan penyelesaian" hint="Apa yang sudah dikerjakan dan hasilnya." :error="ownerFieldError('ina-catatan')">
               <textarea v-bind="attrs" v-model="done.note" class="el-input" maxlength="2000" rows="3" />
             </UiField>
-            <UiField id="ina-bukti" v-slot="{ attrs }" label="Tautan bukti" hint="Tautan dokumen, foto, atau tiket, diawali https://" :error="ownerFieldError('ina-bukti')" class="ina__sub">
+            <UiField v-if="evidence.on" id="ina-berkas" v-slot="{ attrs }" label="Berkas bukti (PDF atau gambar)" :hint="`Misalnya SOP baru. Paling besar ${mb(evidence.maxBytes)}. Isi berkas atau tautan bukti, salah satu.`" :error="ownerFieldError('ina-berkas')" class="ina__sub">
+              <input v-bind="attrs" class="el-input" type="file" :accept="EVIDENCE_ACCEPT" @change="onEvidencePick" />
+            </UiField>
+            <p v-if="evidence.on && following.evidenceFile && !evidencePicked" class="el-muted">Berkas terlampir: {{ following.evidenceFile.name }}</p>
+            <UiField id="ina-bukti" v-slot="{ attrs }" :label="evidence.on ? 'Tautan bukti (bila tidak melampirkan berkas)' : 'Tautan bukti'" hint="Tautan dokumen, foto, atau tiket, diawali https://" :error="ownerFieldError('ina-bukti')" class="ina__sub">
               <input v-bind="attrs" v-model="done.evidenceUrl" class="el-input" type="url" inputmode="url" autocomplete="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="2000" />
             </UiField>
             <div class="ina__row ina__sub">

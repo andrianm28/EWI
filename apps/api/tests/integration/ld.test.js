@@ -329,6 +329,7 @@ run('Learning Delivery (Postgres)', () => {
   it('webhook: skor asesmen pelatihan offline dicocokkan lewat kode asesmen', async () => {
     const t = (await send('post', '/trainings', { title: 'Kelas Komunikasi', startsOn: day(-1), venue: 'Aula' })).body.data;
     await send('put', `/trainings/${t.id}/participants`, { userIds: [u.dimas, u.rina] });
+    await db.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title) VALUES (:t, 'elitementor', 'ASM-KOM', 'Asesmen Komunikasi')`, { replacements: { t: tenant.id } });
     const set = await send('put', `/trainings/${t.id}/assessment`, { mode: 'elitementor', assessmentRef: 'ASM-KOM' });
     expect(set.status).toBe(200);
     expect(set.body.data.assessmentStatus).toBe('awaiting');

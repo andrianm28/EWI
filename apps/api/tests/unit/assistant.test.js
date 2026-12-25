@@ -1,5 +1,5 @@
 // B17 Asisten ELGOS: fungsi murni (tampilan, penolakan, kode samaran, urai jawaban) dan penyedia AI.
-const { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames } = require('../../src/modules/assistant/views');
+const { resolveView, factView, mentionsOthers, createAliases, restoreNames, maskNames, namesColleague, othersTopic } = require('../../src/modules/assistant/views');
 const { parseAssistantReply, assistantPrompt } = require('../../src/ai/prompts');
 const { createStubProvider } = require('../../src/ai/stub-provider');
 const { createBedrockProvider } = require('../../src/ai/bedrock-provider');
@@ -71,6 +71,10 @@ describe('maskNames (nama di teks pertanyaan)', () => {
     const aliases = createAliases();
     const out = maskNames('skor beni saputra? Beni dan Dodi bagaimana', people, (p) => (p.id === 'b' ? aliases.alias(p) : null));
     expect(out).toBe('skor [[ORANG_1]]? [[ORANG_1]] dan [[ORANG_LAIN]] bagaimana');
+  });
+  it('UAT 9-3: nama depan berkapital 3 huruf (Aji) ikut disamarkan', () => {
+    expect(maskNames('Berapa nilai kinerja Aji?', [{ id: 'a', name: 'Aji Prayoga' }])).toBe('Berapa nilai kinerja [[ORANG_LAIN]]?');
+    expect(maskNames('nilai aji?', [{ id: 'a', name: 'Aji Prayoga' }])).toBe('nilai aji?');
   });
   it('kata biasa, nama pendek, dan potongan kata tidak tersentuh', () => {
     expect(maskNames('dodi itu apa? Dodimas, Alamat, rencana K3', people)).toBe('dodi itu apa? Dodimas, Alamat, rencana K3');
@@ -161,5 +165,68 @@ describe('penyedia AI assistantReply', () => {
     expect(user.match(/<\/pertanyaan>/g)).toHaveLength(1);
     expect(user.match(/<\/fakta>/g)).toHaveLength(1);
     expect(user.match(/<fakta>/g)).toHaveLength(1);
+  });
+});
+
+describe('namesColleague (tampilan karyawan, UAT 9-3)', () => {
+  const people = [
+    { id: 'me', name: 'Aji Saputra' },
+    { id: 'a', name: 'Aji Prayoga' },
+    { id: 'r', name: 'Robby Rachmandias' },
+    { id: 'd', name: 'Dodi Luar' },
+    { id: 'h', name: 'HR Elitery' },
+  ];
+  const named = (q) => namesColleague(q, people, 'me');
+  it('nama rekan huruf kecil, nama belakang saja, dan nama lengkap terdeteksi', () => {
+    expect(named('berapa nilai kinerja robby?')).toBe(true);
+    expect(named('Nilai Rachmandias berapa?')).toBe(true);
+    expect(named('rencana prayoga apa?')).toBe(true);
+    expect(named('kinerja ROBBY RACHMANDIAS')).toBe(true);
+    expect(named('berapa nilai robbynya?')).toBe(true);
+    expect(named('apakah rachmandiaslah yang lulus?')).toBe(true);
+  });
+  it('nama yang sama dengan nama penanya, kata umum, dan nama perusahaan tidak dianggap rekan', () => {
+    expect(named('berapa nilai kinerja aji?')).toBe(false);
+    expect(named('apa rencana saya di luar jam kerja?')).toBe(false);
+    expect(named('apa tugas saya di elitery?')).toBe(false);
+    expect(named('robbyx bukan nama')).toBe(false);
+    expect(namesColleague('siapa supervisor saya?', [...people, { id: 's', name: 'Supervisor Demo' }], 'me')).toBe(false);
+  });
+});
+
+describe('othersTopic (tampilan karyawan, review PR 90)', () => {
+  it('pertanyaan tentang tim atau peran lain tanpa nama dikenali', () => {
+    expect(othersTopic('Gap terbesar tim saya apa?')).toBe('tim');
+    expect(othersTopic('siapa saja yang belum wawancara?')).toBe('tim');
+    expect(othersTopic('berapa rata-rata nilai semua karyawan?')).toBe('tim');
+    expect(othersTopic('Berapa nilai atasan saya?')).toBe('atasan');
+    expect(othersTopic('kinerja supervisor saya bagus?')).toBe('atasan');
+    expect(othersTopic('nilai saya dibanding atasan saya?')).toBe('atasan');
+  });
+  it('pertanyaan tentang data sendiri yang menyebut peran tidak ditolak', () => {
+    expect(othersTopic('Apa rencana belajar saya?')).toBe(null);
+    expect(othersTopic('apakah atasan saya sudah menyetujui rencana saya?')).toBe(null);
+    expect(othersTopic('kapan wawancara saya dengan tim HR?')).toBe(null);
+    for (const q of ['Apa yang perlu saya diskusikan dengan atasan?', 'Bagaimana jalur menjadi manajer?', 'Siapa yang menyetujui rencana belajar?',
+      'Bagaimana pindah ke divisi lain?', 'Apakah semua orang wajib ikut pelatihan?']) expect(othersTopic(q)).toBe(null);
+  });
+  it('bentuk milik (atasanku, timnya) tetap dikenali', () => {
+    expect(othersTopic('berapa nilai atasanku?')).toBe('atasan');
+    expect(othersTopic('gap timku apa?')).toBe('tim');
+  });
+});
+
+describe('nama yang juga kata biasa (Indah, Fajar)', () => {
+  const people = [{ id: 'me', name: 'Ani Lestari' }, { id: 'i', name: 'Indah Permata' }, { id: 'f', name: 'Fajar Nugroho' }];
+  it('huruf kecil atau di awal kalimat tidak dianggap nama, berkapital di tengah kalimat tetap nama', () => {
+    expect(namesColleague('rencana belajar saya indah sekali', people, 'me')).toBe(false);
+    expect(namesColleague('Fajar menyingsing, apa tugas saya hari ini?', people, 'me')).toBe(false);
+    expect(namesColleague('Berapa nilai Indah?', people, 'me')).toBe(true);
+    expect(namesColleague('berapa nilai permata?', people, 'me')).toBe(true);
+    expect(maskNames('Indah sekali. Fajar tiba.', people)).toBe('Indah sekali. Fajar tiba.');
+    expect(maskNames('Berapa nilai Indah?', people)).toBe('Berapa nilai [[ORANG_LAIN]]?');
+    expect(maskNames('rencana saya indah', [{ id: 'x', name: 'Indah' }])).toBe('rencana saya indah');
+    expect(maskNames('Berapa nilai Indah?', [{ id: 'x', name: 'Indah' }])).toBe('Berapa nilai [[ORANG_LAIN]]?');
+    expect(maskNames('Catatan:\nIndah sekali', people)).toBe('Catatan:\nIndah sekali');
   });
 });

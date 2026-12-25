@@ -37,6 +37,7 @@ run('role aplikasi non-superuser (Postgres)', () => {
       await owner.query("SET LOCAL ewi.audit_maintenance = 'on'", { transaction });
       await owner.query('DELETE FROM tenant_keys WHERE tenant_id = :t', { replacements: { t: tenantId }, transaction });
       await owner.query(`DELETE FROM platform_audit_logs WHERE meta->>'uji' = :r`, { replacements: { r: role }, transaction });
+      await owner.query('DELETE FROM consent_texts WHERE kind = :r', { replacements: { r: role }, transaction });
       await owner.query('DELETE FROM tenants WHERE id = :t', { replacements: { t: tenantId }, transaction });
     });
     await applyAppRole({ query: (sql) => owner.query(sql, { type: sql.trim().startsWith('SELECT') ? QueryTypes.SELECT : QueryTypes.RAW }), schema, role, mode: 'revoke' });
@@ -70,6 +71,41 @@ run('role aplikasi non-superuser (Postgres)', () => {
     await expect(app.query(`UPDATE platform_audit_logs SET resource = 'tenant' WHERE meta->>'uji' = :r`, { replacements: { r: role } })).rejects.toThrow(/permission denied/);
     await expect(app.query(`DELETE FROM platform_audit_logs WHERE meta->>'uji' = :r`, { replacements: { r: role } })).rejects.toThrow(/permission denied/);
     await expect(app.query('TRUNCATE platform_audit_logs')).rejects.toThrow(/permission denied/);
+  });
+
+  describe('consent_texts (RV-1.4)', () => {
+    const UBAH = [
+      ['UPDATE', `UPDATE consent_texts SET legal_status = 'final', legal_reference = 'x' WHERE kind = :r`],
+      ['DELETE', 'DELETE FROM consent_texts WHERE kind = :r'],
+      ['TRUNCATE', 'TRUNCATE consent_texts'],
+    ];
+    const jalankan = (sql, options = {}) => app.query(sql, { replacements: { r: role }, ...options });
+
+    beforeAll(() => app.query(
+      `INSERT INTO consent_texts (kind, sequence, document, hash, legal_status)
+       VALUES (:r, 1, :d, encode(sha256(convert_to(:d, 'UTF8')), 'hex'), 'draft')`,
+      { replacements: { r: role, d: JSON.stringify({ kind: role, text: { aiLocations: [], blocks: [], statement: 'uji' } }) } }));
+
+    it('boleh INSERT dan SELECT', async () => {
+      expect(await sel(app, 'SELECT sequence FROM consent_texts WHERE kind = :r', { r: role })).toEqual([{ sequence: 1 }]);
+    });
+
+    it.each(UBAH)('%s ditolak oleh hak', async (_nama, sql) => {
+      await expect(jalankan(sql)).rejects.toThrow(/permission denied/);
+    });
+
+    describe('bila haknya diberikan', () => {
+      beforeAll(() => owner.query(`GRANT UPDATE, DELETE, TRUNCATE ON consent_texts TO "${role}"`));
+      afterAll(() => owner.query(`REVOKE UPDATE, DELETE, TRUNCATE ON consent_texts FROM "${role}"`));
+
+      it.each(UBAH)('%s tetap ditolak trigger, juga dalam mode pemeliharaan', async (_nama, sql) => {
+        await expect(jalankan(sql)).rejects.toThrow(/append-only/);
+        await expect(app.transaction(async (transaction) => {
+          await app.query("SET LOCAL ewi.audit_maintenance = 'on'", { transaction });
+          await jalankan(sql, { transaction });
+        })).rejects.toThrow(/append-only/);
+      });
+    });
   });
 
   it('saklar pemeliharaan audit tidak menolong role aplikasi', async () => {
@@ -122,6 +158,34 @@ run('role aplikasi non-superuser (Postgres)', () => {
     const refusals = await checkUndo((sql) => sel(owner, sql), ['20261113000008-tenant-keys.js']);
     expect(refusals).toHaveLength(1);
     expect(refusals[0].reason).toMatch(/kunci tenant/);
+  });
+
+  describe('pengaman undo katalog teks persetujuan (RV-1.4)', () => {
+    const angka = (reason, label) => Number(reason?.match(new RegExp(`(\\d+) ${label}`))?.[1] ?? 0);
+    const sesi = (kolom, kode) => [`WITH p AS (INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'Undo') RETURNING id),
+        u AS (INSERT INTO users (tenant_id, email, name, role) VALUES (:t, 'undo@elgos.test', 'Undo', 'learner') RETURNING id)
+      INSERT INTO lna_interview_sessions (tenant_id, project_id, submodule, interviewee_id, ${kolom}) SELECT :t, p.id, 'tna', u.id, :kode FROM p, u`, { kode }];
+
+    it.each([
+      ['versi 2 dengan isi teks awal', [`INSERT INTO consent_texts (kind, sequence, document, hash, legal_status)
+        SELECT kind, 2, document, hash, legal_status FROM consent_texts WHERE kind = 'tna' AND sequence = 1`], { versi: 1, persetujuan: 0 }],
+      ['persetujuan dengan kode dari katalog', sesi('consent_version', 'tna-v1.1'), { versi: 0, persetujuan: 1 }],
+      ['persetujuan suara dengan kode dari katalog', sesi('voice_consent_version', 'tna-suara-v1.1'), { versi: 0, persetujuan: 1 }],
+      ['persetujuan dengan kode sebelum ada katalog', sesi('consent_version', 'tna-consent-id-v1.1'), { versi: 0, persetujuan: 0 }],
+    ])('%s', async (_nama, [sql, isi = {}], tambahan) => {
+      // Suite lain memakai basis data yang sama: hitungannya dibandingkan dalam satu potret, lalu semuanya dibatalkan
+      const transaction = await owner.transaction({ isolationLevel: 'REPEATABLE READ' });
+      const hitung = async () => {
+        const [tolak] = await checkUndo((q) => owner.query(q, { type: QueryTypes.SELECT, transaction }), ['20261225010410-consent-text-drafts.js']);
+        return { versi: angka(tolak?.reason, 'versi teks persetujuan selain teks awal'), persetujuan: angka(tolak?.reason, 'persetujuan yang menunjuk katalog') };
+      };
+      try {
+        const awal = await hitung();
+        await owner.query(sql, { replacements: { t: tenantId, ...isi }, transaction });
+        const akhir = await hitung();
+        expect({ versi: akhir.versi - awal.versi, persetujuan: akhir.persetujuan - awal.persetujuan }).toEqual(tambahan);
+      } finally { await transaction.rollback(); }
+    });
   });
 
   it('/api/ready 503 bila database mati', async () => {

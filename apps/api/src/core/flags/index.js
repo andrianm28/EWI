@@ -21,6 +21,12 @@ const FLAGS = Object.freeze({
   DNA_DACUM_AGENT: 'dna.dacum_agent',
   // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
   DNA_INTERVIEW: 'dna.interview',
+  // RV-3.17 (25 Des): HR mengoreksi atau menghapus satu hasil asesmen, tercatat di audit. Butuh dna.development
+  DNA_ASSESSMENT_CORRECTION: 'dna.assessment_correction',
+  // RV-3.17 (25 Des): HR menutup, membuka lagi, dan mengarsipkan proyek analisis. Mematikan flag ini tidak membuka proyek
+  // yang sudah ditutup: pekerjaan baru di sana tetap ditolak sampai flag dinyalakan lagi dan HR membukanya. Putuskan PRJ-3
+  // sebelum menyalakannya: wawancara ulang untuk mengukur dampak menolak proyek yang ditutup (spek RV-3.17 bagian 5)
+  PROJECTS_LIFECYCLE: 'projects.lifecycle',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',
@@ -47,6 +53,9 @@ const FLAGS = Object.freeze({
   // B7 (19 Nov): tinjauan HR versi mockup Pak Eji: klasifikasi tiga tombol, solusi pelatihan, penugasan, ekspor gap,
   // dan serah temuan ke Improvement Needs
   TNA_REVIEW_WORKSPACE: 'tna.review_workspace',
+  // PK-U6 (UAT 11 Des U-17): layar tinjauan HR dipecah per karyawan (pemilih karyawan, solusi per orang). Hanya web;
+  // butuh tna.review_workspace (docs/designs/pk-u6-tinjauan-per-karyawan.md)
+  TNA_REVIEW_PER_EMPLOYEE: 'tna.review_per_employee',
   // B8 (19 Nov): beranda karyawan (Hasil saya, Rencana belajar)
   LEARNER_HOME: 'learner.home',
   // B17 (19 Nov): Asisten ELGOS, jawaban dari data yang boleh dilihat peran penanya
@@ -56,6 +65,10 @@ const FLAGS = Object.freeze({
   // PK-U5 (11 Des, keputusan D3): saran AI + persetujuan HR + tindakan diteruskan ke atasan langsung + penyelesaian
   // oleh pemilik dengan catatan dan tautan bukti (butuh ina.dashboard)
   INA_WORKFLOW: 'ina.workflow',
+  // MoM UAT final putaran 2 (15 Des): HR memicu wawancara ulang karyawan asal temuan setelah tindakan Selesai (butuh ina.workflow)
+  INA_IMPACT_INTERVIEW: 'ina.impact_interview',
+  // MoM UAT final putaran 2 (15 Des): pemilik melampirkan berkas bukti (PDF/gambar) saat Selesai (butuh ina.workflow + EWI_UPLOAD_DIR)
+  INA_EVIDENCE_FILE: 'ina.evidence_file',
   // B5 (19 Nov): papan gap Training Needs (gap kompetensi + gap OKR, klasifikasi, detail gap)
   TNA_GAP_BOARD: 'tna.gap_board',
   // B5b (10 Des): Competency Lag per tahap Plan-Evaluate, tahap gap terbesar, Curriculum Mismatch (b5b-gap-per-tahap.md)
@@ -72,6 +85,14 @@ const FLAGS = Object.freeze({
   DASHBOARD_MAIN: 'dashboard.main',
   // EM-LTI (25 Nov, ADR 0003): EliteMentor sebagai Tool LTI 1.3 (peluncuran dari Rencana belajar, penugasan = resource link, nilai lewat AGS)
   ELITEMENTOR_LTI: 'em.lti',
+  // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
+  // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
+  TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
+  // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
+  EM_MODULE_START: 'em.module_start',
+  // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
+  // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
+  TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

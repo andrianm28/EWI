@@ -35,7 +35,7 @@ run('Learning Intervention (Postgres)', () => {
     const slug = `li-${Date.now()}`;
     [[tenant]] = await db.query(`INSERT INTO tenants (slug, name) VALUES (:slug, 'LI uji') RETURNING id`, { replacements: { slug } });
     [[other]] = await db.query(`INSERT INTO tenants (slug, name) VALUES (:slug, 'Lain') RETURNING id`, { replacements: { slug: `${slug}-x` } });
-    for (const [key, r, t] of [['hr', 'hr_admin', tenant.id], ['sme', 'sme', tenant.id], ['atasan', 'supervisor', tenant.id], ['dimas', 'learner', tenant.id], ['rina', 'learner', tenant.id], ['luar', 'hr_admin', other.id]]) {
+    for (const [key, r, t] of [['hr', 'hr_admin', tenant.id], ['sme', 'sme', tenant.id], ['atasan', 'supervisor', tenant.id], ['dimas', 'learner', tenant.id], ['rina', 'learner', tenant.id], ['luar', 'hr_admin', other.id], ['admin', 'tenant_admin', tenant.id]]) {
       const [[row]] = await db.query(
         `INSERT INTO users (tenant_id, email, name, employee_id, role, status) VALUES (:t, :email, :key, :emp, :role, 'active') RETURNING id`,
         { replacements: { t, email: `${key}@li.test`, key, emp: `E-${key}`, role: r } },
@@ -264,6 +264,32 @@ run('Learning Intervention (Postgres)', () => {
     const def = await get('/programs');
     expect(def.body.data).toMatchObject({ jobRoleId: role.id, level: 'basic' });
     expect((await get('/programs?jobRoleId=00000000-0000-4000-8000-000000000000')).status).toBe(404);
+  });
+
+  it('MoM UAT final (b): Admin Organisasi membuka Library dan Program & Course tanpa Pareto; aksi permintaan tetap HR', async () => {
+    const m = await byCode('ST-A2');
+    const lib = await get('/modules', 'admin');
+    expect(lib.status).toBe(200);
+    expect(lib.body.data.map((x) => x.code)).toEqual(expect.arrayContaining(['ST-A2', 'TC-I1', 'NT-B2']));
+    // RG-3: tenant_admin tidak membaca gap per karyawan, jadi Pareto tidak dihitung (seperti tenant tanpa data gap)
+    expect(lib.body.pareto).toMatchObject({ available: false, count: 0, codes: [] });
+    expect(lib.body.data.every((x) => x.priority === null)).toBe(true);
+    expect((await get(`/modules/${m.id}`, 'admin')).body.data).toMatchObject({ code: 'ST-A2', priority: null });
+    expect((await get('/catalog', 'admin')).status).toBe(200);
+    const prog = await get(`/programs?jobRoleId=${role.id}&level=advanced`, 'admin');
+    expect(prog.status).toBe(200);
+    expect(prog.body.data.pareto).toEqual({ available: false, codes: [] });
+    // Tautkan/lepas course tetap bisa dari Admin (pengelolaan data)
+    const original = m.catalogItemId;
+    expect((await patch(`/modules/${m.id}`, { catalogItemId: null }, 'admin')).status).toBe(200);
+    expect((await get(`/modules/${m.id}`)).body.data.catalogItemId).toBeNull();
+    expect((await patch(`/modules/${m.id}`, { catalogItemId: original }, 'admin')).status).toBe(200);
+    // Aksi permintaan dan pengembangan: HR saja
+    for (const res of [
+      await post(`/modules/${m.id}/request`, {}, 'admin'), await post(`/modules/${m.id}/draft`, {}, 'admin'),
+      await post('/requests/bulk', { scope: 'pareto' }, 'admin'), await get('/requests', 'admin'),
+    ]) expect(res.status).toBe(403);
+    expect((await get('/programs', 'dimas')).status).toBe(403);
   });
 
   it('hanya HR; tenant lain tidak melihat apa pun; flag mati menutup modul', async () => {

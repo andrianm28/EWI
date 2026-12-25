@@ -5,7 +5,6 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createStubProvider } = require('../../src/ai/stub-provider');
-const { currentConsentVersion } = require('../../src/core/consent');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -55,7 +54,7 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     restart: (who) => request(app).post(`/api/tna/sessions/${sid}/restart`).set(as(who)),
     turn: (who, text) => request(app).post(`/api/tna/sessions/${sid}/turns`).set(as(who)).send({ text }),
     complete: (who) => request(app).post(`/api/tna/sessions/${sid}/complete`).set(as(who)),
-    consent: (who) => request(app).post(`/api/tna/sessions/${sid}/consent`).set(as(who)).send({ consentVersion: currentConsentVersion('tna') }),
+    consent: (who) => request(app).post(`/api/tna/sessions/${sid}/consent`).set(as(who)).send({ consentVersion: 'tna-v1.1' }),
   });
   const reviewOf = async (app, sid) => (await request(app).get('/api/tna/review').set(as('hr'))).body.data.filter((f) => f.sessionId === sid);
   const turnCount = async (sid) => (await q('SELECT count(*)::int AS n FROM lna_interview_turns WHERE session_id = :sid', { sid }))[0].n;
@@ -84,7 +83,7 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
   async function openSession(who, { answered = true, recordIds } = {}) {
     const triggerRecordIds = recordIds || [await addRecord(who)];
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u[who], triggerRecordIds });
-    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), startedAt: new Date() });
+    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), consentVersion: 'tna-v1.1', startedAt: new Date() });
     await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Apa penyebab target belum tercapai?');
     if (answered) await stores.interviews.addTurn(tenant.id, s.id, 'human', 'Saya belum paham SLA di kontrak, dan tools tiket lambat.');
     return s.id;
@@ -214,7 +213,8 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
         expect(res.body.error.code).toBe('NOT_INTERVIEWEE');
       }
       const seen = (await a.get(who)).body.data;
-      expect(seen).toMatchObject({ step: 'summary', summaryState: 'pending', transcriptVisible: false });
+      expect(seen).toMatchObject({ step: 'summary', transcriptVisible: false });
+      expect(seen.summaryState).toBe(who === 'hr' ? 'pending' : undefined);
       for (const k of ['summaryFindings', 'summaryNote', 'summaryAt', 'summaryDisputed', 'restartCount', 'answerCount', 'turns']) expect(seen[k]).toBeUndefined();
     }
     // karyawan lain dan tenant lain: sesi tidak terlihat
@@ -318,8 +318,11 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     expect(row.disputed).toBe(true);
     expect(row.note).not.toContain('tools');
     expect((await a.get('gita')).body.data.summaryState).toBe('disputed');
-    expect((await a.get('spv')).body.data).toMatchObject({ summaryState: 'disputed' });
-    expect((await a.get('spv')).body.data.summaryNote).toBeUndefined();
+    // RV-1.4: sikap karyawan atas ringkasannya hanya untuk dirinya dan HR; atasan melihat status wawancaranya saja
+    expect((await a.get('hr')).body.data).toMatchObject({ step: 'done', summaryState: 'disputed' });
+    const seenBySpv = (await a.get('spv')).body.data;
+    expect(seenBySpv).toMatchObject({ step: 'done', status: 'completed' });
+    for (const k of ['summaryState', 'summaryNote']) expect(seenBySpv).not.toHaveProperty(k);
   });
 
   it('dua konfirmasi bersamaan: satu diterima, satu ditolak, satu job', async () => {
@@ -509,6 +512,85 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     expect(ai.calls).toBe(3); // ringkasan + dua penilaian (ringkasan tidak dikonfirmasi)
     expect((await reviewOf(app, sid)).every((f) => f.summaryState === 'unchecked')).toBe(true);
     await flag(tenant.id, 'tna.interview_summary', true);
+  });
+
+  describe('RV-1.5 catatan model dan versi prompt per analisis', () => {
+    const META = { model: 'model-uji', promptVersion: 'tna-0123456789ab', temperature: null, extraFields: null };
+    const meta = async (sid) => (await q(`SELECT s.summary_ai_meta AS "summaryMeta", j.ai_meta AS "jobMeta"
+                                            FROM lna_interview_sessions s LEFT JOIN lna_analysis_jobs j ON j.session_id = s.id
+                                           WHERE s.id = :sid`, { sid }))[0];
+    /** AI tiruan yang mengembalikan catatan dan mencatat topik yang diterimanya. */
+    function metaAi(seen = []) {
+      const base = createStubProvider();
+      return { ...base, async analyzeTna(args) { seen.push(args.focus); return { ...(await base.analyzeTna(args)), meta: { ...META, pass: args.pass } }; } };
+    }
+    async function focusSession(who) {
+      const [[comp]] = await db.query(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'core', :name) RETURNING id`,
+        { replacements: { t: tenant.id, name: `Analisis insiden ${who}` } });
+      const sid = await openSession(who, { recordIds: [] });
+      await db.query(`UPDATE lna_interview_sessions SET focus_kind = 'competency', focus_label = 'Analisis insiden', focus_competency_id = :c WHERE id = :id`,
+        { replacements: { id: sid, c: comp.id } });
+      return { sid, compId: comp.id };
+    }
+
+    it('ringkasan dan job menyimpan catatan; topik kompetensi (dengan ID) sampai ke analisis', async () => {
+      const seen = [];
+      const app = createApp({ config, stores, ai: metaAi(seen) });
+      const { sid, compId } = await focusSession('ani');
+      const a = api(app, sid);
+      await a.summary('ani').expect(201);
+      expect((await meta(sid)).summaryMeta).toEqual({ ...META, pass: 1 });
+      await a.confirm('ani', {}).expect(202);
+      await app.locals.analysis.drain();
+      expect((await meta(sid)).jobMeta).toEqual({ pass1: { ...META, pass: 1 }, pass2: { ...META, pass: 2 } });
+      expect(seen).toEqual([
+        { kind: 'competency', label: 'Analisis insiden', competencyId: compId },
+        { kind: 'competency', label: 'Analisis insiden', competencyId: compId },
+      ]);
+    });
+
+    it('topik target tim (OKR) sampai ke ringkasan dan penilaian kedua', async () => {
+      const seen = [];
+      const app = createApp({ config, stores, ai: metaAi(seen) });
+      const sid = await openSession('joko', { recordIds: [] });
+      await db.query(`UPDATE lna_interview_sessions SET focus_kind = 'okr', focus_label = 'Respons tiket' WHERE id = :id`, { replacements: { id: sid } });
+      await api(app, sid).summary('joko').expect(201);
+      await api(app, sid).confirm('joko', {}).expect(202);
+      await app.locals.analysis.drain();
+      expect(seen).toEqual([{ kind: 'okr', label: 'Respons tiket' }, { kind: 'okr', label: 'Respons tiket' }]);
+    });
+
+    it('ulangi wawancara mengosongkan catatan ringkasan', async () => {
+      const app = createApp({ config, stores, ai: metaAi() });
+      const { sid } = await focusSession('cici');
+      await api(app, sid).summary('cici').expect(201);
+      await api(app, sid).restart('cici').expect(200);
+      expect((await meta(sid)).summaryMeta).toBeNull();
+    });
+
+    it('ringkasan lama tanpa catatan: pass1 null; HR menutup tanpa ringkasan: pass1 dari panggilan model', async () => {
+      const app = createApp({ config, stores, ai: metaAi() });
+      const { sid } = await focusSession('fani');
+      await api(app, sid).summary('fani').expect(201);
+      await db.query('UPDATE lna_interview_sessions SET summary_ai_meta = NULL WHERE id = :id', { replacements: { id: sid } });
+      await api(app, sid).confirm('fani', {}).expect(202);
+      await app.locals.analysis.drain();
+      expect((await meta(sid)).jobMeta).toEqual({ pass1: null, pass2: { ...META, pass: 2 } });
+
+      const { sid: closed } = await focusSession('gita');
+      await api(app, closed).complete('hr').expect(202);
+      await app.locals.analysis.drain();
+      expect((await meta(closed)).jobMeta).toEqual({ pass1: { ...META, pass: 1 }, pass2: { ...META, pass: 2 } });
+    });
+
+    it('hapus data karyawan mengosongkan catatan ringkasan', async () => {
+      const app = createApp({ config, stores, ai: metaAi() });
+      const { sid } = await focusSession('hadi');
+      await api(app, sid).summary('hadi').expect(201);
+      const w = await stores.dataRequests.withdrawConsent(tenant.id, u.hadi, null);
+      await stores.dataRequests.resolveWithdrawal(tenant.id, w.request.id, { resolvedBy: u.hr, note: null, erase: true });
+      expect((await meta(sid)).summaryMeta).toBeNull();
+    });
   });
 
   it('sesi DNA tidak punya langkah ringkasan', async () => {

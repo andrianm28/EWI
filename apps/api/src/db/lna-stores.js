@@ -2,14 +2,17 @@
 // Store Postgres untuk DNA, TNA, dan wawancara (POC Desember). Setiap query memfilter tenant_id,
 // dan query data karyawan menerima `scope` dari visibleEmployeeScope() (RG-3).
 const { QueryTypes } = require('sequelize');
+const { competencyKeySql } = require('./competency-key');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
+const { LOCATION_CHANGED, RECHECK_SECONDS } = require('../core/consent-texts/reconsent');
+const { createRenewConsent } = require('./renew-consent');
 const { createLiStores } = require('./li-stores');
 const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
 const { createLimStores } = require('./lim-stores');
 const { evaluate, effectiveRule, metricKey } = require('../modules/tna/performance');
-const { planAssignments } = require('../modules/tna/assignment');
+const { planAssignments, MAX_INTERVIEW_RUNS_PER_GAP } = require('../modules/tna/assignment');
 const { summaryStateOf, MAX_RESTARTS } = require('../modules/interviews/summary');
 
 const COMPETENCY_COLS = `c.id, c.job_role_id AS "jobRoleId", c.career_level_id AS "careerLevelId", c.kind, c.name,
@@ -84,6 +87,17 @@ const REVIEW_COLS = `f.id, f.project_id AS "projectId", f.session_id AS "session
 // B8: temuan draf dari sesi yang persetujuannya ditarik tidak diteruskan ke antrean review
 const NOT_WITHDRAWN_DRAFT = `NOT (f.review_status = 'draft' AND s.consent_withdrawn_at IS NOT NULL)`;
 const { isFrozen, notFrozen, planFrozen } = require('./frozen-sql');
+
+/** Batalkan penugasan wawancara TNA yang belum dimulai (dipakai pembatalan HR dan tindakan perbaikan yang dibuka lagi). */
+const CANCEL_ASSIGNED_SQL = `UPDATE lna_interview_sessions SET status = 'abandoned', ended_at = now()
+                              WHERE tenant_id = :tenantId AND id = :id AND submodule = 'tna' AND status = 'scheduled' AND assigned_by IS NOT NULL
+                              RETURNING id, status`;
+// MoM UAT final (c): run wawancara AI satu sesi = setiap mulai (started_at) + setiap "Ulangi wawancara" (restart_count)
+const RUNS_SQL = 'COALESCE(SUM(x.restart_count + (x.started_at IS NOT NULL)::int), 0)::int';
+// Gap yang sama dengan nilai fokus di replacements (identitas papan gap: kompetensi, atau jenis+kunci+periode metrik)
+const SAME_FOCUS_SQL = `x.focus_kind = :kind AND x.focus_competency_id IS NOT DISTINCT FROM CAST(:competencyId AS uuid)
+  AND x.focus_metric_type IS NOT DISTINCT FROM CAST(:metricType AS varchar) AND x.focus_metric_key IS NOT DISTINCT FROM CAST(:metricKey AS varchar)
+  AND x.focus_period IS NOT DISTINCT FROM CAST(:period AS varchar)`;
 const REVIEW_FROM = `FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
                    LEFT JOIN users r ON r.id = f.reviewed_by AND r.tenant_id = f.tenant_id
@@ -303,8 +317,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     /**
      * DN-1 (A10): activeOnly menyaring kompetensi pensiun (pembaca DNA/B4). Bawaan tetap semua kompetensi, karena modul
-     * lain (Library, intervensi, impor katalog, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag
-     * menambah kolom `retired` (impor kamus: nama yang sama mengaktifkannya lagi).
+     * lain (Library, intervensi, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag menambah kolom
+     * `retired` (RV-3.17: impor menolak kompetensi pensiun, HR mengaktifkannya lagi).
      */
     async listCompetencies(tenantId, { jobRoleId, careerLevelId, activeOnly = false, withRetiredFlag = false } = {}) {
       const rep = { tenantId };
@@ -350,10 +364,26 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return insert(`UPDATE lna_competencies SET ${set.join(', ')}, version = version + 1, approved_at = NULL, approved_by = NULL
                       WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, rep, transaction);
     },
-    /** DN-1 (A10): aktifkan lagi kompetensi pensiun; pengesahannya direset karena kamus berubah. */
-    async reactivateCompetency(tenantId, id) {
-      return insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
-                      WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, { tenantId, id });
+    /**
+     * DN-1 (A10), RV-3.17: aktifkan lagi kompetensi pensiun; pengesahannya dikosongkan karena kamus berubah. fn({ transaction })
+     * berjalan di transaksi yang sama (audit); galatnya membatalkan pengaktifan. Return false bila tidak sedang pensiun.
+     */
+    async reactivateCompetency(tenantId, id, fn) {
+      return sequelize.transaction(async (transaction) => {
+        const row = await insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
+                                   WHERE tenant_id = :tenantId AND id = :id AND retired_at IS NOT NULL RETURNING id`, { tenantId, id }, transaction);
+        if (row) await fn({ transaction });
+        return Boolean(row);
+      });
+    },
+    /** RV-3.17: kompetensi jabatan yang pensiun, urut nama. Tanpa jobRoleId = semua jabatan. */
+    async retiredCompetencies(tenantId, jobRoleId = null) {
+      return select(`SELECT c.id, c.job_role_id AS "jobRoleId", c.code, c.name, cl.name AS "careerLevelName"
+                       FROM lna_competencies c
+                       LEFT JOIN lna_career_levels cl ON cl.id = c.career_level_id AND cl.tenant_id = c.tenant_id
+                      WHERE c.tenant_id = :tenantId AND c.kind = 'job' AND c.retired_at IS NOT NULL
+                        AND (CAST(:jobRoleId AS uuid) IS NULL OR c.job_role_id = :jobRoleId)
+                      ORDER BY c.name, c.code`, { tenantId, jobRoleId });
     },
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
@@ -454,7 +484,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async assessments(tenantId, userId) {
       return open(tenantId, await select(`SELECT id, competency_id AS "competencyId", score, confidence, evidence, session_id AS "sessionId", source, assessor,
-                            assessed_at AS "assessedAt", created_at AS "createdAt"
+                            assessed_at AS "assessedAt", created_at AS "createdAt", corrected_at AS "correctedAt"
                        FROM lna_assessments WHERE tenant_id = :tenantId AND user_id = :userId ORDER BY created_at, id`, { tenantId, userId }), ['evidence']);
     },
     async assessmentsFor(tenantId, userIds) {
@@ -517,7 +547,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                         s.status, s.mode, s.consent_at AS "consentAt", s.consent_version AS "consentVersion", s.started_at AS "startedAt", s.ended_at AS "endedAt",
                         cardinality(s.trigger_record_ids) AS "triggerCount", j.status AS "analysisStatus", s.invite_expires_at AS "inviteExpiresAt",
                         s.invite_extended_count AS "inviteExtendedCount", s.consent_withdrawn_at AS "consentWithdrawnAt",
-                        s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel",
+                        s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel", s.focus_metric_type AS "focusMetricType",
                         s.assigned_by AS "assignedBy", ab.name AS "assignedByName"
                    FROM lna_interview_sessions s JOIN users u ON u.id = s.interviewee_id
                    LEFT JOIN users ab ON ab.id = s.assigned_by AND ab.tenant_id = s.tenant_id
@@ -532,8 +562,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                          s.status, s.mode, s.consent_at AS "consentAt", s.consent_version AS "consentVersion", s.trigger_record_ids AS "triggerRecordIds",
                          s.started_at AS "startedAt", s.ended_at AS "endedAt", s.invite_expires_at AS "inviteExpiresAt",
                          s.invite_extended_count AS "inviteExtendedCount", s.consent_withdrawn_at AS "consentWithdrawnAt",
-                         s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel",
-                         s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
+                         s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel", s.focus_metric_type AS "focusMetricType",
+                         s.focus_competency_id AS "focusCompetencyId", s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
                          s.summary_at AS "summaryAt", s.summary_confirmed_at AS "summaryConfirmedAt",
                          s.summary_disputed AS "summaryDisputed", s.restart_count AS "restartCount",
                          s.voice_consent_version AS "voiceConsentVersion", s.voice_consent_at AS "voiceConsentAt", s.voice_epoch AS "voiceEpoch",
@@ -548,17 +578,20 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * Simpan ringkasan hanya bila sesi masih berjalan, belum punya ringkasan, belum diulang, dan tidak ada jawaban baru
      * sejak permintaan dimulai (A2). null bila kalah balapan.
      */
-    async saveSummary(tenantId, id, findings, { restartCount, turnCount, editedAt = null }) {
+    async saveSummary(tenantId, id, findings, { restartCount, turnCount, editedAt = null, aiMeta = null }) {
       // turnCount: jumlah giliran saat transkrip dibaca. Jawaban yang masuk selama AI meringkas membatalkan ringkasan ini.
       // Kunci baris lebih dulu (menunggu addTurn yang sedang menyimpan), lalu hitung giliran di pernyataan baru supaya
       // jawaban yang baru commit ikut terhitung.
       // B19: editedAt = transcript_edited_at saat transkrip dibaca; koreksi jawaban di tengah pembuatan ringkasan membatalkannya.
-      const replacements = { tenantId, id, restartCount, turnCount, editedAt, findings: JSON.stringify(await cipher.encryptJson(tenantId, findings)) };
+      // RV-1.5: catatan model/versi prompt ditulis di UPDATE bersyarat yang sama, jadi yang kalah balapan tidak menimpanya.
+      const replacements = { tenantId, id, restartCount, turnCount, editedAt, findings: JSON.stringify(await cipher.encryptJson(tenantId, findings)),
+        aiMeta: aiMeta ? JSON.stringify(aiMeta) : null };
       // Bergantung pada READ COMMITTED (bawaan): hitungan giliran di pernyataan kedua memakai snapshot baru.
       return sequelize.transaction(async (transaction) => {
         const q = (sql) => sequelize.query(sql, { replacements, transaction });
         await q(`SELECT id FROM lna_interview_sessions WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`);
-        const [[row]] = await q(`UPDATE lna_interview_sessions s SET summary_findings = CAST(:findings AS jsonb), summary_at = now()
+        const [[row]] = await q(`UPDATE lna_interview_sessions s SET summary_findings = CAST(:findings AS jsonb), summary_at = now(),
+                                                            summary_ai_meta = CAST(:aiMeta AS jsonb)
                       WHERE s.tenant_id = :tenantId AND s.id = :id AND s.status = 'in_progress' AND s.summary_at IS NULL AND s.restart_count = :restartCount
                         AND (SELECT count(*) FROM lna_interview_turns t WHERE t.session_id = s.id) = :turnCount
                         AND s.transcript_edited_at IS NOT DISTINCT FROM CAST(:editedAt AS timestamptz)
@@ -573,11 +606,14 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (!row) return null;
       return { ...row, findings: (await cipher.decryptJson(tenantId, row.findings)) || [] };
     },
-    /** A8: temuan yang dikonfirmasi karyawan menjadi penilaian pertama job analisis. null bila tidak dikonfirmasi. */
+    /**
+     * A8: temuan yang dikonfirmasi karyawan menjadi penilaian pertama job analisis, beserta catatan model/versi
+     * promptnya (RV-1.5; null untuk ringkasan lama). null bila tidak dikonfirmasi.
+     */
     async summaryForAnalysis(tenantId, id) {
-      const row = await one(`SELECT summary_findings AS findings FROM lna_interview_sessions
+      const row = await one(`SELECT summary_findings AS findings, summary_ai_meta AS meta FROM lna_interview_sessions
                               WHERE tenant_id = :tenantId AND id = :id AND summary_at IS NOT NULL AND summary_confirmed_at IS NOT NULL`, { tenantId, id });
-      return row ? (await cipher.decryptJson(tenantId, row.findings)) || [] : null;
+      return row ? { findings: (await cipher.decryptJson(tenantId, row.findings)) || [], meta: row.meta || null } : null;
     },
     /**
      * A5: konfirmasi ringkasan, tutup sesi, dan buat job analisis dalam satu transaksi. Dari dua permintaan
@@ -613,7 +649,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                     WHERE s.id = t.session_id AND s.tenant_id = :tenantId AND s.id = :id RETURNING t.id`);
         const [[row]] = await q(`UPDATE lna_interview_sessions
                                     SET status = 'scheduled', consent_at = NULL, consent_version = NULL, started_at = NULL,
-                                        summary_findings = NULL, summary_at = NULL, restart_count = restart_count + 1,
+                                        summary_findings = NULL, summary_at = NULL, summary_ai_meta = NULL, restart_count = restart_count + 1,
                                         mode = 'text', voice_consent_version = NULL, voice_consent_at = NULL, voice_epoch = voice_epoch + 1,
                                         voice_started_at = NULL, ai_done_at = NULL, transcript_edited_at = NULL
                                   WHERE tenant_id = :tenantId AND id = :id
@@ -638,7 +674,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * permintaan bersamaan tidak membuat sesi ganda. Satu sesi terbuka per orang per proyek; sesi terjadwal yang
      * undangannya sudah lewat digantikan (abandoned). eligible: [{ userId, jobRoleId, triggerRecordIds }].
      */
-    async assign(tenantId, { projectId, assignedBy, eligible, dueAt, durationMinutes, focus, now = new Date() }) {
+    async assign(tenantId, { projectId, assignedBy, eligible, dueAt, durationMinutes, focus, now = new Date(), ignoreLimit = false }) {
       return sequelize.transaction(async (transaction) => {
         const run = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
         await run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', { key: `tna-assign:${tenantId}:${projectId}` });
@@ -648,7 +684,21 @@ function createLnaStores(sequelize, { cipher } = {}) {
              FROM lna_interview_sessions
             WHERE tenant_id = :tenantId AND project_id = :projectId AND submodule = 'tna'
               AND status IN ('scheduled','in_progress') AND interviewee_id IN (:userIds)`, { tenantId, projectId, userIds }) : [[]];
-        const plan = planAssignments({ eligible, existing, now });
+        const focusRep = {
+          kind: focus.kind, competencyId: focus.kind === 'competency' ? focus.competencyId ?? null : null,
+          metricType: focus.kind === 'okr' ? focus.metricType ?? null : null, metricKey: focus.kind === 'okr' ? focus.metricKey ?? metricKey(focus.name) : null,
+          period: focus.kind === 'okr' ? focus.period ?? null : null,
+        };
+        // Dihitung di bawah kunci yang sama: dua penugasan bersamaan tidak bisa melewati batas
+        const [runs] = userIds.length ? await run(
+          `SELECT x.interviewee_id AS "intervieweeId", ${RUNS_SQL} AS used
+             FROM lna_interview_sessions x
+            WHERE x.tenant_id = :tenantId AND x.project_id = :projectId AND x.submodule = 'tna' AND x.interviewee_id IN (:userIds)
+              AND ${SAME_FOCUS_SQL}
+            GROUP BY x.interviewee_id`, { tenantId, projectId, userIds, ...focusRep }) : [[]];
+        const used = new Map(runs.map((r) => [r.intervieweeId, r.used]));
+        // ignoreLimit: wawancara ukur dampak Improvement Needs (spek mom-uat-final 11.2), satu per tindakan, di luar batas per gap
+        const plan = planAssignments({ eligible, existing, used, limit: ignoreLimit ? Infinity : MAX_INTERVIEW_RUNS_PER_GAP, now });
         const assigned = [];
         for (const a of plan.assign) {
           if (a.replaceSessionIds.length) {
@@ -664,21 +714,34 @@ function createLnaStores(sequelize, { cipher } = {}) {
              RETURNING id, invite_expires_at AS "inviteExpiresAt"`,
             {
               tenantId, projectId, userId: a.userId, jobRoleId: a.jobRoleId ?? null, triggers: `{${(a.triggerRecordIds || []).join(',')}}`,
-              dueAt, assignedBy, durationMinutes, kind: focus.kind, competencyId: focus.competencyId ?? null,
-              metricType: focus.metricType ?? null, metricKey: focus.kind === 'okr' ? metricKey(focus.name) : null,
-              period: focus.period ?? null, label: focus.label,
+              dueAt, assignedBy, durationMinutes, ...focusRep, label: focus.label,
             },
           );
           assigned.push({ sessionId: row.id, employeeId: a.userId, inviteExpiresAt: row.inviteExpiresAt, durationMinutes, replaced: a.replaceSessionIds.length > 0 });
         }
-        return { assigned, skipped: plan.skipped };
+        return { assigned, skipped: plan.skipped, limit: MAX_INTERVIEW_RUNS_PER_GAP };
       });
+    },
+    /**
+     * MoM UAT final (c): run wawancara yang sudah dipakai karyawan sesi ini untuk gap dan proyek yang sama (sesi ini ikut).
+     * null bila sesi tidak punya fokus gap (undangan lama, CCA), jadi batas tidak berlaku.
+     */
+    async runsUsed(tenantId, sessionId) {
+      const row = await one(`SELECT ${RUNS_SQL} AS used, bool_or(x.id = s.id) AS "hasFocus"
+                               FROM lna_interview_sessions s
+                               JOIN lna_interview_sessions x
+                                 ON x.tenant_id = s.tenant_id AND x.project_id = s.project_id AND x.submodule = s.submodule
+                                AND x.interviewee_id = s.interviewee_id AND x.focus_kind = s.focus_kind
+                                AND x.focus_competency_id IS NOT DISTINCT FROM s.focus_competency_id
+                                AND x.focus_metric_type IS NOT DISTINCT FROM s.focus_metric_type
+                                AND x.focus_metric_key IS NOT DISTINCT FROM s.focus_metric_key
+                                AND x.focus_period IS NOT DISTINCT FROM s.focus_period
+                              WHERE s.tenant_id = :tenantId AND s.id = :sessionId AND s.submodule = 'tna' AND s.focus_kind IS NOT NULL`, { tenantId, sessionId });
+      return row && row.hasFocus ? row.used : null;
     },
     /** B5 (R10b): batalkan penugasan yang belum dimulai. null bila sesi bukan penugasan atau sudah berjalan/selesai. */
     async cancelAssigned(tenantId, id) {
-      return insert(`UPDATE lna_interview_sessions SET status = 'abandoned', ended_at = now()
-                      WHERE tenant_id = :tenantId AND id = :id AND submodule = 'tna' AND status = 'scheduled' AND assigned_by IS NOT NULL
-                      RETURNING id, status`, { tenantId, id });
+      return insert(CANCEL_ASSIGNED_SQL, { tenantId, id });
     },
     /**
      * Giliran sesi (B19 7.4): `text` = koreksi karyawan bila ada (dipakai ringkasan dan analisis), `originalText` hanya
@@ -705,6 +768,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                       WHERE tenant_id = :tenantId AND id = :id AND status = 'scheduled' AND consent_withdrawn_at IS NULL
                       RETURNING id, status, mode`, { tenantId, id, consentAt, consentVersion, mode: voice ? 'voice' : 'text', voiceConsentVersion: voice ? voiceConsentVersion : null, voice });
     },
+    /** RV-1.4: setuju ulang. Menarik persetujuan tidak mengubah status wawancara yang selesai, jadi penandanya ikut diperiksa. */
+    renewConsent: createRenewConsent(sequelize, 'lna_interview_sessions', { onlyIf: 'consent_withdrawn_at IS NULL' }),
     /**
      * Satu pintu penyimpanan giliran. Giliran hanya tersimpan selama sesi masih berjalan (B8: sesi bisa dihentikan
      * saat AI menyusun pertanyaan).
@@ -714,6 +779,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async addTurn(tenantId, sessionId, speaker, text, opts = {}) {
       // B19: opts.mode ('text' | 'voice'), opts.interrupted; guard.voiceEpoch = penulis suara berlaku (fencing token, spek 4.1),
       // guard.mode = sesi harus di mode ini (jalur teks menolak menulis saat sesi di mode suara).
+      // RV-1.29: guard.afterTurnId (string id atau null) = giliran terakhir yang dilihat klien; bila beda → { error: 'TURN_STALE' }.
       const rep = { tenantId, sessionId, speaker, text: await enc(tenantId, text), mode: opts.mode === 'voice' ? 'voice' : 'text', interrupted: Boolean(opts.interrupted) };
       let guard = '';
       if (opts.guard) {
@@ -729,10 +795,25 @@ function createLnaStores(sequelize, { cipher } = {}) {
         // FOR SHARE: bila ulangi/ringkasan sedang memegang kunci baris, tunggu lalu periksa ulang penjaga pada baris yang sudah commit
         guard += ' FOR SHARE OF s';
       }
-      const row = await insert(`INSERT INTO lna_interview_turns (session_id, speaker, text, mode, interrupted)
+      const sql = `INSERT INTO lna_interview_turns (session_id, speaker, text, mode, interrupted)
                                 SELECT s.id, :speaker, :text, :mode, :interrupted FROM lna_interview_sessions s
                                  WHERE s.tenant_id = :tenantId AND s.id = :sessionId AND s.status = 'in_progress'${guard}
-                                RETURNING id, speaker, at, mode, interrupted`, rep);
+                                RETURNING id, speaker, at, mode, interrupted`;
+      if (opts.guard && opts.guard.afterTurnId !== undefined) {
+        // RV-1.29: jawaban hanya tersimpan bila giliran terakhir sesi masih giliran yang dilihat klien. Kunci baris sesi
+        // dulu, lalu baca giliran terakhir di pernyataan baru (READ COMMITTED: snapshot baru, giliran yang baru commit
+        // ikut terlihat), sama seperti saveSummary. Kunci NO KEY UPDATE tidak menahan pemeriksaan FK saat menyisip.
+        return sequelize.transaction(async (transaction) => {
+          await select(`SELECT id FROM lna_interview_sessions WHERE tenant_id = :tenantId AND id = :sessionId FOR NO KEY UPDATE`, rep, transaction);
+          const last = await one(`SELECT max(t.id)::text AS id FROM lna_interview_turns t
+                                    JOIN lna_interview_sessions s ON s.id = t.session_id
+                                   WHERE s.tenant_id = :tenantId AND t.session_id = :sessionId`, rep, transaction);
+          if ((last ? last.id : null) !== opts.guard.afterTurnId) return { error: 'TURN_STALE' };
+          const row = await insert(sql, rep, transaction);
+          return row ? turnView({ ...row, text, correctedText: null }) : null;
+        });
+      }
+      const row = await insert(sql, rep);
       return row ? turnView({ ...row, text, correctedText: null }) : null;
     },
     /** B19: tiket suara baru menaikkan epoch; penulis suara dengan epoch lama tidak bisa menyimpan lagi. */
@@ -968,8 +1049,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async listFindings(tenantId, scope, { projectId, categories, excludeFrozen = false }) {
       const rep = { tenantId, categories, reviewed: REVIEWED };
       let sql = `SELECT f.id, f.project_id AS "projectId", f.user_id AS "userId", u.name AS "userName", f.category, f.title, f.detail,
-                        f.status, f.competency_id AS "competencyId", c.name AS "competencyName", c.importance,
-                        f.performance_record_id AS "performanceRecordId", pr.name AS "metricName",
+                        f.status, f.competency_id AS "competencyId", c.name AS "competencyName", c.kind AS "competencyKind", c.importance,
+                        f.performance_record_id AS "performanceRecordId", pr.name AS "metricName", pr.value_type AS "valueType",
                         pr.target::float AS target, pr.actual::float AS actual, pr.direction, pr.tolerance::float AS tolerance, f.created_at AS "createdAt"
                    FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
@@ -981,7 +1062,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (projectId) { sql += ' AND f.project_id = :projectId'; rep.projectId = projectId; }
       return open(tenantId, await select(`${sql} ORDER BY f.created_at DESC`, rep), ['title', 'detail']);
     },
-    /** PM-6 B: daftar ringkas temuan non-training untuk HR (tanpa detail dan tanpa rencana aksi). */
+    /**
+     * PM-6 B: daftar ringkas temuan non-training untuk HR (tanpa detail dan tanpa rencana aksi).
+     * Judul temuan pelatihan yang terkait mengikuti aturan yang sama (PM-5): hanya yang sudah ditinjau HR.
+     */
     async listNonTrainingSummary(tenantId, { projectId, userIds, excludeFrozen = false } = {}) {
       const rep = { tenantId };
       let sql = `SELECT f.id, f.project_id AS "projectId", f.user_id AS "userId", u.name AS "userName", f.title,
@@ -989,7 +1073,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                    FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
                    LEFT JOIN lna_performance_records pr ON pr.id = f.performance_record_id
-                   LEFT JOIN lna_findings lf ON lf.id = f.linked_finding_id
+                   LEFT JOIN lna_findings lf ON lf.id = f.linked_finding_id AND lf.review_status IN ${REVIEWED_SQL}
                   WHERE f.tenant_id = :tenantId AND f.category = 'non_training' AND f.review_status IN ${REVIEWED_SQL}`;
       if (excludeFrozen) sql += ` AND ${notFrozen('f')}`;
       if (userIds) sql += scopeSql('f.user_id', { userIds }, rep);
@@ -1082,8 +1166,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
     /**
      * Putusan review satu temuan (PD-14 ★A). Hanya temuan draf; dua pe-review bersamaan tidak saling timpa
      * (yang kedua mendapat null). 'edited' menyimpan versi asli AI untuk pemantauan akurasi (PM-2).
+     * requireNotHeld: temuan yang ditahan HR tidak ikut diputus (konfirmasi saran AI dari tombol solusi).
      */
-    async reviewFinding(tenantId, id, { decision, title, detail, category, note, reviewerId }) {
+    async reviewFinding(tenantId, id, { decision, title, detail, category, note, reviewerId, requireNotHeld = false }) {
       const rep = { tenantId, id, decision, reviewerId, note: note ? await enc(tenantId, note) : null };
       let sets = '';
       if (decision === 'edited') {
@@ -1095,7 +1180,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
       }
       const row = await insert(`UPDATE lna_findings SET review_status = :decision, reviewed_by = :reviewerId, reviewed_at = now(),
                                        review_note = :note${sets}
-                                 WHERE tenant_id = :tenantId AND id = :id AND review_status = 'draft'
+                                 WHERE tenant_id = :tenantId AND id = :id AND review_status = 'draft'${requireNotHeld ? ' AND review_hold_at IS NULL' : ''}
                                  RETURNING id`, rep);
       return row ? tna.getReviewItem(tenantId, id) : null;
     },
@@ -1147,8 +1232,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                          (p.catalog_item_ref IS NULL AND p.origin <> 'learner_request') AS "needsModule",
                                          p.catalog_source AS "catalogSource", p.catalog_item_ref AS "catalogItemRef",
                                          p.catalog_item_title AS "catalogItemTitle", p.assignment_status AS "assignmentStatus",
-                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt"
+                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt",
+                                         COALESCE(ci.active, false) AS "courseInCatalog",
+                                         -- tingkat course di kartu; kosong di katalog = tingkat modulnya, bila semua modul yang menautkannya setingkat
+                                         COALESCE(ci.program_tier, (SELECT min(lm.level) FROM li_modules lm
+                                           WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id HAVING count(DISTINCT lm.level) = 1)) AS "catalogItemTier"
                                     FROM lna_training_plan_items p
+                                    LEFT JOIN lna_catalog_items ci ON ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
                                    WHERE p.tenant_id = :tenantId AND p.finding_id IN (:ids) AND p.status <> 'rejected'
                                    ORDER BY p.finding_id, p.created_at DESC`, { tenantId, ids: findings.map((x) => x.findingId) });
       const byFinding = new Map(plans.map(({ findingId, ...plan }) => [findingId, plan]));
@@ -1386,6 +1476,14 @@ function createLnaStores(sequelize, { cipher } = {}) {
       const row = await one(`SELECT ${planFrozen('p')} AS frozen FROM lna_training_plan_items p WHERE p.tenant_id = :tenantId AND p.id = :id`, { tenantId, id });
       return Boolean(row && row.frozen);
     },
+    /** PK-U1: pasang course hanya bila rencana belum punya course dan belum (sedang) ditugaskan. null = tidak ditulis. */
+    async setPlanCourseIfEmpty(tenantId, id, { source, ref, title }) {
+      return insert(`UPDATE lna_training_plan_items
+                        SET catalog_source = :source, catalog_item_ref = :ref, catalog_item_title = :title, updated_at = now()
+                      WHERE tenant_id = :tenantId AND id = :id AND catalog_item_ref IS NULL
+                        AND (assignment_status IS NULL OR assignment_status = 'failed')
+                      RETURNING id, status`, { tenantId, id, source, ref, title });
+    },
     async updatePlanItem(tenantId, id, { status, catalogItemRef, catalogItemTitle, catalogSource }) {
       return insert(`UPDATE lna_training_plan_items
                         SET status = COALESCE(:status, status),
@@ -1399,6 +1497,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
       { tenantId, id, lockCourse: catalogItemRef != null || catalogItemTitle != null || catalogSource != null, status: status ?? null, catalogItemRef: catalogItemRef ?? null, catalogItemTitle: catalogItemTitle ?? null, catalogSource: catalogSource ?? null });
     },
   };
+
+  // RG-1: belajar Basic, lalu Intermediate, lalu Advanced. Tingkat yang diminta (bila ada) menang; tanpa tingkat paling akhir.
+  const tierOrderSql = (col, wanted) => `(${col} = ${wanted}) IS TRUE DESC, array_position(ARRAY['basic','intermediate','advanced'], ${col}::text) NULLS LAST`;
 
   // PK-18: katalog course statis (impor daftar course Moodle), pemetaan ke kompetensi, dan status lulus per course.
   const ITEM_COLS = `ci.id, ci.source, ci.external_ref AS ref, ci.title, ci.url, ci.category, ci.program_tier AS "programTier", ci.active`;
@@ -1425,14 +1526,84 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               JOIN lna_catalog_items ci ON ci.id = m.catalog_item_id AND ci.tenant_id = m.tenant_id
                              WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
     },
-    /** Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan. */
-    async findForCompetency(tenantId, { source, competencyId, tier }) {
+    /**
+     * Course aktif yang dipetakan ke kompetensi, urut: tingkat yang diminta, tingkat terendah, tanpa tingkat, lalu judul.
+     * PK-U1 viaModules: bila pemetaan langsung kosong, course yang ditautkan ke modul Library yang terhubung ke
+     * kompetensi bernama sama (dinormalisasi seperti competencyKeys Library; Paket DACUM menautkan modul ke kompetensi
+     * satu jabatan, temuan membawa kompetensi jabatan karyawannya). Modul milik kompetensi itu sendiri didahulukan, dan
+     * tingkat course yang kosong diisi tingkat modulnya.
+     */
+    async findForCompetency(tenantId, { source, competencyId, tier, viaModules = false }) {
       if (!competencyId) return [];
-      return select(`SELECT ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
+      const direct = await select(`SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
                        FROM lna_catalog_items ci JOIN lna_catalog_item_competencies m ON m.catalog_item_id = ci.id
                       WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.active AND m.competency_id = :competencyId
-                      ORDER BY (ci.program_tier IS NOT DISTINCT FROM :tier) DESC, ci.title`,
+                      ORDER BY ${tierOrderSql('ci.program_tier', ':tier')}, ci.title, ci.id`,
       { tenantId, source, competencyId, tier: tier ?? null });
+      if (direct.length || !viaModules) return direct;
+      // satu course bisa tertaut ke beberapa modul: dipakai tautan yang urutannya paling depan
+      const order = (row) => `${row}.own DESC, ${tierOrderSql(`${row}."programTier"`, ':tier')}`;
+      return select(`SELECT id, ref, title, url, "programTier"
+                       FROM (SELECT DISTINCT ON (x.id) x.*
+                               FROM (SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, COALESCE(ci.program_tier, lm.level) AS "programTier", c.id = f.id AS own
+                                       FROM lna_competencies f
+                                       JOIN lna_competencies c ON c.tenant_id = f.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('f')}
+                                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                                       JOIN lna_catalog_items ci ON ci.tenant_id = lm.tenant_id AND ci.id = lm.catalog_item_id
+                                      WHERE f.tenant_id = :tenantId AND f.id = :competencyId AND ci.source = :source AND ci.active) x
+                              ORDER BY x.id, ${order('x')}) y
+                      ORDER BY ${order('y')}, y.title, y.id`,
+      { tenantId, source, competencyId, tier: tier ?? null });
+    },
+    /**
+     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
+     * related = modul itu terhubung ke kompetensi bernama sama dengan salah satu `competencyIds` (kompetensi gap). Urut: related, punya modul,
+     * judul. Maks `limit` baris (jumlah penuh: countForReview).
+     */
+    async listForReview(tenantId, { sources, competencyIds = [], limit = 500 }) {
+      if (!sources.length) return [];
+      // tanpa kompetensi gap: UUID nol tidak cocok dengan baris mana pun (IN () kosong tidak sah di SQL)
+      const gapIds = competencyIds.length ? competencyIds : ['00000000-0000-0000-0000-000000000000'];
+      return select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title, ci.url,
+              COALESCE((SELECT json_agg(json_build_object('code', lm.code, 'name', lm.name) ORDER BY lm.code)
+                          FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id), '[]'::json) AS modules,
+              EXISTS (SELECT 1 FROM li_modules lm
+                        JOIN li_module_competencies mc ON mc.tenant_id = lm.tenant_id AND mc.module_id = lm.id
+                        JOIN lna_competencies c ON c.tenant_id = mc.tenant_id AND c.id = mc.competency_id
+                        JOIN lna_competencies g ON g.tenant_id = c.tenant_id AND g.id IN (:gapIds)
+                       WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id AND ${competencyKeySql('c')} = ${competencyKeySql('g')}) AS related
+         FROM lna_catalog_items ci
+        WHERE ci.tenant_id = :tenantId AND ci.active AND ci.source IN (:sources)
+        ORDER BY related DESC,
+                 EXISTS (SELECT 1 FROM li_modules lm WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id) DESC,
+                 ci.title, ci.id
+        LIMIT :limit`, { tenantId, sources, gapIds, limit });
+    },
+    /** PK-U1: satu course aktif tenant di `sources`, atau null. */
+    async getActiveItem(tenantId, id, sources) {
+      if (!sources.length) return null;
+      const [row] = await select(`SELECT ci.id, ci.source, ci.external_ref AS ref, ci.title FROM lna_catalog_items ci
+                                   WHERE ci.tenant_id = :tenantId AND ci.id = :id AND ci.active AND ci.source IN (:sources)`, { tenantId, id, sources });
+      return row || null;
+    },
+    /** PK-U1: jumlah course aktif di `sources` (jumlah pilihan dialog). */
+    async countForReview(tenantId, sources) {
+      if (!sources.length) return 0;
+      const [{ total }] = await select(`SELECT count(*)::int AS total FROM lna_catalog_items
+                                         WHERE tenant_id = :tenantId AND active AND source IN (:sources)`, { tenantId, sources });
+      return total;
+    },
+    /** PK-U1: modul Library yang terhubung ke kompetensi bernama sama dengan salah satu `competencyIds`, urut kode. */
+    async modulesForCompetencies(tenantId, competencyIds) {
+      if (!competencyIds.length) return [];
+      return select(`SELECT DISTINCT lm.id, lm.code, lm.name
+                       FROM lna_competencies g
+                       JOIN lna_competencies c ON c.tenant_id = g.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('g')}
+                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                      WHERE g.tenant_id = :tenantId AND g.id IN (:competencyIds)
+                      ORDER BY lm.code`, { tenantId, competencyIds });
     },
     /** Upsert course berdasarkan kode; pemetaan kompetensi course yang diimpor diganti dengan isi file. */
     async upsertItems(tenantId, items, { source = 'moodle', batchId = null } = {}) {
@@ -1481,11 +1652,33 @@ function createLnaStores(sequelize, { cipher } = {}) {
                    JOIN lna_catalog_items ci ON ci.id = m2.catalog_item_id AND ci.active AND ci.source IN (:sources)
                   WHERE p2.tenant_id = :tenantId AND p2.status = 'new' AND p2.catalog_item_ref IS NULL AND p2.origin <> 'learner_request'
                   ORDER BY p2.id, array_position(ARRAY[:sources]::varchar[], ci.source),
-                           (ci.program_tier IS NOT DISTINCT FROM p2.program_tier) DESC, ci.title) m
+                           ${tierOrderSql('ci.program_tier', 'p2.program_tier')}, ci.title, ci.id) m
           WHERE p.tenant_id = :tenantId AND p.id = m.plan_id`,
         { replacements: { tenantId, sources } },
       );
       return (meta && meta.rowCount) || 0;
+    },
+    /**
+     * RV-1.20: course yang kini nonaktif dilepas dari rencana yang belum ditugaskan, jadi rencananya kembali perlu modul.
+     * beforeCommit(plans, transaction): audit di dalam transaksi; gagal = tidak ada rencana yang dilepas.
+     */
+    async releaseInactiveCourses(tenantId, refs, { source, beforeCommit }) {
+      if (!refs.length) return [];
+      return sequelize.transaction(async (transaction) => {
+        const [plans] = await sequelize.query(
+          `UPDATE lna_training_plan_items p
+              SET catalog_source = NULL, catalog_item_ref = NULL, catalog_item_title = NULL, updated_at = now()
+             FROM lna_catalog_items ci
+            WHERE p.tenant_id = :tenantId AND p.status IN ('new','in_progress')
+              AND (p.assignment_status IS NULL OR p.assignment_status = 'failed') AND NOT ${planFrozen('p')}
+              AND ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
+              AND ci.source = :source AND ci.external_ref IN (:refs) AND NOT ci.active
+            RETURNING p.id, p.user_id AS "userId", ci.external_ref AS ref`,
+          { replacements: { tenantId, source, refs }, transaction },
+        );
+        await beforeCommit(plans, transaction);
+        return plans;
+      });
     },
     async upsertCompletions(tenantId, rows, { batchId = null, recordedBy = null } = {}) {
       const t = await sequelize.transaction();
@@ -1520,9 +1713,6 @@ function createLnaStores(sequelize, { cipher } = {}) {
   };
 
   const projectsExtra = {
-    async exists(tenantId, id) {
-      return Boolean(await one('SELECT id FROM lna_projects WHERE tenant_id = :tenantId AND id = :id', { tenantId, id }));
-    },
     /** Status proyek ('draft' | 'active' | 'closed') atau null bila bukan milik tenant. */
     async status(tenantId, id) {
       const row = await one('SELECT status FROM lna_projects WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
@@ -1621,6 +1811,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
   // PK-14 / PD-13 ★A: job analisis per sesi. Klaim bersyarat + lease; simpan hasil dan tandai selesai dalam satu transaksi.
   const JOB_COLS = `id, tenant_id AS "tenantId", session_id AS "sessionId", submodule, status, attempts, last_error AS "lastError",
     result, created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt"`;
+  // Siap diklaim: antre; terputus atau gagal dan masih punya jatah percobaan; atau tertahan (hold) dan sudah sejam tidak diperiksa
+  const JOB_READY = `(status = 'queued'
+    OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts)
+    OR (status = 'failed' AND last_error = '${LOCATION_CHANGED}' AND finished_at < now() - interval '${RECHECK_SECONDS} seconds'))`;
   // B8: permintaan data karyawan (tarik persetujuan, minta hapus data). reason dan resolution_note terenkripsi.
   const DSR_COLS = `d.id, d.user_id AS "userId", u.name AS "userName", d.type, d.status, d.reason, d.created_at AS "createdAt",
     d.due_at AS "dueAt", d.resolved_at AS "resolvedAt", rb.name AS "resolvedByName"`;
@@ -1731,7 +1925,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
         const [findings] = await q('DELETE FROM lna_findings WHERE tenant_id = :tenantId AND session_id IN (:ids) RETURNING id', { tenantId, ids });
         await q('UPDATE lna_analysis_jobs SET result = NULL WHERE tenant_id = :tenantId AND session_id IN (:ids)', { tenantId, ids });
         // B6: ringkasan temuan dan catatan karyawan disimpan di baris sesi, jadi ikut dikosongkan
-        await q(`UPDATE lna_interview_sessions SET summary_findings = NULL, summary_note = NULL, summary_at = NULL,
+        await q(`UPDATE lna_interview_sessions SET summary_findings = NULL, summary_note = NULL, summary_at = NULL, summary_ai_meta = NULL,
                         summary_confirmed_at = NULL, summary_disputed = false
                   WHERE tenant_id = :tenantId AND id IN (:ids)`, { tenantId, ids });
         return done({ erased: true, deletedTurns: turns.length, deletedFindings: findings.length, deletedPlanItems });
@@ -1754,16 +1948,23 @@ function createLnaStores(sequelize, { cipher } = {}) {
                         SET status = 'running', attempts = attempts + 1, started_at = now(), last_error = NULL,
                             locked_until = now() + make_interval(secs => :leaseSeconds)
                       WHERE tenant_id = :tenantId AND id = :id
-                        AND (status = 'queued'
-                             OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts))
+                        AND ${JOB_READY}
                       RETURNING ${JOB_COLS}`, { tenantId, id, maxAttempts, leaseSeconds });
     },
     /** Job lintas tenant yang siap dijalankan (dipakai penyapu di server dan skrip, bukan dari request). */
     async pending({ maxAttempts, limit }) {
       return select(`SELECT id, tenant_id AS "tenantId" FROM lna_analysis_jobs
-                      WHERE status = 'queued'
-                         OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts)
+                      WHERE ${JOB_READY}
                       ORDER BY created_at LIMIT :limit`, { maxAttempts, limit });
+    },
+    /**
+     * RV-1.12: job `running` yang lease-nya habis dan percobaannya sudah habis tidak akan diklaim lagi (proses mati di
+     * percobaan terakhir). Tandai gagal final supaya HR bisa memakai analisis ulang (requeue hanya menerima `failed`).
+     */
+    async recoverInterrupted({ maxAttempts }) {
+      return select(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = 'INTERRUPTED', finished_at = now(), locked_until = NULL
+                      WHERE status = 'running' AND (locked_until IS NULL OR locked_until < now()) AND attempts >= :maxAttempts
+                      RETURNING id, tenant_id AS "tenantId"`, { maxAttempts });
     },
     async fail(tenantId, job, { code, retryInSeconds, final }) {
       await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = :code, finished_at = now(),
@@ -1771,11 +1972,21 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               WHERE tenant_id = :tenantId AND id = :id AND status = 'running' AND attempts = :attempts`,
       { replacements: { tenantId, id: job.id, attempts: job.attempts, code, retry: retryInSeconds, final: Boolean(final) } });
     },
-    async requeue(tenantId, sessionId) {
+    /**
+     * RV-1.4: tertahan sampai karyawannya setuju ulang, dan diperiksa lagi tiap jam (JOB_READY). Tidak dihitung sebagai percobaan.
+     * locked_until dikosongkan karena rilis sebelum setuju ulang mengulang setiap job gagal yang kolom itu terisi, padahal rilis
+     * itu tidak memeriksa persetujuan. Jadi yang tertahan tetap tertahan bila rilis seperti itu dipasang kembali.
+     */
+    async hold(tenantId, job) {
+      await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = :code, finished_at = now(), attempts = attempts - 1, locked_until = NULL
+                              WHERE tenant_id = :tenantId AND id = :id AND status = 'running' AND attempts = :attempts`,
+      { replacements: { tenantId, id: job.id, attempts: job.attempts, code: LOCATION_CHANGED } });
+    },
+    async requeue(tenantId, sessionId, { transaction } = {}) {
       return insert(`UPDATE lna_analysis_jobs SET status = 'queued', attempts = 0, locked_until = NULL, last_error = NULL
                       WHERE tenant_id = :tenantId AND session_id = :sessionId AND status = 'failed'
                         AND NOT EXISTS (SELECT 1 FROM lna_interview_sessions s WHERE s.id = lna_analysis_jobs.session_id AND s.consent_withdrawn_at IS NOT NULL)
-                      RETURNING ${JOB_COLS}`, { tenantId, sessionId });
+                      RETURNING ${JOB_COLS}`, { tenantId, sessionId }, transaction);
     },
     /** Kunci baris job; lanjut hanya bila job masih milik percobaan ini (pekerja lain tidak mengambil alih). */
     async lockOwned(job, transaction) {
@@ -1783,13 +1994,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
         { replacements: { tenantId: job.tenantId, id: job.id }, type: QueryTypes.SELECT, transaction });
       return Boolean(row && row.status === 'running' && row.attempts === job.attempts);
     },
-    async finish(job, result, transaction) {
-      await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'done', finished_at = now(), locked_until = NULL, result = CAST(:result AS jsonb)
+    async finish(job, result, transaction, aiMeta = null) {
+      // RV-1.5: ai_meta ditulis bersama penandaan selesai, di dalam transaksi yang memegang kunci job
+      await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'done', finished_at = now(), locked_until = NULL, result = CAST(:result AS jsonb),
+                                    ai_meta = CAST(:aiMeta AS jsonb)
                               WHERE tenant_id = :tenantId AND id = :id`,
-      { replacements: { tenantId: job.tenantId, id: job.id, result: JSON.stringify(result) }, transaction });
+      { replacements: { tenantId: job.tenantId, id: job.id, result: JSON.stringify(result), aiMeta: aiMeta ? JSON.stringify(aiMeta) : null }, transaction });
     },
     /** Simpan temuan TNA sebagai draf (PD-14 ★A) dan tandai job selesai, semuanya atau tidak sama sekali. */
-    async saveTna(tenantId, job, session, findings, { onlySecond = 0 } = {}) {
+    async saveTna(tenantId, job, session, findings, { onlySecond = 0, aiMeta = null } = {}) {
       const rows = [];
       for (const f of findings) {
         rows.push({ ...f, titleEnc: await enc(tenantId, f.title), detailEnc: await enc(tenantId, f.detail) });
@@ -1816,7 +2029,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
           if (f.category === 'training') lastTraining = row.id;
         }
         const result = { findings: rows.length, agreed: rows.filter((f) => f.agreement).length, onlySecond };
-        await analysis.finish(job, result, transaction);
+        await analysis.finish(job, result, transaction, aiMeta);
         return result;
       });
     },
@@ -2043,4 +2256,4 @@ function createLnaStores(sequelize, { cipher } = {}) {
   return { people, settings, dna, interviews, tna, catalog, projectsExtra, imports, aiUsage, analysis, dataRequests, assistant, promotion, ...createLiStores(sequelize), ...createDacumStores(sequelize), ...createLdStores(sequelize), ...createLimStores(sequelize, { cipher }) };
 }
 
-module.exports = { createLnaStores, scopeSql };
+module.exports = { createLnaStores, scopeSql, CANCEL_ASSIGNED_SQL };

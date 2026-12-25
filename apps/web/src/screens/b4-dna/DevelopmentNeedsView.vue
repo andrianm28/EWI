@@ -7,7 +7,9 @@ import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
 import { useRoute } from 'vue-router'
 import DictionaryProposals from './DictionaryProposals.vue'
+import RetiredCompetencies from './RetiredCompetencies.vue'
 import ScoreProposals from './ScoreProposals.vue'
+import { focusIfLost } from '../b10-core-competencies/focus'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type PlanModule, type Stage } from './api'
 
@@ -20,6 +22,8 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
+// RV-3.17: koreksi hasil asesmen (HR, flag dna.assessment_correction)
+const correctionOpen = computed(() => routeOpen('dna-asesmen', session.activeView))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },
@@ -45,6 +49,7 @@ const employees = ref<EmployeeNeed[] | null>(null)
 const plan = ref<DevelopmentPlan | null>(null)
 const approving = ref(false)
 const approvedMessage = ref('')
+const approvedEl = ref<HTMLElement | null>(null)
 
 async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
   error.value = ''
@@ -75,7 +80,7 @@ async function loadTab() {
 }
 async function pickJob(id: string) {
   if (id === jobId.value) return
-  jobFunctionId.value = null; dictionary.value = null; curriculum.value = null; employees.value = null; plan.value = null
+  jobFunctionId.value = null; approvedMessage.value = ''; dictionary.value = null; curriculum.value = null; employees.value = null; plan.value = null
   await loadOverview(id)
   await loadTab()
 }
@@ -89,12 +94,21 @@ async function openPlan(userId: string) {
 async function approve() {
   if (!jobId.value) return
   approving.value = true
+  approvedMessage.value = ''
   const id = jobId.value
   const res = await guard(() => dnaApi.approveDictionary(id))
   approving.value = false
   if (!res) return
   approvedMessage.value = `${res.approved} kompetensi disahkan.`
   await Promise.all([loadOverview(id), loadDictionary()])
+  // tombol yang baru diklik hilang setelah kamus disahkan; fokus pindah ke pesan hasil agar tidak jatuh ke <body>
+  await focusIfLost(() => approvedEl.value)
+}
+
+// RV-3.17: sesudah kompetensi pensiun diaktifkan lagi, isi dan pengesahan kamus berubah
+async function reloadDictionary() {
+  approvedMessage.value = ''
+  await Promise.all([loadOverview(jobId.value), loadDictionary()])
 }
 
 onMounted(async () => { await loadOverview(); loading.value = false; if (tab.value !== 'dash') await loadTab() })
@@ -150,17 +164,22 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         <span class="el-muted" style="font-weight:500">Jabatan:</span>
         <button
           v-for="j in overview.jobs" :key="j.id" type="button" class="dn-job" :class="{ 'dn-job--on': j.id === jobId }"
-          :disabled="j.dictionary === 'none'" :aria-pressed="j.id === jobId" @click="pickJob(j.id)"
+          :disabled="j.dictionary === 'none' && !j.hasRetired" :aria-pressed="j.id === jobId" @click="pickJob(j.id)"
         >
           {{ j.name }}
           <UiChip :tone="j.dictionary === 'available' ? 'success' : 'neutral'">{{ j.dictionary === 'available' ? 'Kamus tersedia' : 'Belum tersedia' }}</UiChip>
+          <!-- RV-3.17: penolakan impor menyebut kompetensinya, bukan jabatannya; HR mencarinya di sini -->
+          <UiChip v-if="j.hasRetired">Ada yang pensiun</UiChip>
         </button>
       </div>
 
-      <UiNote v-if="!job" tone="info" data-testid="dn-empty">
-        Belum ada jabatan yang punya kamus kompetensi. Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.
-        <RouterLink v-if="cfgTo" :to="cfgTo">Buka impor dan data asesmen</RouterLink>
-      </UiNote>
+      <template v-if="!job">
+        <UiNote tone="info" data-testid="dn-empty">
+          Belum ada jabatan yang punya kamus kompetensi. Kamus dibuat dari hasil DACUM lewat impor kamus kompetensi.
+          <RouterLink v-if="cfgTo" :to="cfgTo">Buka impor dan data asesmen</RouterLink>
+        </UiNote>
+        <p v-if="correctionOpen" style="margin-top:16px"><RouterLink :to="{ name: 'dna-asesmen' }" class="dn-link">Koreksi hasil asesmen</RouterLink></p>
+      </template>
 
       <template v-else>
         <UiNote tone="info" style="margin-bottom:8px">
@@ -201,11 +220,13 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
             </UiCard>
           </div>
           <p v-if="cfgTo" style="margin-top:16px"><RouterLink :to="cfgTo">Impor data dan hasil asesmen per karyawan</RouterLink></p>
+          <p v-if="correctionOpen" style="margin-top:16px"><RouterLink :to="{ name: 'dna-asesmen' }" class="dn-link">Koreksi hasil asesmen</RouterLink></p>
         </div>
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
-          <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
+          <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { approvedMessage = ''; loadOverview(jobId); loadDictionary() }" />
           <div v-if="dictionary" class="dn-kamus">
+            <RetiredCompetencies :items="dictionary.retired ?? []" :job-role-name="dictionary.jobRole.name" :approved="dictionary.dictionary.approved" :reload="reloadDictionary" />
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
               <p v-if="!dictionary.jobFunctions.length" class="el-muted">Belum ada job function. Tambahkan lewat impor job function.</p>
@@ -218,6 +239,12 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               </button>
             </UiCard>
             <div>
+              <!-- UAT ProDev 17 Des: pengesahan di atas tabel; tabel Paket DACUM bisa 48 baris sehingga tombol di bawah terlewat -->
+              <UiNote v-if="isHr && !dictionary.dictionary.approved" tone="warning" class="dn-sahkan" data-testid="dn-kamus-sahkan">
+                <span>{{ dictionary.dictionary.approvedCount }} dari {{ dictionary.dictionary.competencyCount }} kompetensi sudah disahkan. Kamus belum dipakai sebagai target di Training Needs sebelum disahkan HR.</span>
+                <UiButton size="sm" :disabled="approving" @click="approve">Sahkan kamus</UiButton>
+              </UiNote>
+              <p ref="approvedEl" role="status" tabindex="-1" data-testid="dn-kamus-sahkan-hasil" class="el-muted" :class="approvedMessage ? 'dn-sahkan-msg' : 'el-sr-only'">{{ approvedMessage }}</p>
               <div class="dn-between" style="margin-bottom:12px">
                 <span class="el-muted" data-testid="dn-kamus-note">{{ kamusNote }}</span>
                 <UiSegmented v-model="tier" :options="TIER_OPTIONS" label="Level program" />
@@ -232,9 +259,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   {{ dictionary.dictionary.approved ? 'Kamus sudah disahkan HR.' : `${dictionary.dictionary.approvedCount} dari ${dictionary.dictionary.competencyCount} kompetensi sudah disahkan.` }}
                   Target memakai skala 0-4.
                 </span>
-                <UiButton v-if="isHr && !dictionary.dictionary.approved" size="sm" :disabled="approving" @click="approve">Sahkan kamus</UiButton>
               </div>
-              <p v-if="approvedMessage" role="status" class="el-muted" style="margin-top:8px">{{ approvedMessage }}</p>
             </div>
           </div>
         </div>
@@ -292,6 +317,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   </div>
                 </UiCard>
               </div>
+              <p v-if="correctionOpen" style="margin-top:16px"><RouterLink :to="{ name: 'dna-asesmen', query: { karyawan: plan.person.id } }" class="dn-link">Koreksi hasil asesmen<span class="el-sr-only"> {{ plan.person.name ?? '' }}</span></RouterLink></p>
             </UiCard>
           </template>
         </div>
@@ -310,6 +336,8 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 .dn-job:disabled { opacity: .6; cursor: not-allowed; }
 .dn-job:focus-visible, .dn-mod--btn:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .dn-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dn-sahkan { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.dn-sahkan-msg { margin: 0 0 12px; }
 .dn-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .dn-kamus { display: grid; gap: 16px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 @media (max-width: 900px) { .dn-kamus { grid-template-columns: minmax(0, 1fr); } }
@@ -320,6 +348,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 .dn-mod--btn { width: 100%; cursor: pointer; color: inherit; font: inherit; }
 .dn-pick { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: inherit; cursor: pointer; text-align: left; }
 .dn-pick:hover { text-decoration: underline; }
+.dn-link { color: var(--el-primary); font-weight: 500; text-decoration: underline; }
 .dn-pick:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .dn-mod--on { border-color: var(--el-primary); box-shadow: inset 0 0 0 1px var(--el-primary); }
 </style>

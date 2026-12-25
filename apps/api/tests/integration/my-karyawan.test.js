@@ -5,7 +5,6 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createStubProvider } = require('../../src/ai/stub-provider');
-const { currentConsentVersion } = require('../../src/core/consent');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -25,7 +24,7 @@ run('B8 karyawan (Postgres)', () => {
   const session = async (who, status = 'scheduled', over = {}) => {
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u[who], ...over });
     if (status !== 'scheduled') {
-      await db.query(`UPDATE lna_interview_sessions SET status = 'in_progress', consent_at = now(), consent_version = :v, started_at = now() WHERE id = :id`, { replacements: { id: s.id, v: currentConsentVersion('tna') } });
+      await db.query(`UPDATE lna_interview_sessions SET status = 'in_progress', consent_at = now(), consent_version = 'tna-v1.1', started_at = now() WHERE id = :id`, { replacements: { id: s.id } });
       await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Apa kendalanya?');
       await stores.interviews.addTurn(tenant.id, s.id, 'human', `JAWABAN-${who}`);
     }
@@ -102,8 +101,9 @@ run('B8 karyawan (Postgres)', () => {
       expect(d.competencies.items.find((c) => c.name === 'Penanganan tiket')).toEqual({ competencyId: comp.tiket, code: null, name: 'Penanganan tiket', required: 4, score: 3, status: 'partial' });
       expect(d.competencies.items.find((c) => c.name === 'Eskalasi').status).toBe('not_assessed');
       expect(d.invitations).toHaveLength(2);
-      expect(d.invitations.find((i) => i.sessionId === s.open)).toMatchObject({ submodule: 'tna', status: 'scheduled', expired: false, canStart: true, canContinue: false, consentVersionRequired: currentConsentVersion('tna') });
+      expect(d.invitations.find((i) => i.sessionId === s.open)).toMatchObject({ submodule: 'tna', status: 'scheduled', expired: false, canStart: true, canContinue: false, focusKind: null, focusLabel: null, focusMetricType: null });
       expect(d.invitations.find((i) => i.sessionId === s.expired)).toMatchObject({ expired: true, canStart: false });
+      expect(d.invitations[0]).not.toHaveProperty('consentVersionRequired'); // teksnya datang bersama sesi (RV-1.4)
       expect(d.interviews).toEqual([expect.objectContaining({ sessionId: s.done, status: 'completed', consentWithdrawnAt: null, transcriptPath: `/api/tna/sessions/${s.done}/transcript` })]);
       expect(d.plan).toEqual({ total: 1, byStatus: { new: 1 } });
       expect(d.privacy).toEqual({ exportPath: `/api/employees/${u.ani}/export`, requestsPath: '/api/employees/me/data-requests', openRequests: [] });
@@ -265,12 +265,12 @@ run('B8 karyawan (Postgres)', () => {
       expect(again.body.data).toMatchObject({ id: reqId, sessions: 0 });
       expect((await sql1(`SELECT count(*)::int AS n FROM data_subject_requests WHERE user_id = :u`, { u: u.citra })).n).toBe(1);
       expect((await request(a).delete(`/api/employees/me/data-requests/${reqId}`).set(as('citra'))).body.error.code).toBe('CANNOT_CANCEL');
-      expect((await request(a).post(`/api/tna/sessions/${s.scheduled}/consent`).set(as('citra')).send({ consentVersion: currentConsentVersion('tna') })).status).toBe(409);
+      expect((await request(a).post(`/api/tna/sessions/${s.scheduled}/consent`).set(as('citra')).send({ consentVersion: 'tna-v1.1' })).status).toBe(409);
       expect((await request(a).post(`/api/tna/sessions/${s.running}/turns`).set(as('citra')).send({ text: 'halo' })).status).toBe(409);
       // penarikan yang tiba saat sesi sedang dimulai: start bersyarat menolak
       const late = await session('citra');
       await db.query('UPDATE lna_interview_sessions SET consent_withdrawn_at = now() WHERE id = :id', { replacements: { id: late } });
-      const c = await request(a).post(`/api/tna/sessions/${late}/consent`).set(as('citra')).send({ consentVersion: currentConsentVersion('tna') });
+      const c = await request(a).post(`/api/tna/sessions/${late}/consent`).set(as('citra')).send({ consentVersion: 'tna-v1.1' });
       expect(c.body.error.code).toBe('INVALID_STATE');
       expect((await sql1('SELECT count(*)::int AS n FROM lna_interview_turns WHERE session_id = :id', { id: late })).n).toBe(0);
       // giliran tidak tersimpan pada sesi yang sudah tidak berjalan

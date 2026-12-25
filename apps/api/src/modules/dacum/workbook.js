@@ -33,6 +33,7 @@ const PETUNJUK = [
   ['Jabatan: tepat satu baris. Jenjang: urut dari terendah, Program Wajib basic/intermediate/advanced.'],
   ['Job Function: No dan nama. Kamus: satu baris per kompetensi, Kode wajib, Jenis jabatan atau inti,'],
   ['  Indikator dipisah titik koma, Job Function berisi nomor dipisah titik koma.'],
+  ['Skor Minimal (0-4) dan Kepentingan (1-5, 5 paling penting) diisi SME. Kosong berarti belum diisi: kompetensi baru sementara memakai 3, angka kompetensi yang sudah ada tidak berubah.'],
   ['Modul (opsional): satu baris per butir K/S/A; Nama Modul, Level, Rumpun, dan Tujuan dibaca dari baris pertama tiap modul.'],
   ['Paket tidak menghapus data. Kompetensi baru atau berubah menunggu Sahkan HR di layar kamus.'],
 ];
@@ -52,7 +53,7 @@ async function writePackage(pkg) {
   addSheet(wb, 'Kamus',
     ['Kode', 'Kompetensi', 'Jenis', 'Rumpun', 'Level Program', 'Jenjang', 'Definisi', 'Indikator', 'Skor Minimal', 'Kepentingan', ...(withStage ? ['Tahap'] : []), 'Job Function'],
     comps.map((c) => [c.code, c.name, KIND[c.kind] || KIND.job, c.stream || null, TIER[c.programTier] || null, c.careerLevel || null,
-      c.definition || null, (c.indicators || []).join('\n') || null, c.requiredScore ?? 3, c.importance ?? 3,
+      c.definition || null, (c.indicators || []).join('\n') || null, c.requiredScore ?? null, c.importance ?? null,
       ...(withStage ? [c.stage || null] : []), c.jobFunctions && c.jobFunctions.length ? c.jobFunctions.join('; ') : null]));
   const items = [];
   for (const m of pkg.modules || []) {

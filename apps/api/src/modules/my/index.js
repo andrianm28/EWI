@@ -8,7 +8,7 @@ const { FLAGS, requireFlag } = require('../../core/flags');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { deliveryFor } = require('../../core/settings');
 const { forbidden } = require('../../core/errors');
-const { currentConsentVersion } = require('../../core/consent');
+const { isImpactLabel } = require('../interviews/focus-impact');
 const { computeGap } = require('../dna/gap');
 const { binderCookie } = require('../lti');
 const { competencyView, safeLaunchUrl, inviteActions, PLAN_VISIBLE } = require('./view');
@@ -43,7 +43,8 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
       const now = new Date();
       invitations = sessions.filter((s) => OPEN.includes(s.status)).map((s) => ({
         sessionId: s.id, submodule: 'tna', status: s.status, inviteExpiresAt: s.inviteExpiresAt, ...inviteActions(s, now),
-        consentVersionRequired: currentConsentVersion('tna'),
+        // topik undangan per jenis gap (kompetensi / OKR-KPI-SLA); null = undangan alur lama dari data kinerja
+        focusKind: s.focusKind ?? null, focusLabel: s.focusLabel ?? null, focusMetricType: s.focusMetricType ?? null, focusImpact: isImpactLabel(s.focusLabel),
       }));
       interviews = sessions.filter((s) => s.status === 'completed' || (s.status === 'abandoned' && s.consentAt)).map((s) => ({
         sessionId: s.id, submodule: 'tna', status: s.status, endedAt: s.endedAt, consentVersion: s.consentVersion ?? null,
@@ -103,9 +104,9 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
   r.post('/elitementor/launch', wrap(async (req, res) => {
     if (!lti) throw forbidden('FEATURE_DISABLED', 'EliteMentor lewat LTI belum diaktifkan untuk organisasi Anda');
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
-    const { url, binder } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });
+    const { url, ...launch } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });
     res.set('Cache-Control', 'no-store');
-    res.append('Set-Cookie', binderCookie(binder, appBaseUrl || ''));
+    res.append('Set-Cookie', binderCookie(launch, appBaseUrl || ''));
     res.json({ data: { url } });
   }));
 

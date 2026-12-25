@@ -5,6 +5,7 @@
 // kolom kosong memakai aturan tersimpan, lalu bawaan (lebih tinggi lebih baik, toleransi 0). Bila aturan
 // berubah, status baris lama KPI itu dihitung ulang (C-8).
 const v = require('../values');
+const { projectProblem } = require('../../projects');
 const { evaluate, effectiveRule, metricKey } = require('../../tna/performance');
 const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND } = require('./common');
 
@@ -12,6 +13,9 @@ const METRIC_CHOICES = { okr: ['objective', 'key result', 'kr'], kpi: ['key perf
 const VALUE_TYPES = { angka: ['number', 'nilai', 'jumlah'], persen: ['persentase', 'percent', '%'], rating: ['skala', 'skor'], biner: ['ya/tidak', 'binary', 'boolean'], tenggat: ['deadline', 'tanggal', 'due date'] };
 const DIRECTION_CHOICES = { higher: ['lebih tinggi lebih baik', 'naik', 'tinggi', 'max', 'maksimal'], lower: ['lebih rendah lebih baik', 'turun', 'rendah', 'min', 'minimal'] };
 const DAY = 86400000;
+// I-9: Target sebesar ini dengan Realisasi pecahan (0 < x < 1) dianggap persen yang tertulis sebagai pecahan
+const FRACTION_TARGET_MIN = 50;
+const idNum = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 4 });
 
 /**
  * F4c: jenis untuk baris tanpa Jenis Metrik. Aturan tersimpan dan baris sebelumnya di berkas yang sama (fileRules)
@@ -25,7 +29,7 @@ function typeForBlank(ruleMaps, key) {
 }
 
 /** target/realisasi sesuai tipe nilai -> { target, actual, direction } atau { error }. */
-function values(valueType, rawTarget, rawActual, direction) {
+function values(valueType, rawTarget, rawActual, direction, typeGiven = false) {
   if (valueType === 'biner') {
     const t = v.blank(rawTarget) ? 1 : v.binary(rawTarget);
     const a = v.binary(rawActual);
@@ -39,7 +43,17 @@ function values(valueType, rawTarget, rawActual, direction) {
     return { target: Math.round(t.getTime() / DAY), actual: Math.round(a.getTime() / DAY), direction: 'lower' };
   }
   const t = v.number(rawTarget); const a = v.number(rawActual);
+  // UAT 23 Des (I-7): angka bersatuan ("72 tiket") ditolak dengan menyebut nilainya, bukan pesan umum
+  for (const [label, raw, n] of [['Target', rawTarget, t], ['Realisasi', rawActual, a]]) {
+    if (!Number.isFinite(n) && /^\s*-?\d[\d.,]*\s*[a-z]/i.test(v.text(raw))) return { error: `${label} "${v.text(raw)}" harus angka saja. Hapus satuannya (tulis di kolom Satuan bila perlu).` };
+  }
   if (!Number.isFinite(t) || !Number.isFinite(a)) return { error: 'Target dan Realisasi harus angka' };
+  // UAT 23 Des (I-9): Realisasi pecahan (0,72) terhadap Target besar hampir pasti persen yang tertulis sebagai pecahan
+  // (CSV atau sel tanpa format %). Ditolak, bukan dinilai meleset jauh tanpa pesan. Kolom Tipe Nilai yang diisi = HR
+  // sudah menyatakan jenis nilainya, jadi nilai kecil yang memang benar (mis. 0,5%) tetap bisa diimpor.
+  if (!typeGiven && a > 0 && a < 1 && t >= FRACTION_TARGET_MIN) {
+    return { error: `Realisasi ${idNum(a)} terlihat seperti pecahan dari Target ${idNum(t)}. Bila maksudnya persen, tulis ${idNum(Math.round(a * 1e6) / 1e4)}. Bila nilainya memang benar, isi kolom Tipe Nilai (mis. angka).` };
+  }
   return { target: t, actual: a, direction };
 }
 
@@ -57,7 +71,7 @@ module.exports = {
     ...EMPLOYEE_FIELDS,
     { key: 'name', header: 'Nama OKR', required: true, matchKey: false, aliases: ['nama metrik', 'key result', 'kr', 'goal', 'goal name', 'nama goal', 'nama okr', 'objective', 'okr', 'metrik', 'nama kpi', 'indikator'], example: 'Tiket P2 selesai tepat waktu', help: 'Satu baris per OKR/goal per karyawan (mis. ekspor HappyFive).' },
     { key: 'target', header: 'Target', required: true, aliases: ['target value', 'nilai target', 'target nilai'], example: 90 },
-    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'current value', 'pencapaian', 'capaian', 'nilai akhir', 'hasil akhir', 'progress'], example: 72, help: 'Bila ekspor hanya memberi persen capaian (progress), isi Target 100 dan Tipe Nilai persen.' },
+    { key: 'actual', header: 'Realisasi', required: true, aliases: ['aktual', 'actual', 'current value', 'current', 'actual value', 'achievement', 'pencapaian', 'capaian', 'nilai akhir', 'hasil akhir', 'progress'], example: 72, help: 'Bila ekspor hanya memberi persen capaian (progress), isi Target 100 dan Tipe Nilai persen.' },
     { key: 'period', header: 'Periode', aliases: ['period', 'quarter', 'kuartal', 'triwulan', 'cycle', 'siklus', 'bulan', 'q'], example: 'Q1 2026', help: 'Mis. Q1 2026 (disimpan 2026-Q1) atau 2026-11. Kuartal wajib bertahun. Kosong = memakai periode di layar impor.' },
     { key: 'metricType', header: 'Jenis Metrik', aliases: ['tipe metrik', 'metric type', 'jenis'], example: 'okr', help: 'Opsional: okr, kpi, atau sla. Kosong = okr (atau jenis aturan tersimpan untuk nama yang sama).' },
     { key: 'valueType', header: 'Tipe Nilai', aliases: ['tipe kpi', 'value type', 'satuan nilai'], example: 'angka', help: 'Opsional: angka (default), persen, rating, biner, atau tenggat.' },
@@ -81,7 +95,8 @@ module.exports = {
     return null;
   },
   async context({ stores, tenantId, rows, options }) {
-    if (options.projectId && !(await stores.projectsExtra.exists(tenantId, options.projectId))) return { fatal: 'Proyek tidak ditemukan' };
+    const problem = options.projectId && await projectProblem(stores.projectsExtra, tenantId, options.projectId);
+    if (problem) return { fatal: problem.message };
     const rules = new Map((await stores.tna.listKpiRules(tenantId)).map((r) => [`${r.metricType}|${r.metricKey}`, r]));
     // C5: tanpa isian Periode, setiap baris wajib membawa periodenya sendiri (ditolak per baris di validate)
     return { find: await employeeFinder(stores, tenantId, rows), rules, fileRules: new Map(), rowPeriodRequired: !v.text(options.period) };
@@ -116,7 +131,7 @@ module.exports = {
     if (inFile && (inFile.direction !== rule.direction || inFile.tolerance !== rule.tolerance)) {
       return { error: `Arah/Toleransi metrik "${name}" berbeda dengan baris sebelumnya di file` };
     }
-    const val = values(valueType, row.target, row.actual, rule.direction);
+    const val = values(valueType, row.target, row.actual, rule.direction, !v.blank(row.valueType));
     if (val.error) return { error: val.error };
     const u = ctx.find(row); if (!u) return { error: NOT_FOUND };
     // F5: periode kuartal dari kolom atau isian layar dinormalkan ke YYYY-Qn

@@ -7,6 +7,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
 import type { ImportBatch, ImportKind, ImportOption, ImportPreview, Mapping } from '@/api/imports'
 import { tenantAdmin, type ImportArea, type ImportChoices } from '@/api/tenantAdmin'
+import { useSessionStore } from '@/stores/session'
 import { UiButton, UiErrorSummary, UiNote } from '@/ui'
 
 const props = defineProps<{
@@ -31,6 +32,7 @@ const own = ref<Record<string, string>>({})
 const preview = ref<ImportPreview | null>(null)
 const errors = ref<{ message: string }[]>([])
 const notice = ref('')
+const older = ref('')
 const busy = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const inputId = computed(() => `impor-berkas-${props.kind}`)
@@ -87,6 +89,7 @@ const onFile = (ev: Event) => run(async () => {
   const file = (ev.target as HTMLInputElement).files?.[0]
   if (!file) return
   notice.value = ''
+  older.value = ''
   preview.value = null
   picked.value = file.name
   if (!meta.value) await loadMeta()
@@ -94,11 +97,22 @@ const onFile = (ev: Event) => run(async () => {
   batch.value = (await tenantAdmin.upload(props.area, props.kind, file)).data
   mapping.value = { ...batch.value.mapping }
 }, 'Mengunggah dan membaca berkas…')
+// RV-3.17: baris hasil DNA yang tersimpan tetapi kalah dari hasil lama bertanggal lebih akhir. Tanpa ini "1 baris disimpan"
+// terbaca seolah skornya sudah berganti.
+const session = useSessionStore()
+function olderText(rows: number[] = []) {
+  if (!rows.length) return ''
+  const more = rows.length - 10
+  const correctable = session.hasFlag('dna.development') && session.hasFlag('dna.assessment_correction')
+  return `Baris ${rows.slice(0, 10).join(', ')}${more > 0 ? ` dan ${more} baris lain` : ''} belum dipakai karena sudah ada hasil yang lebih baru.`
+    + (correctable ? ' Bila tanggal hasil itu salah, minta HR mengoreksinya di Developmental Needs.' : '')
+}
 const check = () => run(async () => { preview.value = (await tenantAdmin.preview(props.area, batch.value!.id, mapping.value, allOptions.value)).data }, 'Memeriksa baris…')
 const save = () => run(async () => {
   const saved = (await tenantAdmin.commit(props.area, batch.value!.id, mapping.value, allOptions.value)).data
   const r = saved.result
   notice.value = `${r?.imported ?? 0} baris disimpan dari ${saved.filename}${r?.rejectedCount ? `, ${r.rejectedCount} baris dilewati` : ''}.`
+  older.value = olderText(r?.older)
   reset()
   emit('imported')
 }, 'Menyimpan…')
@@ -110,7 +124,11 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
 <template>
   <div class="imp">
     <UiErrorSummary :errors="errors" />
-    <p class="imp__notice" :class="{ 'imp__notice--busy': working }" role="status">{{ working || notice }}</p>
+    <!-- wadah status selalu ada: wilayah yang baru muncul bersama teksnya tidak selalu dibacakan (modern-web-guidance) -->
+    <div role="status">
+      <p class="imp__notice" :class="{ 'imp__notice--busy': working }">{{ working || notice }}</p>
+      <p v-if="older" class="imp__older">{{ older }}</p>
+    </div>
     <UiNote v-if="disabledReason" tone="warning">{{ disabledReason }}</UiNote>
     <template v-else>
       <div class="imp__row imp__tpl">
@@ -185,6 +203,7 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
 .imp__file { overflow-wrap: anywhere; }
 .imp__notice { color: var(--el-success); font-weight: 500; margin: 0 0 8px; }
 .imp__notice:empty { display: none; }
+.imp__older { color: var(--el-warning); margin: 0 0 8px; }
 .imp__notice--busy { color: var(--el-on-surface-variant); font-weight: 400; }
 .imp__opts { display: grid; gap: 8px 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 12px; }
 .imp__map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: center; margin-top: 8px; }

@@ -20,7 +20,7 @@ export function hasilSaya(me: string, ubah: Record<string, unknown> = {}) {
       ],
       summary: { total: 4, assessed: 3, met: 1, partial: 1, gaps: 1 },
     },
-    invitations: [{ sessionId: SESI_UNDANGAN, submodule: 'tna', status: 'scheduled', inviteExpiresAt: akhirHariWib(7), expired: false, canStart: true, canContinue: false, consentVersionRequired: 'tna-consent-id-v1.0' }],
+    invitations: [{ sessionId: SESI_UNDANGAN, submodule: 'tna', status: 'scheduled', inviteExpiresAt: akhirHariWib(7), expired: false, canStart: true, canContinue: false }],
     interviews: [],
     plan: { total: 0, byStatus: {} },
     privacy: { exportPath: `/api/employees/${me}/export`, requestsPath: '/api/employees/me/data-requests', openRequests: [] },

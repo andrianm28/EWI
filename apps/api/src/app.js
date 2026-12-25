@@ -23,7 +23,7 @@ const { createVoiceModule } = require('./modules/voice');
 const { createAuditService, memoryAuditStore } = require('./core/audit');
 const { createEntitlementService } = require('./core/entitlement');
 const { requireSubmodule } = require('./core/entitlement/guard');
-const { errorHandler, notFound } = require('./core/errors');
+const { errorHandler, notFound, requestId } = require('./core/errors');
 const { createReadiness, readyHandler } = require('./core/health');
 const projects = require('./modules/projects');
 const { employeeRouter } = require('./modules/employees');
@@ -49,6 +49,8 @@ const { createPlatformSettings } = require('./core/platform-settings');
 const { createSettingsView } = require('./modules/platform/settings-view');
 const { platformRouter } = require('./modules/platform/routes');
 const { createPlatformLog } = require('./core/platform-log');
+const { createConsentTextCatalog, serverScopesOf } = require('./core/consent-texts');
+const { consentTextRoutes } = require('./core/consent-texts/routes');
 const { requireRole, denyEmployeeContent, ROLES } = require('./core/rbac');
 const { createDnaScoring } = require('./modules/dna/interview');
 const SUBMODULE_MODULES = ['cca', 'dna', 'tna', 'ina', 'li', 'ld', 'lim'].map((k) => require(`./modules/${k}`));
@@ -58,7 +60,7 @@ const SUBMODULE_MODULES = ['cca', 'dna', 'tna', 'ina', 'li', 'ld', 'lim'].map((k
  * stores: { users, flags, audit, entitlements, projects, people, settings, dna, interviews, tna, projectsExtra }
  * ai / catalog / assignments / storage bisa diganti di test; default mengikuti config (AI_PROVIDER, PK-06; K-1 masih terbuka).
  */
-function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness, assignments, storage, ltiFetch, voiceProvider }) {
+function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness, assignments, storage, ltiFetch, voiceProvider, voiceLimits }) {
   const app = express();
   const tokens = createTokenService(config.jwt);
   const flags = createFlagService(stores.flags);
@@ -68,6 +70,10 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   // B12: log audit platform dan konfigurasi platform dibuat di sini karena jalur login dan sesi memakainya
   const platformLog = stores.platformLog ? createPlatformLog({ store: stores.platformLog }) : null;
   const platformSettings = stores.platformSettings && platformLog ? createPlatformSettings({ store: stores.platformSettings, platformLog }) : null;
+  // RV-1.4: katalog teks persetujuan (dipasang lewat /api/platform, dibaca lewat /api/consent-texts)
+  const consentTexts = stores.consentTexts && platformLog
+    ? createConsentTextCatalog({ store: stores.consentTexts, platformLog, serverScopes: serverScopesOf(config), server: config.appBaseUrl }) : null;
+  app.locals.consentTexts = consentTexts; // diperiksa server.js saat boot
   const sessions = createSessionService({
     store: stores.authSessions || memorySessionStore(), tokens,
     // B2: pindah tampilan hanya untuk tenant yang flag auth.multi_role-nya menyala
@@ -104,6 +110,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
     mailer: mail,
     uploads: config.uploads || {},
     appBaseUrl: config.appBaseUrl,
+    consentTexts,
   };
   // B7: penugasan ke EliteMentor hanya terpasang bila dinyalakan lewat env (kontrak FR-EM belum final);
   // tanpa adapter, endpoint penugasan menjawab ASSIGN_UNAVAILABLE.
@@ -117,18 +124,20 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   deps.lti = lti;
   deps.ltiAssignments = lti ? ltiAssignmentAdapter({ stores, service: lti }) : null;
   // PK-14: analisis wawancara berjalan di latar. app.locals.analysis dipakai server (penyapu) dan test (drain).
-  deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig });
+  deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig, consentTexts });
   app.locals.analysis = deps.analysis;
   // DN-1: penilaian wawancara DNA karyawan di latar; app.locals.dnaInterview.drain() dipakai test, sweep() oleh server
-  deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, flags }) : null;
+  deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, consentTexts, flags }) : null;
   app.locals.dnaInterview = deps.dnaScoring;
   // B19: gateway suara. server.js memasang upgrade WS lewat app.locals.voice.attach(server); test integrasi juga.
-  deps.voice = createVoiceModule({ config, stores, flags, entitlements, sessions, policy, audit, aiConfig: deps.aiConfig, provider: voiceProvider });
+  deps.voice = createVoiceModule({ config, stores, flags, entitlements, sessions, policy, audit, aiConfig: deps.aiConfig, consentTexts, provider: voiceProvider, limits: voiceLimits });
   app.locals.voice = deps.voice;
 
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
+  // RV-1.12: request-id paling awal, supaya setiap respons (termasuk webhook dan login) membawa X-Request-Id
+  app.use(requestId({ trustIncoming: Boolean(config.trustProxy) }));
   app.use(helmet());
-  app.use(cors({ origin: config.corsOrigin.length ? config.corsOrigin : false }));
+  app.use(cors({ origin: config.corsOrigin.length ? config.corsOrigin : false, exposedHeaders: ['X-Request-Id'] }));
   // Webhook EliteMentor butuh raw body untuk verifikasi HMAC, jadi dipasang sebelum express.json().
   if (config.elitementor && config.elitementor.webhookSecret) {
     // B14: event progres/skor diteruskan ke Learning Delivery (cek entitlement + flag em.webhook_sync ada di sana).
@@ -168,7 +177,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
     });
     // requireRole(ETA_ADMIN): hanya peran aktif eta_admin (ADR 0002); peran lain 403 ROLE_FORBIDDEN
     app.use('/api/platform', auth, tenantContext(), requireRole(ROLES.ETA_ADMIN),
-      requireFlag(flags, FLAGS.PLATFORM_CONSOLE, 'Konsol platform belum diaktifkan'), platformRouter({ service: platform, settings: settingsView, platformLog, limits }));
+      requireFlag(flags, FLAGS.PLATFORM_CONSOLE, 'Konsol platform belum diaktifkan'), platformRouter({ service: platform, settings: settingsView, platformLog, consentTexts, limits }));
   }
 
   if (lti) {
@@ -191,10 +200,11 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
       });
     } catch (e) { next(e); }
   });
-  api.use('/projects', projects.router({ projects: stores.projects }));
+  api.use('/projects', projects.router({ projects: stores.projects, audit, flags }));
   api.use('/admin', flagAdminRouter({ flags, audit }));
   if (stores.userRoles) api.use('/users', roleRoutes({ userRoles: stores.userRoles, audit, flags }));
   api.use('/sessions', sessionRoutes({ sessions, audit }));
+  if (consentTexts) api.use('/consent-texts', consentTextRoutes({ consentTexts }));
   if (stores.people && stores.interviews) api.use('/employees', denyEmployeeContent, employeeRouter({ stores, flags, audit, voice: deps.voice }));
   // B8: beranda karyawan. Bukan submodul; tiap bagian memeriksa modulnya sendiri (flag learner.home).
   if (stores.people && stores.dataRequests) api.use('/my', myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUrl: config.appBaseUrl }));

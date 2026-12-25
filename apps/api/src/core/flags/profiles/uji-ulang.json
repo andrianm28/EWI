@@ -1,0 +1,72 @@
+{
+  "nama": "uji-ulang",
+  "turunan": "tahap-ukur",
+  "keterangan": "Stack uji: profil tahap ukur ditambah flag langkah fungsi 6 sampai 9 skrip UAT. Bukan untuk organisasi pilot. Spek: docs/designs/rv-1-14-profil-flag.md bagian 3",
+  "flag": {
+    "assistant": {
+      "nilai": true,
+      "alasan": "Fungsi 9: Asisten ELGOS (langkah 9-1 sampai 9-3)",
+      "pemilik": "Pak Eji"
+    },
+    "em.lti": {
+      "nilai": true,
+      "alasan": "Fungsi 7: belajar di EliteMentor dari Rencana belajar",
+      "pemilik": "Pak Eji"
+    },
+    "ina.dashboard": {
+      "nilai": true,
+      "alasan": "Fungsi 6: layar Improvement Needs",
+      "pemilik": "Pak Eji"
+    },
+    "ina.evidence_file": {
+      "nilai": true,
+      "alasan": "Fungsi 6: berkas bukti saat Selesai (MoM UAT final putaran 2). Butuh EWI_UPLOAD_DIR",
+      "pemilik": "Pak Eji"
+    },
+    "ina.impact_interview": {
+      "nilai": true,
+      "alasan": "Fungsi 6: wawancara ulang ukur dampak setelah tindakan Selesai (MoM UAT final putaran 2)",
+      "pemilik": "Pak Eji"
+    },
+    "ina.workflow": {
+      "nilai": true,
+      "alasan": "Fungsi 6: saran AI, persetujuan HR, tindakan ke atasan langsung, penyelesaian dengan bukti (langkah 6a-6c)",
+      "pemilik": "Pak Eji"
+    },
+    "module.ina": {
+      "nilai": true,
+      "alasan": "Fungsi 6: Improvement Needs",
+      "pemilik": "Pak Eji"
+    },
+    "module.ld": {
+      "nilai": true,
+      "alasan": "Fungsi 7: jalur skor EliteMentor lewat Learning Delivery seperti uji ulang 15 Des; dicoba di stack uji RV-1.2",
+      "pemilik": "Pak Eji"
+    },
+    "module.li": {
+      "nilai": true,
+      "alasan": "Fungsi 5: Library, yang modulnya dipakai mencocokkan course (tna.catalog_fallback). Nilai uji ulang 15 Des; dicoba di stack uji RV-1.2",
+      "pemilik": "Pak Eji"
+    },
+    "promotion.recommendation": {
+      "nilai": true,
+      "alasan": "Fungsi 8: Career & Promotion (langkah 8-1 sampai 8-4)",
+      "pemilik": "Pak Eji"
+    },
+    "tna.catalog_fallback": {
+      "nilai": true,
+      "alasan": "Fungsi 5: pilihan bila tidak ada modul yang cocok (UAT U-18), dipakai uji ulang 15 Des",
+      "pemilik": "Pak Eji"
+    },
+    "tna.review_per_employee": {
+      "nilai": true,
+      "alasan": "Fungsi 5: tinjauan HR per karyawan (UAT U-17), dipakai uji ulang 15 Des",
+      "pemilik": "Pak Eji"
+    },
+    "tna.review_workspace": {
+      "nilai": true,
+      "alasan": "Fungsi 5 lengkap dan prasyarat fungsi 6: tinjauan per gap, tombol solusi, dan serah temuan ke Improvement Needs",
+      "pemilik": "Pak Eji"
+    }
+  }
+}

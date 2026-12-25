@@ -76,6 +76,10 @@ respons `POST /:id/complete` (`aiUsage`). Laporan biaya di panel Admin ETA belum
 | `AI_PRICE_INPUT_PER_MTOK`, `AI_PRICE_OUTPUT_PER_MTOK` | kosong | USD per sejuta token, dari halaman harga Bedrock |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | Sama dengan KMS dan SES |
 
+Teks persetujuan karyawan menyebut lokasi AI menurut `BEDROCK_REGION`, `BEDROCK_MODEL_ID`, dan `BEDROCK_PROFILE_SCOPE`. Sebelum
+menggantinya, pasang dulu teks yang punya kalimat untuk lokasi barunya; tanpa itu wawancara AI tertutup. Langkahnya, juga untuk
+mengganti ke model selain Claude: [`teks-persetujuan.md`](teks-persetujuan.md) bagian 5.
+
 Berkas deploy (`deploy/`, `infra/`) milik thread infra; variabel di atas dan izin IAM perlu ditambahkan di sana (A7 butir 5):
 `bedrock:InvokeModel` pada `arn:aws:bedrock:<BEDROCK_REGION>::foundation-model/<model>`; bila memakai profil (`global.` sejak
 23 Nov), juga ARN profil inferensinya dan foundation model di semua region tujuan profil itu. Thread infra memasangnya di
@@ -109,8 +113,9 @@ Berkas deploy (`deploy/`, `infra/`) milik thread infra; variabel di atas dan izi
   User memilih Sonnet 5.5 lewat profil global. Uji asap (langkah 3) dan rekaman fixture (langkah 4) tetap perlu dijalankan
   dengan `BEDROCK_REGION=ap-southeast-1 BEDROCK_MODEL_ID=global.anthropic.claude-sonnet-5-5 AI_ALLOW_GLOBAL_PROFILE=true`.
 - Profil `global.` berarti prompt (jawaban wawancara karyawan) bisa diproses di region AWS mana pun, di luar Indonesia
-  dan APAC. Ini transfer data lintas negara menurut UU PDP: DPIA dan teks persetujuan wajib menyebutnya (thread legal).
+  dan APAC. Ini transfer data lintas negara menurut UU PDP: DPIA wajib menyebutnya (thread legal). Teks persetujuan memilih
+  kalimatnya sendiri dari pengaturan server.
 - Analisis masih sinkron di `POST /complete`; B4 memindahkannya ke job terpisah dengan dua kali penilaian (PD-13).
 - Tidak ada streaming jawaban; pertanyaan pendek (maks 400 token keluar).
 - PD-2b juga berlaku untuk suara live (thread penyedia suara, rencana Gemini Live); kode ini hanya mengatur AI teks.
-  Lokasi teks dan suara yang akhirnya dipakai harus ditulis di DPIA dan teks persetujuan.
+  Lokasi teks dan suara yang akhirnya dipakai harus ditulis di DPIA, dan punya kalimat di katalog teks persetujuan.

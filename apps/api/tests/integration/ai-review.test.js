@@ -73,7 +73,7 @@ run('PK-14 review hasil AI (Postgres)', () => {
     );
     recordId = rec.id;
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u[who], triggerRecordIds: [rec.id] });
-    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), startedAt: new Date() });
+    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), consentVersion: 'tna-v1.1', startedAt: new Date() });
     await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Apa penyebab target belum tercapai?');
     await stores.interviews.addTurn(tenant.id, s.id, 'human', 'Saya belum paham SLA di kontrak, dan tools tiket lambat.');
     return s.id;

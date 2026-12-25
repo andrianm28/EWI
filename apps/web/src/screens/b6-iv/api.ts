@@ -1,6 +1,8 @@
 // Klien API wawancara akar masalah (B6). Bentuk data: docs/designs/b6-wawancara-akar-masalah.md bagian 6 dan 15.
 import { api } from '@/api/client'
+import type { ConsentText, SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
+export { afterTurnIdOf } from '@/api/lna'
 
 export type Step = 'expired' | 'consent' | 'chat' | 'summary' | 'done' | 'closed'
 export type SummaryState = 'confirmed' | 'disputed' | 'unchecked' | 'pending' | 'not_applicable'
@@ -10,22 +12,24 @@ export interface Turn {
   id?: string | number; mode?: 'text' | 'voice'; interrupted?: boolean; corrected?: boolean; originalText?: string
 }
 export type Mode = 'text' | 'voice'
-/** B19: hasil langkah Persetujuan. stream = mikrofon yang sudah diizinkan, diteruskan ke panel suara. */
-export interface AgreePayload { mode: Mode; voiceConsentVersion?: string; stream?: MediaStream }
+/** Hasil langkah Persetujuan: kode teks yang dicentang. B19: stream = mikrofon yang sudah diizinkan, diteruskan ke panel suara. */
+export interface AgreePayload { mode: Mode; consentVersion: string; voiceConsentVersion?: string; stream?: MediaStream }
 export interface ListSession {
   id: string; intervieweeId: string; status: string; inviteExpiresAt?: string | null; focusLabel?: string | null; durationMinutes?: number | null
   /** B8: persetujuan ditarik; hanya dikirim ke HR dan yang diwawancarai. */
   consentWithdrawnAt?: string | null
 }
-export interface SessionView {
-  id: string; status: string; step?: Step; summaryState?: SummaryState; focusLabel?: string | null; inviteExpiresAt?: string | null
-  transcriptVisible?: boolean; turns?: Turn[]; consentVersionRequired?: string | null
+export interface SessionView extends SessionConsent {
+  id: string; status: string; step?: Step; summaryState?: SummaryState; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean; triggerRecordIds?: string[]; inviteExpiresAt?: string | null
+  transcriptVisible?: boolean; turns?: Turn[]
+  /** RV-1.4: datang bersama consentText. null = pilihan Suara tidak ditampilkan. */
+  voiceConsentText?: ConsentText | null
   answerCount?: number; questionLimit?: number; restartCount?: number; restartsLeft?: number
   summaryAt?: string | null; summaryConfirmedAt?: string | null; sessionCode?: string
   /** B8: persetujuan ditarik (sesi berhenti, data tetap sampai HR menghapus). */
   consentWithdrawnAt?: string | null
   /** B19 wawancara suara */
-  mode?: Mode; aiDone?: boolean; hasVoiceConsent?: boolean; voiceAvailable?: boolean; voiceConsentVersionRequired?: string | null
+  mode?: Mode; aiDone?: boolean; hasVoiceConsent?: boolean; voiceAvailable?: boolean
 }
 export interface SummaryFinding { title: string; detail: string | null; category: 'training' | 'non_training'; confidence: number | null }
 export interface Summary { findings: SummaryFinding[]; createdAt: string; confirmedAt: string | null; state: SummaryState }
@@ -39,9 +43,11 @@ export const iv = {
   consent: (id: string, consentVersion: string, voice?: { mode: 'voice'; voiceConsentVersion: string }) =>
     post<{ data: { question: Turn | null; mode?: Mode } }>(`/${id}/consent`, { consentVersion, ...(voice ?? {}) }),
   voiceTicket: (id: string) => post<{ data: { ticket: string; path: string; expiresIn: number } }>(`/${id}/voice/ticket`),
-  switchMode: (id: string, to: Mode, voiceConsentVersion?: string) => post<{ data: { mode: Mode; question?: Turn | null } }>(`/${id}/voice/switch`, { to, voiceConsentVersion }),
+  switchMode: (id: string, to: Mode, voiceConsentVersion?: string) => post<{ data: { mode: Mode; question?: Turn | null; done?: boolean } }>(`/${id}/voice/switch`, { to, voiceConsentVersion }),
   correct: (id: string, turnId: string | number, text: string) => call<{ data: Turn }>(`/${id}/turns/${turnId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
-  answer: (id: string, text: string) => post<{ data: { question: Turn | null; done: boolean } }>(`/${id}/turns`, { text }),
+  /** RV-1.29: afterTurnId = id giliran terakhir yang dilihat karyawan (null bila belum ada); undefined = tidak dikirim. */
+  answer: (id: string, text: string, afterTurnId?: string | number | null) =>
+    post<{ data: { question: Turn | null; done: boolean } }>(`/${id}/turns`, afterTurnId === undefined ? { text } : { text, afterTurnId }),
   complete: (id: string) => post<{ data: { status: string } }>(`/${id}/complete`),
   makeSummary: (id: string) => post<{ data: Summary }>(`/${id}/summary`),
   getSummary: (id: string) => call<{ data: Summary }>(`/${id}/summary`),

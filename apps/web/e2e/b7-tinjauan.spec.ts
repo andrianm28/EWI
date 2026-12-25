@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { loginSebagai, type Peran } from './support/sesi'
-import { mockApi, permintaanBelumDimock } from './support/api'
+import { mockApi, permintaanBelumDimock, type Terkirim } from './support/api'
 import { penanganDashboardHr } from './support/dashboard'
 import { papanGapTna, ID_KOMPETENSI } from './support/tna-gap'
-import { tinjauanGap, galatApi, RINCIAN_RAHASIA, T_DRAF, T_PERBAIKAN, T_PELATIHAN, TEMUAN_MOCKUP, type OpsiTinjauan } from './support/tinjauan'
+import { tinjauanGap, galatApi, RINCIAN_RAHASIA, ID_DIMAS, T_DRAF, T_PERBAIKAN, T_PELATIHAN, TEMUAN_MOCKUP, KATALOG_PARETO, type OpsiTinjauan } from './support/tinjauan'
 
 // Paritas B7 web: tinjauan temuan AI per gap (mockup layar `review`). Spek: docs/designs/paritas-mockup/b7-tinjauan-web.md.
 // API di-mock; flag tna.review_workspace dan tna.gap_board bawaan mati di produksi, di sini dinyalakan per test.
@@ -11,13 +11,13 @@ import { tinjauanGap, galatApi, RINCIAN_RAHASIA, T_DRAF, T_PERBAIKAN, T_PELATIHA
 const FLAGS = { 'tna.gap_board': true, 'tna.review_workspace': true }
 const ALAMAT = `/tna/tinjauan?kind=competency&competencyId=${ID_KOMPETENSI}&tab=kompetensi`
 
-async function setup(page: Page, o: OpsiTinjauan & { peran?: Peran; flags?: Record<string, boolean> } = {}) {
-  const { peran = 'hr', flags = FLAGS, ...opsi } = o
+async function setup(page: Page, o: OpsiTinjauan & { peran?: Peran; flags?: Record<string, boolean>; submodules?: string[] } = {}) {
+  const { peran = 'hr', flags = FLAGS, submodules = ['cca', 'dna', 'tna', 'ina'], ...opsi } = o
   const papan = papanGapTna({ peran })
   const tinjauan = tinjauanGap(opsi)
   await mockApi(page, papan.penangan)
   await mockApi(page, tinjauan.penangan)
-  await loginSebagai(page, peran, { submodules: ['cca', 'dna', 'tna', 'ina'], flags })
+  await loginSebagai(page, peran, { submodules, flags })
   return tinjauan.terkirim
 }
 
@@ -196,7 +196,7 @@ test('hanya temuan dengan saran AI: kartu solusi menghitungnya; tombol menyimpan
   expect(sent.map((x) => x.path).filter((x) => /^(classify|plan|assign|handoff)/.test(x))).toEqual([
     `classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1', `classify ${T_PERBAIKAN}`, 'handoff',
   ])
-  expect(sent.find((x) => x.path === `classify ${T_PERBAIKAN}`)?.body).toEqual({ classification: 'improvement' })
+  expect(sent.find((x) => x.path === `classify ${T_PERBAIKAN}`)?.body).toEqual({ classification: 'improvement', confirmSuggestion: true })
   expect(sent.find((x) => x.path === 'handoff')?.body).toEqual({ findingIds: [T_PERBAIKAN] })
 })
 
@@ -262,7 +262,7 @@ test('klasifikasi terkunci selama solusi dijalankan', async ({ page }) => {
   await pilih.click({ force: true })
   await expect(kartu(page, 'Solusi pelatihan').getByRole('note')).toBeVisible()
   // hanya konfirmasi saran AI dari tombol solusi; klik selama solusi berjalan diabaikan
-  expect(sent.filter((s) => s.path.startsWith('classify'))).toEqual([{ path: `classify ${T_DRAF}`, body: { classification: 'training' } }])
+  expect(sent.filter((s) => s.path.startsWith('classify'))).toEqual([{ path: `classify ${T_DRAF}`, body: { classification: 'training', confirmSuggestion: true } }])
 })
 
 test('klasifikasi 409: pesan API dan nilai dari server tampil setelah dimuat ulang', async ({ page }) => {
@@ -502,4 +502,583 @@ test('Tugaskan: rencana tanpa course memakai modul yang tampil di kartu, lalu di
     `plan ${T_DRAF}`, 'assign plan-1', `plan ${T_PELATIHAN}`, 'course plan-3', 'assign plan-3',
   ])
   expect(sent.find((x) => x.path === 'course plan-3')?.body).toEqual({ catalogSource: 'elitementor', catalogItemRef: 'ST-A2', catalogItemTitle: 'RCA & Post-Incident Report' })
+})
+
+// --- PK-U1 (flag tna.catalog_fallback): pilihan saat tidak ada modul yang cocok. Spek: docs/designs/pk-u1-katalog-rencana-belajar.md ---
+const DUA_PELATIHAN = [{ ...TEMUAN_MOCKUP[0]!, reviewStatus: 'approved' as const }, { ...TEMUAN_MOCKUP[2]! }]
+const MODUL_ID = 'a0000000-0000-4000-8000-000000000001'
+const FALLBACK = { catalogCount: 3, vendor: { enabled: true, modules: [{ id: MODUL_ID, code: 'SD-B1-01', name: 'Fondasi layanan' }] } }
+const tanpaModul = (o: OpsiTinjauan = {}) => ({ temuan: DUA_PELATIHAN, rekomendasi: null, fallback: FALLBACK, ...o })
+const pilihan = (page: Page) => page.getByRole('group', { name: 'Cara melengkapi modul' })
+
+// --- RV-1.20 (spek: docs/designs/rv-1-20-kode-course.md, butir 7): course di kartu dipasang ke rencana yang belum punya
+// course, jadi kode salah yang terlanjur terkirim untuk satu karyawan tidak boleh menular ke karyawan lain. ---
+const KODE_SALAH = { source: 'elitementor', ref: 'SD-BASlC', title: 'Course dengan kode salah' }
+const dimasTerkirimSalah = { [T_DRAF]: { course: KODE_SALAH, assignmentStatus: 'sent' as const, dikenal: false } }
+
+const pengiriman = (sent: Terkirim[]) => sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))
+
+test('RV-1.20 kode salah yang sudah terkirim: temuan lain yang belum punya course dipasangi rekomendasi, bukan kode itu', async ({ page }) => {
+  // temuan tanpa kompetensi milik orang yang sama, jadi tanpa rekomendasi sendiri dan paling dekat dengan kode salah itu
+  const tanpaCourse = { ...TEMUAN_MOCKUP[1]!, userId: ID_DIMAS, userName: 'Dimas', category: 'training' as const }
+  const sent = await setup(page, { temuan: [DUA_PELATIHAN[0]!, tanpaCourse, DUA_PELATIHAN[1]!], tanpaKatalog: [tanpaCourse.id], rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('RCA & Post-Incident Report')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => pengiriman(sent)).toEqual([`plan ${tanpaCourse.id}`, 'course plan-2', 'assign plan-2', `plan ${T_PELATIHAN}`, 'assign plan-3'])
+  expect(sent.find((x) => x.path === 'course plan-2')?.body).toEqual({ catalogSource: 'elitementor', catalogItemRef: 'ST-A2', catalogItemTitle: 'RCA & Post-Incident Report' })
+})
+
+test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, temuan karyawan lain dengan kompetensi yang sama tidak dipasangi kode itu', async ({ page }) => {
+  const sent = await setup(page, { temuan: DUA_PELATIHAN, rekomendasi: null, rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Rencana ini belum punya course')
+  expect(pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
+})
+
+test('RV-1.20 kode salah yang sudah terkirim tidak dipakai untuk saran AI yang belum dikonfirmasi', async ({ page }) => {
+  const sent = await setup(page, { temuan: [DUA_PELATIHAN[0]!, { ...DUA_PELATIHAN[1]!, reviewStatus: 'draft' }], rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  // klik pertama hanya menyimpan saran: course-nya belum pernah tampil di kartu
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('course "RCA & Post-Incident Report" belum Anda lihat')
+  await expect(solusi).toContainText('RCA & Post-Incident Report')
+  expect(pengiriman(sent)).toEqual([])
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
+})
+
+test('RV-1.20 kode salah yang sudah terkirim: saran AI yang belum dikonfirmasi dan tanpa rekomendasi tidak dipasangi kode itu', async ({ page }) => {
+  const sent = await setup(page, { temuan: [DUA_PELATIHAN[0]!, { ...DUA_PELATIHAN[1]!, reviewStatus: 'draft' }], rekomendasi: null, rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Rencana ini belum punya course')
+  expect(pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
+})
+
+test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, rencana karyawan lain memakai course pilihan HR', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({ rencanaAwal: dimasTerkirimSalah }))
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))).toEqual([`plan ${T_PELATIHAN}`, 'course plan-3', 'assign plan-3'])
+  expect(sent.find((x) => x.path === 'course plan-3')?.body).toEqual({ catalogItemId: KATALOG_PARETO[0]!.id })
+})
+
+test('RV-1.20 semua rencana sudah punya course: kartu tetap menampilkan course yang terkirim', async ({ page }) => {
+  await setup(page, { temuan: [DUA_PELATIHAN[0]!], rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText(KODE_SALAH.title)
+  await expect(solusi.getByRole('note')).toHaveText('Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.')
+})
+
+test('PK-U1 flag mati: tanpa modul tetap tampilan lama', async ({ page }) => {
+  await setup(page, { temuan: DUA_PELATIHAN, rekomendasi: null })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog. Rencana dibuat sebagai kebutuhan modul baru.')
+  await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toBeVisible()
+  await expect(pilihan(page)).toHaveCount(0)
+})
+
+test('PK-U1 tanpa modul: tiga pilihan, tombol yang pasti gagal disembunyikan, Pesan ke vendor ke modul Library', async ({ page }) => {
+  await setup(page, tanpaModul())
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:')
+  await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
+  const grup = pilihan(page)
+  await expect(grup.getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+  await expect(grup.getByRole('link', { name: 'Pesan ke vendor: SD-B1-01' })).toHaveAttribute('href', `/lib?modul=${MODUL_ID}`)
+  await expect(grup.getByRole('button', { name: 'Unduh daftar gap' })).toBeVisible()
+})
+
+test('MoM 3.4 Buat modul dengan ELGOS: tombol per modul membuat rancangan lalu membukanya; galat tampil; tanpa modul ke Permintaan', async ({ page }) => {
+  // vendor.enabled berarti pilihan modul baru dan Learning Intervention menyala: sesi juga punya submodul li supaya rancangan bisa dibuka
+  await setup(page, { ...tanpaModul(), submodules: ['cca', 'dna', 'tna', 'ina', 'li'] })
+  const drafts: string[] = []
+  let gagal = true
+  await page.route('**/api/li/modules/*/draft', async (r) => {
+    drafts.push(r.request().url())
+    if (gagal) { gagal = false; return r.fulfill({ status: 409, json: { error: { code: 'PATH_ACTIVE', message: 'Modul ini sudah punya permintaan ke vendor yang masih berjalan' } } }) }
+    return r.fulfill({ status: 201, json: { data: { id: 'd-9' } } })
+  })
+  await page.route('**/api/li/drafts/d-9', (r) => r.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'mock' } } }))
+  await page.goto(ALAMAT)
+  const tombol = pilihan(page).getByRole('button', { name: 'Buat modul dengan ELGOS: SD-B1-01' })
+  await tombol.click()
+  await expect(page.getByRole('alert')).toContainText('Modul ini sudah punya permintaan ke vendor yang masih berjalan')
+  await tombol.click()
+  await expect(page).toHaveURL(/\/req\/draf\/d-9$/)
+  expect(drafts.every((u) => u.endsWith(`/api/li/modules/${MODUL_ID}/draft`))).toBe(true)
+})
+
+test('MoM 3.4 Buat modul dengan ELGOS tanpa modul terkait: tautan ke Permintaan & pengembangan', async ({ page }) => {
+  await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: true, modules: [] } } }))
+  await page.goto(ALAMAT)
+  await expect(pilihan(page).getByRole('link', { name: 'Buat modul dengan ELGOS' })).toHaveAttribute('href', '/req')
+})
+
+test('PK-U1 vendor: tanpa modul terkait ke Library; Learning Intervention mati tidak tampil; katalog kosong diberi arahan impor', async ({ page }) => {
+  await setup(page, tanpaModul({ fallback: { catalogCount: 0, vendor: { enabled: true, modules: [] } } }))
+  await page.goto(ALAMAT)
+  await expect(pilihan(page).getByRole('link', { name: 'Pesan ke vendor' })).toHaveAttribute('href', '/lib')
+  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toHaveCount(0)
+  await expect(kartu(page, 'Solusi pelatihan')).toContainText('Katalog belum berisi course. Impor katalog di Admin › Impor data & integrasi.')
+})
+
+// RV-1.19 E4: sejak flag tna.new_module_options, ini keadaan bawaan (docs/designs/rv-1-19-butir-kecil-impor-admin.md butir 4)
+test('PK-U1 vendor mati: hanya modul Pareto dan unduh daftar gap yang ditawarkan', async ({ page }) => {
+  await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: false, modules: [] } } }))
+  await page.goto(ALAMAT)
+  await expect(pilihan(page).getByRole('button')).toHaveText(['Ambil dari modul Pareto', 'Unduh daftar gap'])
+  await expect(pilihan(page).getByRole('link')).toHaveCount(0)
+})
+
+test('PK-U1 Ambil dari modul Pareto: cari, pilih, pakai, lalu Tugaskan memasang course lewat catalogItemId', async ({ page }) => {
+  const sent = await setup(page, tanpaModul())
+  await page.goto(ALAMAT)
+  const buka = pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })
+  await buka.click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await expect(dialog).toBeVisible()
+  expect(sent.find((s) => s.path === 'GET /tna/review/catalog')?.body).toEqual({ kind: 'competency', competencyId: ID_KOMPETENSI })
+  const cari = dialog.getByRole('searchbox', { name: 'Cari course' })
+  await expect(cari).toBeFocused()
+  await expect(dialog.getByRole('radio')).toHaveCount(3)
+  const pakai = dialog.getByRole('button', { name: 'Pakai course ini' })
+  await expect(pakai).toBeDisabled()
+  await cari.fill('tiket')
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  await cari.fill('ticket')
+  await expect(dialog.getByRole('radio')).toHaveCount(1)
+  await cari.fill('')
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await expect(dialog).toBeVisible() // memilih radio tidak langsung menyimpan
+  await pakai.click()
+  await expect(dialog).toBeHidden()
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Service Delivery - Basic')
+  await expect(solusi).toContainText('Dipilih HR')
+  expect(sent.filter((s) => s.path.startsWith('course'))).toEqual([])
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.')
+  await expect(galatTeks(page)).toHaveCount(0)
+  expect(sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))).toEqual([
+    `plan ${T_DRAF}`, 'course plan-1', 'assign plan-1', `plan ${T_PELATIHAN}`, 'course plan-3', 'assign plan-3',
+  ])
+  expect(sent.find((x) => x.path === 'course plan-1')?.body).toEqual({ catalogItemId: KATALOG_PARETO[0]!.id })
+})
+
+test('PK-U1 dialog: Esc menutup dan fokus kembali; Ganti course membuka lagi', async ({ page }) => {
+  await setup(page, tanpaModul())
+  await page.goto(ALAMAT)
+  const buka = pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })
+  await buka.click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(buka).toBeFocused()
+  await buka.click()
+  await dialog.getByRole('radio', { name: /Ticket Life Cycle/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi.getByRole('button', { name: 'Ganti course' })).toBeFocused()
+  await solusi.getByRole('button', { name: 'Ganti course' }).click()
+  // pilihan saat ini tetap tercentang saat dialog dibuka lagi
+  await expect(dialog.getByRole('radio', { name: /Ticket Life Cycle/ })).toBeChecked()
+  await dialog.getByRole('radio', { name: /Komunikasi Pelanggan/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await expect(solusi).toContainText('Komunikasi Pelanggan')
+  await expect(solusi).not.toContainText('Ticket Life Cycle')
+})
+
+test('PK-U1 course sudah diisi orang lain (409 COURSE_ALREADY_SET): tidak dianggap galat, solusi dimuat ulang', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({
+    galat: (path) => (path === 'course plan-1' ? galatApi(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.') : undefined),
+    delivery: { target: 'elitementor', label: 'EliteMentor', assignAvailable: false },
+  }))
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Buat rencana' }).click()
+  await expect.poll(() => sent.filter((x) => x.path === 'course plan-3').length).toBe(1)
+  // solusi dimuat ulang setelah 409, tanpa galat dan tanpa penugasan (delivery tanpa penugasan langsung)
+  await expect.poll(() => sent.filter((x) => x.path === 'GET /tna/review/solutions').length).toBeGreaterThan(1)
+  await expect(galatTeks(page)).toHaveCount(0)
+  expect(sent.filter((x) => x.path.startsWith('assign'))).toEqual([])
+})
+
+test('PK-U1 Unduh daftar gap: rencana dibuat tanpa course lalu CSV gap diunduh, walau satu rencana gagal', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({
+    galat: (path) => (path === `plan ${T_PELATIHAN}` ? galatApi(409, 'ALREADY_ACTIONED', 'Klasifikasi temuan ini baru saja berubah. Muat ulang lalu coba lagi.') : undefined),
+  }))
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Rencana dibuat sebagai kebutuhan modul baru, lalu daftar gap per karyawan diunduh untuk LMS atau tim konten internal.')
+  const unduh = page.waitForEvent('download')
+  await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
+  await unduh
+  expect(sent.map((s) => s.path).filter((p) => /^(plan|assign|course|export)/.test(p))).toEqual([`plan ${T_DRAF}`, `plan ${T_PELATIHAN}`, 'export.csv'])
+  expect(sent.find((s) => s.path === 'export.csv')?.body).toEqual({ kind: 'competency', competencyId: ID_KOMPETENSI })
+  await expect(galatTeks(page)).toContainText('Praktik dan umpan balik sangat minim: Klasifikasi temuan ini baru saja berubah.')
+  // rencana tanpa course: pilihan tetap tersedia untuk melengkapi modulnya
+  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+})
+
+test('PK-U1 dialog: pilihan yang tersembunyi oleh pencarian tidak bisa dipakai', async ({ page }) => {
+  await setup(page, tanpaModul())
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('searchbox', { name: 'Cari course' }).fill('ticket')
+  await expect(dialog.getByRole('button', { name: 'Pakai course ini' })).toBeDisabled()
+})
+
+test('PK-U1 LMS sendiri: semua rencana sudah dibuat tanpa course, course pilihan HR tetap bisa dipasang', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({ delivery: { target: 'lms', label: 'Moodle Elitery', assignAvailable: false } }))
+  await page.goto(ALAMAT)
+  const unduh = page.waitForEvent('download')
+  await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
+  await unduh
+  await expect(kartu(page, 'Solusi pelatihan')).toContainText('Rencana dibuat sebagai kebutuhan modul baru.')
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await solusi.getByRole('button', { name: 'Buat rencana' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Rencana dibuat. Unduh daftar gap untuk Moodle Elitery.')
+  expect(sent.filter((x) => x.path.startsWith('course')).map((x) => x.body)).toEqual([
+    { catalogItemId: KATALOG_PARETO[0]!.id }, { catalogItemId: KATALOG_PARETO[0]!.id },
+  ])
+})
+
+test('PK-U1 409 COURSE_ALREADY_SET saat Tugaskan: rencana itu tidak ditugaskan di putaran ini', async ({ page }) => {
+  const sent = await setup(page, tanpaModul({
+    galat: (path) => (path === 'course plan-1' ? galatApi(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.') : undefined),
+  }))
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => sent.filter((x) => x.path === 'assign plan-3').length).toBe(1)
+  await expect(galatTeks(page)).toHaveCount(0)
+  expect(sent.filter((x) => x.path === 'assign plan-1')).toEqual([])
+})
+
+// --- Review 25 Des (docs/designs/perbaikan-review-25des-pr89.md): course per temuan dan pindah halaman di tengah proses ---
+const RCA = { source: 'elitementor', ref: 'RCA-B', title: 'RCA Dasar', url: null, programTier: 'basic' }
+const KOM = { source: 'elitementor', ref: 'KOM-B', title: 'Komunikasi Dasar', url: null, programTier: 'basic' }
+const T_BARU = 'f0000000-0000-4000-8000-000000000007'
+const GAP_LAIN = '9b9b9b9b-9b9b-49b9-89b9-9b9b9b9b9b9b'
+const alur = (sent: { path: string }[]) => sent.map((x) => x.path).filter((x) => /^(classify|plan|course|assign|handoff|export)/.test(x))
+/** Pindah gap di dalam aplikasi (tanpa memuat ulang halaman). */
+const pindahGap = (page: Page) => page.evaluate(`history.pushState({}, '', ${JSON.stringify(`/tna/tinjauan?kind=competency&competencyId=${GAP_LAIN}&tab=kompetensi`)}); dispatchEvent(new PopStateEvent('popstate'))`)
+
+test('dua kompetensi dengan course berbeda: kartu menampilkan keduanya dan tiap temuan mendapat course-nya sendiri', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: RCA }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: KOM } },
+  })
+  await page.goto(ALAMAT)
+  const modul = kartu(page, 'Solusi pelatihan').locator('.b7-mod')
+  await expect(modul).toHaveText([/RCA-B.*RCA Dasar.*Level Basic · Analisis insiden.*1 temuan/, /KOM-B.*Komunikasi Dasar.*Level Basic · Komunikasi.*1 temuan/])
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(kartu(page, 'Solusi pelatihan').getByRole('note')).toBeVisible()
+  expect(alur(sent)).toEqual([`plan ${T_DRAF}`, 'assign plan-1', `plan ${T_PELATIHAN}`, 'assign plan-3'])
+})
+
+test('kompetensi tanpa modul tidak mendapat course temuan lain (pilihan katalog mati)', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: RCA }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } },
+  })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog untuk Komunikasi. Rencana dibuat sebagai kebutuhan modul baru.')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Praktik dan umpan balik sangat minim: Rencana ini belum punya course.')
+  expect(alur(sent)).toEqual([`plan ${T_DRAF}`, 'assign plan-1', `plan ${T_PELATIHAN}`, 'assign plan-3'])
+})
+
+test('kompetensi tanpa modul (pilihan katalog menyala): course lain ditugaskan, sisanya tetap punya pilihan sendiri', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN, fallback: FALLBACK,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: RCA }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } },
+  })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('RCA Dasar')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog untuk Komunikasi. Pilih cara melengkapinya:')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Course yang tersedia sudah ditugaskan ke EliteMentor.')
+  await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
+  await expect(galatTeks(page)).toHaveCount(0)
+  expect(alur(sent)).toEqual([`plan ${T_DRAF}`, 'assign plan-1', `plan ${T_PELATIHAN}`])
+  // HR memilih course untuk sisanya: hanya temuan itu yang diproses
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Komunikasi Pelanggan/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.')
+  expect(alur(sent).slice(3)).toEqual(['course plan-3', 'assign plan-3'])
+})
+
+test('dua kompetensi tanpa modul: pilihan HR hanya untuk kompetensi yang dipilih', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN, fallback: FALLBACK,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: null }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } },
+  })
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto: Komunikasi' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await expect(dialog).toContainText('Course ini untuk 1 temuan: Komunikasi.')
+  await dialog.getByRole('radio', { name: /Komunikasi Pelanggan/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog untuk Analisis insiden.')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Course yang tersedia sudah ditugaskan ke EliteMentor.')
+  expect(alur(sent)).toEqual([`plan ${T_DRAF}`, `plan ${T_PELATIHAN}`, 'course plan-3', 'assign plan-3'])
+})
+
+test('temuan tanpa kompetensi: course temuan lain tidak ditebak saat HR bisa memilih sendiri', async ({ page }) => {
+  await setup(page, { temuan: DUA_PELATIHAN, tanpaKatalog: [T_PELATIHAN], fallback: FALLBACK })
+  await page.goto(ALAMAT)
+  await expect(kartu(page, 'Solusi pelatihan')).toContainText('Belum ada modul yang cocok di katalog untuk temuan tanpa kompetensi. Pilih cara melengkapinya:')
+})
+
+test('temuan tanpa kompetensi: lebih dari satu course di gap tidak ditebak', async ({ page }) => {
+  const T_KETIGA = 'f0000000-0000-4000-8000-000000000006'
+  const sent = await setup(page, {
+    temuan: [...DUA_PELATIHAN, { ...TEMUAN_MOCKUP[2]!, id: T_KETIGA, userId: 'e3333333-3333-4333-8333-333333333333', userName: 'Rina', title: 'Belum jelas', reviewStatus: 'approved' }],
+    perTemuan: {
+      [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: RCA }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: KOM },
+      [T_KETIGA]: { competencyName: null, rekomendasi: null },
+    },
+  })
+  await page.goto(ALAMAT)
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Belum jelas: Rencana ini belum punya course.')
+  expect(alur(sent).filter((x) => x.startsWith('course'))).toEqual([])
+})
+
+test('course yang belum tampil saat klik tidak ditugaskan di putaran itu; klik kedua menugaskannya', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: [TEMUAN_MOCKUP[0]!, TEMUAN_MOCKUP[2]!],
+    perTemuan: { [T_DRAF]: { competencyName: 'Komunikasi', rekomendasi: KOM }, [T_PELATIHAN]: { competencyName: 'Analisis insiden', rekomendasi: RCA } },
+  })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).not.toContainText('Komunikasi Dasar')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Kesulitan menentukan akar masalah (teknik analisis): course "Komunikasi Dasar" belum Anda lihat. Periksa, lalu tekan tombol sekali lagi.')
+  await expect(solusi).toContainText('Komunikasi Dasar')
+  expect(alur(sent)).toEqual([`classify ${T_DRAF}`, `plan ${T_PELATIHAN}`, 'assign plan-3'])
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toBeVisible()
+  expect(alur(sent).slice(3)).toEqual([`plan ${T_DRAF}`, 'assign plan-1'])
+})
+
+test('course berubah saat rencana dibuat: tidak ditugaskan sebelum HR melihatnya', async ({ page }) => {
+  let berubah = false
+  const sent = await setup(page, {
+    temuan: [TEMUAN_MOCKUP[2]!],
+    galat: (path) => {
+      if (path !== `plan ${T_PELATIHAN}` || berubah) return undefined
+      berubah = true
+      return { status: 201, json: { data: { id: 'plan-9', status: 'new', catalogSource: 'elitementor', catalogItemRef: 'LAIN-1', catalogItemTitle: 'Course lain' } } }
+    },
+  })
+  await page.goto(ALAMAT)
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('course "Course lain" belum Anda lihat')
+  expect(alur(sent)).toEqual([`plan ${T_PELATIHAN}`])
+})
+
+test('pindah gap di tengah Tugaskan: temuan berikutnya dan gap lain tidak disentuh, tombol di gap baru tetap bisa dipakai', async ({ page }) => {
+  const sent = await setup(page, { temuan: DUA_PELATIHAN, galat: async (path) => { if (path === 'assign plan-1') await tunggu(1200); return undefined } })
+  await page.goto(ALAMAT)
+  const tugaskan = kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' })
+  await tugaskan.click()
+  await expect.poll(() => alur(sent)).toContain('assign plan-1')
+  await pindahGap(page)
+  await expect.poll(() => sent.filter((x) => x.path === 'GET /tna/review').length).toBe(2)
+  await expect(tugaskan).toBeEnabled()
+  await tunggu(1500)
+  expect(alur(sent)).toEqual([`plan ${T_DRAF}`, 'assign plan-1'])
+  await expect(tugaskan).toBeEnabled()
+})
+
+test('meninggalkan layar di tengah konfirmasi saran AI: tidak ada rencana, serah, atau permintaan tanpa rujukan gap', async ({ page }) => {
+  for (const [judul, tombol, id] of [['Solusi pelatihan', 'Tugaskan di EliteMentor', T_DRAF], ['Tindakan perbaikan', 'Buat tindakan di Improvement Needs', T_PERBAIKAN]] as const) {
+    const sent = await setup(page, {
+      temuan: [TEMUAN_MOCKUP[0]!, { ...TEMUAN_MOCKUP[1]!, reviewStatus: 'draft' }],
+      galat: async (path) => { if (path === `classify ${id}`) await tunggu(800); return undefined },
+    })
+    await page.goto(ALAMAT)
+    await kartu(page, judul).getByRole('button', { name: tombol }).click()
+    await expect.poll(() => alur(sent)).toEqual([`classify ${id}`])
+    await page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link', { name: 'Training Needs' }).click()
+    await expect(page).toHaveURL(/\/tna\?tab=kompetensi$/)
+    await tunggu(1200)
+    expect(alur(sent)).toEqual([`classify ${id}`])
+    expect(sent.filter((x) => x.path === 'GET /tna/review/solutions').every((x) => (x.body as { competencyId?: string }).competencyId === ID_KOMPETENSI)).toBe(true)
+  }
+})
+
+test('selama gap baru dimuat, kartu gap lama tidak bisa diklik', async ({ page }) => {
+  let ke = 0
+  await setup(page, { galat: async (path) => { if (path === 'GET /tna/review/solutions' && ++ke > 1) await tunggu(1000); return undefined } })
+  await page.goto(ALAMAT)
+  await expect(kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' })).toBeVisible()
+  await pindahGap(page)
+  await expect(page.getByText('Memuat…')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
+  await expect(kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' })).toBeVisible()
+})
+
+test('temuan yang disetujui HR lain setelah layar dimuat tidak ikut ditugaskan', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: [TEMUAN_MOCKUP[0]!],
+    galat: (path, temuan) => {
+      if (path === `classify ${T_DRAF}`) temuan.push({ ...TEMUAN_MOCKUP[2]!, id: T_BARU, title: 'Disetujui HR lain', reviewStatus: 'approved' })
+      return undefined
+    },
+  })
+  await page.goto(ALAMAT)
+  const tugaskan = kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' })
+  await tugaskan.click()
+  await expect.poll(() => alur(sent)).toEqual([`classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1'])
+  await expect(tugaskan).toBeEnabled()
+  expect(alur(sent)).toHaveLength(3)
+})
+
+test('pilihan katalog mati: temuan tanpa course memakai satu-satunya course untuk kompetensi yang sama, bukan course kompetensi lain', async ({ page }) => {
+  // HR tidak bisa memilih course di layar; tanpa ini penugasan pasti ditolak NEEDS_MODULE (regresi HR-10)
+  const temuan = [
+    { ...TEMUAN_MOCKUP[0]!, reviewStatus: 'approved' as const }, TEMUAN_MOCKUP[2]!,
+    { ...TEMUAN_MOCKUP[2]!, id: T_BARU, title: 'Belum rutin memberi kabar ke pelanggan' },
+  ]
+  const sent = await setup(page, {
+    temuan,
+    perTemuan: {
+      [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: null },
+      [T_PELATIHAN]: { competencyName: ' analisis  Insiden', rekomendasi: RCA },
+      [T_BARU]: { competencyName: 'Komunikasi', rekomendasi: null },
+    },
+  })
+  await page.goto(ALAMAT)
+  await expect(kartu(page, 'Solusi pelatihan')).toContainText('RCA Dasar')
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect.poll(() => alur(sent).filter((x) => x.startsWith('assign')).length).toBeGreaterThanOrEqual(2)
+  const pasang = sent.filter((x) => x.path.startsWith('course '))
+  expect(pasang.map((x) => x.path)).toEqual(['course plan-1'])
+  expect(pasang[0]!.body).toMatchObject({ catalogItemRef: 'RCA-B' })
+})
+
+test('course karyawan lain tidak ditugaskan bila belum tampil di kartu orang itu saat klik', async ({ page }) => {
+  // Dimas hanya punya saran AI tanpa kompetensi; Sari di gap yang sama punya satu course. Pilihan katalog mati (UAT E-02).
+  const sent = await setup(page, {
+    flags: { ...FLAGS, 'tna.review_per_employee': true }, temuan: [TEMUAN_MOCKUP[0]!, TEMUAN_MOCKUP[2]!], tanpaKatalog: [T_DRAF],
+  })
+  await page.goto(`${ALAMAT}&userId=${TEMUAN_MOCKUP[0]!.userId}`)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).not.toContainText('RCA & Post-Incident Report')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('course "RCA & Post-Incident Report" belum Anda lihat')
+  await expect(solusi).toContainText('RCA & Post-Incident Report')
+  expect(alur(sent)).toEqual([`classify ${T_DRAF}`])
+})
+
+test('pindah gap saat rencana dibuat atau course dipasang (pilihan katalog menyala): tidak ada course lama dipasang, tidak ada penugasan', async ({ page }) => {
+  for (const [tunda, harapan] of [
+    [`plan ${T_DRAF}`, [`plan ${T_DRAF}`]],
+    ['course plan-1', [`plan ${T_DRAF}`, 'course plan-1']],
+  ] as const) {
+    const sent = await setup(page, tanpaModul({
+      galat: async (path) => {
+        if (path !== tunda) return undefined
+        await tunggu(800)
+        return path.startsWith('course') ? galatApi(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.') : undefined
+      },
+    }))
+    await page.goto(ALAMAT)
+    await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+    await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
+    await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+    await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+    await expect.poll(() => alur(sent)).toEqual([...harapan])
+    await pindahGap(page)
+    await tunggu(1300)
+    expect(alur(sent)).toEqual([...harapan])
+  }
+})
+
+test('Unduh daftar gap: temuan yang course-nya sudah dipilih HR ikut dibuatkan rencana dan pilihannya tidak hilang', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN, fallback: FALLBACK,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: null }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } },
+  })
+  await page.goto(ALAMAT)
+  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto: Komunikasi' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await dialog.getByRole('radio', { name: /Komunikasi Pelanggan/ }).check()
+  await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
+  const unduh = page.waitForEvent('download')
+  await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
+  await unduh
+  expect(alur(sent)).toEqual([`plan ${T_DRAF}`, `plan ${T_PELATIHAN}`, 'export.csv'])
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Dipilih HR')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toBeVisible()
+  expect(alur(sent).slice(3)).toEqual(['course plan-3', 'assign plan-3'])
+})
+
+test('LMS sendiri, pilihan katalog mati: rencana lama tanpa course yang kini punya rekomendasi tetap bisa dipasangi course itu', async ({ page }) => {
+  const perTemuan: NonNullable<OpsiTinjauan['perTemuan']> = { [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } }
+  const sent = await setup(page, {
+    temuan: [TEMUAN_MOCKUP[2]!], perTemuan, delivery: { target: 'lms', label: 'Moodle Elitery', assignAvailable: false },
+  })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await solusi.getByRole('button', { name: 'Buat rencana' }).click()
+  await expect(solusi.getByRole('button', { name: 'Buat rencana' })).toHaveCount(0)
+  // katalog diimpor sesudahnya: server kini punya rekomendasi untuk rencana itu
+  perTemuan[T_PELATIHAN] = { competencyName: 'Komunikasi', rekomendasi: KOM }
+  await page.reload()
+  await expect(solusi).toContainText('Komunikasi Dasar')
+  await solusi.getByRole('button', { name: 'Buat rencana' }).click()
+  await expect.poll(() => alur(sent)).toEqual([`plan ${T_PELATIHAN}`, 'course plan-3'])
+  await expect(solusi.getByRole('button', { name: 'Buat rencana' })).toHaveCount(0)
+})
+
+test('Unduh daftar gap: temuan yang sudah punya rekomendasi server tidak ikut dibuatkan rencana', async ({ page }) => {
+  const sent = await setup(page, {
+    temuan: DUA_PELATIHAN, fallback: FALLBACK,
+    perTemuan: { [T_DRAF]: { competencyName: 'Analisis insiden', rekomendasi: RCA }, [T_PELATIHAN]: { competencyName: 'Komunikasi', rekomendasi: null } },
+  })
+  await page.goto(ALAMAT)
+  const unduh = page.waitForEvent('download')
+  await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
+  await unduh
+  expect(alur(sent)).toEqual([`plan ${T_PELATIHAN}`, 'export.csv'])
 })

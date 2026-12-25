@@ -84,8 +84,8 @@ dengan butir di banyak kolom perlu dirapikan dulu.
 5. **Sumber yang disarankan**: `dev` bila rumpun modul ada di `settings.li.devStreams` (default
    `["Specific Technical"]`), selain itu `vendor`. Ini usulan awal, tidak mengunci pilihan HR.
    `[⚠️ BELUM TERVERIFIKASI]` Aturan rumpun ini berasal dari logika mockup, belum dikonfirmasi Pak Eji.
-6. **Prioritas Pareto 20/80.** Sumber: temuan TNA kategori `training`, diperingkat `rankTrainingNeeds`
-   (`modules/tna/pareto.js`) dengan `settings.tna.pareto`. Data diambil lewat query khusus yang tidak membawa judul atau
+6. **Prioritas Pareto 20/80.** Sumber: temuan TNA kategori `training`, diperingkat `rankFindings`
+   (`modules/tna/pareto.js`, rumus di `rv-3-19-prioritas-pelatihan.md`) dengan `settings.tna.pareto`. Data diambil lewat query khusus yang tidak membawa judul atau
    rincian temuan; temuan tanpa kompetensi tidak ikut dan dilaporkan sebagai `unlinkedFindings`. Pencocokan memakai nama
    kompetensi yang dinormalkan, dan dibatasi ke satu jabatan bila filter `jobRoleId` dipakai. Kompetensi prioritas = baris dengan
    `cumulativeShare ≤ 0,8`, ditambah baris peringkat 1 (agar tidak kosong bila satu kompetensi > 80%). Modul prioritas

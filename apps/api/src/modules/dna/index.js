@@ -17,6 +17,7 @@ const { dacumRouter } = require('../dacum/routes');
 const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { developmentRoutes, isUuid, orConflict, b4Flag } = require('./development-routes');
+const { correctionRoutes } = require('./correction-routes');
 const { dnaInterviewRouter } = require('./interview');
 
 const TIERS = ['basic', 'intermediate', 'advanced'];
@@ -101,7 +102,7 @@ async function canSeePromotion(req, flags, settings) {
 module.exports = {
   key: 'dna',
   title: 'Development Need Analysis',
-  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring } = {}) {
+  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring, consentTexts } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -189,6 +190,8 @@ module.exports = {
 
     // B4: kamus per job function, kurikulum BIA, tahap dan rencana pengembangan
     developmentRoutes(r, { stores, audit, flags });
+    // RV-3.17: koreksi dan hapus satu hasil asesmen
+    correctionRoutes(r, { stores, audit, flags });
 
     // RG-1c terbuka: wawancara SME -> DACUM belum dibangun.
     r.post('/dacum/sessions', hr, (_req, _res, next) => next(new HttpError(501, 'DECISION_PENDING',
@@ -295,10 +298,10 @@ module.exports = {
     }));
 
     // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview)
-    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring }));
+    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring, consentTexts }));
 
     r.use('/sessions', requireFlag(flags, FLAGS.DNA_AI_INTERVIEW, 'Wawancara AI DNA belum diaktifkan; gunakan impor hasil wawancara manual'),
-      interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis }));
+      interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis, consentTexts }));
     return r;
   },
 };

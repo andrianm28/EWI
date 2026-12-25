@@ -6,6 +6,8 @@
 // - Model dinilai dua kali. Kesepakatan kedua penilaian menjadi dasar angka keyakinan.
 // - Temuan TNA disimpan sebagai draf dan baru terlihat setelah direview HR (PD-14 ★A, PM-5 ★A).
 const { buildContext, aiContext, callAi } = require('./ai-calls');
+const { aiFailureLine } = require('../../core/errors');
+const { LOCATION_CHANGED } = require('../../core/consent-texts/reconsent');
 
 const DEFAULT_CONFIDENCE = 0.5;
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -40,10 +42,10 @@ const combineTnaFindings = (a, b) => combineRuns(a, b, findingKey);
 const combineAssessments = (a, b) => combineRuns(a, b, (r) => r.competencyId, (x, y) => Math.abs(x.score - y.score) <= 0);
 
 /**
- * stores: interviews, people, dna, tna, aiUsage, analysis.
+ * stores: interviews, people, dna, tna, aiUsage, analysis. consentTexts: katalog teks persetujuan (RV-1.4).
  * Pemanggil (route) memakai enqueue + kick; server dan skrip memakai sweep untuk job yang tertinggal atau gagal.
  */
-function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, maxAttempts = 3, leaseSeconds = 600 }) {
+function createAnalysisRunner({ stores, ai, aiConfig = {}, consentTexts, logger = console, maxAttempts = 3, leaseSeconds = 600 }) {
   const inflight = new Set();
 
   /** Kompetensi/target yang sudah tidak ada di tenant ini dilepas dari temuan, supaya FK tidak menggagalkan job. */
@@ -76,10 +78,12 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
     // B6 (A8): ringkasan yang dikonfirmasi karyawan adalah penilaian pertama, jadi temuan yang sampai ke HR
     // sama dengan yang dilihat karyawan. Model hanya dipanggil untuk penilaian kedua.
     const confirmed = await stores.interviews.summaryForAnalysis(tenantId, session.id);
-    const first = confirmed || (await call(1)).findings;
+    const r1 = confirmed || (await call(1));
     const r2 = await call(2);
-    const { items, onlySecond } = combineTnaFindings(first, r2.findings);
-    return stores.analysis.saveTna(tenantId, job, session, await dropMissingLinks(tenantId, items), { onlySecond });
+    const { items, onlySecond } = combineTnaFindings(r1.findings, r2.findings);
+    // RV-1.5 (C-13): model, versi prompt, dan temperatur kedua penilaian. Ringkasan lama tanpa catatan -> pass1 null.
+    const aiMeta = { pass1: r1.meta || null, pass2: r2.meta || null };
+    return stores.analysis.saveTna(tenantId, job, session, await dropMissingLinks(tenantId, items), { onlySecond, aiMeta });
   }
 
   /** Jalankan satu job bila bisa diklaim. Aman dipanggil berulang: job selesai atau sedang berjalan dilewati. */
@@ -94,13 +98,21 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
         await stores.analysis.fail(tenantId, job, { code: 'CONSENT_WITHDRAWN', retryInSeconds: 0, final: true });
         return { skipped: true, code: 'CONSENT_WITHDRAWN' };
       }
+      // RV-1.4: AI server ini tidak berada di lokasi yang disetujui karyawan -> tertahan sampai ia setuju ulang
+      if (!(await consentTexts.locationAgreed(session.consentVersion))) {
+        await stores.analysis.hold(tenantId, job);
+        return { skipped: true, code: LOCATION_CHANGED };
+      }
       const saved = await analyze(job, session);
       return saved || { skipped: true };
     } catch (e) {
       // Hanya kode galat yang disimpan; pesan bisa memuat potongan data.
       const code = String(e.code || 'ANALYSIS_FAILED').slice(0, 64);
+      // RV-1.12: dicatat sebelum fail(), supaya baris log tetap ada bila menandai gagal juga gagal. Galat AI menjadi satu
+      // baris ai_failure (kode, rincian operator, nama galat asal; tanpa transkrip).
+      if (e.isAiError) logger.error(aiFailureLine(e, { jobId: job.id, attempt: job.attempts }));
+      else logger.error(`Analisis wawancara gagal (job ${job.id}, percobaan ${job.attempts}): ${code}`);
       await stores.analysis.fail(tenantId, job, { code, retryInSeconds: 60 * job.attempts, final: job.attempts >= maxAttempts });
-      logger.error(`Analisis wawancara gagal (job ${job.id}, percobaan ${job.attempts}): ${code}`);
       return { failed: true, code };
     }
   }
@@ -120,6 +132,19 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
 
   /** Ambil job yang masih antre, lease-nya habis, atau gagal dan masih boleh diulang, lalu jalankan. */
   async function sweep({ limit = 20 } = {}) {
+    // RV-1.12: dijalankan di setiap sapuan (termasuk sapuan pertama saat server mulai), karena lease job yang
+    // terputus baru habis beberapa menit sesudah proses dimulai ulang.
+    // Gagal memulihkan tidak boleh menghentikan pengulangan job biasa di bawah.
+    if (stores.analysis.recoverInterrupted) {
+      try {
+        for (const j of await stores.analysis.recoverInterrupted({ maxAttempts })) {
+          // JSON dengan event sendiri supaya alarm (RV-2.12) dan runbook analisis ulang (RV-2.5) bisa mencarinya
+          logger.error(JSON.stringify({ level: 'error', event: 'analysis_interrupted', time: new Date().toISOString(), jobId: j.id, code: 'INTERRUPTED' }));
+        }
+      } catch (e) {
+        logger.error(`Pemulihan job analisis terputus gagal: ${e.code || e.name}`);
+      }
+    }
     const jobs = await stores.analysis.pending({ maxAttempts, limit });
     let ran = 0;
     for (const j of jobs) {

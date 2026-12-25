@@ -9,7 +9,7 @@ const { questionLimit } = require('../interviews/summary');
 const { FLAGS } = require('../../core/flags');
 const { createTicketService } = require('./ticket');
 const { createVoiceRegistry } = require('./registry');
-const { createVoiceEligibility, VoiceError } = require('./eligibility');
+const { createVoiceEligibility, VoiceError, VOICE_CONSENT_KIND } = require('./eligibility');
 const { createVoiceSession, voiceTimeLimitMs, minAnswers } = require('./session');
 
 const STREAM_PATH = /^\/api\/voice\/sessions\/([0-9a-fA-F-]{36})\/stream$/;
@@ -33,18 +33,19 @@ function originAllowed(req, corsOrigin = []) {
 }
 
 /**
- * deps: config, stores, flags, entitlements, sessions, policy, audit, aiConfig, provider? (test), limits? (test).
+ * deps: config, stores, flags, entitlements, sessions, policy, audit, aiConfig, consentTexts, provider? (test), limits? (test).
  */
 function createVoiceModule(deps) {
-  const { config, stores, flags, audit } = deps;
+  const { config, stores, flags, audit, consentTexts } = deps;
   const provider = deps.provider || createVoiceProvider(config.voice || { provider: 'none' });
   const tickets = createTicketService({ secret: config.jwt.secret, issuer: config.jwt.issuer });
   const registry = createVoiceRegistry();
   const eligibility = createVoiceEligibility({ ...deps, provider, timeLimitMs: voiceTimeLimitMs });
   let accepting = true;
 
-  /** Flag + penyedia: dipakai tampilan sesi (voiceAvailable). */
-  const available = async (tenantId) => provider.name !== 'none' && flags.isEnabled(tenantId, FLAGS.VOICE_REALTIME);
+  /** Penyedia, flag, dan teks persetujuan suara yang berlaku: dipakai tampilan sesi (voiceAvailable). */
+  const available = async (tenantId) => provider.name !== 'none' && (await flags.isEnabled(tenantId, FLAGS.VOICE_REALTIME))
+    && Boolean(await consentTexts.current(VOICE_CONSENT_KIND));
 
   const auditReq = (claims) => ({ tenantId: claims.tenantId, user: { id: claims.id, role: claims.role } });
 
@@ -61,7 +62,7 @@ function createVoiceModule(deps) {
         return voiceSystemPrompt({ context: ctx, maxQuestions, askedCount, minAnswers: minAnswers(maxQuestions), transcript });
       },
       recheck: async () => {
-        try { await eligibility.assertVoiceEligible({ claims, sessionId, epoch }); return null; } catch (e) {
+        try { await eligibility.assertVoiceEligible({ claims, sessionId, epoch, checkConsentText: false }); return null; } catch (e) {
           if (e instanceof VoiceError) return { code: e.code, message: e.message, closeCode: e.closeCode };
           throw e;
         }

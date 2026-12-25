@@ -4,7 +4,7 @@
 // boleh kosong, tetapi bila diisi harus sama. Atomik per modul: satu baris modul itu ditolak -> semua barisnya ditolak,
 // supaya impor ulang tidak diam-diam menghapus butir. Modul yang tidak ada di berkas tidak dihapus.
 const v = require('../values');
-const { TIER_CHOICES } = require('./common');
+const { TIER_CHOICES, competencyLinker } = require('./common');
 
 const KIND_CHOICES = { K: ['k', 'knowledge', 'pengetahuan'], S: ['s', 'skill', 'keterampilan', 'ketrampilan'], A: ['a', 'attitude', 'sikap', 'sikap kerja'] };
 const LEVEL_CHOICES = { basic: ['basic', 'b', ...TIER_CHOICES.basic], intermediate: ['intermediate', 'i', ...TIER_CHOICES.intermediate], advanced: ['advanced', 'a', ...TIER_CHOICES.advanced] };
@@ -30,12 +30,8 @@ function checkGroup(rows, ctx) {
     if (!id) return { error: `Jabatan "${n}" belum ada (impor Jabatan dan jenjang dulu)` };
     jobRoleIds.push(id);
   }
-  const competencyIds = [];
-  for (const n of list(first.competencies)) {
-    const ids = ctx.competencies.get(key(n));
-    if (!ids) return { error: `Kompetensi "${n}" belum ada di kamus (impor Kamus kompetensi dulu)` };
-    competencyIds.push(...ids);
-  }
+  const linked = ctx.linkCompetencies(list(first.competencies));
+  if (linked.error) return linked;
   const items = []; const seen = new Set();
   for (const r of rows) {
     for (const [f, label] of [['name', 'Nama Modul'], ['stream', 'Rumpun'], ['objective', 'Tujuan'], ['jobRoles', 'Jabatan'], ['competencies', 'Kompetensi']]) {
@@ -52,7 +48,7 @@ function checkGroup(rows, ctx) {
     seen.add(k);
     items.push({ kind, text });
   }
-  return { module: { code, name, level, stream: stream || null, objective: v.text(first.objective) || null, jobRoleIds: [...new Set(jobRoleIds)], competencyIds: [...new Set(competencyIds)], items } };
+  return { module: { code, name, level, stream: stream || null, objective: v.text(first.objective) || null, jobRoleIds: [...new Set(jobRoleIds)], competencyIds: linked.ids, items } };
 }
 
 module.exports = {
@@ -74,9 +70,8 @@ module.exports = {
     { key: 'itemText', header: 'Butir', required: true, aliases: ['butir ksa', 'item', 'uraian', 'deskripsi butir'], example: 'Menyusun kronologi insiden dari log dan tiket' },
   ],
   async context({ stores, tenantId, rows }) {
-    const [roles, comps] = await Promise.all([stores.dna.listJobRoles(tenantId), stores.dna.listCompetencies(tenantId)]);
-    const ctx = { jobRoles: new Map(roles.map((r) => [key(r.name), r.id])), competencies: new Map(), results: new Map() };
-    for (const c of comps) ctx.competencies.set(key(c.name), [...(ctx.competencies.get(key(c.name)) || []), c.id]);
+    const [roles, comps] = await Promise.all([stores.dna.listJobRoles(tenantId), stores.dna.listCompetencies(tenantId, { withRetiredFlag: true })]);
+    const ctx = { jobRoles: new Map(roles.map((r) => [key(r.name), r.id])), linkCompetencies: competencyLinker(comps, key), results: new Map() };
     const groups = new Map();
     for (const row of rows) {
       if (!row) continue;

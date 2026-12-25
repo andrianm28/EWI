@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { loginSebagai, type OpsiSesi, type Peran } from './support/sesi'
 import { mockApi, mockApiDasar, cocok, type ResponsApi } from './support/api'
 import { penanganHasilSaya } from './support/hasil-saya'
@@ -44,14 +44,48 @@ test('menu karyawan sesuai mockup, tanpa butir peralihan; undangan membuka sesi'
 test('undangan berjalan bisa dilanjutkan; undangan lewat tanpa tombol', async ({ page }) => {
   await masuk(page, 'karyawan', {}, {
     invitations: [
-      { sessionId: 's2', submodule: 'tna', status: 'in_progress', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: true, consentVersionRequired: null },
-      { sessionId: 's3', submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: false, consentVersionRequired: null },
+      { sessionId: 's2', submodule: 'tna', status: 'in_progress', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: true },
+      { sessionId: 's3', submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-11-01T16:59:59.000Z', expired: true, canStart: false, canContinue: false },
     ],
   })
   const undangan = page.getByTestId('my-invitations')
   await expect(undangan.getByRole('link', { name: 'Lanjutkan wawancara' })).toHaveAttribute('href', '/iv/s2')
   await expect(undangan.getByText('Undangan sudah berakhir. Minta HR memperpanjang undangan Anda.')).toBeVisible()
   await expect(undangan.getByRole('link')).toHaveCount(1)
+})
+
+test('undangan menyebut topik sesuai jenis gap: kompetensi, OKR, KPI (uji ulang UAT)', async ({ page }) => {
+  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false }
+  await masuk(page, 'karyawan', {}, {
+    invitations: [
+      { ...u, sessionId: 's4', focusKind: 'competency', focusLabel: 'Root Cause Analysis', focusMetricType: null },
+      { ...u, sessionId: 's5', focusKind: 'okr', focusLabel: 'Resolusi tiket L1 tepat waktu', focusMetricType: 'okr' },
+      { ...u, sessionId: 's6', focusKind: 'okr', focusLabel: 'First Contact Resolution (%)', focusMetricType: 'kpi' },
+    ],
+  })
+  const undangan = page.getByTestId('my-invitations')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang kompetensi "Root Cause Analysis" di jabatan Anda.')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja OKR "Resolusi tiket L1 tepat waktu".')
+  await expect(undangan).toContainText('ada 1 wawancara singkat tentang target kerja KPI "First Contact Resolution (%)".')
+  // HR bisa mengundang semua karyawan di satu jabatan, jadi undangan tidak menyimpulkan skor atau target karyawan ini
+  await expect(undangan).not.toContainText('di bawah target')
+  await expect(undangan).not.toContainText('belum tercapai')
+  await expect(undangan).not.toContainText('(KPI) Anda')
+  await expect(undangan).toContainText('Hasilnya dipakai untuk menyusun rencana belajar, bukan untuk penilaian kinerja.')
+})
+
+test('undangan wawancara ukur dampak menyebut wawancara ulang setelah tindakan perbaikan (INA 11.2)', async ({ page }) => {
+  const u = { submodule: 'tna', status: 'scheduled', inviteExpiresAt: '2026-12-30T16:59:59.000Z', expired: false, canStart: true, canContinue: false }
+  await masuk(page, 'karyawan', {}, {
+    invitations: [
+      { ...u, sessionId: 's7', focusKind: 'okr', focusLabel: 'First Contact Resolution (%) (ukur dampak)', focusMetricType: 'kpi', focusImpact: true },
+    ],
+  })
+  const undangan = page.getByTestId('my-invitations')
+  await expect(undangan).toContainText('ada 1 wawancara ulang singkat tentang hasil tindakan perbaikan untuk target kerja KPI "First Contact Resolution (%)".')
+  await expect(undangan).toContainText('Hasilnya dipakai untuk mengukur dampak tindakan perbaikan, bukan untuk penilaian kinerja.')
+  await expect(undangan).not.toContainText('belum tercapai')
+  await expect(undangan).not.toContainText('menyusun rencana belajar')
 })
 
 test('kartu Rencana belajar saya: kosong memakai teks mockup; terisi menampilkan jumlah per status dan tautan', async ({ page }) => {
@@ -130,7 +164,7 @@ async function dataSaya(page: Page, o: { peran?: Peran; permintaan?: unknown[]; 
     if (batal) { sent.push({ method: 'DELETE', path: req.path, body: null }); rows = []; return data({ id: batal.id, status: 'cancelled' }) }
     return undefined
   })
-  await masuk(page, o.peran ?? 'karyawan', {}, { interviews: [{ sessionId: 's0', submodule: 'tna', status: 'completed', endedAt: '2026-11-10T03:00:00.000Z', consentVersion: 'tna-consent-id-v1.0', consentWithdrawnAt: null, transcriptPath: '/api/tna/sessions/s0/transcript' }] })
+  await masuk(page, o.peran ?? 'karyawan', {}, { interviews: [{ sessionId: 's0', submodule: 'tna', status: 'completed', endedAt: '2026-11-10T03:00:00.000Z', consentVersion: 'tna-v1.1', consentWithdrawnAt: null, transcriptPath: '/api/tna/sessions/s0/transcript' }] })
   return sent
 }
 
@@ -312,10 +346,15 @@ test('R16: kartu Rencana belajar berisi tidak menampilkan "Lihat contoh rekomend
   await expect(rencana.getByRole('link', { name: 'Lihat contoh rekomendasi' })).toHaveCount(0)
 })
 
-test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI; galat diumumkan', async ({ page }) => {
+const KARTU_LTI_ON = { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } }
+const KARTU_LTI_OFF = { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } }
+const simEm = (context: BrowserContext) =>
+  context.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+
+test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI di tab baru; galat diumumkan', async ({ page, context }) => {
   const kartu = [
-    { ...KARTU[3], id: 'lti-on', launchUrl: null, lti: { linkId: '11111111-1111-4111-8111-111111111111', label: 'Belajar dengan EliteMentor' } },
-    { ...KARTU[3], id: 'lti-off', mode: 'Offline', code: 'IAC-1512', launchUrl: null, lti: { linkId: '22222222-2222-4222-8222-222222222222', label: 'Ujian di EliteMentor' } },
+    KARTU_LTI_ON,
+    KARTU_LTI_OFF,
   ]
   const sent: unknown[] = []
   let gagal = true
@@ -325,15 +364,77 @@ test('EM-LTI: tombol EliteMentor meluncurkan lewat LTI; galat diumumkan', async 
     if (gagal) return { status: 409, json: { error: { code: 'TOOL_UNAVAILABLE', message: 'EliteMentor sedang tidak tersedia untuk perusahaan Anda' } } }
     return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
   })
-  await page.route('**/em-sim/lti/login**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>EM</title><h1>EliteMentor (simulasi)</h1>' }))
+  await simEm(context)
   await rencana(page, kartu)
   await expect(page.getByTestId('li-card-lti-off').getByRole('button', { name: 'Ujian di EliteMentor' })).toBeVisible()
-  const tombol = page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor' })
+  const tombol = page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor (tab baru)' })
+  // Galat: tab kosong yang dibuka saat klik ditutup lagi, pesan diumumkan, tombol tetap bisa difokus dan ditekan ulang
   await tombol.click()
   await expect(page.getByRole('alert')).toContainText('EliteMentor sedang tidak tersedia')
+  await expect.poll(() => context.pages().length).toBe(1)
   await expect(tombol).toBeEnabled()
+  await expect(tombol).not.toHaveAttribute('aria-disabled', 'true')
+  // Berhasil: EliteMentor terbuka di tab baru tanpa akses balik ke ELGOS (noopener); Rencana belajar tetap di tab asal
   gagal = false
-  await tombol.click()
-  await expect(page.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  const [tab] = await Promise.all([context.waitForEvent('page'), tombol.click()])
+  await expect(tab.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  expect(await tab.evaluate('window.opener')).toBeNull()
+  await expect(page).toHaveURL(/\/li$/)
+  await expect(tombol).toBeFocused()
   expect(sent).toEqual([{ linkId: '11111111-1111-4111-8111-111111111111' }, { linkId: '11111111-1111-4111-8111-111111111111' }])
+})
+
+test('EM-LTI: pemblokir pop-up menolak tab baru → EliteMentor dibuka di tab yang sama', async ({ page, context }) => {
+  await page.addInitScript('window.open = () => null')
+  await mockApi(page, (req) => (cocok(req, 'POST /my/elitementor/launch') ? { json: { data: { url: '/em-sim/lti/login?iss=x' } } } : undefined))
+  await simEm(context)
+  await rencana(page, [KARTU_LTI_ON])
+  await page.getByTestId('li-card-lti-on').getByRole('button', { name: 'Belajar dengan EliteMentor (tab baru)' }).click()
+  await expect(page.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  expect(context.pages()).toHaveLength(1)
+})
+
+test('EM-LTI: saat menunggu URL, klik ulang tidak membuka tab atau peluncuran kedua; tombol tampil menunggu tetapi tetap fokus', async ({ page, context }) => {
+  const kartu = [
+    KARTU_LTI_ON,
+    KARTU_LTI_OFF,
+  ]
+  let lepas: () => void = () => {}
+  const tahan = new Promise<void>((r) => { lepas = r })
+  const sent: unknown[] = []
+  await mockApi(page, async (req) => {
+    if (!cocok(req, 'POST /my/elitementor/launch')) return undefined
+    sent.push(req.body); await tahan
+    return { json: { data: { url: '/em-sim/lti/login?iss=x' } } }
+  })
+  await simEm(context)
+  await rencana(page, kartu)
+  const belajar = page.getByTestId('li-card-lti-on').getByRole('button', { name: /Belajar dengan EliteMentor|Membuka EliteMentor/ })
+  const ujian = page.getByTestId('li-card-lti-off').getByRole('button', { name: /Ujian di EliteMentor/ })
+  const [tab] = await Promise.all([context.waitForEvent('page'), belajar.click()])
+  await expect(belajar).toHaveAttribute('aria-busy', 'true')
+  await expect(belajar).toHaveText(/Membuka EliteMentor…/)
+  await expect(ujian).toHaveAttribute('aria-disabled', 'true')
+  // tampilan menunggu sama dengan tombol nonaktif lama (UiButton :disabled), termasuk saat hover
+  await ujian.hover()
+  await expect(ujian).toHaveCSS('cursor', 'not-allowed')
+  await expect(ujian).toHaveCSS('filter', 'none')
+  await belajar.click({ force: true })
+  // fokus tetap pada tombol (aria-disabled, bukan disabled); dokumen bisa tidak aktif karena tab baru di depan
+  expect(await page.evaluate('document.activeElement?.dataset?.testid')).toBe('li-lti-lti-on')
+  await ujian.click({ force: true })
+  expect(context.pages()).toHaveLength(2)
+  lepas()
+  await expect(tab.getByRole('heading', { name: 'EliteMentor (simulasi)' })).toBeVisible()
+  expect(sent).toHaveLength(1)
+  expect(context.pages()).toHaveLength(2)
+})
+
+test('EM-LTI: kembali ke tab Rencana belajar memuat ulang status kartu', async ({ page }) => {
+  const kartu = [KARTU_LTI_ON]
+  await rencana(page, kartu)
+  await expect(page.getByTestId('li-card-lti-on')).not.toContainText('Lulus dari tab lain')
+  kartu.splice(0, 1, { ...KARTU_LTI_ON, title: 'Lulus dari tab lain' })
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+  await expect(page.getByTestId('li-card-lti-on')).toContainText('Lulus dari tab lain')
 })

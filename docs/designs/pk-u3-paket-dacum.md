@@ -9,7 +9,7 @@ Penanda: `[⚠️ BELUM TERVERIFIKASI]` = asumsi yang belum dibuktikan; `[⏳ DI
 
 ## 0. Konteks
 
-- **UAT 11 Des 2026**: uji penerimaan ELGOS oleh HR dan atasan Elitery (penguji Abdan, Aji, Robby; Pak Eji = product
+- **UAT 11 Des 2026**: uji penerimaan ELGOS oleh HR dan atasan Elitery (penguji Bayu, Dimas, Sari, nama contoh; permintaan dari product
   owner). Rekaman, MoM, dan analisa di folder proyek `elgos-eksekusi/uat-11des/` (tidak di repo). Kode U-xx = temuan di
   `analisa-uat-11des.md`; stempel waktu (mis. 1:17:17) = posisi di rekaman.
 - **Rencana perbaikan** (GDoc "Rencana Perbaikan Temuan UAT ELGOS 11 Des 2026", salinan `rencana-perbaikan-uat-11des.html`):
@@ -34,7 +34,7 @@ Di UAT, fungsi 1 (impor DACUM) memakan hampir satu jam:
 - U-10: dua unggahan bersamaan belum dicek.
 - U-20: modul (mis. ST-B1) tidak tertelusur ke kompetensinya.
 
-Permintaan Pak Eji (1:17:17, 2:35:40): **satu unggahan hasil DACUM langsung mengisi kamus kompetensi, jenjang, learning
+Permintaan product owner (1:17:17, 2:35:40): **satu unggahan hasil DACUM langsung mengisi kamus kompetensi, jenjang, learning
 program, dan learning module**; format DACUM tiap perusahaan berbeda, jadi butuh pengubah format agentik (2:45:59).
 
 ## 2. Tujuan dan di luar cakupan
@@ -46,7 +46,7 @@ program, dan learning module**; format DACUM tiap perusahaan berbeda, jadi butuh
    boleh mengunduh workbook hasilnya untuk dikoreksi, lalu menyimpan. Dua jalur: pengenal form ETA (deterministik) dan
    agen AI Bedrock (format lain).
 
-"Learning program" dalam permintaan Pak Eji = **Program Wajib per jenjang** (lembar Jenjang) + **Level Program per
+"Learning program" dalam permintaan product owner = **Program Wajib per jenjang** (lembar Jenjang) + **Level Program per
 kompetensi/modul** (lembar Kamus/Modul). Keduanya sudah ada di model data (RG-1, B4).
 
 Di luar cakupan: lembar course katalog (tetap lewat impor Katalog course yang lulus di UAT 1b; review egm: mengganti
@@ -76,7 +76,7 @@ manual). Lembar `Petunjuk` dan lembar lain diabaikan. Kolom * wajib. Batas: berk
 | `Jabatan` (`job role`) | Job Role*, Divisi, Deskripsi | Tepat satu baris. Nama ≤ 255. |
 | `Jenjang` (`level`) | Jenjang*, Urutan, Program Wajib | 1..n baris (template dan Ubah DACUM: 3, Junior/Senior/Lead). Nama ≤ 64, unik. Urutan mulai 1; kosong = urutan baris. |
 | `Job Function` (`jf`, `fungsi kerja`) | No*, Job Function* | Opsional. No 1–999 unik, nama ≤ 255 unik. |
-| `Kamus` (`kamus kompetensi`) | Kode*, Kompetensi*, Jenis, Rumpun, Level Program, Jenjang, Definisi, Indikator, Skor Minimal, Kepentingan, Tahap, Job Function | Satu baris = satu kompetensi. Kode ≤ 32 karakter, unik di paket (tanpa huruf besar/kecil). Jenis `jabatan` (default) atau `inti` (inti yang terikat jabatan ini). Jenjang harus ada di lembar Jenjang atau jabatan. Tahap hanya dibaca bila flag `tna.stage_lag` menyala. Job Function = nomor di lembar JF atau JF jabatan. Skor 0–4 (3), Kepentingan 1–5 (3). Aturan nilai sama dengan impor Kamus (drift: yang dibagi pakai = daftar pilihan `CHOICES`; pemeriksaan ditulis ulang dengan pesan sama, ekstraksi validator bersama = tindak lanjut). |
+| `Kamus` (`kamus kompetensi`) | Kode*, Kompetensi*, Jenis, Rumpun, Level Program, Jenjang, Definisi, Indikator, Skor Minimal, Kepentingan, Tahap, Job Function | Satu baris = satu kompetensi. Kode ≤ 32 karakter, unik di paket (tanpa huruf besar/kecil). Jenis `jabatan` (default) atau `inti` (inti yang terikat jabatan ini). Jenjang harus ada di lembar Jenjang atau jabatan. Tahap hanya dibaca bila flag `tna.stage_lag` menyala. Job Function = nomor di lembar JF atau JF jabatan. Skor Minimal 0–4 dan Kepentingan 1–5 (5 paling penting) diisi SME. Kosong = belum diisi: kompetensi baru memakai 3, angka kompetensi yang sudah ada tidak berubah, dan pratinjau menghitung yang kosong (RV-3.19). Aturan nilai sama dengan impor Kamus (drift: yang dibagi pakai = daftar pilihan `CHOICES`; pemeriksaan ditulis ulang dengan pesan sama, ekstraksi validator bersama = tindak lanjut). |
 | `Modul` (`library modul`, `ksa`) | Kode Modul*, Tipe Butir*, Butir*, Nama Modul, Level, Rumpun, Tujuan | Satu baris = satu butir K/S/A. Bila Kode Modul = Kode di Kamus: kolom kosong diisi dari kamus (Nama = Kompetensi, Level = Level Program, Rumpun, Tujuan = Definisi) dan modul ditautkan ke kompetensi itu (U-20). Kode lain wajib Nama + Level di baris pertamanya. Level kosong di keduanya = galat. Validasi per modul mengikuti aturan `checkGroup` impor Library modul (drift: disalin, bukan dipanggil). |
 
 Template `GET /template.xlsx`: lima lembar + `Petunjuk`, contoh sintetis (bukan data Elitery).
@@ -91,8 +91,8 @@ Setiap galat di lembar mana pun → simpan ditolak (all-or-nothing).
 | Jabatan | nama | dibuat | dipakai; Divisi/Deskripsi berbeda = peringatan, tidak diubah |
 | Jenjang | nama | **hanya ditambah di atas jenjang tertinggi**: `level_order = max + 1, +2, …` urut paket | Program Wajib berbeda → diubah + peringatan. **Galat** bila jenjang baru diletakkan di antara/di bawah jenjang lama, atau urutan jenjang lama di paket berbeda dari DB |
 | Job function | No | dibuat | nama berbeda → diubah + peringatan; **galat** bila nama baru sudah dipakai JF lain (tukar nama) |
-| Kompetensi | Kode (huruf kecil), lalu nama + jenjang bila kompetensi lama belum berkode. Nama unik per (nama, jenjang) di paket (T4: satu kompetensi bernama sama per jenjang) | dibuat, sumber `dacum` | kolom berbeda di antara: nama, definisi, indikator, skor, kepentingan, rumpun, level program, tahap, kode (bila cocok lewat nama) → diubah, **pengesahan direset** (A7), versi naik; peringatan menyebut jumlah kompetensi yang sudah punya asesmen. **Galat** bila Jenjang/Jenis di paket berbeda dari DB atau kode baru dipakai kompetensi lain. Sumber tidak diubah. Kolom Job Function diisi → pemetaan diganti |
-| Modul LI | Kode Modul (huruf besar), per tenant | dibuat, tertaut ke jabatan + kompetensi | nama/level/rumpun/tujuan/butir diganti isi paket; tautan **ditambah** untuk jabatan ini dan kompetensinya, tautan ke jabatan/kompetensi lain **dipertahankan**. Modul yang juga tertaut ke jabatan lain → peringatan "butirnya ikut berubah untuk jabatan X" |
+| Kompetensi | Kode (huruf kecil), lalu nama + jenjang bila kompetensi lama belum berkode. Nama unik per (nama, jenjang) di paket (T4: satu kompetensi bernama sama per jenjang) | dibuat, sumber `dacum` | kolom berbeda di antara: nama, definisi, indikator, skor, kepentingan, rumpun, level program, tahap, kode (bila cocok lewat nama) → diubah, **pengesahan direset** (A7), versi naik; peringatan menyebut jumlah kompetensi yang sudah punya asesmen. **Galat** bila Jenjang/Jenis di paket berbeda dari DB atau kode baru dipakai kompetensi lain. Sumber tidak diubah. Kolom Job Function diisi → pemetaan diganti. Baris yang menunjuk kompetensi pensiun dilewati dengan peringatan (`rv-3-17-koreksi-data.md` 7.3) |
+| Modul LI | Kode Modul (huruf besar), per tenant | dibuat, tertaut ke jabatan + kompetensi | nama/level/rumpun/tujuan/butir diganti isi paket; tautan **ditambah** untuk jabatan ini dan kompetensinya, tautan ke jabatan/kompetensi lain **dipertahankan**. Modul yang juga tertaut ke jabatan lain → peringatan "butirnya ikut berubah untuk jabatan X". Modul milik kompetensi pensiun atau baris kamus yang dilewati ikut dilewati |
 
 Peringatan tidak memblokir. Pratinjau menampilkan semua galat dan peringatan.
 
@@ -135,7 +135,7 @@ Modul `apps/api/src/modules/dacum/`:
 // Snapshot (stores.dacum.snapshot)
 { jobRole: { id, name, division, description, levels: [{ id, name, levelOrder, requiredProgramTier }] } | null,
   jobFunctions: [{ id, order, name }], competencies: [{ id, code, name, kind, careerLevelId, definition, indicators,
-  requiredScore, importance, stream, programTier, stage, assessed }], 
+  requiredScore, importance, stream, programTier, stage, assessed, retired }], 
   modules: Map(code -> { id, jobRoles: [{ id, name }] }) }
 // Plan (dijalankan applyPlan berurutan; ref = kunci entitas yang dibuat di transaksi yang sama)
 { jobRole: { create: {...} } | { id },
@@ -145,7 +145,7 @@ Modul `apps/api/src/modules/dacum/`:
   modules: [{ code, name, level, stream, objective, items, competencyCode }],
   }
 // summary: { jobRole: 'baru'|'ada', levels|jobFunctions|competencies|modules: { created, updated, unchanged }, items }
-// errors/warnings: [{ sheet, row|null, message }]; sample: 10 kompetensi pertama { code, name, programTier, status }
+// errors/warnings: [{ sheet, row|null, message }]; sample: 10 kompetensi pertama { code, name, programTier, status }; status 'dilewati' = pensiun
 ```
 
 ### 6.2 Pengenal form ETA (layout v2.x)
@@ -161,7 +161,7 @@ Modul `apps/api/src/modules/dacum/`:
 | KSA (K/S/A) + CONTEXT | Tipe Butir + Butir; Indikator kompetensi = CONTEXT unik |
 | digit pertama tiap kode di CODING (`1.1.a//4.1.b`) | Job Function kompetensi (hanya nomor yang ada di Tool 1) |
 | Lembar `tool 3 - learning road map` (`XX-B1 · Nama`) | nama kompetensi bila LEARNING TOPIC kosong |
-| — | Jenjang: Junior/Senior/Lead, Program Wajib basic/intermediate/advanced; Skor 3, Kepentingan 4 (sama dengan konversi tangan UAT); Jenis jabatan |
+| — | Jenjang: Junior/Senior/Lead, Program Wajib basic/intermediate/advanced; Jenis jabatan. Skor Minimal dan Kepentingan dibiarkan kosong karena form tidak memuatnya (RV-3.19; semula 3 dan 4) |
 
 Tidak dikenali (lembar atau judul kolom tidak ada) → `null`.
 
@@ -191,7 +191,8 @@ Riwayat impor di `/m/dna` (ImportPanel) tidak menampilkannya (bukan jenis `KINDS
 Kontrak penyedia baru `convertDacum({ sheetsText, jobRole })` → `{ package, usage }`. Bedrock: operasi `convert_dacum`,
 `MAX_TOKENS` 32000, batas waktu per operasi 300 dtk (peta timeout per operasi), tanpa coba ulang bila `stopReason`
 `max_tokens` (galat "DACUM terlalu besar untuk diubah AI"), satu coba ulang format. Keluaran JSON = `Package` tanpa
-`row`. Teks lembar: sel berisi per baris dipisah tab, lembar kosong dibuang, maks 150.000 karakter (lebih → galat 413
+`row`; `requiredScore` dan `importance` hanya diisi bila angkanya tertulis di DACUM pada skala 0–4 dan 1–5, selain itu
+`null` (RV-3.19). Teks lembar: sel berisi per baris dipisah tab, lembar kosong dibuang, maks 150.000 karakter (lebih → galat 413
 `DACUM_TOO_LARGE`). Stub: `AI_ERRORS.unavailable()`. Pemakaian token dicatat `stores.aiUsage.record` (submodule `dna`,
 session null) juga saat gagal (`err.usage`); **migrasi** menambah `convert_dacum` ke CHECK `ai_usage_logs.operation`
 (dengan `down`). Data: DACUM mentah bisa memuat nama narasumber; layar memberi tahu bahwa isi berkas dikirim ke layanan

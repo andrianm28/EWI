@@ -1,6 +1,7 @@
 // PK-U3: Ubah DACUM mentah -> Paket (docs/designs/pk-u3-paket-dacum.md bagian 6 dan 6.5). DACUM sintetis.
 const ExcelJS = require('exceljs');
 const { convertDacum, sheetsText, MAX_TEXT } = require('../../src/modules/dacum/convert');
+const { planPackage, emptySnapshot } = require('../../src/modules/dacum/package');
 const { createJobs } = require('../../src/modules/dacum/jobs');
 const { createBedrockProvider, MAX_TOKENS } = require('../../src/ai/bedrock-provider');
 const { createStubProvider } = require('../../src/ai/stub-provider');
@@ -39,6 +40,20 @@ describe('convertDacum', () => {
     expect(out.pkg.competencies.map((c) => c.code)).toEqual(['ST-B1']);
   });
 
+  it('form yang sama diubah lalu diimpor lagi: angka yang sudah diisi SME tidak berubah (RV-3.19)', async () => {
+    const { pkg } = await convertDacum({ buffer: await etaBuffer(), jobRole: 'Engineer Layanan', agentOn: false });
+    const [{ code, name, definition, indicators, stream, programTier }] = pkg.competencies;
+    const { plan, summary, errors } = planPackage(pkg, {
+      ...emptySnapshot(),
+      jobRole: { id: 'jr1', name: 'Engineer Layanan', division: null, description: null, levels: [{ id: 'l1', name: 'Junior', levelOrder: 0, requiredProgramTier: 'basic' }] },
+      jobFunctions: [{ id: 'f1', order: 1, name: 'Menyiapkan layanan pelanggan' }],
+      competencies: [{ id: 'c1', code, name, kind: 'job', careerLevelId: null, definition, indicators, stream, programTier, stage: null, jobFunctionIds: ['f1'], requiredScore: 2, importance: 5 }],
+    });
+    expect(errors).toEqual([]);
+    expect(plan.competencies.update).toEqual([]);
+    expect(summary.competencies).toEqual({ created: 0, updated: 0, unchanged: 1 });
+  });
+
   it('format lain + agen mati -> galat format tidak dikenali, AI tidak dipanggil', async () => {
     const ai = fakeAi(aiPackage);
     await expect(convertDacum({ buffer: await rawBuffer(), jobRole: 'X', ai, agentOn: false })).rejects.toMatchObject({ code: 'DACUM_UNRECOGNIZED' });
@@ -51,8 +66,19 @@ describe('convertDacum', () => {
     expect(out.method).toBe('ai');
     expect(ai.calls[0]).toEqual({ jobRole: 'Engineer Layanan', sheetsText: '## Form DACUM lain\nTugas\tPengetahuan\nMenyiapkan server\tLinux dasar' });
     expect(out.pkg.jobRole.name).toBe('Engineer Layanan');
-    expect(out.pkg.competencies[0]).toMatchObject({ code: 'AI-B1', requiredScore: 3, importance: 3 });
+    expect(out.pkg.competencies[0]).toMatchObject({ code: 'AI-B1' });
     expect(out.usage).toHaveLength(1);
+  });
+
+  it('AI: Skor Minimal dan Kepentingan yang tertulis di DACUM terbawa; tidak tertulis atau di luar skala tetap kosong (RV-3.19)', async () => {
+    // model kadang menulis angka sebagai teks; teks kosong atau berisi kata tetap berarti belum diisi, bukan 0
+    const angka = [[2, 5], [0, 1], ['4', ' 5 '], [undefined, undefined], ['', 'tinggi'], [5, 0], [3.5, 9]];
+    const ai = fakeAi({
+      ...aiPackage, modules: [],
+      competencies: angka.map(([requiredScore, importance], i) => ({ ...aiPackage.competencies[0], code: `AI-B${i + 1}`, name: `Kompetensi ${i + 1}`, requiredScore, importance })),
+    });
+    const out = await convertDacum({ buffer: await rawBuffer(), jobRole: 'X', ai, agentOn: true });
+    expect(out.pkg.competencies.map((c) => [c.requiredScore, c.importance])).toEqual([[2, 5], [0, 1], [4, 5], [null, null], [null, null], [null, null], [null, null]]);
   });
 
   it('keluaran AI rusak -> galat, bukan paket setengah jadi', async () => {
@@ -88,6 +114,8 @@ describe('Bedrock convertDacum', () => {
     expect(MAX_TOKENS.convert_dacum).toBe(32000);
     expect(sent[0].input.inferenceConfig.maxTokens).toBe(32000);
     expect(sent[0].input.messages[0].content[0].text).toContain('## Lembar');
+    // RV-3.19: nama kunci dan skala di prompt harus sama dengan yang dibaca parseDacumPackage
+    expect(sent[0].input.system[0].text).toMatch(/requiredScore \(.*0-4\) dan importance \(.*1-5.*\).*null/);
     expect(out.package.competencies[0].code).toBe('AI-B1');
     expect(out.usage).toEqual([expect.objectContaining({ operation: 'convert_dacum', inputTokens: 1000, outputTokens: 500 })]);
   });

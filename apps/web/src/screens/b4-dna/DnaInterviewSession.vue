@@ -5,7 +5,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { dnaInterview, DNA_THEME_LABEL, PROPOSAL_KIND_LABEL, type DnaSession, type SummaryProposal } from '@/api/dna-interview'
-import { DNA_POSISI_CONSENT_VERSION, DNA_VALIDASI_CONSENT_VERSION } from '@/content/consent'
+import TeksPersetujuan from '@/components/TeksPersetujuan.vue'
 import { UiAuditLine, UiButton, UiChip, UiErrorSummary, UiNote } from '@/ui'
 import { AI_NAME, AI_PRODUCT_LABEL } from '@/api/ai'
 import { TIER_LABEL } from './api'
@@ -18,7 +18,8 @@ const emit = defineEmits<{ finished: []; close: [] }>()
 const s = ref<DnaSession | null>(null)
 const busy = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
-const agreed = ref(false)
+/** Kode teks persetujuan yang dicentang; '' bila belum. */
+const agreed = ref('')
 const text = ref('')
 
 async function load() {
@@ -34,7 +35,6 @@ async function act(fn: () => Promise<unknown>, onError?: (e: unknown) => string 
 }
 
 const isLeader = computed(() => s.value?.assignment.tier === 'leader')
-const consentVersion = computed(() => (isLeader.value ? DNA_VALIDASI_CONSENT_VERSION : DNA_POSISI_CONSENT_VERSION))
 const last = computed(() => (s.value?.turns.length ? s.value.turns[s.value.turns.length - 1] : null))
 const pending = computed(() => (s.value && last.value?.role === 'ai' && s.value.answerCount < s.value.questionCount ? last.value : null))
 const needQuestion = computed(() => !!s.value && s.value.step === 'chat' && !pending.value && s.value.answerCount < s.value.questionCount)
@@ -42,8 +42,8 @@ const allAnswered = computed(() => !!s.value && s.value.answerCount >= s.value.q
 const partial = computed(() => !!s.value && s.value.competencies.covered < s.value.competencies.total)
 
 function agree() {
-  if (!agreed.value) { errors.value = [{ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'dn-consent' }]; return }
-  act(() => dnaInterview.consent(props.assignmentId, consentVersion.value))
+  if (agreed.value !== s.value?.consentText?.code) { errors.value = [{ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'dn-consent' }]; return }
+  act(() => dnaInterview.consent(props.assignmentId, agreed.value))
 }
 function answer(value: string) {
   const v = value.trim()
@@ -71,41 +71,13 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
     <p v-if="!s" class="el-muted">Memuat…</p>
 
     <div v-else-if="s.step === 'consent'" class="iv-consent" data-testid="dn-persetujuan">
-      <h2 class="iv-h3">Sebelum mulai: tentang wawancara ini</h2>
-      <p v-if="isLeader">
-        Wawancara ini memvalidasi kamus kompetensi jabatan {{ s.assignment.jobRoleName }}: kompetensi, tingkat Basic, Intermediate, Advanced, dan target tiap modul.
-        Wawancara ini <strong>bukan penilaian kinerja Anda</strong>.
+      <p>
+        Jabatan: {{ s.assignment.jobRoleName }}. Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit.
+        <template v-if="partial">{{ s.competencies.covered }} dari {{ s.competencies.total }} modul di kamus jabatan ini dibahas.</template>
       </p>
-      <p v-else>
-        Wawancara ini memetakan posisi pengembangan Anda pada tingkat Basic, Intermediate, dan Advanced jabatan {{ s.assignment.jobRoleName }} untuk rencana belajar.
-        Wawancara ini <strong>bukan penilaian kinerja</strong>.
-      </p>
-      <h3 class="iv-h3">Yang akan terjadi</h3>
-      <ul class="iv-bullets">
-        <li>Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit. Anda bisa memilih jawaban yang disarankan atau menulis sendiri.</li>
-        <li>Setelah itu AI meringkas jawaban Anda. Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali.</li>
-        <li v-if="partial">Kamus jabatan ini punya {{ s.competencies.total }} modul; {{ s.competencies.covered }} dari {{ s.competencies.total }} modul dibahas.</li>
-      </ul>
-      <h3 class="iv-h3">Siapa melihat apa</h3>
-      <ul class="iv-bullets">
-        <li><strong>Anda:</strong> seluruh percakapan dan ringkasan.</li>
-        <li v-if="isLeader"><strong>HR:</strong> usulan perubahan kamus beserta alasan singkat yang diringkas AI dari jawaban Anda, bukan percakapan lengkap.</li>
-        <template v-else>
-          <li><strong>HR:</strong> usulan skor per kompetensi dan alasan singkatnya, bukan percakapan lengkap.</li>
-          <li><strong>Atasan langsung:</strong> status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung.</li>
-        </template>
-      </ul>
-      <p>Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Singapura, disimpan terenkripsi, dan tidak dipakai untuk melatih model AI.</p>
-      <ul class="iv-bullets">
-        <li>Ikut wawancara ini sukarela. Menolak atau berhenti tidak berdampak pada penilaian atau status kerja Anda.</li>
-        <li>Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain.</li>
-      </ul>
-      <label class="el-check">
-        <input id="dn-consent" v-model="agreed" type="checkbox">
-        <span>Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.</span>
-      </label>
-      <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Mulai wawancara</UiButton></div>
-      <p class="el-muted iv-small">{{ consentVersion }}</p>
+      <TeksPersetujuan id="dn-consent" v-model="agreed" :text="s.consentText" :reconsent="s.reconsent" title-class="iv-h3">
+        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">{{ s.reconsent ? 'Setujui dan lanjutkan' : 'Mulai wawancara' }}</UiButton></div>
+      </TeksPersetujuan>
     </div>
 
     <template v-else-if="s.step === 'chat'">
@@ -160,7 +132,13 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
         <p class="el-muted iv-small">HR memutus setiap usulan. Kamus baru berubah setelah HR menerimanya.</p>
       </template>
       <template v-if="s.step === 'done'">
-        <UiNote tone="success">
+        <!-- RV-1.4: usulan skornya tertahan sampai karyawan setuju ulang -->
+        <div v-if="s.reconsent" class="iv-consent" data-testid="dn-persetujuan">
+          <TeksPersetujuan id="dn-consent" v-model="agreed" :text="s.consentText" reconsent title-class="iv-h3">
+            <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Setujui dan lanjutkan</UiButton></div>
+          </TeksPersetujuan>
+        </div>
+        <UiNote v-else tone="success">
           <b>Terkirim.</b>
           {{ isLeader ? 'Usulan dikirim ke HR. Anda bisa menugaskan wawancara ke tim setelah HR memutus semua usulan.' : 'Skor usulan AI ditinjau HR dulu sebelum masuk rencana pengembangan Anda.' }}
         </UiNote>

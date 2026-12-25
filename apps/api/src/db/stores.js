@@ -7,6 +7,7 @@ const { createTenantAdminStores } = require('./tenant-admin-stores');
 const { createInaStores } = require('./ina-stores');
 const { createCcaStores } = require('./cca-stores');
 const { createDnaInterviewStores } = require('./dna-interview-stores');
+const { createAssessmentCorrectionStores } = require('./assessment-correction-stores');
 const { createLtiStores } = require('./lti-stores');
 const { createFieldCipher, createProvider } = require('../core/crypto');
 const { PRIVILEGED_ROLES, ROLES } = require('../core/rbac/roles');
@@ -181,6 +182,7 @@ function userRoleStore(sequelize) {
 const { createPlatformStore } = require('../modules/platform/store');
 const { createPlatformLogStore } = require('../core/platform-log/store');
 const { createPlatformSettingsStore } = require('../core/platform-settings/store');
+const { createConsentTextStore } = require('../core/consent-texts/store');
 
 function createStores(sequelize, { encryption } = {}) {
   const q = (sql, replacements, type = QueryTypes.SELECT) => sequelize.query(sql, { replacements, type });
@@ -197,6 +199,7 @@ function createStores(sequelize, { encryption } = {}) {
     platform: createPlatformStore(sequelize),
     platformLog: createPlatformLogStore(sequelize),
     platformSettings: createPlatformSettingsStore(sequelize),
+    consentTexts: createConsentTextStore(sequelize),
     db: sequelize,
     /** PK-07: kesiapan database (kueri sungguhan, bukan sekadar koneksi terbuka). */
     async ping() { await sequelize.query('SELECT 1', { type: QueryTypes.SELECT }); },
@@ -213,6 +216,7 @@ function createStores(sequelize, { encryption } = {}) {
     ...createCcaStores(sequelize, { cipher }),
     // DN-1: wawancara AI Developmental Needs
     ...createDnaInterviewStores(sequelize, { cipher }),
+    ...createAssessmentCorrectionStores(sequelize),
     // EM-LTI (ADR 0003): ELGOS sebagai LTI 1.3 Platform
     ...createLtiStores(sequelize),
     users: {
@@ -346,12 +350,35 @@ function createStores(sequelize, { encryption } = {}) {
       },
     },
     projects: {
-      async list(tenantId) {
+      /** Tanpa proyek yang diarsipkan; archived: true = hanya arsip (RV-3.17). Yang ditutup tetap ikut beserta statusnya. */
+      async list(tenantId, { archived = false } = {}) {
         return q(
           `SELECT id, name, division, period_start AS "periodStart", period_end AS "periodEnd", status
-             FROM lna_projects WHERE tenant_id = :tenantId ORDER BY created_at DESC`,
-          { tenantId },
+             FROM lna_projects WHERE tenant_id = :tenantId AND (archived_at IS NOT NULL) = :archived ORDER BY created_at DESC`,
+          { tenantId, archived },
         );
+      },
+      /**
+       * RV-3.17: kunci satu proyek, lalu jalankan fn(project, { setState, transaction }) di transaksi yang sama. project null
+       * bila tidak ada di organisasi ini. Galat dari fn, termasuk audit yang gagal, membatalkan semuanya.
+       */
+      async withProject(tenantId, id, fn) {
+        const cols = 'id, name, status, archived_at AS "archivedAt"';
+        return sequelize.transaction(async (transaction) => {
+          const [project] = await sequelize.query(`SELECT ${cols} FROM lna_projects WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`,
+            { replacements: { tenantId, id }, type: QueryTypes.SELECT, transaction });
+          return fn(project || null, {
+            transaction,
+            async setState({ status, archived }) {
+              const [rows] = await sequelize.query(
+                `UPDATE lna_projects SET status = :status, archived_at = CASE WHEN :archived THEN now() END, updated_at = now()
+                  WHERE tenant_id = :tenantId AND id = :id RETURNING ${cols}`,
+                { replacements: { tenantId, id, status, archived }, transaction },
+              );
+              return rows[0];
+            },
+          });
+        });
       },
       async create(tenantId, p) {
         const [rows] = await sequelize.query(

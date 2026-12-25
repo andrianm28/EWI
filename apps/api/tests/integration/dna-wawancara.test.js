@@ -9,11 +9,11 @@ const { createStubProvider } = require('../../src/ai/stub-provider');
 const { AI_ERRORS } = require('../../src/ai/errors');
 const { makeConfig, sessionSigner } = require('../helpers');
 const { getKind } = require('../../src/modules/imports/kinds');
-const { validateRows, commitRows } = require('../../src/modules/imports/engine');
+const { validateRows } = require('../../src/modules/imports/engine');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
-const LEADER_CONSENT = 'dna-validasi-consent-id-v1.0';
-const EMPLOYEE_CONSENT = 'dna-posisi-consent-id-v1.0';
+const LEADER_CONSENT = 'dna-validasi-v1.1';
+const EMPLOYEE_CONSENT = 'dna-posisi-v1.1';
 
 run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
   let db; let app; let stores; let tenant; let other; const u = {}; const tok = {};
@@ -158,9 +158,13 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
   });
 
   it('sesi atasan: persetujuan, empat pertanyaan, ringkasan dengan usulan, konfirmasi menyalin usulan', async () => {
-    const bad = await send('post', iv(`/assignments/${leaderA}/consent`), { consentVersion: 'dna-consent-id-v0' }, 'spv');
-    expect(bad.status).toBe(400);
-    expect(bad.body.error.code).toBe('CONSENT_VERSION_INVALID');
+    const awal = (await get(iv(`/assignments/${leaderA}/session`), 'spv')).body.data;
+    expect(awal).toMatchObject({ step: 'consent', consentText: { kind: 'dna-validasi', code: LEADER_CONSENT } });
+    expect(awal).not.toHaveProperty('consentVersionRequired');
+    for (const consentVersion of [EMPLOYEE_CONSENT, 'dna-validasi-consent-id-v1.0']) {
+      const bad = await send('post', iv(`/assignments/${leaderA}/consent`), { consentVersion }, 'spv');
+      expect([bad.status, bad.body.error.code]).toEqual([409, 'CONSENT_VERSION_OUTDATED']);
+    }
     expect((await get(iv(`/assignments/${leaderA}/session`), 'hr')).status).toBe(404);
     expect((await get(iv(`/assignments/${leaderA}/session`), 'eta')).status).toBe(403);
 
@@ -174,7 +178,10 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     // muat ulang: usulan tetap ada
     const session = await get(iv(`/assignments/${leaderA}/session`), 'spv');
     expect(session.body.data.step).toBe('summary');
-    expect(session.body.data.consentVersionRequired).toBe(LEADER_CONSENT);
+    expect(session.body.data).not.toHaveProperty('consentText');
+    const [[bukti]] = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'dna.interview_consent' AND meta->>'assignmentId' = :id`,
+      { replacements: { t: tenant.id, id: leaderA } });
+    expect(bukti.meta).toMatchObject({ consentVersion: LEADER_CONSENT, textHash: awal.consentText.textHash });
     expect(session.body.data.summary.proposals).toHaveLength(2);
     // konteks AI tanpa data orang
     const q = calls.find((x) => x.op === 'question');
@@ -203,6 +210,9 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     proposals = r.body.data;
     expect(proposals.map((p) => p.kind).sort()).toEqual(['add', 'change']);
     expect(proposals[0].proposer).toEqual({ userId: u.spv, name: 'Nama spv' });
+    // RV-1.4: alasan singkatnya ikut, percakapannya tidak
+    expect(proposals.every((p) => p.reason)).toBe(true);
+    expect(JSON.stringify(r.body)).not.toMatch(/perlu target lebih tinggi|RCA paling kritis/);
     const [rows] = await db.query("SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'dna.dictionary_proposals'", { replacements: { t: tenant.id } });
     expect(rows.length).toBeGreaterThan(0);
   });
@@ -270,7 +280,7 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     await send('post', `/job-roles/${role.id}/dictionary/approve`, {}, 'hr');
   });
 
-  it('usulan atas kompetensi yang sudah dihapus: 409 PROPOSAL_STALE; impor ulang nama pensiun mengaktifkannya (A5, A10)', async () => {
+  it('usulan atas kompetensi yang sudah dihapus: 409 PROPOSAL_STALE; impor ulang nama pensiun ditolak dan kompetensinya tetap pensiun (A5, A10 sejak RV-3.17)', async () => {
     const tmp = (await send('post', '/competencies', { kind: 'job', jobRoleId: role.id, name: 'Sementara' }, 'hr')).body.data;
     await stores.dnaInterview.insertDictionaryProposals(tenant.id, leaderB, role.id, [
       { kind: 'change', competencyId: tmp.id, programTier: 'basic', requiredScore: 2, reason: 'x' },
@@ -289,12 +299,8 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     const kind = getKind('dna_competencies');
     const ctx = { stores, tenantId: tenant.id, options: { jobRoleId: role.id } };
     const { accepted, rejected } = await validateRows(kind, [{ jobRole: 'Service Desk L1', name: 'Dokumentasi tiket' }], ctx);
-    expect(rejected).toEqual([]);
-    await commitRows(kind, accepted, { ...ctx, batchId: null, user: { id: u.hr } });
-    const dict = (await get(`/job-roles/${role.id}/dictionary`, 'hr')).body.data;
-    expect(dict.competencies.map((x) => x.name)).toContain('Dokumentasi tiket');
-    // pensiunkan lagi supaya langkah berikutnya memakai kamus yang sama
-    await db.query('UPDATE lna_competencies SET retired_at = now() WHERE id = :id', { replacements: { id: c['SD-04'].id } });
+    expect(accepted).toEqual([]);
+    expect(rejected.map((r) => r.reason)).toEqual([expect.stringContaining('Kompetensi "Dokumentasi tiket" sudah dipensiunkan')]);
   });
 
   let empAni;
@@ -315,6 +321,8 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
 
   it('sesi karyawan: ringkasan tanpa usulan dan skor; konfirmasi menilai di latar menjadi usulan skor, belum asesmen', async () => {
     const before = (await db.query('SELECT count(*)::int AS n FROM lna_assessments WHERE tenant_id = :t AND user_id = :u', { replacements: { t: tenant.id, u: u.ani } }))[0][0].n;
+    const awal = (await get(iv(`/assignments/${empAni}/session`), 'ani')).body.data;
+    expect(awal).toMatchObject({ step: 'consent', consentText: { kind: 'dna-posisi', code: EMPLOYEE_CONSENT } });
     const s = await wawancara('ani', empAni, EMPLOYEE_CONSENT, ['Analisis log sudah rutin', 'Penanganan insiden kadang', 'belum', 'pendampingan'], { confirm: false });
     expect(s.proposals).toBeUndefined();
     const ok = await send('post', iv(`/assignments/${empAni}/summary/confirm`), {}, 'ani');
@@ -331,6 +339,23 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect(after).toBe(before);
   });
 
+  it('percakapan dan ringkasan tersimpan terenkripsi', async () => {
+    const kolom = await db.query(`SELECT text AS isi FROM dna_interview_turns WHERE assignment_id = :id
+      UNION ALL SELECT options FROM dna_interview_turns WHERE assignment_id = :id AND options IS NOT NULL
+      UNION ALL SELECT summary FROM dna_assignments WHERE id = :id`, { replacements: { id: empAni }, type: 'SELECT' });
+    expect(kolom).toHaveLength(8 + 4 + 1);
+    expect(kolom.map((k) => k.isi).join('\n')).not.toMatch(/analisis log|insiden|pendampingan/i);
+    expect((await stores.dnaInterview.listTurns(tenant.id, empAni))[1].text).toBe('Analisis log sudah rutin');
+  });
+
+  it('atasan langsung hanya melihat status wawancara timnya yang sudah selesai', async () => {
+    const { jobs } = (await get(iv('/assignments'), 'spv')).body.data;
+    const { team } = jobs.find((j) => j.jobRoleId === role.id);
+    expect(team.find((m) => m.userId === u.ani)).toEqual({ userId: u.ani, name: 'Nama ani', assignment: { id: empAni, status: 'completed' } });
+    expect((await get(iv(`/assignments/${empAni}/session`), 'spv')).status).toBe(404);
+    expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'spv')).status).toBe(403);
+  });
+
   let scoreList;
   it('HR melihat usulan skor dengan skor sekarang; menyetujui menjadi asesmen bertanggal selesai wawancara', async () => {
     expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'eta')).status).toBe(403);
@@ -340,6 +365,9 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     scoreList = r.body.data;
     expect(scoreList).toHaveLength(3);
     expect(scoreList[0]).toMatchObject({ user: { id: u.ani, name: 'Nama ani' }, agreement: true, current: null });
+    // RV-1.4: alasan singkatnya ikut, percakapannya tidak
+    expect(scoreList.every((x) => x.evidence)).toBe(true);
+    expect(JSON.stringify(r.body)).not.toMatch(/Analisis log sudah rutin|Penanganan insiden kadang/);
     const ids = scoreList.map((x) => x.id);
     const [p1, p2] = await Promise.all([
       send('post', iv('/score-proposals/decision'), { ids: ids.slice(0, 2), decision: 'approve' }, 'hr'),
@@ -396,6 +424,19 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect((await get(iv(`/assignments/${id}/session`), 'spv2')).status).toBe(404);
     expect((await get(iv(`/assignments/${id}/session`), 'luar')).status).toBe(404);
     expect((await get(iv(`/dictionary-proposals?jobRoleId=${role.id}`), 'luar')).status).toBe(404);
+  });
+
+  it('kamus yang melebihi batas: sesi menyebut berapa modul yang dibahas, dan AI menerima sebanyak itu', async () => {
+    const besar = (await send('post', '/job-roles', { name: 'Kamus besar' }, 'hr')).body.data;
+    const items = Array.from({ length: 62 }, (_, i) => ({ kind: 'job', jobRoleId: besar.id, name: `Modul ${i + 1}`, programTier: 'basic' }));
+    expect((await send('post', '/competencies/bulk', { items }, 'hr')).status).toBe(201);
+    await send('put', `/employees/${u.cici}/position`, { jobRoleId: besar.id }, 'hr');
+    const { id } = (await assignLeader('hr', [u.spv], besar.id)).body.data.assigned[0];
+    const dibahas = async () => (await get(iv(`/assignments/${id}/session`), 'spv')).body.data.competencies;
+    expect(await dibahas()).toEqual({ covered: 60, total: 62 });
+    expect((await send('post', iv(`/assignments/${id}/consent`), { consentVersion: LEADER_CONSENT }, 'spv')).status).toBe(200);
+    expect(await dibahas()).toEqual({ covered: 60, total: 62 });
+    expect(calls.filter((x) => x.op === 'question').at(-1).args.competencies).toHaveLength(60);
   });
 
   it('hapus karyawan menghapus penugasan dan usulannya (A9)', async () => {

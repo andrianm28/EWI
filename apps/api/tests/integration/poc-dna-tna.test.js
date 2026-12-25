@@ -151,28 +151,28 @@ run('POC DNA + TNA (Postgres)', () => {
 
     expect((await request(app).post(`/api/dna/sessions/${sid}/consent`).set(as('rina'))).status).toBe(404); // bukan sesinya
     // PM-9 A: teks persetujuan v1.0 hanya untuk TNA; persetujuan DNA ditolak sampai teks DNA terbit
-    const consent = await request(app).post(`/api/dna/sessions/${sid}/consent`).set(as('dimas')).send({ consentVersion: 'tna-consent-id-v1.0' });
+    const consent = await request(app).post(`/api/dna/sessions/${sid}/consent`).set(as('dimas')).send({ consentVersion: 'tna-v1.1' });
     expect(consent.status).toBe(409);
     expect(consent.body.error.code).toBe('CONSENT_TEXT_PENDING');
-    // alur analisis DNA tetap diuji: sesi dimulai langsung di DB seolah sudah disetujui
+    // RV-1.4: sesi yang dulu terlanjur berjalan tanpa teks yang berlaku tidak bisa dilanjutkan, oleh karyawan maupun HR
+    const jawaban = { text: 'Saya menangani tiket dan membaca kontrak proyek pelanggan.' };
     await db.query(`UPDATE lna_interview_sessions SET status = 'in_progress', consent_at = now(), consent_version = 'uji', started_at = now() WHERE id = :sid`, { replacements: { sid } });
-
-    let done = false; let guard = 0;
-    while (!done && guard++ < 10) {
-      const t = await request(app).post(`/api/dna/sessions/${sid}/turns`).set(as('dimas')).send({ text: 'Saya menangani tiket dan membaca kontrak proyek pelanggan.' });
-      expect(t.status).toBe(200);
-      done = t.body.data.done;
+    for (const [who, langkah] of [['dimas', 'turns'], ['dimas', 'complete'], ['hr', 'complete']]) {
+      const res = await request(app).post(`/api/dna/sessions/${sid}/${langkah}`).set(as(who)).send(jawaban);
+      expect([who, langkah, res.status, res.body.error?.code]).toEqual([who, langkah, 409, 'CONSENT_VERSION_OUTDATED']);
     }
-    const complete = await request(app).post(`/api/dna/sessions/${sid}/complete`).set(as('dimas'));
-    expect(complete.status).toBe(202);
-    expect(complete.body.data).toMatchObject({ status: 'completed', analysis: { status: 'queued' }, aiProvider: 'stub' });
-    await drain();
+    // alur analisis DNA tetap diuji: sesi ditutup langsung lewat store, dengan kode lama yang menyebut lokasi AI server ini
+    await stores.interviews.update(tenant.id, sid, { consentVersion: 'dna-posisi-consent-id-v1.0' });
+    await stores.interviews.addTurn(tenant.id, sid, 'human', jawaban.text);
+    await stores.interviews.close(tenant.id, sid);
+    const { id: jobId } = await stores.analysis.enqueue(tenant.id, { sessionId: sid, submodule: 'dna' });
+    await app.locals.analysis.kick(tenant.id, jobId);
     const job = await request(app).get(`/api/dna/sessions/${sid}/analysis`).set(as('hr'));
     expect(job.body.data).toMatchObject({ status: 'done', attempts: 1, result: { assessments: 3, agreed: 3 } });
     expect((await request(app).get(`/api/dna/sessions/${sid}/analysis`).set(as('dimas'))).body.data).toEqual({ status: 'done' });
-    // R3-6: setiap panggilan AI tercatat per sesi (stub: token 0): 5 pertanyaan (terakhir = selesai) + 2 penilaian (PD-13 ★A)
+    // R3-6: setiap panggilan AI tercatat per sesi (stub: token 0): 2 penilaian (PD-13 ★A)
     const [[usage]] = await db.query('SELECT count(*)::int AS calls FROM ai_usage_logs WHERE session_id = :sid', { replacements: { sid } });
-    expect(usage.calls).toBe(7);
+    expect(usage.calls).toBe(2);
 
     const detail = await request(app).get(`/api/dna/employees/${u.dimas}`).set(as('dimas'));
     expect(detail.body.data.gap.summary.assessed).toBe(3);
@@ -245,7 +245,7 @@ run('POC DNA + TNA (Postgres)', () => {
 
   it('wawancara TNA membahas target merah dan memisahkan training / non-training', async () => {
     const sid = tnaSessionDimas.id;
-    const consent = await request(app).post(`/api/tna/sessions/${sid}/consent`).set(as('dimas')).send({ consentVersion: 'tna-consent-id-v1.0' });
+    const consent = await request(app).post(`/api/tna/sessions/${sid}/consent`).set(as('dimas')).send({ consentVersion: 'tna-v1.1' });
     expect(consent.body.data.question.text).toMatch(/Waktu respons tiket/);
     await request(app).post(`/api/tna/sessions/${sid}/turns`).set(as('dimas')).send({ text: 'Saya sulit memahami kontrak proyek pelanggan.' }).expect(200);
     await request(app).post(`/api/tna/sessions/${sid}/turns`).set(as('dimas')).send({ text: 'SOP L1 juga belum diperbarui dan tools Pandu lambat.' }).expect(200);
@@ -293,6 +293,9 @@ run('POC DNA + TNA (Postgres)', () => {
 
     const mine = await request(app).get('/api/tna/plan-items').set(as('dimas'));
     expect(mine.body.data).toHaveLength(2);
+    // RV-1.4: atasan melihat rencana belajar anggota timnya dan kemajuannya
+    const tim = await request(app).get('/api/tna/plan-items').set(as('spv'));
+    expect(tim.body.data.map((p) => [p.userId, p.status])).toEqual([[u.dimas, 'new'], [u.dimas, 'new']]);
     expect((await request(app).get('/api/tna/plan-items').set(as('rina'))).body.data).toHaveLength(0);
   });
 
@@ -342,7 +345,7 @@ run('POC DNA + TNA (Postgres)', () => {
     const sched = await request(app).post(`/api/tna/projects/${p.id}/interviews`).set(as('hr')).send({ period: '2026-11' });
     const s = sched.body.data.sessions.find((x) => x.intervieweeId === row.id);
     expect(s).toBeTruthy();
-    expect((await request(app).post(`/api/tna/sessions/${s.id}/consent`).set(sari).send({ consentVersion: 'tna-consent-id-v1.0' })).body.data.question.text).toMatch(/Closing deal/);
+    expect((await request(app).post(`/api/tna/sessions/${s.id}/consent`).set(sari).send({ consentVersion: 'tna-v1.1' })).body.data.question.text).toMatch(/Closing deal/);
     await request(app).post(`/api/tna/sessions/${s.id}/turns`).set(sari).send({ text: 'Saya belum menguasai teknik negosiasi.' }).expect(200);
     const done = await request(app).post(`/api/tna/sessions/${s.id}/complete`).set(sari);
     expect(done.status).toBe(202);
@@ -443,7 +446,7 @@ run('POC DNA + TNA (Postgres)', () => {
       fx('tna-question'), fx('tna-question-done'), fx('tna-analysis'), fx('tna-analysis')];
     const sent = [];
     const client = { async send(cmd) { sent.push(cmd.input); const r = responses.shift(); if (r instanceof Error) throw r; return r; } };
-    const aiCfg = { provider: 'bedrock', region: 'ap-southeast-1', modelId: 'anthropic.model-uji', maxQuestions: 8, priceInputPerMTok: 3, priceOutputPerMTok: 15 };
+    const aiCfg = { provider: 'bedrock', region: 'ap-southeast-1', processing: 'in-region:ap-southeast-1', modelId: 'anthropic.model-uji', maxQuestions: 8, priceInputPerMTok: 3, priceOutputPerMTok: 15 };
     const config = { ...baseConfig, ai: aiCfg }; // kunci induk lokal yang sama dengan app utama
     const bedrockApp = createApp({ config, stores, ai: createBedrockProvider(aiCfg, { client }) }); // store dan kunci tenant yang sama
 
@@ -462,7 +465,7 @@ run('POC DNA + TNA (Postgres)', () => {
     const [[other]] = await db.query(`SELECT id FROM lna_performance_records WHERE tenant_id = :t AND user_id <> :u LIMIT 1`, { replacements: { t: tenant.id, u: row.id } });
     await db.query('UPDATE lna_interview_sessions SET trigger_record_ids = trigger_record_ids || CAST(:o AS uuid) WHERE id = :sid', { replacements: { o: other.id, sid: s.id } });
 
-    const consent = await request(bedrockApp).post(`/api/tna/sessions/${s.id}/consent`).set(tika).send({ consentVersion: 'tna-consent-id-v1.0' });
+    const consent = await request(bedrockApp).post(`/api/tna/sessions/${s.id}/consent`).set(tika).send({ consentVersion: 'tna-v1.1' });
     expect(consent.status).toBe(200);
     expect(consent.body.data.question.text).toMatch(/85%.*72%/);
     const system = sent[0].system[0].text;

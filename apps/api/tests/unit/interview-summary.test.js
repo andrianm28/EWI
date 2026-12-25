@@ -47,8 +47,9 @@ describe('langkah dan status ringkasan', () => {
   it('sessionView: kolom ringkasan mentah tidak ikut; tambahan hanya untuk orang yang diwawancarai', () => {
     const s = { id: 'abcdef12-0000-4000-8000-000000000000', status: 'in_progress', summaryAt: past, summaryConfirmedAt: null, summaryDisputed: false, restartCount: 1, durationMinutes: 15, inviteExpiresAt: future };
     const other = sessionView(s, { now });
-    expect(other).toMatchObject({ id: s.id, step: 'summary', summaryState: 'pending', durationMinutes: 15 });
-    for (const k of ['summaryAt', 'summaryConfirmedAt', 'summaryDisputed', 'restartCount', 'answerCount', 'sessionCode']) expect(other).not.toHaveProperty(k);
+    expect(other).toMatchObject({ id: s.id, step: 'summary', durationMinutes: 15 });
+    for (const k of ['summaryState', 'summaryAt', 'summaryConfirmedAt', 'summaryDisputed', 'restartCount', 'answerCount', 'sessionCode']) expect(other).not.toHaveProperty(k);
+    expect(sessionView(s, { hr: true, now })).toMatchObject({ step: 'summary', summaryState: 'pending' });
     const mine = sessionView(s, { interviewee: true, answerCount: 3, aiConfig: { maxQuestions: 8 }, now });
     expect(mine).toMatchObject({ step: 'summary', answerCount: 3, questionLimit: 5, restartCount: 1, restartsLeft: MAX_RESTARTS - 1, summaryAt: past, aiLabel: 'ELGOS-AI', sessionCode: 'ABCDEF12' });
     expect(mine).not.toHaveProperty('summaryDisputed');
@@ -67,7 +68,7 @@ describe('langkah dan status ringkasan', () => {
     const s = { id: 'abcdef12-0000-4000-8000-000000000000', status: 'abandoned', consentWithdrawnAt: past };
     expect(sessionView(s, { now })).not.toHaveProperty('consentWithdrawnAt');
     expect(sessionView(s, { interviewee: true, now })).toMatchObject({ consentWithdrawnAt: past });
-    expect(sessionView(s, { withdrawal: true, now })).toMatchObject({ consentWithdrawnAt: past });
+    expect(sessionView(s, { hr: true, now })).toMatchObject({ consentWithdrawnAt: past });
   });
 
   it('listView menyembunyikan consentWithdrawnAt kecuali untuk HR dan yang diwawancarai', () => {
@@ -114,13 +115,20 @@ describe('topik fokus kompetensi (A10)', () => {
     expect(withFocus).toMatch(/pengalaman kerja terakhir terkait topik/);
     expect(withFocus).not.toMatch(/Mulai dari target yang meleset/);
     expect(withFocus).not.toMatch(/Dimas/);
-    const plain = P.interviewSystemPrompt({ submodule: 'tna', context: { ...context, focus: null }, askedCount: 0, maxQuestions: 5 });
-    expect(plain).toMatch(/Mulai dari target yang meleset/);
-    expect(plain).not.toMatch(/Topik wawancara/);
     // target meleset tetap diutamakan walau ada fokus
     const trig = { id: 't1', metricType: 'sla', name: 'Waktu respons', target: 15, actual: 30, period: '2026-11', direction: 'lower' };
     const both = P.interviewSystemPrompt({ submodule: 'tna', context: { ...context, triggers: [trig] }, askedCount: 0, maxQuestions: 5 });
     expect(both).toMatch(/Mulai dari target yang meleset/);
+  });
+
+  it('prompt wawancara TNA tanpa target meleset dan tanpa topik menggali pekerjaan dan kompetensi jabatan karyawan', () => {
+    const context = { competencies: [{ name: 'Troubleshooting' }], triggers: [], focus: null };
+    const text = P.interviewSystemPrompt({ submodule: 'tna', context, askedCount: 2, maxQuestions: 5 });
+    expect(text).toMatch(/Tujuan: memahami kendala kerja dan kebutuhan belajar karyawan ini,/);
+    expect(text).toMatch(/- K1: Troubleshooting\./);
+    expect(text).toMatch(/gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan di atas/);
+    expect(text).toMatch(/Sisa kuota pertanyaan: 3\. Bila kendala dan kebutuhan belajar utama sudah jelas atau kuota habis/);
+    expect(text).not.toMatch(/Topik wawancara|Mulai dari target yang meleset|penyebab setiap target/);
   });
 
   it('judul blok menyesuaikan fokus; label dipotong; fokus OKR menyebut targetnya', () => {
@@ -132,6 +140,40 @@ describe('topik fokus kompetensi (A10)', () => {
     const okr = P.interviewSystemPrompt({ submodule: 'tna', context: { competencies: [], triggers: [], focus: { kind: 'okr', label: 'Waktu respons' } }, askedCount: 0, maxQuestions: 5 });
     expect(okr).toMatch(/Topik wawancara: target kerja "Waktu respons"/);
     expect(okr).not.toMatch(/Tidak ada target yang meleset/);
+  });
+
+  it('sesi ukur dampak (label "(ukur dampak)"): konteks AI menandai impact dengan label dasar; prompt teks dan suara menyebut wawancara ulang', () => {
+    const imp = aiContext(ctx, { intervieweeId: 'u1', focusKind: 'competency', focusLabel: 'Analisis insiden (ukur dampak)' });
+    expect(imp.focus).toEqual({ kind: 'competency', label: 'Analisis insiden', impact: true });
+    const text = P.interviewSystemPrompt({ submodule: 'tna', context: imp, askedCount: 0, maxQuestions: 5 });
+    expect(text).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    expect(text).toMatch(/apa yang berubah/);
+    expect(text).not.toMatch(/\(ukur dampak\)/);
+    expect(text).not.toMatch(/pengalaman kerja terakhir terkait topik/);
+    const voice = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 0 });
+    expect(voice).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    const okr = aiContext(ctx, { intervieweeId: 'u1', focusKind: 'okr', focusLabel: 'Waktu respons (ukur dampak)' });
+    for (const prompt of [P.interviewSystemPrompt, P.voiceSystemPrompt]) {
+      expect(prompt({ submodule: 'tna', context: okr, askedCount: 0, maxQuestions: 5 })).toMatch(/wawancara ulang setelah tindakan perbaikan untuk target kerja "Waktu respons" selesai/);
+    }
+    // sesi suara yang dilanjutkan tidak menyapa ulang: aturan pembuka ukur dampak tidak ikut
+    const lanjut = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 1, transcript: [{ speaker: 'ai', text: 'Apa yang berubah?' }, { speaker: 'human', text: 'Lebih cepat.' }] });
+    expect(lanjut).not.toMatch(/Di pertanyaan pertama, sebut hal itu/);
+    // sesi biasa tidak berubah
+    expect(P.interviewSystemPrompt({ submodule: 'tna', context: aiContext(ctx, session), askedCount: 0, maxQuestions: 5 })).not.toMatch(/wawancara ulang/);
+  });
+
+  it('stub sesi ukur dampak membuka dengan menyebut wawancara ulang setelah tindakan perbaikan', async () => {
+    const ai = createStubProvider();
+    const context = { competencies: [], triggers: [], focus: { kind: 'okr', label: 'Waktu respons', impact: true } };
+    const q = (await ai.nextQuestion({ submodule: 'tna', askedCount: 0, context })).question;
+    expect(q).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    expect(q).toMatch(/Waktu respons/);
+  });
+
+  it('sessionView menambah focusImpact dari label', () => {
+    expect(sessionView({ id: 'x', status: 'scheduled', focusLabel: 'Waktu respons (ukur dampak)' }).focusImpact).toBe(true);
+    expect(sessionView({ id: 'x', status: 'scheduled', focusLabel: 'Waktu respons' }).focusImpact).toBe(false);
   });
 
   it('stub membuka dengan topik fokus lalu satu pertanyaan penutup', async () => {

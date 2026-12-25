@@ -10,8 +10,8 @@ const DEFAULTS = Object.freeze({
     // BT-29 final (12 Nov): cakupan diatur per klien. Untuk 'all_members', job role default yang diwawancarai
     // (mis. ELGOS: semua anggota Service Delivery L1, BT-19). HR tetap bisa memilih lain saat menjadwalkan.
     interviewJobRoleId: null,
-    // BT-30 terbuka: komponen skor Pareto yang dipakai
-    pareto: { useMiss: true, useImportance: true },
+    // BT-30 (RV-3.19): komponen skor prioritas pelatihan yang dipakai. CCA-B14: pengali kompetensi inti (1-5, 1 = tanpa pengali)
+    pareto: { useMiss: true, useImportance: true, coreMultiplier: 1.5 },
     // PM-3 A: target tinjauan hasil AI oleh HR, dalam hari kerja (1-30)
     reviewTargetDays: 2,
   },
@@ -67,12 +67,18 @@ function normalize(raw) {
   const conf = { ...raw };
   for (const key of ['tna', 'lms', 'assistant']) if (!isPlainObject(conf[key])) conf[key] = DEFAULTS[key];
   const days = conf.tna.reviewTargetDays;
+  const pareto = isPlainObject(conf.tna.pareto) ? conf.tna.pareto : DEFAULTS.tna.pareto;
+  const core = pareto.coreMultiplier;
   const name = typeof conf.lms.lmsName === 'string' ? conf.lms.lmsName.trim() : '';
   const org = conf.lms.elitementorOrganizationId;
   const retention = conf.assistant.retentionDays;
   return {
     ...conf,
-    tna: { ...conf.tna, reviewTargetDays: Number.isInteger(days) && days >= 1 && days <= 30 ? days : DEFAULTS.tna.reviewTargetDays },
+    tna: {
+      ...conf.tna,
+      reviewTargetDays: Number.isInteger(days) && days >= 1 && days <= 30 ? days : DEFAULTS.tna.reviewTargetDays,
+      pareto: { ...pareto, coreMultiplier: Number.isFinite(core) && core >= 1 && core <= 5 ? core : DEFAULTS.tna.pareto.coreMultiplier },
+    },
     lms: {
       ...conf.lms,
       delivery: DELIVERIES.includes(conf.lms.delivery) ? conf.lms.delivery : DEFAULTS.lms.delivery,
@@ -94,6 +100,14 @@ function deliveryFor(conf, catalogSource) {
   return conf.lms.delivery === 'elitementor' ? em : lms;
 }
 
+/**
+ * PK-U1: sumber course yang boleh dipasang ke rencana dari pilihan HR atau lewat modul Library. Penugasan EliteMentor
+ * menolak course bukan EliteMentor (409 COURSE_NOT_IN_TARGET), jadi tenant yang belajar di EliteMentor hanya ditawari itu.
+ */
+function allowedSources(conf) {
+  return conf.lms.delivery === 'elitementor' ? ['elitementor'] : [...conf.lms.targets];
+}
+
 /** store: { getTenantSettings(tenantId) -> Promise<object> } */
 function createSettingsService(store) {
   return {
@@ -104,4 +118,4 @@ function createSettingsService(store) {
   };
 }
 
-module.exports = { DEFAULTS, INTERVIEW_SCOPES, DELIVERIES, merge, normalize, deliveryFor, createSettingsService };
+module.exports = { DEFAULTS, INTERVIEW_SCOPES, DELIVERIES, merge, normalize, deliveryFor, allowedSources, createSettingsService };
