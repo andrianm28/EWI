@@ -589,9 +589,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * promptnya (RV-1.5; null untuk ringkasan lama). null bila tidak dikonfirmasi.
      */
     async summaryForAnalysis(tenantId, id) {
-      const row = await one(`SELECT summary_findings AS findings, summary_ai_meta AS "aiMeta" FROM lna_interview_sessions
+      const row = await one(`SELECT summary_findings AS findings, summary_ai_meta AS meta FROM lna_interview_sessions
                               WHERE tenant_id = :tenantId AND id = :id AND summary_at IS NOT NULL AND summary_confirmed_at IS NOT NULL`, { tenantId, id });
-      return row ? { findings: (await cipher.decryptJson(tenantId, row.findings)) || [], aiMeta: row.aiMeta || null } : null;
+      return row ? { findings: (await cipher.decryptJson(tenantId, row.findings)) || [], meta: row.meta || null } : null;
     },
     /**
      * A5: konfirmasi ringkasan, tutup sesi, dan buat job analisis dalam satu transaksi. Dari dua permintaan

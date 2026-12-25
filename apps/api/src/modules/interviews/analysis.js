@@ -80,7 +80,7 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
     const r2 = await call(2);
     const { items, onlySecond } = combineTnaFindings(r1.findings, r2.findings);
     // RV-1.5 (C-13): model, versi prompt, dan temperatur kedua penilaian. Ringkasan lama tanpa catatan -> pass1 null.
-    const aiMeta = { pass1: (confirmed ? confirmed.aiMeta : r1.meta) || null, pass2: r2.meta || null };
+    const aiMeta = { pass1: r1.meta || null, pass2: r2.meta || null };
     return stores.analysis.saveTna(tenantId, job, session, await dropMissingLinks(tenantId, items), { onlySecond, aiMeta });
   }
 

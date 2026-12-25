@@ -40,8 +40,10 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
 2. `ANALYZE_TNA_PROMPT_VERSION`: `tna-` + 12 karakter awal SHA-256 dari prompt yang dirender dengan masukan tetap
    (lima kasus tetap: ada target; topik kompetensi yang cocok dengan kompetensi di kamus; topik OKR; topik ukur
    dampak; tanpa target dan tanpa topik). Isi templat berubah, versinya berubah. Komentar kode tidak memengaruhi versi.
+   Versi ini hanya mencakup teks prompt. Perubahan pengurai jawaban (`parseTnaFindings`) atau batas token tidak
+   mengubahnya; perubahan seperti itu dilacak lewat commit dan catatan rilis.
 3. `bedrock-provider.analyzeTna` meneruskan `focus` dan mengembalikan
-   `meta: { model, promptVersion, temperature }`. Stub mengembalikan `{ model: 'stub', promptVersion: 'stub', temperature: null }`.
+   `meta: { model, promptVersion, temperature }`. Stub mengembalikan `{ model: 'stub', promptVersion: 'stub', temperature: null, extraFields: null }`.
 4. Temperatur: **tidak dikirim** ke model (`temperature: null` di catatan = bawaan model). Alasannya, model yang
    dipakai (`global.anthropic.claude-sonnet-5-5`, keputusan PD-2b) menolak nilai temperatur selain bawaan dengan
    galat 400 menurut panduan migrasi Sonnet 5 Anthropic. Mengirim nilai tetap akan menggagalkan semua analisis.
@@ -67,7 +69,9 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
      diam-diam. Untuk tetap mundur, kosongkan dulu kolomnya secara sadar.
    - Temuan (`lna_findings`) sudah menunjuk job lewat `analysis_job_id`, jadi tiap temuan bisa ditelusuri ke model
      dan versi promptnya tanpa kolom per temuan.
-   - Catatan ini tidak memuat data karyawan, jadi tidak dienkripsi.
+   - Catatan ini tidak memuat data karyawan, jadi tidak dienkripsi, dan `ai_meta` job tidak ikut dihapus saat data
+     karyawan dihapus.
+   - Job DNA (`saveDna`) tidak menulis `ai_meta` (tetap null); DNA di luar cakupan.
 6. Tidak ada endpoint baru dan tidak ada flag baru. Pengecualian flag: ini perbaikan keutuhan data (analisis
    memakai konteks yang salah), jadi selalu aktif (aturan 10 rencana perbaikan).
 
@@ -92,16 +96,16 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
 
 ## Daftar perubahan
 
-- [ ] `apps/api/src/ai/prompts.js`: `analyzeTnaPrompt` menerima `focus`; `ANALYZE_TNA_PROMPT_VERSION`.
-- [ ] `apps/api/src/ai/bedrock-provider.js`: teruskan `focus`, kembalikan `meta`, temperatur eksplisit.
-- [ ] `apps/api/src/ai/stub-provider.js`: kembalikan `meta`.
-- [ ] `apps/api/src/ai/index.js`: perbarui komentar kontrak.
-- [ ] `apps/api/src/modules/interviews/index.js`: simpan `meta` bersama ringkasan.
-- [ ] `apps/api/src/modules/interviews/analysis.js`: susun `ai_meta` job.
-- [ ] `apps/api/src/db/lna-stores.js`: `saveSummary`, `summaryForAnalysis`, restart, hapus data, `saveTna`.
-- [ ] `apps/api/migrations/20261225010500-rv-1-5-versi-analisis.js` (dengan `down`).
-- [ ] `apps/api/src/modules/interviews/ai-calls.js`: `focus.competencyId`.
-- [ ] Test unit dan integrasi di atas.
+- [x] `apps/api/src/ai/prompts.js`: `analyzeTnaPrompt` menerima `focus`; `ANALYZE_TNA_PROMPT_VERSION`.
+- [x] `apps/api/src/ai/bedrock-provider.js`: teruskan `focus`, kembalikan `meta`, temperatur eksplisit.
+- [x] `apps/api/src/ai/stub-provider.js`: kembalikan `meta`.
+- [x] `apps/api/src/ai/index.js`: perbarui komentar kontrak (termasuk `meta`).
+- [x] `apps/api/src/modules/interviews/index.js`: simpan `meta` bersama ringkasan.
+- [x] `apps/api/src/modules/interviews/analysis.js`: susun `ai_meta` job.
+- [x] `apps/api/src/db/lna-stores.js`: `interviews.get` (`focusCompetencyId`), `saveSummary`, `summaryForAnalysis` (`{ findings, meta }`), restart, hapus data, `analysis.finish`, `saveTna`.
+- [x] `apps/api/migrations/20261225010500-rv-1-5-versi-analisis.js` (dengan `down`).
+- [x] `apps/api/src/modules/interviews/ai-calls.js`: `focus.competencyId`.
+- [x] Test unit dan integrasi di atas.
 
 ## Triase review spek (egm, satu ronde)
 
@@ -111,3 +115,12 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
 - Ditolak: "base harus `scbrmb`". Build staging 45e4eb5 berasal dari PR #89 + #90, dan `scbrmb` belum memuatnya.
   Koordinator dan rencana (fakta kerja thread perbaikan) menetapkan base `claude/project-thread-e9ajwy`, lalu PR
   diarahkan ulang ke `scbrmb` sesudah Andrian menggabung #89 dan #90 (RV-1.1).
+
+## Triase review diff (code-review, satu ronde)
+
+- Standards: tidak ada pelanggaran keras. Diperbaiki: nama `aiMeta`/`meta` diseragamkan (`summaryForAnalysis`
+  mengembalikan `meta`). Ditolak: parameter `temperature` di `converse` dianggap generalisasi spekulatif; itu satu
+  tempat yang menetapkan temperatur secara eksplisit, sesuai paket dan aturan keputusan di atas. Dibiarkan (nit):
+  `JSON.stringify` catatan di dua tempat, argumen opsional `finish`.
+- Spec: tidak ada pemblokir. Drift diperbaiki (daftar perubahan, bentuk `meta` stub, catatan DNA dan cakupan versi).
+  Tetap terbuka di luar kode: verifikasi temperatur Sonnet 5.5 dan bukti model sungguhan, keduanya di RV-1.2.
