@@ -24,6 +24,15 @@ const CONSENT_VERSIONS = Object.freeze({
   dna_posisi: Object.freeze(['dna-posisi-consent-id-v1.0']),
 });
 
+// RV-1.14 (C-8, LEG-3, DK-15): versi teks persetujuan yang mengizinkan hasil wawancara dipakai untuk keputusan promosi.
+// lim-consent-id-v1.0 menulis hasil wawancara ulang "tidak dipakai untuk sanksi atau keputusan promosi", jadi daftarnya
+// kosong dan bukti promosi tidak memuat hasil itu. Teks final yang mengizinkan (RV-2.3, RV-3.21) cukup ditambah di sini.
+const PROMOTION_USE_CONSENT_VERSIONS = Object.freeze({
+  lim: Object.freeze([]),
+});
+/** true bila teks persetujuan versi ini mengizinkan hasil wawancara submodul dipakai untuk keputusan promosi. */
+const consentPermitsPromotionUse = (submodule, version) => (PROMOTION_USE_CONSENT_VERSIONS[submodule] || []).includes(version);
+
 // B19 (7.1): persetujuan suara terpisah dari persetujuan utama. teks draf hanya untuk demo dan tenant uji; flag voice.realtime
 // tetap mati untuk tenant sungguhan sampai teks v1.0 terbit dari legal (Fasha).
 // v0.2 (25 Nov): teks menyebut wilayah pemrosesan Google Cloud Mumbai, India (VOICE_LOCATION asia-south1) dan bahwa suara
@@ -56,4 +65,4 @@ const currentConsentVersion = (submodule) => {
 
 const isAcceptedConsentVersion = (submodule, version) => (CONSENT_VERSIONS[submodule] || []).includes(version);
 
-module.exports = { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, hasValidVoiceConsent, VOICE_CONSENT_LOCATIONS };
+module.exports = { CONSENT_VERSIONS, PROMOTION_USE_CONSENT_VERSIONS, consentPermitsPromotionUse, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, hasValidVoiceConsent, VOICE_CONSENT_LOCATIONS };
