@@ -69,8 +69,10 @@ const askedCount = computed(() => questionTurnCount(props.turns))
 <template>
   <div class="iv-chat-head">
     <h2 class="iv-h2">Percakapan</h2>
-    <UiChip v-if="questionLimit">Pertanyaan {{ Math.min(askedCount, questionLimit) }} dari {{ questionLimit }}</UiChip>
+    <!-- RV-1.17 (U8-2): "n dari batas" dibaca sebagai nilai; chip hanya menyebut urutan, batas atas ditulis sebagai kalimat -->
+    <UiChip v-if="questionLimit && askedCount">Pertanyaan ke-{{ Math.min(askedCount, questionLimit) }}</UiChip>
   </div>
+  <p v-if="questionLimit && canAnswer" class="el-muted iv-small iv-limit">AI bertanya paling banyak {{ questionLimit }} pertanyaan dan bisa selesai lebih cepat.</p>
   <div ref="logEl" class="iv-chat" role="log" tabindex="0" @scroll.passive="onScroll" aria-live="polite" aria-label="Percakapan wawancara">
     <div v-for="(t, i) in turns" :key="t.id ?? i" :class="['iv-msg', t.speaker === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`turn-${t.speaker}`">
       <small>{{ t.speaker === 'ai' ? AI_NAME : humanLabel }}<template v-if="t.corrected"> · diubah</template></small>

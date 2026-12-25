@@ -200,6 +200,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.getByLabel('Jawaban').fill('Saya sulit memahami kontrak proyek.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Selesai dan kirim' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
   // B6: setelah dikirim kembali ke daftar wawancara, lalu buka Training Needs
   await expect(page).toHaveURL(/\/iv$/)
   await page.goto('/m/tna')

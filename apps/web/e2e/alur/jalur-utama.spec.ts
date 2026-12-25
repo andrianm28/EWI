@@ -117,6 +117,7 @@ test('jalur 3: karyawan membuka penugasan wawancara akar masalah, menyetujui, me
     await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
     await expect(page.getByText('Belum paham langkah eskalasi insiden')).toBeVisible()
     await page.getByRole('button', { name: 'Sesuai, kirim ke HR' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
     await expect(page.getByText('Ringkasan sudah dikirim ke HR untuk ditinjau.')).toBeVisible()
     // Tanpa `accurate: false` dan catatan: karyawan menyatakan ringkasan sesuai
     expect(terkirim.find((t) => t.path === 'confirm')?.body).toEqual({})
