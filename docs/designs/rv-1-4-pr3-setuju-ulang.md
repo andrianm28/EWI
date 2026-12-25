@@ -6,7 +6,7 @@ Base: branch `claude/project-thread-cpsnet-pr2` (PR 2, yaitu PR #105). PR ini di
 
 **Syarat gabung:**
 
-1. PR #105 lebih dulu, beserta syarat gabungnya sendiri (PR #102, #96, dan #92). Setelah #96 masuk, satu baris tabel janji diganti (3.8), dan CI merah sampai itu dikerjakan.
+1. PR #105 lebih dulu, beserta syarat gabungnya sendiri (PR #102, #96, dan #92). Perbaikan dari uji gabungan (baris terakhir bagian 10) dipasang sesudah PR #93, #94, dan #97 juga masuk. Setelah #96 masuk, satu baris tabel janji diganti (3.8), dan CI merah sampai itu dikerjakan.
 2. Dua orang menyetujui PR ini di GitHub, salah satunya Andrian, karena PR ini mengubah persetujuan karyawan. Andrian juga menyetujui bagian 3.9 (tanpa flag).
 
 Rujukan dan istilah:
@@ -84,7 +84,7 @@ locationAgreed(code)          -> boolean
 
 ### 3.2 Wawancara yang sedang berjalan
 
-Satu aturan untuk semua modul: permintaan yang mengirim jawaban karyawan ke AI atau ke HR memanggil `requireAgreed` lebih dulu, siapa pun yang meminta. Pemeriksaannya tepat setelah hak akses dan status sesi, sebelum ada yang disimpan atau dikirim. Satu pengecualian: `…/turns` Training Needs lebih dulu mengenali kiriman ulang (RV-1.29), supaya jawaban yang sudah tersimpan tidak kembali ke kotak jawaban lalu terkirim dua kali.
+Satu aturan untuk semua modul: permintaan yang mengirim jawaban karyawan ke AI atau ke HR memanggil `requireAgreed` lebih dulu, siapa pun yang meminta. Pemeriksaannya tepat setelah hak akses dan status sesi, sebelum ada yang disimpan atau dikirim. Satu pengecualian: `…/turns` Training Needs lebih dulu memeriksa langkah, isi, dan urutan jawabannya, termasuk mengenali kiriman ulang (RV-1.29), supaya jawaban yang sudah tersimpan tidak kembali ke kotak jawaban lalu terkirim dua kali. RV-3.23 memakai urutan yang sama saat modul lain mulai mengenali kiriman ulang.
 
 | Modul | Diperiksa |
 | --- | --- |
@@ -335,7 +335,7 @@ Store di memori dipakai karena versi 2 dari jenis yang dibaca karyawan tidak bis
 
 Server dengan lokasi AI berbeda dirakit dari variabel lingkungan, seperti di `persetujuan-dari-katalog.test.js`.
 
-1. **Tiap rute di tabel 3.2**, satu baris tabel test untuk tiap rute: ditolak 409 `CONSENT_VERSION_OUTDATED`, tidak ada giliran, ringkasan, atau status yang berubah, dan AI tidak dipanggil. Rute yang sama diterima di server Singapura. Langkah yang dikecualikan di 3.2 tetap jalan, dan wawancara yang sudah terkirim tetap dijawab "sudah dikirim" di Core Competencies dan Developmental Needs. Jawaban Training Needs yang sudah tersimpan lalu dikirim ulang dijawab `TURN_DUPLICATE`.
+1. **Tiap rute di tabel 3.2**, satu baris tabel test untuk tiap rute: ditolak 409 `CONSENT_VERSION_OUTDATED`, tidak ada giliran, ringkasan, atau status yang berubah, dan AI tidak dipanggil. Rute yang sama diterima di server Singapura. Langkah yang dikecualikan di 3.2 tetap jalan, dan wawancara yang sudah terkirim tetap dijawab "sudah dikirim" di Core Competencies dan Developmental Needs. Jawaban Training Needs yang sudah tersimpan lalu dikirim ulang dijawab `TURN_DUPLICATE`, sedangkan jawaban baru yang menyebut giliran terakhir, seperti dari layar, tetap ditolak.
 2. **Respons sesi**: karyawan menerima `step` `consent`, `reconsent`, dan teks server itu beserta percakapannya. HR dan atasan menerima langkah yang sebenarnya, tanpa `reconsent`.
 3. **Setuju ulang** di keempat modul: kode dan waktunya berganti, percakapannya utuh, ringkasan yang sudah dibuat tampil lagi, log audit memuat `textHash` dan `replaces`, dan langkah semula kembali. Undangan yang sudah berakhir tidak menghalangi, dan `mode` yang ikut dikirim diabaikan. Persetujuan yang masih berlaku, kode yang salah, dan kode yang tidak dikirim ditolak. Dari dua permintaan bersamaan, satu yang diterima. Bila log auditnya gagal ditulis, kodenya tidak berganti.
 4. **Kode lama dan sesi tanpa kode** diminta setuju ulang di server Singapura juga, dan keduanya bisa menyelesaikannya.
@@ -345,7 +345,7 @@ Server dengan lokasi AI berbeda dirakit dari variabel lingkungan, seperti di `pe
 8. **Suara** (di `b19-suara.test.js`, yang sudah punya sambungan WebSocket-nya): tiket dan sambungan ditolak `CONSENT_VERSION_OUTDATED` bila teks utamanya berganti dan `INVALID_STATE` bila hanya teks suaranya, dan percakapan yang tersambung tetap jalan pada pemeriksaan tiap 30 detik. `…/voice/switch` yang ditolak tidak mengubah mode sesinya; ini diuji di `persetujuan-ulang.test.js` bersama rute lain di tabel 3.2.
 9. **Wawancara lama di `/api/dna/sessions`** ditolak untuk karyawan dan HR (`poc-dna-tna.test.js`).
 
-`scripts/run-analysis.js` mengekspor perakitannya, seperti `scripts/run-job.js`, dan test memakainya untuk satu pekerjaan yang lokasinya tidak cocok. Test yang menjalankan penyapu membatasinya ke organisasinya sendiri. Tanpa itu, penyapu di server yang lokasi AI-nya lain ikut menahan pekerjaan milik suite lain di basis data yang sama.
+`scripts/run-analysis.js` mengekspor perakitannya, seperti `scripts/run-job.js`, dan test memakainya untuk satu pekerjaan yang lokasinya tidak cocok. Test baru di PR ini hanya mengambil pekerjaan organisasinya sendiri. Tanpa itu, penyapu di server yang lokasi AI-nya lain ikut menahan pekerjaan milik suite lain di basis data yang sama.
 
 Tiga test yang sudah ada membuat wawancara berjalan tanpa kode yang berlaku: `ai-review`, `interview-summary`, dan `poc-dna-tna`. Dua yang pertama memakai kode yang berlaku. Yang ketiga menguji wawancara lama, jadi bagian percakapannya diganti dengan penolakan di nomor 9.
 
@@ -380,13 +380,13 @@ Review perubahan menambah tiga penjaga lagi:
 ### 6.4 Layar, e2e
 
 1. Keempat layar: catatan, teks yang berlaku, percakapan yang utuh setelah setuju ulang, kode yang dikirim, dan label tombolnya.
-2. Jawaban yang ditolak karena teksnya berganti masih ada di kotak jawaban setelah setuju ulang. Kotaknya kosong setelah wawancara dimulai dari awal, dan setelah karyawan membuka wawancara lain.
+2. Jawaban yang ditolak karena teksnya berganti masih ada di kotak jawaban setelah setuju ulang. Kotaknya kosong bila jawaban itu ternyata sudah tersimpan (RV-1.29), setelah wawancara dimulai dari awal, dan setelah karyawan membuka wawancara lain.
 3. Tanpa teks yang berlaku: pesannya, tanpa kotak centang dan tombol.
 4. Training Needs: ringkasan yang sudah dibuat tampil lagi setelah setuju ulang, "Cara menjawab" tidak ditawarkan, dan baris log auditnya menulis "persetujuan perlu diperbarui".
 5. Wawancara Training Needs dan Developmental Needs yang selesai dan tertahan: blok persetujuan tampil bersama percakapan atau ringkasannya, tanpa kalimat fakta sesi, dan catatan "terkirim" kembali setelah karyawan setuju.
 6. "Ketik saja" yang ditolak karena teksnya berganti: setelah setuju ulang, wawancaranya di mode mengetik, dan tiket suara serta mikrofon tidak diminta lagi. Mikrofonnya juga dilepas bila yang ditolak "Akhiri wawancara".
 7. Tiket atau sambungan suara yang ditolak karena teks utamanya berganti: langkah persetujuan langsung tampil bersama pesannya. Bila pindah ke mengetik gagal sesudah setuju ulang, galatnya tampil, dan "Ketik saja" bisa diulang.
-8. Dari wawancara yang sudah ditinggalkan, tidak ada yang muncul di wawancara lain yang sedang dibuka: isi, jawaban, galat (juga bila yang ditolak tiket suaranya), dialog konfirmasi, ringkasan, dan pesan suara yang terputus. Karyawannya juga tidak dipindahkan ke daftar wawancara. "Ketik saja" yang ditolak di satu wawancara tidak dijalankan di wawancara lain, juga bila wawancara lain itu dibuka selagi setuju ulangnya dikirim.
+8. Dari wawancara yang sudah ditinggalkan, tidak ada yang muncul di wawancara lain yang sedang dibuka: isi, jawaban, galat (juga bila yang ditolak sambungan suaranya), dialog konfirmasi, ringkasan, dan pesan suara yang terputus. Karyawannya juga tidak dipindahkan ke daftar wawancara. "Ketik saja" yang ditolak di satu wawancara tidak dijalankan di wawancara lain, juga bila wawancara lain itu dibuka selagi setuju ulangnya dikirim.
 
 ## 7. Daftar perubahan file
 
@@ -432,7 +432,7 @@ Kode API ada di `apps/api/src`, test API di `apps/api/tests`, layar di `apps/web
 | Dipasang bersama PR #105: halaman yang terbuka dari sebelum PR #105 mengirim kode lama, dan persetujuannya ditolak | Pesannya menyuruh memuat ulang halaman, seperti sejak PR #105 |
 | Halaman yang sudah terbuka saat deploy menampilkan langkah persetujuan tanpa catatan "teksnya berubah", dan layar Training Needs yang lama mengosongkan percakapan di layar setelah setuju. Jawaban yang ditolak saat itu juga hilang dari kotak jawabannya | PR ini dipasang di luar jam kerja. Jawaban yang sudah terkirim utuh di server, dan memuat ulang halaman menampilkannya lagi |
 | Di server yang lokasi AI-nya bukan Singapura, analisis dan usulan skor yang belum selesai dari wawancara dengan kode lama tertahan | Disengaja, karena karyawannya menyetujui Singapura. Pekerjaannya tidak diselesaikan sebelum PR ini dipasang, karena di server seperti itu menyelesaikannya berarti memproses jawabannya di luar Singapura. Jumlahnya dihitung dengan kueri di panduan operator bagian 5, dan HR meminta karyawannya setuju ulang |
-| Bentrok dengan PR lain yang mengubah modul yang sama: galat AI (#93), rute giliran (#94), dialog konfirmasi (#97), dan suara (#103) | Dicoba 26 Des di dua keadaan, sesudah PR #105 menurut urutan gabung calon kandidat dan di atas PR uji #98, dengan 8 dan 10 berkas bentrok. Test API dan test layar lulus di keduanya. **Yang tidak ditandai git:** tiga berkas test milik #93 dan #94 membuat sesi tanpa kode teks atau menjalankan analisis tanpa katalognya, tiga test layar menekan tombol yang sekarang lewat dialog #97, dan baris "Menunggu PR #96" di tabel janji harus diganti (3.8). Ketiganya membuat test merah bila terlewat. #92 dan #91 sesudahnya tidak menambah bentrok |
+| Bentrok dengan PR lain yang mengubah modul yang sama: galat AI (#93), rute giliran (#94), dialog konfirmasi (#97), dan suara (#103) | Dicoba 26 Des di dua keadaan, sesudah PR #105 menurut urutan gabung calon kandidat dan di atas PR uji #98, dengan 8 dan 10 berkas bentrok. Test API dan test layar lulus di keduanya. **Yang tidak ditandai git:** tiga berkas test milik #93 dan #94 membuat sesi tanpa kode teks atau menjalankan analisis tanpa katalognya, tiga test layar menekan tombol yang sekarang lewat dialog #97, dan baris "Menunggu PR #96" di tabel janji harus diganti (3.8). Ketiganya membuat test merah bila terlewat. Urutan pemeriksaan di `…/turns` juga tidak ditandai git, dan diperbaiki oleh perbaikan dari uji gabungan (3.2, bagian 10). #92 dan #91 sesudahnya tidak menambah bentrok |
 | Server dikembalikan ke rilis sebelum PR ini. Rilis itu tidak memeriksa persetujuan lagi: wawancara yang berjalan diteruskan dengan teks lama, dan hasil yang selesai diproses di lokasi AI yang sekarang | Panduan operator bagian 5, "Kembali ke rilis sebelum setuju ulang": wawancaranya ditutup selama rilis itu terpasang, dan rilisnya dipasang setelah tidak ada analisis yang belum selesai. Hasil yang tertahan tidak diulang rilis itu (3.6). Langkahnya dicoba dengan rilis PR #105 di atas basis data yang sama |
 | Prosedur janji belum ditandatangani | Versi 1 berstatus `draft`, yaitu belum disahkan legal. Waktu tanda tangannya ada di 3.8, dan dikerjakan di RV-2.3 |
 
@@ -454,7 +454,7 @@ Lima tahap review spek (`egm`, 25 Des 2026). Keputusan tiap temuan ada di [lapor
 | 4, `egm-codebase-details` | 1 Blocker, 4 Major, 13 Nit | Semua ditanggapi, bersama tahap 5. Blocker-nya: pekerjaan yang sudah gagal karena sebab lain sebelum lokasinya berganti tidak punya jalan keluar. Sekarang tertahan adalah keadaan, bukan kode galat (3.6) |
 | 5, `egm-implementation-readiness` | 8 Major, 17 Nit. "Siap dikerjakan setelah perbaikannya" | Semua ditanggapi. Yang paling berubah: pekerjaan yang tertahan diperiksa lagi tiap jam, `…/restart` ikut diperiksa di dua modul, dan bentuk fungsi di 3.4 ditulis |
 
-Setelah kodenya selesai, seluruh perubahan PR ini direview lagi (26 Des 2026), dengan satu ulangan. Rinciannya ada di laporan yang sama.
+Setelah kodenya selesai, seluruh perubahan PR ini direview lagi (26 Des 2026), dengan satu ulangan. Rinciannya ada di laporan yang sama, kecuali baris terakhir, yang rinciannya ada di pesan commitnya.
 
 | Review | Temuan | Hasil |
 | --- | --- | --- |
