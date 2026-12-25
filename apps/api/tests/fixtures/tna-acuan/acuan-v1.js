@@ -69,7 +69,17 @@ const KINERJA_LAMA = Object.freeze([
 ]);
 
 /**
- * Nilai harapan, dihitung tangan di docs/designs/uji-tna-brd.md tabel 3.3-3.6. Skala skor 0-4; persen = skor/4*100
+ * Temuan training yang sudah disetujui HR [karyawan, kode kompetensi, target kinerja yang meleset] untuk UJI-TNA-11.
+ * Target dan realisasinya dibaca dari KINERJA; null = temuan dari gap asesmen, tanpa target kinerja.
+ */
+const TEMUAN = Object.freeze([
+  ['L1-01', 'ST-A2', 'Waktu eskalasi P2'], ['L1-03', 'ST-A2', 'Waktu eskalasi P2'], ['L1-05', 'ST-A2', 'Waktu eskalasi P2'],
+  ['L1-01', 'ST-B1', 'Laporan pasca-insiden tepat waktu'], ['L1-05', 'ST-B1', 'Laporan pasca-insiden tepat waktu'],
+  ['L1-02', 'ST-A1', null], ['L1-05', 'ST-A1', null], ['L1-05', 'ST-B3', null],
+]);
+
+/**
+ * Nilai harapan, dihitung tangan di docs/designs/uji-tna-brd.md tabel 3.3-3.7. Skala skor 0-4; persen = skor/4*100
  * dibulatkan. Pareto: urut gap menurun, kontribusi kumulatif = jumlah gap s.d. baris itu / total gap, 2 desimal.
  */
 const HARAPAN = Object.freeze({
@@ -100,6 +110,13 @@ const HARAPAN = Object.freeze({
   // Kartu Ringkasan HR: 4 gap kompetensi + 2 gap OKR; top4Share = kumulatif baris ke-4 = 1
   hrRingkasan: { competencyGaps: 4, okrGaps: 2, totalGaps: 6, interviewed: 0, top4Share: 1 },
   unapprovedCompetencies: 1,
+  // Prioritas kebutuhan training (BT-30, UJI-TNA-11), tabel 3.7: besar meleset x jumlah orang x kepentingan, total skor 8,55
+  prioritas: [
+    { code: 'ST-A2', people: 3, score: 5, share: 0.58, cumulativeShare: 0.58 },
+    { code: 'ST-A1', people: 2, score: 2, share: 0.23, cumulativeShare: 0.82 },
+    { code: 'ST-B1', people: 2, score: 1.05, share: 0.12, cumulativeShare: 0.94 },
+    { code: 'ST-B3', people: 1, score: 0.5, share: 0.06, cumulativeShare: 1 },
+  ],
 
   // --- Harapan BRD yang BELUM dibangun (uji tertunda) ---
   // Usulan BRD butir 4 (BT-8): Competency Lag per tahap POIME (× Job Function). Di data ini satu kompetensi per tahap,
@@ -115,4 +132,4 @@ const HARAPAN = Object.freeze({
   curriculumMismatch: ['ST-B1', 'ST-A1'],
 });
 
-module.exports = { JOB_ROLE, PERIOD, PERIOD_LAMA, KOMPETENSI, KARYAWAN, ASESMEN, KINERJA, KINERJA_LAMA, HARAPAN };
+module.exports = { JOB_ROLE, PERIOD, PERIOD_LAMA, KOMPETENSI, KARYAWAN, ASESMEN, KINERJA, KINERJA_LAMA, TEMUAN, HARAPAN };

@@ -148,8 +148,9 @@ describe('GET /api/dashboard', () => {
       analysisDays: { median: 7, sessions: 2, targetDays: 14 },
     });
     expect(d.pareto.total).toBe(2);
-    expect(d.pareto.rows[0]).toMatchObject({ label: 'Root Cause Analysis', competencyId: 'c1', people: 2, hot: true });
-    expect(d.pareto.rows[1]).toMatchObject({ label: 'Ticket Life Cycle', people: 1, hot: false });
+    // Skor BT-30 (RV-3.19): (40% + 20%) x 5 = 3; tanpa target 25% x 3 = 0,75. Kumulatif baris pertama tepat 80%
+    expect(d.pareto.rows[0]).toMatchObject({ label: 'Root Cause Analysis', competencyId: 'c1', people: 2, score: 3, cumulativeShare: 0.8, hot: true });
+    expect(d.pareto.rows[1]).toMatchObject({ label: 'Ticket Life Cycle', people: 1, score: 0.75, hot: false });
     expect(d.pareto.hotCount).toBe(1);
     expect(d.actions).toEqual([
       { key: 'review_pending', count: 4 },

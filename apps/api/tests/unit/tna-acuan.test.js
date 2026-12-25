@@ -1,9 +1,10 @@
-// UJI-TNA-01, 05-07: angka Gap Engine terhadap matriks DACUM acuan (docs/designs/uji-tna-brd.md bagian 3-4).
+// UJI-TNA-01, 05-07, 11: angka Gap Engine dan prioritas terhadap matriks DACUM acuan (docs/designs/uji-tna-brd.md bagian 3-4).
 // Nilai harapan dihitung tangan di spek; uji ini membandingkan keluaran engine dengan angka itu, bukan sebaliknya.
 const {
   competencyGaps, summarize, stageLag, largestStage, learnerStageLags, curriculumMismatch, STAGES,
 } = require('../../src/modules/tna/gaps');
-const { KOMPETENSI, KARYAWAN, ASESMEN, HARAPAN } = require('../fixtures/tna-acuan/acuan-v1');
+const { rankFindings } = require('../../src/modules/tna/pareto');
+const { KOMPETENSI, KARYAWAN, ASESMEN, KINERJA, TEMUAN, HARAPAN } = require('../fixtures/tna-acuan/acuan-v1');
 
 const comps = KOMPETENSI.map((k) => ({
   id: k.kode, code: k.kode, name: k.nama, requiredScore: k.skorMinimal, importance: k.kepentingan, stage: k.tahap.toLowerCase(),
@@ -107,10 +108,22 @@ describe('UJI-TNA-06 Curriculum Mismatch (S4, BT-10)', () => {
   });
 });
 
+// RV-3.19 (docs/designs/rv-3-19-prioritas-pelatihan.md bagian 3)
+describe('UJI-TNA-11 prioritas Pareto = besar meleset x jumlah orang x kepentingan DNA (BT-30)', () => {
+  it('urutan, skor, bagian, dan kumulatif = HARAPAN.prioritas', () => {
+    const findings = TEMUAN.map(([userId, kode, metrik]) => {
+      const { nama, kepentingan } = KOMPETENSI.find((k) => k.kode === kode);
+      const [, , , valueType, target, actual, direction] = KINERJA.find(([id, , name]) => id === userId && name === metrik) || [];
+      return { userId, competencyId: kode, competencyName: nama, competencyKind: 'job', importance: kepentingan, valueType, target, actual, direction };
+    });
+    expect(rankFindings(findings).map(({ competencyId, people, score, share, cumulativeShare }) => ({ code: competencyId, people, score, share, cumulativeShare })))
+      .toEqual(HARAPAN.prioritas);
+  });
+});
+
 // Butir BRD yang belum ada di kode dan di luar paket B5b. Dilaporkan ke user.
 describe('BRD TNA yang belum dibangun (uji tertunda)', () => {
   it.todo('UJI-TNA-06b modul dipilih per learner hanya untuk gap learner itu (kurikulum personal, BT-3)');
   it.todo('UJI-TNA-10 bukti berlabel pemahaman/eksekusi; skor >= 3 wajib punya bukti eksekusi (BT-7)');
-  it.todo('UJI-TNA-11 prioritas Pareto = besar meleset x jumlah orang x kepentingan DNA (BT-30); kini Pareto hanya dari gap');
   it.todo('UJI-TNA-07 wawancara TNA menggali pemahaman dan eksekusi di tiap tahap Plan-Evaluate (BRD Functional Scope, BT-7)');
 });
