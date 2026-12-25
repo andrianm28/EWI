@@ -4,6 +4,7 @@ const { createDb } = require('./db');
 const { createStores } = require('./db/stores');
 const { createApp } = require('./app');
 const { createAiProvider } = require('./ai');
+const { KINDS } = require('./core/consent-texts/document');
 
 /**
  * PK-07 / P1-7 (PD-8 opsi A): aplikasi tidak boleh tersambung sebagai superuser, karena superuser mengabaikan
@@ -18,6 +19,26 @@ async function checkDbRole(config, stores) {
   if (config.nodeEnv === 'production') console.warn(`PERINGATAN (P1-7): ${msg}`);
 }
 
+/**
+ * RV-1.4: wawancara tanpa teks persetujuan yang berlaku tertutup untuk karyawan. Yang tertutup dicatat di log; aplikasi
+ * tetap menyala, karena memasang teksnya butuh API yang hidup.
+ */
+async function checkConsentTexts(consentTexts) {
+  const effects = { text: 'Wawancaranya tertutup', voice: 'Pilihan Suara tidak ditawarkan' };
+  try {
+    const { serverScopes, kinds } = await consentTexts.overview();
+    for (const { kind, channel, status } of kinds.filter((k) => !KINDS[k.kind].practice)) {
+      const cause = {
+        no_version: 'belum ada versi',
+        no_matching_location: `tidak ada kalimat lokasi untuk pengaturan AI server ini (${serverScopes[channel]})`,
+      }[status];
+      if (cause) console.error(`Teks persetujuan ${kind}: ${cause}. ${effects[channel]} sampai teksnya dipasang (docs/ewi/teks-persetujuan.md).`);
+    }
+  } catch (e) {
+    console.error(`Pemeriksaan teks persetujuan gagal: ${e.message}`);
+  }
+}
+
 async function main() {
   const config = loadConfig(); // fail-fast bila secret/DB tidak diisi
   const db = createDb(config);
@@ -29,6 +50,7 @@ async function main() {
   await ai.verify();
   console.log(`AI: ${ai.name}${ai.model && ai.model !== ai.name ? ` (${ai.model}, ${config.ai.processing})` : ''}`);
   const app = createApp({ config, stores, ai });
+  checkConsentTexts(app.locals.consentTexts); // tidak ditunggu
   const server = app.listen(config.port, () => console.log(`ewi-api listening on :${config.port}`));
   // B19: upgrade WS /api/voice/sessions/:id/stream (gateway suara). Penyedia suara tanpa kunci di log.
   app.locals.voice.attach(server);
@@ -55,4 +77,4 @@ if (require.main === module) main().catch((e) => {
   process.exit(1);
 });
 
-module.exports = { checkDbRole };
+module.exports = { checkDbRole, checkConsentTexts };

@@ -7,7 +7,6 @@ const express = require('express');
 const { ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
-const { currentConsentVersion, isAcceptedConsentVersion } = require('../../core/consent');
 const { DNA_THEMES } = require('../../ai/prompts');
 const { AiError } = require('../../ai/errors');
 const { callAi, callAiOr502 } = require('../interviews/ai-calls');
@@ -19,7 +18,7 @@ const { isUuid } = require('./development-routes');
 
 const LEADER_ROLES = [ROLES.SUPERVISOR, ROLES.PIMPINAN, ROLES.ROLE_LEADER];
 const TIERS = ['leader', 'employee'];
-const CONSENT_KEY = { leader: 'dna_validasi', employee: 'dna_posisi' };
+const CONSENT_KIND = { leader: 'dna-validasi', employee: 'dna-posisi' }; // RV-1.4: jenis teks persetujuan
 const MAX_ASSIGNEES = 200;
 const MAX_DECISIONS = 200;
 const MAX_SNAPSHOT = 60;
@@ -126,7 +125,7 @@ function createDnaScoring({ stores, ai, aiConfig = {}, flags = null, logger = co
   };
 }
 
-function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }) {
+function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, consentTexts }) {
   const r = express.Router();
   const iv = stores.dnaInterview;
   r.use(requireFlag(flags, FLAGS.DNA_DEVELOPMENT, 'Developmental Needs belum diaktifkan untuk organisasi Anda'));
@@ -311,11 +310,12 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
     ]);
     const role = await stores.dna.getJobRole(req.tenantId, a.jobRoleId);
     if (turns.length) await audit.readIndividual(req, 'dna.interview_transcript', { employeeIds: [a.assigneeId], objectType: 'dna_assignment', objectIds: [a.id] });
+    const step = stepOf(a);
     res.json({
       data: {
         assignment: { ...publicAssignment(a), jobRoleName: role ? role.name : null, restartsLeft: Math.max(0, MAX_RESTARTS - a.restartCount) },
-        step: stepOf(a),
-        consentVersionRequired: currentConsentVersion(CONSENT_KEY[a.tier]),
+        step,
+        ...(step === 'consent' && { consentText: await consentTexts.current(CONSENT_KIND[a.tier]) }),
         turns: turns.map(publicTurn),
         answerCount: answerCountOf(turns),
         questionCount: QUESTION_COUNT,
@@ -329,15 +329,12 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
   r.post('/assignments/:id/consent', wrap(async (req, res) => {
     const a = await ownAssignment(req);
     if (a.status !== 'assigned') throw invalidState('Persetujuan sudah diberikan atau penugasan tidak aktif');
-    const version = (req.body || {}).consentVersion;
-    if (!isAcceptedConsentVersion(CONSENT_KEY[a.tier], version)) {
-      throw new HttpError(400, 'CONSENT_VERSION_INVALID', 'Versi persetujuan tidak berlaku. Muat ulang halaman lalu setujui teks terbaru.');
-    }
+    const { code: consentVersion, textHash } = await consentTexts.agree(CONSENT_KIND[a.tier], (req.body || {}).consentVersion);
     const { rows, total } = await iv.snapshotCompetencies(req.tenantId, a.jobRoleId, MAX_SNAPSHOT);
     if (!rows.length) throw new HttpError(409, 'DICTIONARY_EMPTY', 'Kamus kompetensi jabatan ini masih kosong. Hubungi HR.');
-    const started = await iv.startInterview(req.tenantId, a.id, { consentVersion: version, competencyIds: rows.map((c) => c.id) });
+    const started = await iv.startInterview(req.tenantId, a.id, { consentVersion, competencyIds: rows.map((c) => c.id) });
     if (!started) throw invalidState('Persetujuan sudah diberikan atau penugasan tidak aktif');
-    await audit.record(req, 'create', 'dna.interview_consent', { assignmentId: a.id, consentVersion: version });
+    await audit.record(req, 'create', 'dna.interview_consent', { assignmentId: a.id, consentVersion, textHash });
     let question = null;
     try { question = await askNext(req, started, []); } catch (e) { if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e; }
     res.json({ data: { question, competencies: { covered: rows.length, total } } });

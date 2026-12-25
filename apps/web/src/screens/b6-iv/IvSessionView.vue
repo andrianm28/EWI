@@ -10,7 +10,6 @@ import { useSessionStore } from '@/stores/session'
 import PercakapanWawancara from './PercakapanWawancara.vue'
 import PersetujuanTna from './PersetujuanTna.vue'
 import PanelSuara from './PanelSuara.vue'
-import { TNA_CONSENT_VERSION } from '@/content/consent'
 import { CLASSIFICATION_LABEL } from '../b5-tna/labels'
 import { AI_PRODUCT_LABEL } from '@/api/ai'
 import { iv, stepOf, type AgreePayload, type Mode, type SessionView, type Step, type Summary, type Turn } from './api'
@@ -77,7 +76,7 @@ async function run(fn: () => Promise<void>, fallback: string) {
 }
 onMounted(() => run(load, 'Sesi wawancara tidak bisa dimuat'))
 // Pindah dari /iv/a ke /iv/b memakai komponen yang sama: muat sesi baru
-watch(id, () => { s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
+watch(id, () => { releaseMic(); s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
 
 const steps = computed(() => [
   { key: 'undangan', label: 'Undangan' }, { key: 'persetujuan', label: 'Persetujuan' }, { key: 'wawancara', label: 'Wawancara' },
@@ -85,13 +84,16 @@ const steps = computed(() => [
 ])
 const STEP_KEY: Record<Step, string> = { expired: 'undangan', consent: 'persetujuan', chat: 'wawancara', summary: 'ringkasan', done: 'selesai', closed: 'selesai' }
 
-const consent = (p: AgreePayload = { mode: 'text' }) => run(async () => {
+const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
+  // Mikrofon dipegang layar ini sejak sebelum persetujuannya dikirim, supaya ikut mati bila halamannya ditinggalkan
+  voiceStream.value = p.stream ?? null
+  const agreedFor = id.value
   let r
-  try { r = (await iv.consent(id.value, s.value?.consentVersionRequired || TNA_CONSENT_VERSION, voice)).data } catch (e) { p.stream?.getTracks().forEach((t) => t.stop()); throw e }
-  if (!s.value) return
+  try { r = (await iv.consent(agreedFor, p.consentVersion, voice)).data } catch (e) { releaseMic(); throw e }
+  // Selagi server belum menjawab, karyawan bisa sudah pindah ke wawancara lain
+  if (!s.value || id.value !== agreedFor) return
   // Mode teks: pertanyaan pertama datang di respons persetujuan. Mode suara: AI menyapa lewat panel suara.
-  voiceStream.value = voice ? p.stream ?? null : null
   s.value = { ...s.value, status: 'in_progress', step: s.value.step ? 'chat' : undefined, turns: r.question ? [r.question] : [], mode: voice ? 'voice' : 'text', hasVoiceConsent: Boolean(voice) || s.value.hasVoiceConsent }
   aiDone.value = false
 }, 'Persetujuan gagal disimpan')
@@ -215,8 +217,8 @@ const audit = computed(() => {
         </template>
 
         <PersetujuanTna
-          v-else-if="step === 'consent'" :version="s.consentVersionRequired || TNA_CONSENT_VERSION" :busy="busy"
-          :voice-available="s.voiceAvailable" :voice-version="s.voiceConsentVersionRequired" :topik="s" @agree="consent" @later="router.push({ name: 'iv' })"
+          v-else-if="step === 'consent'" :text="s.consentText" :voice-text="s.voiceConsentText" :busy="busy" :topik="s"
+          @agree="consent" @later="router.push({ name: 'iv' })"
         />
 
         <template v-else-if="step === 'chat'">

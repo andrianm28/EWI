@@ -5,7 +5,6 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createStubProvider } = require('../../src/ai/stub-provider');
-const { currentConsentVersion } = require('../../src/core/consent');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -55,7 +54,7 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     restart: (who) => request(app).post(`/api/tna/sessions/${sid}/restart`).set(as(who)),
     turn: (who, text) => request(app).post(`/api/tna/sessions/${sid}/turns`).set(as(who)).send({ text }),
     complete: (who) => request(app).post(`/api/tna/sessions/${sid}/complete`).set(as(who)),
-    consent: (who) => request(app).post(`/api/tna/sessions/${sid}/consent`).set(as(who)).send({ consentVersion: currentConsentVersion('tna') }),
+    consent: (who) => request(app).post(`/api/tna/sessions/${sid}/consent`).set(as(who)).send({ consentVersion: 'tna-v1.1' }),
   });
   const reviewOf = async (app, sid) => (await request(app).get('/api/tna/review').set(as('hr'))).body.data.filter((f) => f.sessionId === sid);
   const turnCount = async (sid) => (await q('SELECT count(*)::int AS n FROM lna_interview_turns WHERE session_id = :sid', { sid }))[0].n;
@@ -214,7 +213,8 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
         expect(res.body.error.code).toBe('NOT_INTERVIEWEE');
       }
       const seen = (await a.get(who)).body.data;
-      expect(seen).toMatchObject({ step: 'summary', summaryState: 'pending', transcriptVisible: false });
+      expect(seen).toMatchObject({ step: 'summary', transcriptVisible: false });
+      expect(seen.summaryState).toBe(who === 'hr' ? 'pending' : undefined);
       for (const k of ['summaryFindings', 'summaryNote', 'summaryAt', 'summaryDisputed', 'restartCount', 'answerCount', 'turns']) expect(seen[k]).toBeUndefined();
     }
     // karyawan lain dan tenant lain: sesi tidak terlihat
@@ -318,8 +318,11 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     expect(row.disputed).toBe(true);
     expect(row.note).not.toContain('tools');
     expect((await a.get('gita')).body.data.summaryState).toBe('disputed');
-    expect((await a.get('spv')).body.data).toMatchObject({ summaryState: 'disputed' });
-    expect((await a.get('spv')).body.data.summaryNote).toBeUndefined();
+    // RV-1.4: sikap karyawan atas ringkasannya hanya untuk dirinya dan HR; atasan melihat status wawancaranya saja
+    expect((await a.get('hr')).body.data).toMatchObject({ step: 'done', summaryState: 'disputed' });
+    const seenBySpv = (await a.get('spv')).body.data;
+    expect(seenBySpv).toMatchObject({ step: 'done', status: 'completed' });
+    for (const k of ['summaryState', 'summaryNote']) expect(seenBySpv).not.toHaveProperty(k);
   });
 
   it('dua konfirmasi bersamaan: satu diterima, satu ditolak, satu job', async () => {

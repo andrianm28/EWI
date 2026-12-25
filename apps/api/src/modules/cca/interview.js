@@ -3,7 +3,6 @@
 // Spek: docs/designs/b10-core-competencies.md bagian 11. Sesi = penugasan (D-1); transkrip hanya untuk peserta (R-1).
 const { ROLES, requireRole } = require('../../core/rbac');
 const { badRequest, notFound, HttpError } = require('../../core/errors');
-const { currentConsentVersion, isAcceptedConsentVersion } = require('../../core/consent');
 const { CCA_THEMES, ccaDefaultQuestion } = require('../../ai/prompts');
 const { callAiOr502 } = require('../interviews/ai-calls');
 const { MIN_RESPONDENTS, EMPLOYEE_BATCH, respondentBand, synthesize, batchToSettle } = require('./synthesis');
@@ -13,6 +12,7 @@ const MAX_RESTARTS = 1;
 const MAX_ANSWER = 2000;
 const MAX_APPLY = 100;
 const QUESTION_COUNT = 4;
+const CONSENT_KIND = { leader: 'cca-pimpinan', employee: 'cca-karyawan' }; // RV-1.4: jenis teks persetujuan
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -29,7 +29,7 @@ function stepOf(a) {
 }
 const publicTurn = (t) => ({ role: t.role, theme: t.theme, text: t.text, options: t.role === 'ai' ? t.options || [] : null });
 
-function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview }) {
+function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview, consentTexts }) {
   /**
    * Panggil AI lewat pencatat pemakaian bersama (R3-6). CCA tidak punya sesi wawancara B6, jadi session_id dan
    * project_id NULL (D-1). Galat penyedia menjadi 502 AI_UNAVAILABLE dengan pesan umum (detail teknis hanya di log);
@@ -72,11 +72,12 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview }) {
     const a = await ownAssignment(req);
     const turns = await stores.cca.listTurns(req.tenantId, a.id);
     const summary = a.summaryAt ? await stores.cca.getAssignmentSummary(req.tenantId, a.id) : null;
+    const step = stepOf(a);
     res.json({
       data: {
         assignment: { id: a.id, tier: a.tier, status: a.status, dueDate: a.dueDate, durationMinutes: a.durationMinutes, restartsLeft: Math.max(0, MAX_RESTARTS - a.restartCount) },
-        step: stepOf(a),
-        consentVersionRequired: currentConsentVersion('cca'),
+        step,
+        ...(step === 'consent' && { consentText: await consentTexts.current(CONSENT_KIND[a.tier]) }),
         turns: turns.map(publicTurn),
         answerCount: answerCountOf(turns),
         questionCount: QUESTION_COUNT,
@@ -88,14 +89,11 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview }) {
   r.post('/assignments/:id/consent', interview, wrap(async (req, res) => {
     const a = await ownAssignment(req);
     if (a.status !== 'assigned') throw invalidState('Persetujuan sudah diberikan atau penugasan tidak aktif');
-    const version = (req.body || {}).consentVersion;
-    if (!isAcceptedConsentVersion('cca', version)) {
-      throw new HttpError(400, 'CONSENT_VERSION_INVALID', 'Versi persetujuan tidak berlaku. Muat ulang halaman lalu setujui teks terbaru.');
-    }
+    const { code: consentVersion, textHash } = await consentTexts.agree(CONSENT_KIND[a.tier], (req.body || {}).consentVersion);
     const requirementIds = (await stores.cca.validatedRequirements(req.tenantId, { limit: MAX_REQUIREMENTS })).map((x) => x.id);
-    const started = await stores.cca.startInterview(req.tenantId, a.id, { consentVersion: version, requirementIds });
+    const started = await stores.cca.startInterview(req.tenantId, a.id, { consentVersion, requirementIds });
     if (!started) throw invalidState('Persetujuan sudah diberikan atau penugasan tidak aktif');
-    await audit.record(req, 'create', 'cca.interview_consent', { assignmentId: a.id, consentVersion: version });
+    await audit.record(req, 'create', 'cca.interview_consent', { assignmentId: a.id, consentVersion, textHash });
     // Persetujuan sudah tersimpan; AI gagal atau kalah balapan -> layar meminta pertanyaan lagi lewat POST /turns tanpa text
     let question = null;
     try { question = await askNext(req, started, []); } catch (e) { if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e; }

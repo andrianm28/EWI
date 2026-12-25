@@ -4,7 +4,7 @@
 // Transkrip hanya tampil di sini, untuk karyawan sendiri (T-6).
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
-import { LIM_CONSENT_VERSION } from '@/content/consent'
+import TeksPersetujuan from '@/components/TeksPersetujuan.vue'
 import { UiButton, UiChatBubble, UiChip, UiChoiceGroup, UiErrorSummary, UiNote } from '@/ui'
 import { lim, type ReinterviewSession } from './api'
 import '../b6-iv/iv.css'
@@ -16,7 +16,8 @@ const emit = defineEmits<{ finished: [] }>()
 const s = ref<ReinterviewSession | null>(null)
 const busy = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
-const agreed = ref(false)
+/** Kode teks persetujuan yang dicentang; '' bila belum. */
+const agreed = ref('')
 const text = ref('')
 
 async function load() {
@@ -37,8 +38,8 @@ const needQuestion = computed(() => !!s.value && s.value.step === 'chat' && !pen
 const KIND = { scenario: 'Situasi kerja', verify: 'Cara memastikan', apply: 'Penerapan' } as const
 
 function agree() {
-  if (!agreed.value) { errors.value = [{ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'wu-consent' }]; return }
-  act(() => lim.consent(props.planId, LIM_CONSENT_VERSION))
+  if (agreed.value !== s.value?.consentText?.code) { errors.value = [{ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'wu-consent' }]; return }
+  act(() => lim.consent(props.planId, agreed.value))
 }
 function answer(value: string) {
   const v = value.trim()
@@ -59,33 +60,10 @@ const retry = () => act(async () => { const r = await lim.turn(props.planId); if
     <p v-if="!s" class="el-muted">Memuat…</p>
 
     <div v-else-if="s.step === 'consent'" class="iv-consent" data-testid="wu-persetujuan">
-      <h2 class="iv-h3">Sebelum mulai: tentang wawancara ulang</h2>
-      <p>
-        Wawancara ini mengukur apakah hasil pelatihan masih terpakai di pekerjaan Anda. Hasilnya dibandingkan dengan data kinerja untuk
-        menilai dampak program pelatihan, <strong>bukan dasar penilaian kinerja Anda</strong>, dan tidak dipakai untuk sanksi atau keputusan promosi.
-      </p>
-      <h3 class="iv-h3">Yang akan terjadi</h3>
-      <ul class="iv-bullets">
-        <li>Asisten AI mengajukan {{ s.questionCount }} pertanyaan tentang {{ s.competencies.join(', ') }}. Anda bisa memilih salah satu jawaban atau menulis sendiri.</li>
-        <li>Setelah pertanyaan terakhir, AI memberi skor per kompetensi dengan satu kalimat alasan. Wawancara tidak bisa diulang.</li>
-      </ul>
-      <h3 class="iv-h3">Siapa melihat apa</h3>
-      <ul class="iv-bullets">
-        <li><strong>Anda:</strong> seluruh percakapan.</li>
-        <li><strong>HR:</strong> skor dan alasan singkat per kompetensi, bukan percakapan Anda.</li>
-        <li><strong>Atasan Anda:</strong> hanya angka gabungan tim.</li>
-      </ul>
-      <p>Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Singapura, disimpan terenkripsi, dan tidak dipakai untuk melatih model AI.</p>
-      <ul class="iv-bullets">
-        <li>Ikut wawancara ini sukarela. Menolak atau berhenti tidak berdampak pada penilaian atau status kerja Anda.</li>
-        <li>Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain.</li>
-      </ul>
-      <label class="el-check">
-        <input id="wu-consent" v-model="agreed" type="checkbox">
-        <span>Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara ulang.</span>
-      </label>
-      <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Mulai wawancara</UiButton></div>
-      <p class="el-muted iv-small">{{ LIM_CONSENT_VERSION }}</p>
+      <p>Asisten AI mengajukan {{ s.questionCount }} pertanyaan tentang {{ s.competencies.join(', ') }}.</p>
+      <TeksPersetujuan id="wu-consent" v-model="agreed" :text="s.consentText" title-class="iv-h3">
+        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Mulai wawancara</UiButton></div>
+      </TeksPersetujuan>
     </div>
 
     <template v-else-if="s.step === 'chat' || s.step === 'scoring'">
