@@ -38,6 +38,8 @@ const error = ref('')
 const noteOpen = ref(false)
 const note = ref('')
 const noteError = ref('')
+/** Isi kotak jawaban di langkah Wawancara; tetap ada selama langkah Persetujuan tampil lagi. */
+const answer = ref('')
 const errors = computed(() => [
   ...(noteError.value ? [{ message: noteError.value, fieldId: 'iv-note' }] : []),
   ...(error.value ? [{ message: error.value }] : []),
@@ -51,12 +53,16 @@ const voiceNotice = ref('')
 const canReturnToVoice = ref(false)
 const panelKey = ref(0)
 const voiceElsewhere = ref(false)
+/** Pindah ke mengetik yang ditolak karena persetujuannya perlu diperbarui; diulang setelah karyawan setuju. */
+let switchAgain: (() => Promise<void>) | null = null
 const voiceHere = () => { voiceElsewhere.value = false; panelKey.value += 1 }
 const releaseMic = () => { voiceStream.value?.getTracks().forEach((t) => t.stop()); voiceStream.value = null }
 
 async function load({ keepSummary = false } = {}) {
   const r = (await iv.session(id.value)).data
   s.value = r
+  // Mikrofon hanya dipakai di langkah Wawancara
+  if (stepOf(r) !== 'chat') releaseMic()
   const t = r.turns ?? []
   // Setelah muat ulang: mode suara memakai tanda server (ai_done_at); mode teks: AI selesai bila giliran terakhir milik
   // karyawan atau batas pertanyaan tercapai
@@ -76,7 +82,7 @@ async function run(fn: () => Promise<void>, fallback: string) {
 }
 onMounted(() => run(load, 'Sesi wawancara tidak bisa dimuat'))
 // Pindah dari /iv/a ke /iv/b memakai komponen yang sama: muat sesi baru
-watch(id, () => { releaseMic(); s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
+watch(id, () => { releaseMic(); switchAgain = null; s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; answer.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
 
 const steps = computed(() => [
   { key: 'undangan', label: 'Undangan' }, { key: 'persetujuan', label: 'Persetujuan' }, { key: 'wawancara', label: 'Wawancara' },
@@ -84,6 +90,14 @@ const steps = computed(() => [
 ])
 const STEP_KEY: Record<Step, string> = { expired: 'undangan', consent: 'persetujuan', chat: 'wawancara', summary: 'ringkasan', done: 'selesai', closed: 'selesai' }
 
+/** Setuju ulang: percakapan dan langkahnya tetap seperti di server, jadi sesinya dimuat ulang. */
+const agreeAgain = (p: AgreePayload) => run(async () => {
+  await iv.consent(id.value, p.consentVersion)
+  const again = switchAgain
+  switchAgain = null
+  // Sebelum dimuat ulang, supaya panel suara tidak tampil dan meminta mikrofon lagi
+  try { await again?.() } finally { await load() }
+}, 'Persetujuan gagal disimpan')
 const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
   // Mikrofon dipegang layar ini sejak sebelum persetujuannya dikirim, supaya ikut mati bila halamannya ditinggalkan
@@ -104,16 +118,22 @@ function onVoiceTurn(t: Turn) {
   list.push(t)
   if (t.speaker === 'human' && s.value && typeof s.value.answerCount === 'number') s.value.answerCount += 1
 }
-/** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
-const toText = (notice = '', allowBack = false) => run(async () => {
-  releaseMic()
-  caption.value = null
+async function switchToText(notice: string, allowBack: boolean) {
   const r = (await iv.switchMode(id.value, 'text')).data
   if (!s.value) return
   s.value.mode = 'text'
   if (r.question) (s.value.turns ?? (s.value.turns = [])).push(r.question)
   voiceNotice.value = notice
   canReturnToVoice.value = allowBack
+}
+/** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). again = diulang setelah setuju ulang. */
+const toText = (notice = '', allowBack = false, again = true) => run(async () => {
+  releaseMic()
+  caption.value = null
+  try { await switchToText(notice, allowBack) } catch (e) {
+    if (again && e instanceof ApiError && e.code === 'CONSENT_VERSION_OUTDATED') switchAgain = () => switchToText(notice, allowBack)
+    throw e
+  }
 }, 'Gagal pindah ke mode ketik')
 const backToVoice = () => run(async () => {
   await iv.switchMode(id.value, 'voice')
@@ -131,7 +151,8 @@ function onVoiceEnded(reason: string, message?: string) {
   if (reason === 'done') { aiDone.value = true; return }
   if (reason === 'time') return toText('Batas waktu wawancara suara habis. Lanjutkan dengan mengetik.', false)
   if (reason === 'provider') return toText(`${withoutTypeHint(message || '') || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
-  if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
+  // Tanpa diulang: bila suaranya ditolak karena teks persetujuannya berganti, suara itu dibuka lagi setelah karyawan setuju
+  if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false, false)
   // Tab lain yang sekarang memegang sesi suara: jangan pindah mode (akan menghentikan tab itu); tawarkan lanjut di sini
   if (reason === 'superseded') { voiceElsewhere.value = true; return undefined }
   if (reason === 'session_changed' || reason === 'withdrawn') return run(load, 'Sesi wawancara tidak bisa dimuat')
@@ -146,15 +167,18 @@ const editTurn = (t: Turn, text: string, done: (ok: boolean) => void) => run(asy
 }, 'Jawaban gagal diubah')
 onBeforeUnmount(releaseMic)
 
-function send(text: string, restore: (t: string) => void) {
+function send(text: string) {
   if (!s.value) return
+  const sentFor = id.value
   const list = s.value.turns ?? (s.value.turns = [])
   list.push({ speaker: 'human', text, at: new Date().toISOString() })
   run(async () => {
     let r
-    try { r = (await iv.answer(id.value, text)).data } catch (e) {
-      // AI gagal: jawaban tidak tersimpan di server, kembalikan ke kotak teks untuk dikirim ulang
-      list.pop(); restore(text); throw e
+    try { r = (await iv.answer(sentFor, text)).data } catch (e) {
+      // AI gagal atau langkahnya ditolak: jawaban tidak tersimpan di server, kembalikan ke kotak teks untuk dikirim ulang
+      list.pop()
+      if (id.value === sentFor) answer.value = text
+      throw e
     }
     if (r.question) list.push(r.question)
     aiDone.value = r.done
@@ -178,7 +202,7 @@ const sendNote = (t: string) => run(async () => {
   await iv.confirm(id.value, { accurate: false, note: t })
   await load()
 }, 'Ringkasan gagal dikirim')
-const restart = () => run(async () => { await iv.restart(id.value); noteOpen.value = false; await load() }, 'Wawancara gagal diulang')
+const restart = () => run(async () => { await iv.restart(id.value); noteOpen.value = false; answer.value = ''; await load() }, 'Wawancara gagal diulang')
 const complete = () => run(async () => {
   await iv.complete(id.value)
   await router.push({ name: 'iv' })
@@ -191,7 +215,7 @@ const audit = computed(() => {
   const v = s.value
   if (!v?.sessionCode) return []
   // IV-3: sebelum persetujuan diberikan, audit tidak boleh menyebut persetujuan tercatat
-  const consent = step.value === 'consent' ? 'persetujuan belum' : 'persetujuan tercatat'
+  const consent = v.reconsent ? 'persetujuan perlu diperbarui' : step.value === 'consent' ? 'persetujuan belum' : 'persetujuan tercatat'
   // P8 R18 (K-8): label produk untuk tenant seperti mockup "model ELGOS-AI (POC)"; ID model tidak pernah dikirim (A11)
   return [v.sessionCode, `model ${AI_PRODUCT_LABEL}`, `log audit: ${consent} · ${v.answerCount ?? 0} jawaban`]
 })
@@ -216,14 +240,15 @@ const audit = computed(() => {
           <p>Undangan sudah berakhir. Minta HR memperpanjang undangan Anda.</p>
         </template>
 
+        <!-- RV-1.4: di wawancara yang selesai, persetujuan diminta lagi bila analisisnya tertahan -->
         <PersetujuanTna
-          v-else-if="step === 'consent'" :text="s.consentText" :voice-text="s.voiceConsentText" :busy="busy" :topik="s"
-          @agree="consent" @later="router.push({ name: 'iv' })"
+          v-else-if="step === 'consent' || s.reconsent" :text="s.consentText" :voice-text="s.voiceConsentText" :reconsent="s.reconsent" :busy="busy" :topik="step === 'consent' ? s : undefined"
+          @agree="s.reconsent ? agreeAgain($event) : consent($event)" @later="router.push({ name: 'iv' })"
         />
 
         <template v-else-if="step === 'chat'">
           <PercakapanWawancara
-            :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
+            v-model:answer="answer" :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
             @send="send" @edit="editTurn"
           >
             <template #masukan-suara>

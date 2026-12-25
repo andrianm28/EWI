@@ -61,8 +61,8 @@ const retry = () => act(async () => { const r = await lim.turn(props.planId); if
 
     <div v-else-if="s.step === 'consent'" class="iv-consent" data-testid="wu-persetujuan">
       <p>Asisten AI mengajukan {{ s.questionCount }} pertanyaan tentang {{ s.competencies.join(', ') }}.</p>
-      <TeksPersetujuan id="wu-consent" v-model="agreed" :text="s.consentText" title-class="iv-h3">
-        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Mulai wawancara</UiButton></div>
+      <TeksPersetujuan id="wu-consent" v-model="agreed" :text="s.consentText" :reconsent="s.reconsent" title-class="iv-h3">
+        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">{{ s.reconsent ? 'Setujui dan lanjutkan' : 'Mulai wawancara' }}</UiButton></div>
       </TeksPersetujuan>
     </div>
 
