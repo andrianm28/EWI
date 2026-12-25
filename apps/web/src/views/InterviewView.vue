@@ -3,7 +3,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
-import { lna, type Turn } from '@/api/lna'
+import { afterTurnIdOf, lna, type Turn } from '@/api/lna'
+import { ApiError } from '@/api/client'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,15 +34,19 @@ onMounted(() => run(async () => {
 const send = () => run(async () => {
   const answer = text.value.trim()
   if (!answer) return
+  const afterTurnId = afterTurnIdOf(turns.value)
   turns.value.push({ speaker: 'human', text: answer, at: new Date().toISOString() })
   text.value = ''
   let r
   try {
-    r = await lna.answer(key, id, answer)
+    r = await lna.answer(key, id, answer, afterTurnId)
   } catch (e) {
-    // AI gagal: jawaban tidak tersimpan di server (PK-06), jadi kembalikan ke kotak teks untuk dikirim ulang
+    // AI gagal: jawaban tidak tersimpan di server (PK-06), jadi kembalikan ke kotak teks untuk dikirim ulang.
+    // RV-1.29: TURN_DUPLICATE = jawaban sudah tersimpan, jangan dikembalikan. TURN_STALE/TURN_DUPLICATE: muat ulang percakapan.
     turns.value.pop()
-    text.value = answer
+    const code = e instanceof ApiError ? e.code : ''
+    if (code !== 'TURN_DUPLICATE') text.value = answer
+    if (code === 'TURN_DUPLICATE' || code === 'TURN_STALE') turns.value = (await lna.session(key, id).catch(() => null))?.data.turns ?? turns.value
     throw e
   }
   if (r.data.question) turns.value.push(r.data.question)

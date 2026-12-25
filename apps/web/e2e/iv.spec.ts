@@ -129,6 +129,44 @@ test('P7 IV-1/3/4/5/9/10/11: judul persetujuan, audit sebelum setuju di dalam ka
   await expect(page.getByRole('note').filter({ hasText: 'Terima kasih. Ringkasan sudah dikirim ke HR untuk ditinjau. Anda akan menerima rencana belajar atau kabar tindak lanjut.' })).toBeVisible()
 })
 
+test('RV-1.29: jawaban mengirim id pertanyaan yang dijawab', async ({ page }) => {
+  const sent = await setup(page, { flags: SUMMARY_ON })
+  await page.goto('/iv/s1')
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
+  await page.getByLabel('Jawaban').fill('Saya belum pernah dilatih eskalasi.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByRole('button', { name: 'Lihat ringkasan temuan' })).toBeVisible()
+  expect(sent.find((x) => x.path === 'turns')?.body).toEqual({ text: 'Saya belum pernah dilatih eskalasi.', afterTurnId: '101' })
+})
+
+test('RV-1.29: jawaban yang sudah tersimpan tidak dikembalikan ke kotak teks dan percakapan dimuat ulang', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, tolakJawaban: 'TURN_DUPLICATE' })
+  await page.goto('/iv/s1')
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await page.getByLabel('Jawaban').fill('Jawaban yang terkirim dua kali.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Jawaban ini sudah tersimpan.' })).toBeVisible()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+  await expect(page.getByTestId('turn-human')).toHaveCount(1)
+  await expect(page.getByTestId('turn-human')).toContainText('Jawaban yang terkirim dua kali.')
+  await expect(page.getByText('Pertanyaan berikutnya dari AI.')).toBeVisible()
+})
+
+test('RV-1.29: pertanyaan berganti sebelum jawaban terkirim: teks dikembalikan dan pertanyaan baru tampil', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, tolakJawaban: 'TURN_STALE' })
+  await page.goto('/iv/s1')
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await page.getByLabel('Jawaban').fill('Jawaban untuk pertanyaan lama.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByText('Pertanyaan baru setelah pindah mode.')).toBeVisible()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('Jawaban untuk pertanyaan lama.')
+  await expect(page.getByTestId('turn-human')).toHaveCount(0)
+})
+
 test('ulangi wawancara kembali ke langkah persetujuan', async ({ page }) => {
   const sent = await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', summaryAt: '2026-11-20T03:00:00.000Z', turns: [{ speaker: 'ai', text: 'Q', at: '' }, { speaker: 'human', text: 'A', at: '' }] } })
   await page.goto('/iv/s1')
