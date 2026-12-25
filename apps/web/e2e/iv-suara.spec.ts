@@ -492,6 +492,32 @@ test('RV-1.4: "Ketik saja" yang ditolak di satu wawancara tidak diulang saat set
   expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'switch'])
 })
 
+test('RV-1.4: wawancara lain dibuka selagi setuju ulang dikirim: "Ketik saja" yang tadi ditolak tidak dijalankan di sana', async ({ page }) => {
+  let teks = teksPersetujuan('tna')
+  let jawab = () => {}
+  const ditahan = new Promise<void>((selesai) => { jawab = selesai })
+  const { terkirim } = await setup(page, 'boleh', { teks: () => teks, mulai: '/iv/s0' })
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByRole('link', { name: /Analisis insiden/ }).click()
+  await setujuSuara(page)
+  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  teks = teksPersetujuan('tna', 2)
+  await page.getByRole('button', { name: 'Ketik saja' }).click()
+  await mockApi(page, async (req) => { if (cocok(req, 'POST /tna/sessions/s1/consent')) await ditahan; return undefined })
+  const persetujuan = page.getByTestId('consent')
+  await persetujuan.getByRole('checkbox').check()
+  const dijawab = page.waitForResponse('**/api/tna/sessions/s1/consent')
+  await persetujuan.getByRole('button', { name: 'Setujui dan lanjutkan' }).click()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+  jawab()
+  await (await dijawab).finished()
+  await page.waitForTimeout(300)
+  // Pindah mode di s0 tidak di-mock, jadi permintaannya juga akan menggagalkan pemeriksaan di afterEach
+  expect(terkirim.map((t) => t.path)).toEqual(['consent', 'ticket', 'switch', 'consent'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('mikrofon ditolak: galat di ringkasan galat dan pilihan kembali ke Ketik', async ({ page }) => {
   const { terkirim } = await setup(page, 'tolak')
   await setujuSuara(page)
