@@ -33,6 +33,8 @@ function aiContext(ctx, session) {
   // Sesi ukur dampak (INA 11.2) membawa label dasar + impact: AI membuka sebagai wawancara ulang setelah tindakan perbaikan.
   let focus = ['competency', 'okr'].includes(session.focusKind) && session.focusLabel ? { kind: session.focusKind, label: session.focusLabel } : null;
   if (focus && isImpactLabel(focus.label)) focus = { kind: focus.kind, label: baseLabel(focus.label), impact: true };
+  // RV-1.5: ID kompetensi topik (bukan data orang) supaya analisis memetakan topik ke kode K walau namanya berubah
+  if (focus && focus.kind === 'competency' && session.focusCompetencyId) focus.competencyId = session.focusCompetencyId;
   return { competencies, triggers, focus };
 }
 

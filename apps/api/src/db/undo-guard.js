@@ -82,6 +82,11 @@ const GUARDS = {
     ['persetujuan wawancara suara', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE voice_consent_at IS NOT NULL'],
     ['koreksi jawaban wawancara', 'SELECT count(*)::int AS n FROM lna_interview_turns WHERE corrected_text IS NOT NULL'],
   ]),
+  // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
+  '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
+    ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
+    ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
+  ]),
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */

@@ -76,10 +76,12 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
     // B6 (A8): ringkasan yang dikonfirmasi karyawan adalah penilaian pertama, jadi temuan yang sampai ke HR
     // sama dengan yang dilihat karyawan. Model hanya dipanggil untuk penilaian kedua.
     const confirmed = await stores.interviews.summaryForAnalysis(tenantId, session.id);
-    const first = confirmed || (await call(1)).findings;
+    const r1 = confirmed || (await call(1));
     const r2 = await call(2);
-    const { items, onlySecond } = combineTnaFindings(first, r2.findings);
-    return stores.analysis.saveTna(tenantId, job, session, await dropMissingLinks(tenantId, items), { onlySecond });
+    const { items, onlySecond } = combineTnaFindings(r1.findings, r2.findings);
+    // RV-1.5 (C-13): model, versi prompt, dan temperatur kedua penilaian. Ringkasan lama tanpa catatan -> pass1 null.
+    const aiMeta = { pass1: r1.meta || null, pass2: r2.meta || null };
+    return stores.analysis.saveTna(tenantId, job, session, await dropMissingLinks(tenantId, items), { onlySecond, aiMeta });
   }
 
   /** Jalankan satu job bila bisa diklaim. Aman dipanggil berulang: job selesai atau sedang berjalan dilewati. */
