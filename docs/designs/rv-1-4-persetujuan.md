@@ -13,13 +13,13 @@ Kode rujukan di dokumen ini:
 
 ## 0. Ringkasan
 
-Paket RV-1.4 dikerjakan dalam tiga PR bertumpuk. Spek ini merinci PR 1. PR 2 dan PR 3 hanya digariskan supaya antarmuka PR 1 bisa dinilai.
+Paket RV-1.4 dikerjakan dalam tiga PR bertumpuk. Spek ini merinci PR 1. PR 2 dirinci di [spek PR 2](rv-1-4-pr2-layar-persetujuan.md), dan PR 3 hanya digariskan.
 
 | PR | Isi | Yang berubah bagi karyawan |
 | --- | --- | --- |
 | 1 (spek ini, #102) | Katalog teks persetujuan: tabel yang hanya bisa ditambah, hash isi, kalimat lokasi AI yang dipilih menurut pengaturan server, API baca, dan API pasang untuk Admin Platform. Hanya memuat dua jenis latihan | Tidak ada. Belum ada alur yang memakai katalog |
-| 2 | Empat layar persetujuan mengambil teks dari katalog; jenis yang sungguhan dan draf teksnya ditambahkan | Kalimat lokasi AI sesuai pengaturan server |
-| 3 | Persetujuan ulang untuk sesi yang berjalan dengan teks lama, jenis sendiri untuk wawancara ukur dampak, tabel klaim, dan kode lama dipensiunkan | Sesi lama diminta setuju ulang |
+| 2 | Empat layar persetujuan mengambil teks dari katalog; jenis yang sungguhan dan draf teksnya ditambahkan, termasuk jenis sendiri untuk wawancara ukur dampak | Kalimat lokasi AI sesuai pengaturan server |
+| 3 | Persetujuan ulang untuk sesi yang berjalan dengan teks lama, dan tabel klaim | Sesi lama diminta setuju ulang |
 
 PR 1 tidak menambah flag, tidak mengubah alur persetujuan yang ada, dan tidak memasang teks apa pun.
 
@@ -112,7 +112,7 @@ Aturan untuk setiap teks (`text` blok dan kalimat lokasi, butir `items`, dan `st
 1. Panjang 1 sampai 2000 karakter (`String.length`), kecuali yang disebut lain di tabel, dan tidak hanya berisi spasi.
 2. Tanpa karakter tak terlihat: karakter kontrol dan format, baris baru, tab, surrogate lepas, dan spasi selain spasi biasa (`/[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u`). Karakter seperti ini sering terbawa dari Word dan membuat dua teks yang tampak sama punya hash berbeda.
 3. Tebal ditulis `**seperti ini**`. `teks.split('**')` harus menghasilkan jumlah potongan ganjil, dan potongan yang tebal tidak kosong.
-4. Kurung kurawal ditolak. Bentuk `{nama}` disimpan untuk isian di PR 2.
+4. Kurung kurawal ditolak, supaya isian seperti `{nama}` tidak sampai ke karyawan. Teks tidak punya isian (spek PR 2 bagian 3.2).
 
 `legalReference` hanya memakai aturan 1 dan 2. Kunci yang tidak dikenal di tingkat mana pun ditolak. Server menolak, tidak merapikan, supaya yang di-hash sama persis dengan yang ditulis.
 
@@ -344,7 +344,7 @@ Katalog diteruskan ke `platformRouter({ …, consentTexts })`. Di sana kedua rut
 
 Semua jawaban memakai bentuk yang sudah ada: `{ data }` atau `{ error: { code, message, details? } }`.
 
-**`GET /api/consent-texts/:code`** · semua pengguna yang login. Menjawab `{ data: { code, kind, blocks, statement, textHash } }`. Blok `ai_location` di `blocks` sudah berisi `text` kalimat lokasinya. Keterangan legal tidak ikut, karena tidak diperlukan karyawan. Kode yang tidak ada atau salah bentuk: 404 `NOT_FOUND` "Teks persetujuan tidak ditemukan". Dipakai layar di PR 2: sesi menyebut kode yang berlaku, layar mengambil teksnya lewat kode itu. Layar tidak pernah memilih teks sendiri.
+**`GET /api/consent-texts/:code`** · semua pengguna yang login. Menjawab `{ data: { code, kind, blocks, statement, textHash } }`. Blok `ai_location` di `blocks` sudah berisi `text` kalimat lokasinya. Keterangan legal tidak ikut, karena tidak diperlukan karyawan. Kode yang tidak ada atau salah bentuk: 404 `NOT_FOUND` "Teks persetujuan tidak ditemukan". Untuk membaca teks yang pernah disetujui menurut kodenya. Layar persetujuan tidak memakai rute ini: teks yang berlaku datang bersama jawaban sesi (spek PR 2 bagian 3.4), jadi layar tidak pernah memilih teks sendiri.
 
 **`GET /api/platform/consent-texts`** · Admin Platform. Menjawab `{ data: overview }`.
 
@@ -421,7 +421,7 @@ Ditulis lengkap dengan perintah `curl` di `docs/ewi/teks-persetujuan.md`. Sebelu
 7. **Konfirmasi dengan hash dokumen saja** (rancangan putaran 2). Ditolak setelah review: hash itu sama di semua lingkungan, bisa dihitung tanpa memeriksa, dan tidak mencakup nomor serta keterangan legal.
 8. **Teks sebagai Markdown atau HTML.** Lebih bebas. Ditolak karena layar harus merender HTML dari basis data (butuh pustaka pembersih), dan "tepat satu tempat untuk kalimat lokasi" tidak bisa diperiksa. Blok bertipe dirender sebagai teks biasa.
 9. **Kalimat lokasi dirakit dari kata-kata di kode.** Selalu cocok dengan server. Ditolak karena kata-kata yang disetujui legal jadi ada di kode. Rancangan ini mengambil sisi baiknya: server yang memilih, tetapi kalimatnya dari dokumen dan nomornya ikut di kode teks.
-10. **Mengisi katalog dengan teks lama.** Ditolak karena satu kode lama mewakili beberapa teks. Kode lama tetap di `core/consent` sampai PR 3.
+10. **Mengisi katalog dengan teks lama.** Ditolak karena satu kode lama mewakili beberapa teks. Kode lama tetap di `core/consent` sampai PR 2.
 11. **Menolak pemasangan bila kata lokasi tidak cocok.** Ditolak karena legal boleh memakai kata lain, dan penolakan yang keliru hanya bisa dibuka dengan mengubah kode. Diganti peringatan yang tidak memblokir.
 12. **Penarikan versi** (tabel penarikan yang hanya bisa ditambah). Ditolak karena langkah 8 di 3.10 memberi hasil yang sama dengan satu pemasangan, tanpa menghidupkan lagi versi lama.
 
@@ -543,33 +543,15 @@ Tiap fase ditutup dengan lint dan test hijau, kecuali test 6.2 butir 1 yang ditu
 
 ## 9. Di luar cakupan dan lanjutan
 
-**PR 2 (empat layar).** Katalog mendapat `current(kind)`, teks yang berlaku untuk satu jenis. Tiap sesi menyebut kodenya lewat `consentVersionRequired`, yang sudah ada di jawaban sesi (`modules/interviews`, `cca`, `dna`, `lim`, dan `my`). Layar mengambil teks lewat `GET /api/consent-texts/:code`, merender blok sebagai teks biasa (tanpa `v-html`), mengisi isian dari data sesi, dan mengirim kode itu saat setuju. Server menerima persetujuan hanya untuk kode yang berlaku, dan mencatat kode, `textHash`, dan nilai isiannya di log audit organisasi, supaya satu persetujuan tetap berarti satu teks. Kalimat untuk profil global memakai draf legal ("pemrosesannya bisa terjadi di pusat data AWS di negara lain, termasuk Amerika Serikat dan Eropa"). Bukti: test gagal bila kalimat lokasi berbeda dari pengaturan model.
+**PR 2 (empat layar).** Dirinci di [spek PR 2](rv-1-4-pr2-layar-persetujuan.md). Garis besarnya semula ditulis di sini. Setelah direview, ini yang berubah:
 
-Jenis dan isian yang ditambahkan ke `KINDS`:
+- Teks yang berlaku datang bersama jawaban sesi, bukan diambil lewat `GET /api/consent-texts/:code`.
+- Teks tidak punya isian. Topik, jabatan, dan jumlah pertanyaan ditampilkan aplikasi di atas teks, jadi `tna-kompetensi` dan `tna-target` tidak diperlukan.
+- `tna-dampak`, jenis untuk wawancara ukur dampak, masuk PR 2.
+- Tabel tidak mendapat kolom `source`, dan teks awal dari migrasi tidak dicatat di log audit platform.
+- Versi lama yang ditolak setelah basis data dipulihkan tetap di arsip. Tidak ada cara memasangnya kembali sebagai riwayat.
 
-| Jenis | Arti dan layarnya sekarang | Isian |
-| --- | --- | --- |
-| `tna` | Wawancara akar masalah Training Needs, `PersetujuanTna.vue` | tidak ada |
-| `tna-kompetensi`, `tna-target` | Varian topik wawancara yang sama | nama kompetensi; jenis dan nama target |
-| `tna-suara` | Menjawab wawancara Training Needs dengan suara, `PersetujuanTna.vue` | tidak ada |
-| `tna-dampak` (PR 3) | Wawancara ulang setelah tindakan perbaikan (ukur dampak), `PersetujuanTna.vue` | nama kompetensi atau target |
-| `cca-pimpinan`, `cca-karyawan` | Wawancara Core Competencies, `b10-core-competencies/InterviewSession.vue` | jumlah pertanyaan, durasi |
-| `lim` | Wawancara ulang hasil pelatihan, `b15-lim/ReinterviewSession.vue` | jumlah pertanyaan, daftar kompetensi |
-| `dna-validasi`, `dna-posisi` | Wawancara kebutuhan pengembangan untuk atasan dan karyawan, `b4-dna/DnaInterviewSession.vue` | jabatan, jumlah pertanyaan, durasi, jumlah modul, jumlah modul yang dibahas |
-| `ina` (RV-3.26) | Verifikasi tindakan perbaikan, `b9-ina/ActionVerificationView.vue` | tidak ada |
-
-Yang juga perlu ditangani PR 2:
-
-- **Draf awal lewat migrasi data**, supaya wawancara tidak tertutup setelah deploy. Migrasi menyimpan bentuk kanonik dan hash sebagai nilai tetap (test memastikan `prepare()` menghasilkan nilai yang sama), dan menulis log audit platform tanpa pelaku. Kolom "Pelaku" di layar log menampilkan "Akun dihapus" untuk baris seperti itu dan perlu disesuaikan.
-- **Pengaman turun** di `undo-guard.js`: `down` ditolak bila ada versi sungguhan yang dipasang lewat API atau persetujuan yang menunjuk versi di katalog. Untuk itu tabel mendapat kolom `source` yang membedakan versi dari API dan dari migrasi. Jenis latihan tidak dihitung.
-- **Isi draf.** Kalimat fakta selain lokasi AI dicocokkan dengan sistem saat drafnya ditulis; yang tidak punya mekanisme tidak dibawa ke katalog (OC-1.4, B-6). Tabel klaim lengkapnya di PR 3.
-- **Memulihkan versi lama.** Setelah basis data dipulihkan dari backup, versi yang tidak punya kalimat untuk pengaturan server sekarang ditolak saat dipasang lagi, dan hanya tersisa di arsip (3.10 langkah 6). Untuk jenis yang sungguhan, PR 2 memutuskan apakah arsip cukup, atau perlu cara memasangnya kembali sebagai riwayat.
-- **Log galat saat boot** untuk tiap jenis yang `status`-nya `no_version` atau `no_matching_location`.
-- **Pemeriksaan boot suara** di `env.js` membaca konstanta di kode, jadi lokasi suara baru masih butuh ubah kode sampai pemeriksaan itu membaca katalog.
-- **Sesi suara yang sedang berjalan** diperiksa ulang berkala (`modules/voice`). Versi suara baru tidak boleh memutus percakapan yang sedang berlangsung; persetujuan ulang diminta saat sesi dilanjutkan.
-- **Balasan modul lain.** Hanya `modules/interviews` yang memakai `CONSENT_TEXT_PENDING`; `cca`, `dna`, dan `lim` menjawab 400 `CONSENT_VERSION_INVALID` untuk kode apa pun yang tidak berlaku. PR 2 menyamakannya dengan 3.3 butir 4.
-
-**PR 3 (persetujuan ulang).** Sesi berjalan yang kodenya bukan kode yang berlaku diminta setuju ulang, kecuali `textHash`-nya sama (draf yang disahkan tanpa perubahan). Analisis sesi yang sudah selesai juga memeriksa bahwa kalimat lokasi pada kode yang disetujui cocok dengan cakupan server sebelum memproses percakapan. Lampirannya: tabel kode lama ke baru, dan tabel klaim (tiap kalimat fakta dipasangkan dengan mekanisme dan test, atau prosedur manual bertanda tangan). Kode lama di `core/consent` dan konstanta web dipensiunkan.
+**PR 3 (persetujuan ulang).** Sesi berjalan yang kodenya bukan kode yang berlaku diminta setuju ulang, kecuali `textHash`-nya sama (draf yang disahkan tanpa perubahan). Analisis sesi yang sudah selesai juga memeriksa bahwa kalimat lokasi pada kode yang disetujui cocok dengan cakupan server sebelum memproses percakapan. Lampirannya: tabel kode lama ke baru, dan tabel klaim (tiap kalimat fakta dipasangkan dengan mekanisme dan test, atau prosedur manual bertanda tangan).
 
 **Paket lain.** Hash di baris tiap persetujuan dan pemeriksaan saat boot yang lengkap: RV-3.12. Teks final dari legal: RV-2.3, dipasang lewat API ini.
 

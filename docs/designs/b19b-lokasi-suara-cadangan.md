@@ -1,5 +1,7 @@
 # B19b · Lokasi cadangan Gemini Live (Mumbai, lalu Amerika Serikat)
 
+> **Diganti sebagian oleh RV-1.4 (25 Des 2026).** Teks persetujuan suara, kode versinya, dan kecocokannya dengan `VOICE_LOCATION` sekarang ada di katalog teks persetujuan. Yang berlaku adalah [spek RV-1.4 PR 2](rv-1-4-pr2-layar-persetujuan.md) bagian 3.5 dan [panduannya](../ewi/teks-persetujuan.md). Itu menggantikan baris "Kecocokan persetujuan" dan "Persetujuan lama di sesi berjalan" di bagian 3, serta bagian 4: lokasi tanpa kalimat di katalog membuat pilihan Suara tidak ditawarkan, bukan API gagal menyala, dan teks baru tidak memutus percakapan yang sedang tersambung.
+
 Status: draf, 11 Des 2026. Permintaan user 11 Des 13.51 WIB: "ganti jadi global dan fallback ke us".
 Paket induk: [B19 wawancara suara](b19-wawancara-suara.md) (bagian 4.5 Lokasi), ADR 0004, ADR 0005.
 

@@ -1,8 +1,18 @@
 # Teks persetujuan: menulis, memeriksa, dan memasang
 
-Paket RV-1.4. Teks persetujuan wawancara AI disimpan di satu katalog per server dan dipasang Admin Platform lewat API, tanpa build atau deploy. Alasannya di [ADR 0006](../adr/0006-katalog-teks-persetujuan.md), aturan lengkapnya di [spek RV-1.4](../designs/rv-1-4-persetujuan.md).
+Paket RV-1.4. Teks persetujuan wawancara AI disimpan di satu katalog per server dan dipasang Admin Platform lewat API, tanpa build atau deploy. Layar persetujuan menampilkan teks dari katalog ini apa adanya. Alasannya di [ADR 0006](../adr/0006-katalog-teks-persetujuan.md), aturan lengkapnya di spek RV-1.4 untuk [katalognya](../designs/rv-1-4-persetujuan.md) dan untuk [layarnya](../designs/rv-1-4-pr2-layar-persetujuan.md).
 
-> **Sekarang baru untuk latihan.** Katalog hanya menerima jenis `uji` (wawancara ketik) dan `uji-suara` (menjawab dengan suara), yang tidak dibaca karyawan. Jenis yang sungguhan masuk bersama perpindahan layar persetujuan ke katalog, di PR berikutnya.
+| Jenis | Dibaca di |
+|---|---|
+| `tna` | Wawancara akar masalah Training Needs |
+| `tna-dampak` | Wawancara Training Needs yang diulang setelah tindakan perbaikan selesai (ukur dampak) |
+| `tna-suara` | Pilihan "Suara" di kedua wawancara di atas. Disetujui terpisah, di samping teks utamanya |
+| `cca-pimpinan`, `cca-karyawan` | Wawancara Core Competencies, untuk pimpinan dan untuk karyawan |
+| `dna-validasi`, `dna-posisi` | Wawancara Developmental Needs, untuk atasan yang memeriksa kamus jabatan dan untuk karyawan |
+| `lim` | Wawancara ulang hasil pelatihan (Learning Impact Measurement) |
+| `uji`, `uji-suara` | Tidak ditampilkan ke karyawan. Untuk berlatih memasang teks |
+
+Versi 1 semua jenis, kecuali kedua jenis latihan, terpasang sendiri lewat migrasi basis data. Statusnya `draft`: disusun tim produk dan menunggu legal, tetapi sudah berlaku dan disetujui karyawan. Versi 1 ini tidak ada di log audit platform, karena log itu mencatat tindakan akun Admin Platform. Waktu terpasangnya ada di `publishedAt` pada daftar katalog.
 
 Tiga hal yang berbeda dari mengubah teks biasa:
 
@@ -40,11 +50,15 @@ Kerjakan bagian ini untuk tiap server tujuan, masing-masing di jendela terminal 
 
 ## 2. Menulis dokumen
 
-Satu versi adalah satu berkas JSON. Mulailah dengan menyalin contoh di `apps/api/tests/fixtures/consent-texts/`: `uji-v1.json` atau `uji-suara-v1.json`.
+Satu versi adalah satu berkas JSON. Mulailah dari salinan versi terakhir jenis itu:
+
+- Versi 1 ada di `apps/api/migrations/20261225010410-consent-text-drafts/`, misalnya `tna-v1.json`. Salin ke luar folder itu. Berkas aslinya bagian dari migrasi dan tidak boleh diubah.
+- Versi 2 dan seterusnya ada di arsip dokumen legal (bagian 3 langkah 5).
+- Untuk berlatih, pakai `uji-v1.json` atau `uji-suara-v1.json` di `apps/api/tests/fixtures/consent-texts/`.
 
 | Kunci | Isi |
 |---|---|
-| `kind` | Jenis persetujuan: `uji` atau `uji-suara` |
+| `kind` | Jenis persetujuan, dari tabel di awal dokumen ini |
 | `sequence` | Nomor urut versi. Satu lebih besar dari nomor terbesar jenis itu di antara semua server tujuan |
 | `legalStatus` | `draft` bila belum diperiksa legal, `final` bila sudah |
 | `legalReference` | Nomor atau tanggal dokumen persetujuan legal. Hanya untuk `final` |
@@ -52,15 +66,24 @@ Satu versi adalah satu berkas JSON. Mulailah dengan menyalin contoh di `apps/api
 | `text.aiLocations` | Kalimat lokasi AI. Tiap kalimat punya `text` dan `scopes`, yaitu pengaturan server yang membuat kalimat itu benar |
 | `text.statement` | Kalimat di samping kotak centang |
 
-Aturan menulis:
+Aturan untuk isinya:
 
-- `scopes` harus **sama persis** dengan `serverScopes` server. Untuk `uji` contohnya `in-region:ap-southeast-1` atau `cross-region:global`. Untuk `uji-suara` contohnya `asia-south1`, atau `asia-south1,us-central1` bila ada lokasi cadangan.
-- Arti lokasi yang sering dipakai: `ap-southeast-1` Singapura, `asia-south1` Mumbai di India, `us-central1` Amerika Serikat, dan `global` pusat data di berbagai negara.
-- Tulis kalimat lokasi untuk pengaturan semua server tujuan, dan untuk pengaturan lain yang mungkin dipakai nanti. Satu kalimat boleh dipakai beberapa pengaturan.
+- **Teksnya harus benar di semua organisasi**, apa pun modul dan flag yang menyala di sana. Yang dijanjikan ke karyawan harus selalu tersedia. Yang ditulis untuk HR, atasan, dan pihak lain adalah batas paling banyak yang bisa mereka lihat.
+- **Kalimat fakta yang baru atau berubah dicocokkan dulu dengan aplikasi** oleh tim produk: siapa melihat apa, data apa yang dikirim ke AI, dan di mana data itu disimpan.
+- **Yang berbeda tiap wawancara tidak ditulis di teks.** Topik, jabatan, jumlah pertanyaan, dan lama wawancara ditampilkan aplikasi sendiri di atas teks.
+
+Aturan untuk kalimat lokasi AI:
+
+- `scopes` harus **sama persis** dengan `serverScopes` server. Untuk wawancara ketik contohnya `in-region:ap-southeast-1` atau `cross-region:global`. Untuk `tna-suara` dan `uji-suara` contohnya `asia-south1`, atau `asia-south1,us-central1` bila ada lokasi cadangan. Urutannya berarti: yang pertama lokasi utama.
+- Arti lokasi yang sering dipakai: `ap-southeast-1` Singapura, `ap-southeast-3` Jakarta, `apac` pusat data di Asia Pasifik, `global` pusat data di berbagai negara, `asia-south1` Mumbai di India, dan `us-central1` Amerika Serikat.
+- Tulis kalimat lokasi untuk pengaturan semua server tujuan, dan untuk pengaturan lain yang mungkin dipakai nanti. Satu kalimat boleh dipakai beberapa pengaturan. Versi 1 memuat keempat pengaturan wawancara ketik di atas (Singapura, Jakarta, Asia Pasifik, global), dan keempat susunan Mumbai dan Amerika Serikat untuk suara. Bawa semuanya ke versi berikutnya.
 - Lokasi AI hanya ditulis di `aiLocations`, dan hanya untuk jenis itu sendiri. Teks suara tidak menyebut lokasi wawancara ketik, dan sebaliknya.
-- Tebal ditulis `**seperti ini**`. Baris baru, tab, spasi khusus dari Word, dan kurung kurawal ditolak.
+
+Tebal ditulis `**seperti ini**`. Baris baru, tab, spasi khusus dari Word, dan kurung kurawal ditolak.
 
 ## 3. Memeriksa dan memasang
+
+Contoh di bawah memakai berkas latihan `uji-v1.json`. Ganti dengan nama berkas Anda, misalnya `tna-v2.json`.
 
 1. **Hitung hash dokumen.** Perintah pertama harus selesai tanpa pesan galat. Bila tidak, berkasnya bukan JSON yang sah dan hash di baris kedua tidak berarti apa-apa.
 
@@ -88,7 +111,7 @@ Aturan menulis:
 
    Bila `publishedAt` terisi dan `confirm` tidak ada, versi ini sudah terpasang di server itu.
 
-   Bila suara mati di server itu (`VOICE_PROVIDER=none`), `serverScope`, `aiLocation`, `currentCode`, dan `replaces` untuk `uji-suara` selalu `null`, dan server tidak bisa memeriksa cakupannya. Bandingkan sendiri `texts[].scopes` dengan `VOICE_LOCATION` yang akan dipakai.
+   Bila suara mati di server itu (`VOICE_PROVIDER=none`), `serverScope`, `aiLocation`, `currentCode`, dan `replaces` untuk `tna-suara` dan `uji-suara` selalu `null`, dan server tidak bisa memeriksa cakupannya. Bandingkan sendiri `texts[].scopes` dengan `VOICE_LOCATION` yang akan dipakai.
 
 3. **Untuk teks final, minta pengesahan legal** setelah dokumennya lolos periksa sebagai `draft` di semua server. Kirim berkas dan hash-nya, supaya hash itu tercantum di dokumen persetujuan mereka. Setelah disahkan, ganti `legalStatus` menjadi `final`, isi `legalReference`, dan ulangi langkah 1 dan 2. Hash-nya harus sama dengan yang tercantum di dokumen legal. Untuk teks final yang pertama di sebuah server, selesaikan juga dua hal di awal bagian 5.
 4. **Pasang** di tiap server, dengan berkas yang sama dan kode `confirm` dari hasil periksa di server itu:
@@ -102,6 +125,12 @@ Aturan menulis:
 5. **Arsipkan** berkas JSON, hash-nya, dan daftar server yang menerimanya, bersama dokumen legal dan di luar basis data. Daftar server itu dipakai saat basis data dipulihkan dari backup.
 
 Setiap pemasangan tampil di **Konfigurasi platform › Log audit platform**.
+
+Yang dialami karyawan setelah versi baru terpasang:
+
+- **Belum setuju:** membaca teks yang baru. Bila teks lama sedang terbuka, tombol mulai menolak, teks baru tampil, dan kotak centangnya kosong lagi.
+- **Sudah setuju dan menjawab dengan mengetik:** wawancaranya berlanjut.
+- **Sudah setuju dan sedang bersuara:** percakapan yang tersambung tidak terputus. Bila sambungannya putus atau halamannya dimuat ulang, wawancaranya dilanjutkan dengan mengetik.
 
 ## 4. Bila ditolak
 
@@ -140,16 +169,28 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 **Teks yang terpasang ternyata salah.** Pasang versi baru yang sudah diperbaiki. Bila perbaikannya belum siap, pasang lagi isi versi sebelumnya dengan nomor baru. Hash-nya sama dengan yang dulu disetujui legal.
 
-**Sebelum mengganti pengaturan AI server atau menyalakan suara.** Pasang dulu versi yang memuat kalimat untuk pengaturan barunya, baru ganti pengaturannya. Sesudahnya, `status` tiap jenis yang dipakai harus `active`:
+**Sebelum mengganti pengaturan AI server** (`BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `BEDROCK_PROFILE_SCOPE`, atau `VOICE_LOCATION`).
 
-- `active`: ada teks yang berlaku.
-- `no_version`: jenis ini belum punya versi.
-- `no_matching_location`: versi terbarunya tidak punya kalimat untuk pengaturan server ini, jadi tidak ada teks yang berlaku.
-- `channel_off`: suara mati di server ini.
+1. Pastikan versi terbaru tiap jenis punya kalimat untuk pengaturan barunya, dari `versions[].texts[].scopes` di daftar katalog. Bila belum, pasang versi yang memuatnya. Cara ini juga cukup untuk lokasi suara yang baru, tanpa mengubah kode.
+2. Ganti pengaturannya saat tidak ada wawancara yang berjalan dan tidak ada analisis yang menunggu. Wawancara yang sudah disetujui tidak diminta setuju ulang, sedangkan lokasinya sudah berbeda dari yang dibaca karyawan.
+3. Sesudahnya, `status` tiap jenis yang dipakai di daftar katalog harus `active`:
 
-Untuk suara, lokasi selain `asia-south1` dan `us-central1` masih butuh perubahan kode. Tanpa itu API menolak menyala dengan pengaturan barunya.
+   | `status` | Artinya |
+   |---|---|
+   | `active` | Ada teks yang berlaku |
+   | `no_version` | Jenis ini belum punya versi, jadi wawancaranya tertutup |
+   | `no_matching_location` | Versi terbarunya tidak punya kalimat untuk pengaturan server ini, jadi wawancaranya tertutup |
+   | `channel_off` | Suara mati di server ini |
 
-**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang. Ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
+   Untuk `tna-suara`, yang tertutup hanya pilihan Suara. Wawancaranya tetap bisa dijawab dengan mengetik. Jenis yang tertutup juga tercatat di log API saat menyala, dengan awalan `Teks persetujuan <jenis>:`.
+
+**Sebelum memakai model selain Claude, atau penyedia suara selain Gemini Live.** Teksnya menyebut nama itu, sedangkan `scopes` hanya memuat lokasi, jadi aplikasi tidak bisa menutup wawancaranya sendiri. Siapkan versi yang menyebut nama barunya, lalu pasang bersamaan dengan pergantian modelnya, saat tidak ada wawancara yang berjalan.
+
+**Sebelum merilis perubahan aplikasi yang membuat sebuah kalimat tidak benar lagi**, misalnya data baru yang dikirim ke AI atau peran lain yang bisa melihat hasilnya. Pasang versi yang sudah disesuaikan lebih dulu.
+
+**Sebelum menyalakan suara untuk organisasi sungguhan** (flag `voice.realtime`). Versi terbaru `tna-suara` di server itu harus berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke Amerika Serikat ([ADR 0005](../adr/0005-lokasi-cadangan-gemini-live.md)). Aplikasi tidak memeriksa ini. Versi 1 berstatus `draft`, jadi suara hanya untuk demo dan organisasi uji.
+
+**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang. Versi 1 dari migrasi tidak perlu dipasang ulang. Untuk versi lain, ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
 
 - `publishedAt` terisi: versinya masih ada, lanjut ke berkas berikutnya.
 - `publishedAt` `null`: pasang lagi, baru lanjut ke berkas berikutnya.

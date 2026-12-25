@@ -342,41 +342,41 @@ Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar s
 
 **Fase 1, katalog dan teks awal**
 
-- [ ] ubah · `apps/api/src/core/consent-texts/document.js` (jenis, pesan kurung kurawal), `index.js` (`current`, `agree`)
-- [ ] baru · `apps/api/migrations/20261225010410-consent-text-drafts.js` dan delapan berkas JSON di folder bernama sama
-- [ ] ubah · `apps/api/src/db/undo-guard.js`
-- [ ] baru · `unit/consent-text-drafts.test.js`
-- [ ] ubah · `unit/consent-text-document.test.js`, `unit/db-roles.test.js`, `integration/consent-texts.test.js` (daftar jenis dan pesan), `integration/db-app-role.test.js`
+- [x] ubah · `apps/api/src/core/consent-texts/document.js` (jenis, pesan kurung kurawal), `index.js` (`current`, `agree`)
+- [x] baru · `apps/api/migrations/20261225010410-consent-text-drafts.js` dan delapan berkas JSON di folder bernama sama
+- [x] ubah · `apps/api/src/db/undo-guard.js`
+- [x] baru · `unit/consent-text-drafts.test.js`
+- [x] ubah · `unit/consent-text-document.test.js`, `unit/db-roles.test.js`, `integration/consent-texts.test.js` (daftar jenis dan pesan), `integration/db-app-role.test.js`
 
 **Fase 2, API**
 
-- [ ] baru · `integration/persetujuan-dari-katalog.test.js`
-- [ ] ubah · `apps/api/src/app.js`, `modules/tna/index.js`, `modules/dna/index.js`, `modules/cca/index.js`, `modules/lim/index.js` (meneruskan `consentTexts`; `voiceLimits` di `app.js`)
-- [ ] ubah · `modules/interviews/index.js`, `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js`, `modules/my/index.js` (3.4)
-- [ ] ubah · `modules/voice/index.js`, `modules/voice/eligibility.js`, `apps/api/src/config/env.js` (3.5), `apps/api/src/server.js` (3.9)
-- [ ] ubah · `apps/api/src/core/consent/index.js`
-- [ ] ubah · `unit/voice-config.test.js`, `unit/voice-prompt.test.js`; hapus · `unit/consent-versi.test.js`
-- [ ] ubah · test yang menulis kode lama: `alur/driver.js` (membaca kode dari sesi seperti klien sungguhan), dan di `integration/`: `alur-impact-measurement`, `b19-suara`, `business-rules-live`, `cca-wawancara`, `dna-wawancara`, `interview-summary`, `lim-wawancara-ulang`, `my-karyawan`, `poc-dna-tna`, `privacy-audit`
+- [x] baru · `integration/persetujuan-dari-katalog.test.js`
+- [x] ubah · `apps/api/src/app.js`, `modules/tna/index.js`, `modules/dna/index.js`, `modules/cca/index.js`, `modules/lim/index.js` (meneruskan `consentTexts`; `voiceLimits` di `app.js`)
+- [x] ubah · `modules/interviews/index.js`, `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js`, `modules/my/index.js` (3.4)
+- [x] ubah · `modules/voice/index.js`, `modules/voice/eligibility.js` dan `README.md`-nya, `apps/api/src/config/env.js` (3.5), `apps/api/src/server.js` (3.9)
+- [x] ubah · `apps/api/src/core/consent/index.js`
+- [x] ubah · `unit/voice-config.test.js`, `unit/voice-prompt.test.js`; hapus · `unit/consent-versi.test.js`
+- [x] ubah · test yang menulis kode lama: `alur/driver.js` (membaca kode dari sesi seperti klien sungguhan), dan di `integration/`: `alur-impact-measurement`, `b19-suara`, `business-rules-live`, `cca-wawancara`, `dna-wawancara`, `interview-summary`, `lim-wawancara-ulang`, `my-karyawan`, `poc-dna-tna`, `privacy-audit`
 - Tidak berubah · `integration/b19-suara-store.test.js`, yang menguji penyimpanan tanpa memeriksa kode
 
 **Fase 3, web**
 
-- [ ] baru · `apps/web/src/api/consent-texts.ts` (tipe `ConsentText`), `apps/web/src/components/TeksPersetujuan.vue`
-- [ ] ubah · `PersetujuanTna.vue`, `IvSessionView.vue` (meneruskan teks dan mengirim kodenya), `b6-iv/topik.ts`, `InterviewSession.vue`, `DnaInterviewSession.vue`, `ReinterviewSession.vue`
-- [ ] ubah · tipe jawaban sesi di `b6-iv/api.ts`, `api/cca.ts`, `api/dna-interview.ts`, `api/lna.ts`, `b15-lim/api.ts`
-- [ ] hapus · `apps/web/src/content/consent.ts`
-- [ ] baru · `support/teks-persetujuan.ts`
-- [ ] ubah · API tiruan: `support/wawancara.ts`, `support/demo-modul.ts`, `support/hasil-saya.ts`
-- [ ] ubah · spek e2e: `alur/jalur-utama`, `b8-karyawan`, `cca-wawancara`, `dn1-wawancara`, `iv`, `iv-suara`, `lim-wawancara-ulang`, `poc-dna-tna`
+- [x] baru · `apps/web/src/api/consent-texts.ts` (tipe `ConsentText`), `apps/web/src/components/TeksPersetujuan.vue`
+- [x] ubah · `PersetujuanTna.vue`, `IvSessionView.vue` (meneruskan teks dan mengirim kodenya), `b6-iv/topik.ts`, `InterviewSession.vue`, `DnaInterviewSession.vue`, `ReinterviewSession.vue`, dan `b6-iv/iv.css` (jarak antarblok di dalam pembungkus isi teks)
+- [x] ubah · tipe jawaban sesi di `b6-iv/api.ts`, `api/cca.ts`, `api/dna-interview.ts`, `api/lna.ts`, `b15-lim/api.ts`
+- [x] hapus · `apps/web/src/content/consent.ts`
+- [x] baru · `support/teks-persetujuan.ts`
+- [x] ubah · API tiruan: `support/wawancara.ts`, `support/demo-modul.ts`, `support/hasil-saya.ts`
+- [x] ubah · spek e2e: `alur/jalur-utama`, `b8-karyawan`, `cca-wawancara`, `dn1-wawancara`, `iv`, `iv-suara`, `lim-wawancara-ulang`, `poc-dna-tna`
 
 **Fase 4, dokumen**
 
-- [ ] ubah · `docs/ewi/teks-persetujuan.md`: jenis sungguhan, teks awal, fakta sesi di luar teks, aturan "benar untuk semua organisasi", lokasi suara tanpa mengubah kode sumber, aturan sebelum mengganti pengaturan AI atau model, dan syarat menyalakan suara
-- [ ] ubah · `docs/adr/0006-katalog-teks-persetujuan.md`: teks tanpa isian, katalog sudah dipakai; `docs/adr/0005-lokasi-cadangan-gemini-live.md`: pemeriksaan lokasi pindah ke katalog
-- [ ] ubah · `docs/adr/0004-gateway-suara-gemini-live.md`: "teks v1.0" menjadi "versi terbaru `tna-suara` berstatus `final`"
-- [ ] ubah · `docs/designs/b19-wawancara-suara.md` dan `docs/designs/b19b-lokasi-suara-cadangan.md`: catatan di awal dokumen yang menyebut bagian persetujuan suara dan pemeriksaan boot yang digantikan spek ini
-- [ ] ubah · `docs/ewi/database-role-dan-migrasi.md` (pengaman turun), `.env.example` di root dan `docs/ewi/ai-teks.md` (catatan di samping pengaturan AI: pasang teksnya dulu), `docs/ewi/privasi-audit-pk15.md` (rujukan ke katalog)
-- [ ] ubah · `docs/designs/rv-1-4-persetujuan.md`: bagian 0, 3.2, 3.7, dan 9 merujuk ke spek ini
+- [x] ubah · `docs/ewi/teks-persetujuan.md`: jenis sungguhan, teks awal, fakta sesi di luar teks, aturan "benar untuk semua organisasi", lokasi suara tanpa mengubah kode sumber, aturan sebelum mengganti pengaturan AI atau model, dan syarat menyalakan suara
+- [x] ubah · `docs/adr/0006-katalog-teks-persetujuan.md`: teks tanpa isian, katalog sudah dipakai; `docs/adr/0005-lokasi-cadangan-gemini-live.md`: pemeriksaan lokasi pindah ke katalog
+- [x] ubah · `docs/adr/0004-gateway-suara-gemini-live.md`: "teks v1.0" menjadi "versi terbaru `tna-suara` berstatus `final`"
+- [x] ubah · `docs/designs/b19-wawancara-suara.md` dan `docs/designs/b19b-lokasi-suara-cadangan.md`: catatan di awal dokumen yang menyebut bagian persetujuan suara dan pemeriksaan boot yang digantikan spek ini
+- [x] ubah · `docs/ewi/database-role-dan-migrasi.md` (pengaman turun), `.env.example` di root dan `docs/ewi/ai-teks.md` (catatan di samping pengaturan AI: pasang teksnya dulu), `docs/ewi/privasi-audit-pk15.md` (rujukan ke katalog)
+- [x] ubah · `docs/designs/rv-1-4-persetujuan.md`: bagian 0, 3.2, 3.7, dan 9 merujuk ke spek ini
 - Diteruskan ke thread infra, pemilik berkasnya · catatan yang sama di `deploy/vps/.env.example` dan `docs/infra/vps-etavm2.md`
 - Tidak berubah · spek modul lama yang menyebut kode persetujuan sebelumnya (`b6`, `b8`, `b10`, `b15`, `dn1`, `pd-2b`). Itu riwayat rancangan saat modulnya dibuat
 
