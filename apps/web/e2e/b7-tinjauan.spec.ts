@@ -3,7 +3,7 @@ import { loginSebagai, type Peran } from './support/sesi'
 import { mockApi, permintaanBelumDimock, type Terkirim } from './support/api'
 import { penanganDashboardHr } from './support/dashboard'
 import { papanGapTna, ID_KOMPETENSI } from './support/tna-gap'
-import { tinjauanGap, galatApi, RINCIAN_RAHASIA, T_DRAF, T_PERBAIKAN, T_PELATIHAN, TEMUAN_MOCKUP, KATALOG_PARETO, type OpsiTinjauan } from './support/tinjauan'
+import { tinjauanGap, galatApi, RINCIAN_RAHASIA, ID_DIMAS, T_DRAF, T_PERBAIKAN, T_PELATIHAN, TEMUAN_MOCKUP, KATALOG_PARETO, type OpsiTinjauan } from './support/tinjauan'
 
 // Paritas B7 web: tinjauan temuan AI per gap (mockup layar `review`). Spek: docs/designs/paritas-mockup/b7-tinjauan-web.md.
 // API di-mock; flag tna.review_workspace dan tna.gap_board bawaan mati di produksi, di sini dinyalakan per test.
@@ -518,16 +518,26 @@ const dimasTerkirimSalah = { [T_DRAF]: { course: KODE_SALAH, assignmentStatus: '
 
 const pengiriman = (sent: Terkirim[]) => sent.map((x) => x.path).filter((x) => /^(plan|course|assign)/.test(x))
 
-test('RV-1.20 kode salah yang sudah terkirim: rencana tanpa course milik karyawan lain dipasangi rekomendasi, bukan kode itu', async ({ page }) => {
-  const tanpaCourse = { ...TEMUAN_MOCKUP[1]!, category: 'training' as const }
+test('RV-1.20 kode salah yang sudah terkirim: temuan lain yang belum punya course dipasangi rekomendasi, bukan kode itu', async ({ page }) => {
+  // temuan tanpa kompetensi milik orang yang sama, jadi tanpa rekomendasi sendiri dan paling dekat dengan kode salah itu
+  const tanpaCourse = { ...TEMUAN_MOCKUP[1]!, userId: ID_DIMAS, userName: 'Dimas', category: 'training' as const }
   const sent = await setup(page, { temuan: [DUA_PELATIHAN[0]!, tanpaCourse, DUA_PELATIHAN[1]!], tanpaKatalog: [tanpaCourse.id], rencanaAwal: dimasTerkirimSalah })
   await page.goto(ALAMAT)
   const solusi = kartu(page, 'Solusi pelatihan')
   await expect(solusi).toContainText('RCA & Post-Incident Report')
-  await expect(solusi).not.toContainText(KODE_SALAH.title)
   await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
   await expect.poll(() => pengiriman(sent)).toEqual([`plan ${tanpaCourse.id}`, 'course plan-2', 'assign plan-2', `plan ${T_PELATIHAN}`, 'assign plan-3'])
   expect(sent.find((x) => x.path === 'course plan-2')?.body).toEqual({ catalogSource: 'elitementor', catalogItemRef: 'ST-A2', catalogItemTitle: 'RCA & Post-Incident Report' })
+})
+
+test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, temuan karyawan lain dengan kompetensi yang sama tidak dipasangi kode itu', async ({ page }) => {
+  const sent = await setup(page, { temuan: DUA_PELATIHAN, rekomendasi: null, rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi).toContainText('Belum ada modul yang cocok di katalog')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Rencana ini belum punya course')
+  expect(pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
 })
 
 test('RV-1.20 kode salah yang sudah terkirim tidak tampil di atas tombol untuk saran AI yang belum dikonfirmasi', async ({ page }) => {

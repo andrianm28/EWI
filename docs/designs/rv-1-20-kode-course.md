@@ -79,9 +79,9 @@ Organisasi demo perlu seed demo dijalankan ulang (`SEED=force` di staging), kare
 
 PR #99 memilih course per temuan di Tinjauan HR dan menggantikan `moduleIn` (butir 7). PR yang digabung belakangan mengikuti aturan ini:
 
-- `TinjauanView.vue`: pakai versi PR #99. Butir 7 pindah ke `course-per-temuan.ts`: di `coursesFor`, course rencana yang `courseInCatalog`-nya `false` tidak dipinjamkan ke temuan tanpa kompetensi. Git tidak menandai langkah ini sebagai bentrok, jadi jangan terlewat.
+- `TinjauanView.vue`: pakai versi PR #99. Butir 7 pindah ke `course-per-temuan.ts`: di `coursesFor`, course rencana yang `courseInCatalog`-nya `false` tidak dipinjamkan ke temuan lain, baik yang tanpa kompetensi maupun yang kompetensinya sama. Git tidak menandai langkah ini sebagai bentrok. Bila terlewat, dua test RV-1.20 di `b7-tinjauan.spec.ts` gagal.
 - `lna-stores.js`: pakai `LEFT JOIN` milik PR #99, dengan `COALESCE(ci.active, false) AS "courseInCatalog"`.
-- `e2e/support/tinjauan.ts`: pakai opsi dari kedua PR. Dua test RV-1.20 di `b7-tinjauan.spec.ts` ikut disesuaikan, karena kartu PR #99 menampilkan course tiap temuan dan meminta klik kedua untuk course yang belum pernah tampil.
+- `e2e/support/tinjauan.ts`: pakai opsi dari kedua PR. Test RV-1.20 tentang saran AI yang belum dikonfirmasi di `b7-tinjauan.spec.ts` ikut disesuaikan, karena kartu PR #99 menampilkan course tiap temuan dan meminta klik kedua untuk course yang belum pernah tampil.
 
 ## Temuan yang ditutup
 
