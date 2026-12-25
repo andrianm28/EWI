@@ -47,8 +47,8 @@ export type ReviewCounts = Record<ReviewStatus, number> & { held: number; overdu
 export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {
   id: string; status: string; needsModule: boolean; catalogSource: string | null; catalogItemRef: string | null; catalogItemTitle: string | null
-  /** RV-1.20: false = kode course rencana ini tidak ada (atau tidak aktif) di katalog organisasi. */
-  courseInCatalog?: boolean
+  /** RV-1.20: course rencana ini ada dan aktif di katalog tenant; false juga bila rencana belum punya course. */
+  courseInCatalog: boolean
   assignmentStatus: 'sending' | 'sent' | 'failed' | null; assignmentTarget: 'elitementor' | null; assignedAt: string | null
 }
 export interface TrainingSolution {
