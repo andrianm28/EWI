@@ -2,7 +2,7 @@
 // Persetujuan wawancara TNA (PM-9) dengan perilaku mockup: tombol selalu aktif, tanpa centang muncul ringkasan galat.
 // RV-1.4: teks dan kodenya datang dari katalog bersama jawaban sesi; layar ini hanya menambah topik sesinya dan cara menjawab.
 // B19: bila teks persetujuan suara ada, fieldset "Cara menjawab" (Ketik bawaan / Suara) dengan persetujuan suara terpisah.
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import type { ConsentText } from '@/api/consent-texts'
 import TeksPersetujuan from '@/components/TeksPersetujuan.vue'
 import { UiButton, UiErrorSummary } from '@/ui'
@@ -21,19 +21,32 @@ const mode = ref<Mode>('text')
 const byVoice = computed(() => mode.value === 'voice' && Boolean(props.voiceText))
 const checking = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
+/** "Tidak sekarang" ditekan atau layar ini ditutup selagi izin mikrofon diminta: izin yang datang sesudahnya tidak dipakai. */
+let left = false
+onBeforeUnmount(() => { left = true })
+function later() { left = true; emit('later') }
 
-async function next() {
+/** Yang belum disetujui untuk teks dan cara menjawab yang sedang tampil. */
+function unmet() {
   const list: { message: string; fieldId?: string }[] = []
   if (agreed.value !== props.text?.code) list.push({ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'iv-consent' })
   if (byVoice.value && voiceAgreed.value !== props.voiceText?.code) list.push({ message: 'Centang persetujuan suara, atau pilih Ketik', fieldId: 'iv-voice-consent' })
-  errors.value = list
+  return list
+}
+
+async function next() {
+  errors.value = unmet()
   // UiErrorSummary mengambil fokus dan dibacakan; tautannya membawa ke kotak centang
-  if (list.length) return
+  if (errors.value.length) return
   if (!byVoice.value) return emit('agree', { mode: 'text', consentVersion: agreed.value })
   // Izin mikrofon diminta di sini; stream diteruskan ke panel suara supaya izin tidak diminta dua kali
   checking.value = true
+  left = false
   try {
     const stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS)
+    // Selama izin diminta, pilihan dan centang masih bisa diubah. Yang terkirim hanya yang masih disetujui di layar
+    errors.value = unmet()
+    if (left || !byVoice.value || errors.value.length) return stream.getTracks().forEach((t) => t.stop())
     emit('agree', { mode: 'voice', consentVersion: agreed.value, voiceConsentVersion: voiceAgreed.value, stream })
   } catch {
     mode.value = 'text'
@@ -60,7 +73,7 @@ async function next() {
       </fieldset>
       <div class="iv-actions">
         <UiButton :disabled="busy || checking" @click="next">Lanjut ke wawancara</UiButton>
-        <UiButton variant="outlined" @click="emit('later')">Tidak sekarang</UiButton>
+        <UiButton variant="outlined" @click="later">Tidak sekarang</UiButton>
       </div>
     </TeksPersetujuan>
   </section>

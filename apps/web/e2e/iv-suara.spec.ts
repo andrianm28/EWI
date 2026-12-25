@@ -11,14 +11,18 @@ import { teksPersetujuan, tolakPersetujuan } from './support/teks-persetujuan'
 
 const FLAGS = { 'tna.interview_summary': true, 'voice.realtime': true }
 
+/** 'tunggu' = jendela izin browser terbuka sampai test memanggil window.izinkan(). */
+type Izin = 'boleh' | 'tolak' | 'tunggu'
+
 /** Mikrofon palsu (osilator) atau izin ditolak, dipasang sebelum halaman dimuat. `mintaMikrofon` menghitung permintaan izinnya. */
-async function mikrofon(page: Page, izin: 'boleh' | 'tolak') {
+async function mikrofon(page: Page, izin: Izin) {
   // Skrip berupa teks: tsconfig e2e tidak memuat tipe DOM
   await page.addInitScript(`window.mintaMikrofon = 0; navigator.mediaDevices.getUserMedia = async () => {
     window.mintaMikrofon += 1
     if (${JSON.stringify(izin)} === 'tolak') throw new DOMException('ditolak', 'NotAllowedError')
+    if (${JSON.stringify(izin)} === 'tunggu') await new Promise((lanjut) => { window.izinkan = lanjut })
     const ctx = new AudioContext(); const osc = ctx.createOscillator(); const dest = ctx.createMediaStreamDestination()
-    osc.connect(dest); osc.start(); return dest.stream
+    osc.connect(dest); osc.start(); window.jalurMikrofon = dest.stream.getTracks(); return dest.stream
   }`)
 }
 
@@ -31,7 +35,7 @@ function penangan(teksSuara: () => ConsentText | null) {
     if (cocok(req, 'GET /tna/sessions/s1')) {
       const r = await base.penangan(req)
       const d = (r!.json as { data: Record<string, unknown> }).data
-      return data({ ...d, status: st.status, step: st.status === 'scheduled' ? 'consent' : 'chat', mode: st.mode, turns: st.turns, voiceAvailable: true, hasVoiceConsent: st.mode === 'voice', aiDone: false, voiceConsentText: teksSuara() })
+      return data({ ...d, status: st.status, step: st.status === 'scheduled' ? 'consent' : 'chat', mode: st.mode, turns: st.turns, voiceAvailable: Boolean(teksSuara()), hasVoiceConsent: st.mode === 'voice', aiDone: false, voiceConsentText: teksSuara() })
     }
     if (cocok(req, 'POST /tna/sessions/s1/consent')) {
       const b = req.body as { mode?: string; consentVersion?: string; voiceConsentVersion?: string }
@@ -106,7 +110,7 @@ async function gateway(page: Page, { gagal = false, pesanAuth, disela = false, g
   return { diterima, putus: () => soket?.close({ code: 1011 }) }
 }
 
-async function setup(page: Page, izin: 'boleh' | 'tolak' = 'boleh', { teksSuara = () => teksPersetujuan('tna-suara'), ...opsi }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean; teksSuara?: () => ConsentText | null } = {}) {
+async function setup(page: Page, izin: Izin = 'boleh', { teksSuara = () => teksPersetujuan('tna-suara'), ...opsi }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean; teksSuara?: () => ConsentText | null } = {}) {
   await mikrofon(page, izin)
   const { penangan: p, terkirim } = penangan(teksSuara)
   await mockApi(page, p)
@@ -195,6 +199,25 @@ test('RV-1.4: teks suara tidak berlaku lagi saat setuju: pilihan kembali ke Keti
   ])
   expect(await page.evaluate('window.mintaMikrofon')).toBe(1)
 })
+
+// Browser bisa lama menunggu jawaban izin, dan selama itu pilihan di layar tetap bisa diubah
+for (const [apa, ubah] of [
+  ['pindah ke Ketik', (page) => page.getByRole('radio', { name: 'Ketik' }).check()],
+  ['centang suara dilepas', (page) => page.getByTestId('voice-consent-check').uncheck()],
+  // Izin dijawab pada langkah yang sama, jadi layar persetujuan belum sempat diganti layar berikutnya
+  ['"Tidak sekarang" ditekan', (page) => page.getByRole('button', { name: 'Tidak sekarang' })
+    .evaluate((tombol) => { tombol.click(); (globalThis as unknown as { izinkan(): void }).izinkan() })],
+] as [string, (page: Page) => Promise<void>][]) {
+  test(`RV-1.4: ${apa} selagi izin mikrofon diminta: persetujuan suara tidak terkirim dan mikrofonnya dimatikan`, async ({ page }) => {
+    const { terkirim } = await setup(page, 'tunggu')
+    await setujuSuara(page)
+    await expect.poll(() => page.evaluate('window.mintaMikrofon')).toBe(1)
+    await ubah(page)
+    await page.evaluate('window.izinkan()')
+    await expect.poll(() => page.evaluate('window.jalurMikrofon?.map((jalur) => jalur.readyState)')).toEqual(['ended'])
+    expect(terkirim).toEqual([])
+  })
+}
 
 test('mikrofon ditolak: galat di ringkasan galat dan pilihan kembali ke Ketik', async ({ page }) => {
   const { terkirim } = await setup(page, 'tolak')
