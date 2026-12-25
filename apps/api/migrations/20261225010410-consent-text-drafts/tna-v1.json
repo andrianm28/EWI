@@ -9,22 +9,23 @@
       { "type": "subheading", "text": "Yang akan terjadi" },
       { "type": "list", "items": [
         "Anda bercakap dengan asisten AI. Anda bisa berhenti dan melanjutkan nanti.",
-        "Setelah selesai, AI menyusun temuan dari jawaban Anda. **Tim HR meninjau temuan itu** sebelum dipakai."
+        "Asisten AI memakai daftar kompetensi jabatan Anda dan, bila wawancara membahas target kerja, target beserta realisasinya.",
+        "Setelah selesai, AI menyusun temuan dari jawaban Anda. Temuan bisa memuat kutipan singkat dari jawaban Anda. **Tim HR meninjau temuan itu** sebelum dipakai."
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
-        "**Anda:** seluruh percakapan dan temuan dari wawancara ini.",
-        "**HR:** temuan dari wawancara dan catatan yang Anda tulis untuk HR. Bukan percakapan Anda.",
-        "**Atasan langsung:** status wawancara, dan temuan yang sudah ditinjau HR. Bukan percakapan Anda.",
+        "**Anda:** seluruh percakapan, dan temuan pelatihan setelah ditinjau HR.",
+        "**HR:** temuan dari wawancara dan catatan yang Anda tulis untuk HR, bukan percakapan lengkap Anda.",
+        "**Atasan langsung:** status wawancara dan temuan yang sudah ditinjau HR, bukan percakapan lengkap Anda.",
         "**Penanggung jawab tindakan perbaikan:** tindakan yang dibuat HR dari temuan itu.",
-        "**Tim teknis ETA:** hanya untuk memperbaiki masalah teknis."
+        "**Tim teknis ETA (Elite Academy):** hanya untuk memperbaiki masalah teknis."
       ] },
       { "type": "ai_location" },
       { "type": "paragraph", "text": "Percakapan Anda disimpan terenkripsi dan tidak dipakai untuk melatih model AI." },
       { "type": "subheading", "text": "Hak Anda" },
       { "type": "list", "items": [
         "Ikut wawancara ini sukarela. Menolak atau berhenti **tidak berdampak** pada penilaian atau status kerja Anda.",
-        "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus, lewat Data saya di halaman Hasil saya atau dengan menghubungi HR.",
+        "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus dengan menghubungi HR.",
         "Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain."
       ] }
     ],

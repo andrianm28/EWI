@@ -6,6 +6,7 @@
     "blocks": [
       { "type": "paragraph", "text": "Dengan suara, AI bertanya dengan suara dan Anda menjawab lewat mikrofon. Anda bisa pindah ke mengetik kapan saja." },
       { "type": "ai_location" },
+      { "type": "paragraph", "text": "Google Gemini Live juga menerima daftar kompetensi jabatan Anda dan, bila wawancara membahas target kerja, target beserta realisasinya." },
       { "type": "paragraph", "text": "**ELGOS tidak menyimpan rekaman suara**, hanya teks percakapannya, yang disimpan terenkripsi." }
     ],
     "aiLocations": [
