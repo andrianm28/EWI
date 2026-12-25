@@ -1018,7 +1018,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (projectId) { sql += ' AND f.project_id = :projectId'; rep.projectId = projectId; }
       return open(tenantId, await select(`${sql} ORDER BY f.created_at DESC`, rep), ['title', 'detail']);
     },
-    /** PM-6 B: daftar ringkas temuan non-training untuk HR (tanpa detail dan tanpa rencana aksi). */
+    /**
+     * PM-6 B: daftar ringkas temuan non-training untuk HR (tanpa detail dan tanpa rencana aksi).
+     * Judul temuan pelatihan yang terkait mengikuti aturan yang sama (PM-5): hanya yang sudah ditinjau HR.
+     */
     async listNonTrainingSummary(tenantId, { projectId, userIds, excludeFrozen = false } = {}) {
       const rep = { tenantId };
       let sql = `SELECT f.id, f.project_id AS "projectId", f.user_id AS "userId", u.name AS "userName", f.title,
@@ -1026,7 +1029,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                    FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
                    LEFT JOIN lna_performance_records pr ON pr.id = f.performance_record_id
-                   LEFT JOIN lna_findings lf ON lf.id = f.linked_finding_id
+                   LEFT JOIN lna_findings lf ON lf.id = f.linked_finding_id AND lf.review_status IN ${REVIEWED_SQL}
                   WHERE f.tenant_id = :tenantId AND f.category = 'non_training' AND f.review_status IN ${REVIEWED_SQL}`;
       if (excludeFrozen) sql += ` AND ${notFrozen('f')}`;
       if (userIds) sql += scopeSql('f.user_id', { userIds }, rep);

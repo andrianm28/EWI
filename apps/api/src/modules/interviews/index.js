@@ -92,9 +92,9 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
 
   r.get('/:id', wrap(async (req, res) => {
     const s = await loadVisible(req);
-    // B6 (A11): kolom ringkasan mentah tidak pernah ikut; peran lain hanya melihat langkah dan status ringkasan
+    // B6 (A11): kolom ringkasan mentah tidak pernah ikut; peran lain hanya melihat langkah sesi, dan HR juga status ringkasannya
     if (!isInterviewee(req, s)) {
-      return res.json({ data: { ...sessionView(s, { withdrawal: req.user.role === ROLES.HR_ADMIN }), turns: undefined, transcriptVisible: false } });
+      return res.json({ data: { ...sessionView(s, { hr: req.user.role === ROLES.HR_ADMIN }), turns: undefined, transcriptVisible: false } });
     }
     const turns = await stores.interviews.turns(req.tenantId, s.id);
     const view = sessionView(s, { interviewee: true, answerCount: turns.filter((t) => t.speaker === 'human').length, aiConfig });
