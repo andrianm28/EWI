@@ -194,7 +194,7 @@ Regresi: `tests/regresi/kasus-uat-11des.mjs` kasus 6a/6b diganti alur baru (HR s
 
 ## 14. Asumsi dan risiko
 
-- [⚠️ BELUM TERVERIFIKASI] Atasan pilot (Aji, Robby) punya peran `supervisor` di `user_roles` dan login di Tampilan Atasan saat menindaklanjuti; bila login di Tampilan Karyawan, `/ina` tidak terbuka. Pengingat ditampilkan di semua tampilan yang bisa membuka `ina`.
+- [⚠️ BELUM TERVERIFIKASI] Atasan pilot (Dimas, Sari) punya peran `supervisor` di `user_roles` dan login di Tampilan Atasan saat menindaklanjuti; bila login di Tampilan Karyawan, `/ina` tidak terbuka. Pengingat ditampilkan di semua tampilan yang bisa membuka `ina`.
 - [⏳ DITERIMA] Tautan bukti tidak diperiksa isinya (hanya bentuk URL http/https). Uji: kasus 5.
 - [⏳ DITERIMA] Tindakan dari serah sebelum flag menyala tetap `approved` tanpa saran; HR mengisi manual (pola B9).
 - [⏳ DITERIMA] Satu pemilik per tindakan; tindakan untuk beberapa tim dipecah HR menjadi beberapa tindakan.
