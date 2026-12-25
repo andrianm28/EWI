@@ -149,6 +149,16 @@ const assessmentTone = computed<Tone>(() => {
   return s === 'synced' || s === 'manual' ? 'success' : s === 'none' ? 'review' : 'training'
 })
 const showRef = computed(() => emPicked.value || d.value?.assessmentMode === 'elitementor')
+// RV-1.20: kode asesmen dipilih dari katalog, bukan diketik
+const emCourses = computed(() => options.value?.emCourses ?? [])
+/** Kode tersimpan yang tidak ada di pilihan tetap ditawarkan, supaya HR melihat apa yang harus diganti. */
+const unlistedRef = computed(() => {
+  const saved = d.value?.assessmentRef
+  return saved && !emCourses.value.some((c) => c.ref === saved) ? saved : null
+})
+const refHint = computed(() => (options.value && !emCourses.value.length
+  ? 'Belum ada course EliteMentor di katalog. Minta Admin Organisasi mengimpornya di Admin › Impor data & integrasi.'
+  : 'Skor masuk otomatis setelah peserta mengerjakan asesmen di EliteMentor.'))
 
 const PEOPLE_COLS = computed<UiColumn[]>(() => [
   { key: 'name', label: 'Peserta' }, { key: 'attendance', label: 'Kehadiran' },
@@ -275,10 +285,14 @@ const asP = (r: Record<string, unknown>) => r as unknown as Participant
         </div>
         <p v-if="!options?.webhookSync" class="el-muted ld-xs ld-mt6">Sinkron skor dari EliteMentor belum diaktifkan. Pakai input skor dari vendor.</p>
         <form v-if="showRef" id="ld-form-em" class="ld-add ld-gap-s" @submit.prevent="setMode('elitementor')">
-          <UiField id="ld-kode-asesmen" v-slot="{ attrs }" label="Kode asesmen di EliteMentor" hint="Skor masuk otomatis setelah peserta mengerjakan asesmen di EliteMentor.">
-            <input v-bind="attrs" v-model="assessmentRef" class="el-input" type="text">
+          <UiField id="ld-kode-asesmen" v-slot="{ attrs }" label="Kode asesmen di EliteMentor" :hint="refHint">
+            <select v-bind="attrs" v-model="assessmentRef" class="el-input">
+              <option value="">Pilih course</option>
+              <option v-if="unlistedRef" :value="unlistedRef">{{ unlistedRef }}{{ options ? ' (tidak ada di katalog)' : '' }}</option>
+              <option v-for="c in emCourses" :key="c.ref" :value="c.ref">{{ c.ref }} · {{ c.title }}</option>
+            </select>
           </UiField>
-          <UiButton type="submit" variant="tonal" size="sm" :disabled="busy || !assessmentRef.trim() || !options?.webhookSync">Simpan kode asesmen</UiButton>
+          <UiButton type="submit" variant="tonal" size="sm" :disabled="busy || !assessmentRef || !options?.webhookSync">Simpan kode asesmen</UiButton>
         </form>
       </div>
 
