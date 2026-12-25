@@ -248,7 +248,7 @@ Di Developmental Needs, HR melihat yang tertahan di daftar "Belum dinilai AI" ya
 
 - Tiap kalimat di berkas teks mana pun punya tepat satu baris, dan jenis di baris itu sama dengan semua jenis yang memuatnya. Baris yang kalimatnya tidak ada di berkas mana pun ditolak.
 - Tiap baris punya penjaga: `Test N`, `Prosedur N`, `Menunggu PR #N`, atau `Bukan janji: alasannya`. Tiap nomor test dan prosedur yang disebut ada, dan yang ada disebut. Untuk tiap `Menunggu PR #N`, test-nya tahu cara mengenali kode PR itu; tanpa itu barisnya ditolak.
-- Tiap judul test ada di berkasnya, sebagai test yang dijalankan. Test yang dilewati atau dijadikan komentar ditolak.
+- Tiap judul test ada di berkasnya, sebagai test yang dijalankan. Test yang dilewati, juga lewat kelompoknya, atau yang dijadikan komentar ditolak.
 - Tiap kalimat fakta sesi ada di berkas e2e-nya. Berkas e2e menulis nilai contohnya, jadi `…` cocok dengan tulisan apa pun.
 
 Test ini membuktikan bahwa pasangannya ada, bukan bahwa test yang ditunjuk cukup membuktikan kalimatnya. Ia juga tidak menemukan kalimat fakta sesi yang belum didaftarkan. Keduanya dinilai orang saat review PR.
@@ -278,7 +278,7 @@ Bila teksnya harus segera diganti, teksnya boleh dipasang lebih dulu dan PR-nya 
 
 `[⚠️ BELUM TERVERIFIKASI]` Pemilik di tabel ini, serta langkah dan bukti di berkas itu, adalah usulan. Semuanya dipastikan dan ditandatangani di RV-2.3. Prosedur 3 dan 5 ditandatangani sekali, sebelum teks final yang pertama dipasang. Prosedur 1, 2, dan 4 dijalankan HR tiap organisasi, jadi ditandatangani per organisasi, sebelum fitur wawancaranya dinyalakan untuk karyawan sungguhan di sana. Lembar bertanda tangan disimpan bersama dokumen legal, bukan di repo.
 
-Prosedur 4 bergantung pada halaman "Hasil saya", karena HR belum punya tombol untuk menarik persetujuan atas nama karyawan (RV-3.29). Karena itu flag `learner.home` menyala di tiap organisasi yang memakai Training Needs. Kedua contoh berkas onboarding (`apps/api/scripts/tenants/*.example.json`) sudah memuatnya, dan panduan operator menyebut cara menyalakannya di organisasi yang sudah ada.
+Prosedur 4 bergantung pada halaman "Hasil saya", karena HR belum punya tombol untuk menarik persetujuan atas nama karyawan (RV-3.29). Atasan dan HR membuka halaman itu lewat tampilan karyawannya, akun yang nonaktif diaktifkan di "Pengguna & peran", dan karyawan yang datanya dihapus ditugaskan lagi dari "Detail gap". Karena itu flag `learner.home`, `auth.multi_role`, `admin.tenant`, `tna.gap_board`, dan `tna.interview_assignment` menyala di tiap organisasi yang memakai Training Needs. Kedua contoh berkas onboarding (`apps/api/scripts/tenants/*.example.json`) sudah memuatnya, dan panduan operator menyebut cara menyalakannya di organisasi yang sudah ada.
 
 Kalimat "setiap akses tercatat", yang dulu tampil di layar Training Needs, sudah dihapus di PR 2. Bila RV-2.8 membuatnya benar dan kalimat itu masuk ke versi berikutnya, test di atas menuntut barisnya.
 
@@ -385,7 +385,7 @@ Review perubahan menambah tiga penjaga lagi:
 5. Wawancara Training Needs dan Developmental Needs yang selesai dan tertahan: blok persetujuan tampil bersama percakapan atau ringkasannya, tanpa kalimat fakta sesi, dan catatan "terkirim" kembali setelah karyawan setuju.
 6. "Ketik saja" yang ditolak karena teksnya berganti: setelah setuju ulang, wawancaranya di mode mengetik, dan tiket suara serta mikrofon tidak diminta lagi. Mikrofonnya juga dilepas bila yang ditolak "Lihat ringkasan temuan".
 7. Tiket atau sambungan suara yang ditolak karena teks utamanya berganti: langkah persetujuan langsung tampil bersama pesannya. Bila pindah ke mengetik gagal sesudah setuju ulang, galatnya tampil dan kotak jawabannya tetap ada.
-8. Jawaban dan galat dari wawancara yang sudah ditinggalkan tidak muncul di wawancara lain yang sedang dibuka.
+8. Isi, jawaban, dan galat dari wawancara yang sudah ditinggalkan tidak muncul di wawancara lain yang sedang dibuka, juga bila yang ditolak tiket suaranya.
 
 ## 7. Daftar perubahan file
 
@@ -417,7 +417,7 @@ Kode API ada di `apps/api/src`, test API di `apps/api/tests`, layar di `apps/web
 
 - [x] ubah · panduan operator (`docs/ewi/teks-persetujuan.md`): yang dialami karyawan setelah versi baru; baris tabel janji dan berkas di repo sebelum memasang; tabel "Mengganti pengaturan AI server", yang tidak lagi menutup wawancara bila hanya lokasinya berganti; kuerinya, yang menghitung analisis yang belum selesai dan yang tertahan; dan yang dikerjakan HR untuk yang tertahan
 - [x] ubah · `CONTEXT.md` (setuju ulang, analisis tertahan, tabel janji, prosedur janji, kalimat lokasi AI), `docs/adr/0006-katalog-teks-persetujuan.md`
-- [x] ubah · `docs/ewi/onboarding-tenant.md` dan kedua contoh berkas onboarding: `learner.home` (3.8)
+- [x] ubah · `docs/ewi/onboarding-tenant.md` dan kedua contoh berkas onboarding: flag yang dibutuhkan Prosedur 4 (3.8)
 - [x] ubah · `docs/ewi/privasi-audit-pk15.md` (baris Persetujuan) dan `docs/ewi/poc-dna-tna.md` (analisis sebagai job): pemeriksaan ulang dan analisis tertahan
 - [x] ubah · `docs/designs/rv-1-4-persetujuan.md` dan `rv-1-4-pr2-layar-persetujuan.md`: "tabel klaim" menjadi "tabel janji", rujukan ke spek ini, dan kalimat tentang `…/voice/switch` di spek PR 2 bagian 3.5. Rute itu tetap menerima kode suara menurut spek B19 7.1, tetapi setuju ulang tidak memakainya
 
@@ -450,3 +450,12 @@ Lima tahap review spek (`egm`, 25 Des 2026). Keputusan tiap temuan ada di [lapor
 | 3, `egm-design` | 8 Major, 6 Nit | Semua ditanggapi, sebagian dengan cara lain dari sarannya. Yang paling berubah: analisis yang tertahan dilanjutkan dengan setuju ulang (3.3, 3.4, 3.6) |
 | 4, `egm-codebase-details` | 1 Blocker, 4 Major, 13 Nit | Semua ditanggapi, bersama tahap 5. Blocker-nya: pekerjaan yang sudah gagal karena sebab lain sebelum lokasinya berganti tidak punya jalan keluar. Sekarang tertahan adalah keadaan, bukan kode galat (3.6) |
 | 5, `egm-implementation-readiness` | 8 Major, 17 Nit. "Siap dikerjakan setelah perbaikannya" | Semua ditanggapi. Yang paling berubah: pekerjaan yang tertahan diperiksa lagi tiap jam, `…/restart` ikut diperiksa di dua modul, dan bentuk fungsi di 3.4 ditulis |
+
+Setelah kodenya selesai, seluruh perubahan PR ini direview lagi (26 Des 2026), dengan satu ulangan. Rinciannya ada di laporan yang sama.
+
+| Review | Temuan | Hasil |
+| --- | --- | --- |
+| `mattpocock-skills:code-review`, standar repo dan spek | 13 | 11 diperbaiki sepenuhnya atau sebagian, 2 ditolak dengan alasan |
+| `egm-codebase-details` | 2 Major, 13 Nit | Semua ditanggapi. Yang mengubah kode: tujuan wawancara ketik untuk karyawan tanpa target dan tanpa topik |
+| `egm-implementation-readiness` | 1 Blocker, 12 Major, 8 Nit | Semua ditanggapi. Blocker-nya: hasil yang tertahan diulang lagi bila server dikembalikan ke rilis lama. Sekarang tidak (3.6) |
+| Ulangan oleh dua agen egm baru | 14 Major, 16 Nit | 28 diperbaiki, 2 milik pemilik infra. Yang mengubah kode: isi wawancara yang ditinggalkan tidak lagi muncul di wawancara lain (6.4 nomor 8) |

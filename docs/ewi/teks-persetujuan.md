@@ -191,13 +191,23 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 **Sebelum merilis perubahan aplikasi yang membuat sebuah kalimat tidak benar lagi**, misalnya data baru yang dikirim ke AI atau peran lain yang bisa melihat hasilnya. Pasang versi yang sudah disesuaikan lebih dulu.
 
-**Sebelum menyalakan wawancara untuk karyawan sungguhan di sebuah organisasi.** HR organisasi itu sudah menandatangani prosedur janji 1, 2, dan 4. Bila Training Needs dipakai, flag `learner.home` juga menyala di sana, karena karyawan menarik persetujuannya di halaman **Hasil saya**. Flag itu ditulis di [berkas onboarding](onboarding-tenant.md) organisasinya. Untuk organisasi yang sudah ada, pakai perintah di akhir bagian 4 dengan `learner.home` sebagai pengganti `platform.console`. Masuklah dengan akun Admin Platform di organisasi itu, karena flag berlaku untuk organisasi akun yang dipakai.
+**Sebelum menyalakan wawancara untuk karyawan sungguhan di sebuah organisasi.** HR organisasi itu sudah menandatangani prosedur janji 1, 2, dan 4. Bila Training Needs dipakai, flag `learner.home`, `auth.multi_role`, `admin.tenant`, `tna.gap_board`, dan `tna.interview_assignment` juga menyala di sana, karena Prosedur 4 dikerjakan di layar yang dibuka flag itu. Flag yang terakhir mengganti undangan massal dengan penugasan dari tiap gap.
+
+Flag itu ditulis di [berkas onboarding](onboarding-tenant.md) organisasinya. Untuk organisasi yang sudah ada, lengkapi atau buat berkasnya, lalu jalankan skripnya lagi. Skrip itu hanya mengubah flag yang disebut di berkasnya.
 
 **Sebelum menyalakan suara untuk organisasi sungguhan** (flag `voice.realtime`). Versi terbaru `tna-suara` di server itu harus berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke Amerika Serikat ([ADR 0005](../adr/0005-lokasi-cadangan-gemini-live.md)). Aplikasi tidak memeriksa ini. Versi 1 berstatus `draft`, jadi suara hanya untuk demo dan organisasi uji.
 
+**Setelah rilis yang membawa setuju ulang pertama kali terpasang di sebuah server.** Pemilik infra mengerjakan langkah 4 di "Mengganti lokasi AI server" di sana, karena sebagian hasil lama yang belum selesai diproses menunggu karyawannya setuju ulang (bagian 6).
+
+**Kueri di bagian ini** dijalankan pemilik infra di `psql` server itu:
+
+```bash
+cd /srv/elgos-<env> && . ops/common.sh; env_compose <env> exec db psql -U elgos -d elgos
+```
+
 ### Menutup dan membuka wawancara
 
-Hanya untuk tiga keadaan: nama model atau penyedia AI berganti, basis data dipulihkan dari backup, dan rilis dikembalikan ke sebelum setuju ulang. Memasang teks baru dan mengganti lokasi AI tidak membutuhkannya.
+Hanya untuk tiga keadaan: nama model atau penyedia AI berganti, basis data dipulihkan dari backup, dan rilis dikembalikan ke sebelum setuju ulang.
 
 Perintah ini menutup semua wawancara AI di semua organisasi untuk sementara. Modul Training Needs ikut tertutup seluruhnya, termasuk tombol **Tarik persetujuan wawancara** di **Hasil saya**. Bila ada karyawan yang memintanya selama tertutup, HR mencatatnya dan menghubungi tim produk. Kerjakan di terminal dari bagian 1, sebagai Admin Platform.
 
@@ -225,18 +235,18 @@ Perintah ini menutup semua wawancara AI di semua organisasi untuk sementara. Mod
 
 Berlaku untuk `BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `BEDROCK_PROFILE_SCOPE`, dan `VOICE_LOCATION`. Bila nama model atau penyedianya juga berganti, pakai prosedur sesudah ini.
 
-Pengaturan dan basis data staging dan produksi dipegang pemilik infra, sedangkan katalog dipegang Admin Platform, jadi keduanya mengerjakan ini bersama. Kerjakan di luar jam kerja. Wawancaranya tidak perlu ditutup, dan yang sedang berjalan tidak perlu ditunggu selesai.
+Pemilik infra dan Admin Platform mengerjakannya bersama di luar jam kerja, di staging dulu, baru di produksi. Wawancaranya tidak perlu ditutup, dan yang sedang berjalan tidak perlu ditunggu selesai.
 
 Tentukan dulu cakupan barunya dari tabel di bagian 2, lalu bandingkan dengan `serverScopes` sekarang:
 
 | Yang berubah | Akibatnya untuk karyawan yang sudah setuju | Yang dikerjakan |
 |---|---|---|
-| Tidak ada, misalnya model Claude lain di region yang sama | Tidak ada | Langkah 2, dan langkah 1 dan 2 di [Prosedur 5](prosedur-janji-persetujuan.md) untuk model yang baru |
+| Tidak ada, misalnya model Claude lain di region yang sama | Tidak ada | Langkah 1 dan 2 di [Prosedur 5](prosedur-janji-persetujuan.md) untuk model yang baru, lalu langkah 2 dan percobaan di akhir langkah 3 |
 | Hanya `serverScopes.voice` | Wawancara suaranya dilanjutkan dengan mengetik | Langkah 1 sampai 3 |
 | `serverScopes.text` | Bila wawancaranya masih berjalan, ia diminta setuju ulang sebelum meneruskan. Bila sudah selesai tetapi hasilnya belum selesai diproses AI, hasil itu tertahan sampai ia setuju ulang. Jawabannya tetap ada | Semua langkah |
 
-1. **Siapkan teksnya** (Admin Platform). Versi terbaru tiap jenis yang terkena harus punya kalimat untuk cakupan baru itu. Lihat `versions[].texts[].scopes` di daftar katalog. Bila belum ada, pasang versi yang memuatnya. Untuk lokasi suara yang baru, cara ini juga cukup, tanpa mengubah kode.
-2. **Ganti pengaturannya, lalu buat ulang container API** (pemilik infra). Pengaturannya ada di `/srv/elgos-<env>/.env`, yang hanya dibaca saat container dibuat, jadi `restart` tidak cukup:
+1. **Siapkan teksnya** (Admin Platform). Versi terbaru tiap jenis yang terkena harus punya kalimat untuk cakupan baru itu. Lihat `versions[].texts[].scopes` di daftar katalog. Bila belum ada, pasang versi yang memuatnya.
+2. **Ganti pengaturannya, lalu buat ulang container API dan web** (pemilik infra). Pengaturannya ada di `/srv/elgos-<env>/.env`, yang hanya dibaca saat container dibuat, jadi `restart` tidak cukup. Container web ikut dibuat ulang, karena alamat API hanya dicarinya saat menyala:
 
    ```bash
    cd /srv/elgos-<env> && cp -p .env .env.sebelum-ganti-ai
@@ -245,11 +255,11 @@ Tentukan dulu cakupan barunya dari tabel di bagian 2, lalu bandingkan dengan `se
    Ubah `.env`, lalu:
 
    ```bash
-   . ops/common.sh; env_compose <env> up -d --wait api
+   . ops/common.sh; env_compose <env> up -d --wait --force-recreate api web
    ```
 
-   - `BEDROCK_REGION` ditetapkan di `deploy/vps/docker-compose.yml`, jadi isinya di `.env` tidak berpengaruh. Menggantinya lewat PR dan deploy.
-   - `BEDROCK_MODEL_ID` berawalan `global.` membutuhkan `AI_ALLOW_GLOBAL_PROFILE=true`, dan `VOICE_LOCATION=global` membutuhkan `VOICE_ALLOW_GLOBAL=true`. Untuk data karyawan sungguhan, DPIA harus sudah memuatnya. `BEDROCK_PROFILE_SCOPE` hanya diisi bila `BEDROCK_MODEL_ID` berupa ARN application inference profile.
+   - `BEDROCK_REGION` ditetapkan di `deploy/vps/docker-compose.yml`, satu berkas untuk kedua server, jadi isinya di `.env` tidak berpengaruh. Menggantinya lewat PR: staging berganti begitu PR itu digabung, dan produksi pada rilis berikutnya. Sebelum digabung, kerjakan langkah 1 di kedua server, dan pastikan akun AWS-nya sudah boleh memakai model di region yang baru.
+   - `BEDROCK_MODEL_ID` berawalan `global.` dan `BEDROCK_PROFILE_SCOPE=global` membutuhkan `AI_ALLOW_GLOBAL_PROFILE=true`, sedangkan `VOICE_LOCATION=global` membutuhkan `VOICE_ALLOW_GLOBAL=true`. Untuk data karyawan sungguhan, DPIA harus sudah memuatnya. `BEDROCK_PROFILE_SCOPE` hanya diisi bila `BEDROCK_MODEL_ID` berupa ARN application inference profile.
    - Bila API tidak menyala, sebabnya tertulis di log API. Kembalikan `.env` dari salinannya, lalu jalankan perintah kedua lagi. Setelah langkah 3 benar, hapus salinannya, karena isinya rahasia.
 3. **Periksa** dengan `katalog` (Admin Platform). `serverScopes` harus sama dengan cakupan yang ditentukan di awal. Bila masih yang lama, API-nya belum memakai pengaturan baru dan `status` masih menilai lokasi yang lama: ulangi langkah 2. Setelah itu lihat `status` tiap jenis yang dipakai:
 
@@ -260,7 +270,9 @@ Tentukan dulu cakupan barunya dari tabel di bagian 2, lalu bandingkan dengan `se
    | `no_matching_location` | Versi terbarunya tidak punya kalimat untuk pengaturan server ini, jadi wawancaranya tertutup | Pasang versi yang memuatnya, atau kembalikan pengaturan lama |
    | `channel_off` | Suara mati di server ini | Tidak ada, bila memang disengaja |
 
-   Untuk `tna-suara`, yang tertutup hanya pilihan Suara. Wawancaranya tetap bisa dijawab dengan mengetik. Jenis yang tertutup juga tercatat di log API saat menyala, dengan awalan `Teks persetujuan <jenis>:`.
+   Untuk `tna-suara`, yang tertutup hanya pilihan Suara. Wawancaranya tetap bisa dijawab dengan mengetik.
+
+   Terakhir, coba satu wawancara Training Needs di organisasi uji sampai pertanyaan pertama dari AI muncul. API tetap menyala walaupun modelnya tidak bisa dipanggil, misalnya karena akun AWS-nya belum boleh memakainya. Bila pertanyaannya tidak muncul, kembalikan `.env` dari salinannya.
 4. **Hitung hasil yang belum selesai, lalu beri tahu HR organisasinya** (pemilik infra). Kueri ini hanya membaca:
 
    ```sql
@@ -281,8 +293,8 @@ Tentukan dulu cakupan barunya dari tabel di bagian 2, lalu bandingkan dengan `se
 
    HR meminta karyawannya membuka wawancaranya dan menyetujui teks yang baru. Hasilnya lalu diproses sendiri. Karyawan yang akunnya sudah nonaktif tidak perlu dihubungi, dan hasilnya tetap tertahan.
 
-   - **Developmental Needs.** Di **Wawancara AI · Developmental Needs**, HR membuka jabatannya satu per satu. Nama karyawannya ada di daftar **Belum dinilai AI**. Karyawan membuka halaman yang sama, lalu **Lihat ringkasan**.
-   - **Training Needs.** Daftarnya belum ada di layar (paket RV-3.22), jadi tim produk membantu HR dengan perintah di bawah, di terminal dari bagian 1 dengan token HR organisasi itu. Karyawan membuka **Wawancara akar masalah**, lalu wawancaranya di **Riwayat**.
+   - **Developmental Needs.** Di **Wawancara AI · Developmental Needs**, HR membuka jabatannya satu per satu. Nama karyawannya ada di daftar **Belum dinilai AI**. Karyawan membuka **Wawancara pengembangan**, lalu **Lihat ringkasan**.
+   - **Training Needs.** Daftarnya belum ada di layar (paket RV-3.22). HR menjalankan perintah di bawah di komputernya sendiri, dipandu tim produk. Terminalnya disiapkan seperti di bagian 1, tetapi HR masuk dengan akunnya sendiri dan tidak memberikan tokennya ke siapa pun. Karyawan membuka **Wawancara akar masalah**, lalu wawancaranya di **Riwayat**.
 
    ```bash
    curl -sS "$ALAMAT/api/tna/sessions" -H "Authorization: Bearer $TOKEN" | jq -r '.data[] | select(.analysisStatus == "failed" and .consentWithdrawnAt == null) | "\(.id) \(.intervieweeName)"'
@@ -297,21 +309,21 @@ Jangan mengembalikan pengaturan lama hanya supaya hasil yang tertahan selesai. K
 
 Berlaku bila model wawancara ketik bukan lagi Claude lewat Amazon Web Services, atau penyedia suara bukan lagi Google Gemini Live. Rilis sekarang hanya mengenal Amazon Bedrock dan Gemini Live, jadi penyedia lain juga membutuhkan rilis baru.
 
-Teksnya menyebut nama itu, sedangkan `scopes` hanya memuat lokasi, jadi aplikasi tidak tahu bahwa namanya berganti. Karena itu wawancaranya ditutup sebentar, dan lokasinya tidak ikut diganti di saat yang sama.
+Teksnya menyebut nama itu, sedangkan `scopes` hanya memuat lokasi, jadi aplikasi tidak tahu bahwa namanya berganti. Karena itu wawancaranya ditutup sebentar, dan lokasinya tidak ikut diganti di saat yang sama. Kerjakan di staging dulu, baru di produksi.
 
-**Bila lokasinya juga berganti,** kerjakan dua kali. Ganti dulu lokasinya dengan model yang lama (bagian sebelum ini), dan tunggu lebih dari satu jam sampai `jumlah` tidak turun lagi. Baru sesudah itu ganti nama modelnya. Dalam satu jam itu, hasil tertahan dari karyawan yang dulu menyetujui lokasi barunya diproses sendiri, masih dengan model yang ia setujui. Bila model lamanya tidak tersedia di lokasi baru, hubungi tim produk lebih dulu.
+**Bila lokasinya juga berganti,** kerjakan dua kali. Ganti dulu lokasinya dengan model yang lama (bagian sebelum ini), dan tunggu lebih dari satu jam sampai `jumlah` tidak turun lagi, karena hasil yang tertahan diperiksa ulang tiap jam. Baru sesudah itu ganti nama modelnya. Bila model lamanya tidak tersedia di lokasi baru, hubungi tim produk lebih dulu.
 
 1. **Siapkan teksnya** (Admin Platform): versi yang menyebut nama barunya, untuk semua jenis yang terkena, sampai langkah 4 di bagian 3. Jangan dipasang dulu. Elite Academy juga mengerjakan langkah 1 dan 2 di [Prosedur 5](prosedur-janji-persetujuan.md) untuk model atau penyedia yang baru.
 2. **Selesaikan hasil yang belum diproses** (pemilik infra, HR, dan tim produk). Hasil itu berasal dari karyawan yang menyetujui nama lama. Jalankan kueri di atas, lalu tunggu 15 menit, karena yang terputus atau baru sekali gagal diulang sendiri dalam waktu itu. Yang tetap gagal diulang HR, di Developmental Needs dengan **Nilai ulang**, dan di Training Needs dengan perintah `ulang` di atas karena tombolnya belum ada. Yang tersisa hanya boleh yang menunggu karyawannya setuju ulang: angka `tertahan`, dan yang saat diulang ditolak dengan pesan "menunggu persetujuan karyawannya". Bila ada yang masih gagal karena sebab lain, tunda penggantiannya dan hubungi tim produk.
 3. **Tutup wawancaranya** (Admin Platform), tunggu 15 menit, lalu ulangi kuerinya (pemilik infra). Bila ada hasil lain yang belum selesai, buka lagi, lalu ulangi dari langkah 2.
 4. **Pasang teksnya** (Admin Platform), lalu **ganti pengaturannya** (pemilik infra), seperti langkah 2 di "Mengganti lokasi AI server".
-5. **Periksa** seperti langkah 3 di sana, lalu **buka lagi wawancaranya** (Admin Platform). Karyawan yang wawancaranya masih berjalan diminta menyetujui teks yang baru.
+5. **Periksa** seperti langkah 3 di sana, lalu **buka lagi wawancaranya** (Admin Platform). Wawancara di organisasi uji baru bisa dicoba setelah dibuka. Karyawan yang wawancaranya masih berjalan diminta menyetujui teks yang baru.
 
 Untuk penyedia suara, langkah 2 tidak perlu, dan di langkah 3 cukup pilihan Suara yang ditutup: `saklar true voice.realtime`, lalu `saklar false voice.realtime` di langkah 5.
 
 ### Kembali ke rilis sebelum setuju ulang
 
-Berlaku bila rilis yang akan dipasang kembali belum punya setuju ulang. Periksa di salinan repo dengan SHA rilis itu:
+Berlaku bila rilis yang akan dipasang kembali belum punya setuju ulang. Jalankan `git fetch` di salinan repo, lalu periksa SHA rilis itu:
 
 ```bash
 git cat-file -e <SHA>:apps/api/src/core/consent-texts/reconsent.js 2>/dev/null && echo 'punya setuju ulang' || echo 'belum punya'
@@ -330,11 +342,11 @@ Rilis yang belum punya tidak memeriksa lagi teks yang disetujui. Wawancara yang 
 3. **Pasang rilis lamanya** (pemilik infra). Wawancaranya tetap tertutup, dan hasil yang tertahan tidak diproses rilis itu.
 4. **Setelah rilis yang punya setuju ulang terpasang lagi, buka wawancaranya** (Admin Platform). Hasil yang tertahan berlanjut begitu karyawannya setuju ulang.
 
-Rollback otomatis karena sebuah deploy gagal tidak membutuhkan langkah ini. Keadaannya sama seperti sebelum deploy itu.
+Rollback otomatis karena sebuah deploy gagal tidak membutuhkan langkah ini.
 
 ### Memulihkan basis data dari backup
 
-Semua yang terjadi setelah backup itu hilang, termasuk versi teks yang dipasang, persetujuan yang ditarik, dan data karyawan yang dihapus. Versi teks sebelumnya lalu berlaku lagi tanpa pesan apa pun. `restore.sh pulihkan` menyalakan aplikasinya sendiri begitu selesai, jadi pemilik infra memanggil Admin Platform **sebelum** menjalankannya.
+Semua yang dikerjakan setelah backup itu hilang, termasuk pemasangan versi teks, penarikan persetujuan, dan penghapusan data karyawan. Versi teks sebelumnya lalu berlaku lagi tanpa pesan apa pun. `restore.sh pulihkan` menyalakan aplikasinya sendiri begitu selesai, jadi pemilik infra memanggil Admin Platform **sebelum** menjalankannya.
 
 1. **Catat penarikan dan penghapusan yang akan hilang** (pemilik infra), sebelum memulihkan, bila basis datanya masih bisa dibaca. Ganti waktunya dengan waktu backup:
 
@@ -346,15 +358,19 @@ Semua yang terjadi setelah backup itu hilang, termasuk versi teks yang dipasang,
     ORDER BY 1, 2;
    ```
 
-   Bila sudah tidak bisa dibaca, HR memakai catatannya sendiri dari [Prosedur 4](prosedur-janji-persetujuan.md).
-2. **Tutup wawancaranya** (Admin Platform) begitu `restore.sh` selesai, supaya tidak ada yang menyetujui teks lama. Kill switch yang dinyalakan setelah backup itu juga ikut hilang; nyalakan lagi menurut catatan insidennya.
+   Bila `restore.sh` sudah terlanjur dijalankan, data itu masih ada di backup pengaman yang dibuatnya, `…-sebelum-pemulihan.dump`. Bila itu juga tidak bisa dibaca, HR memakai catatannya sendiri dari [Prosedur 4](prosedur-janji-persetujuan.md).
+2. **Tutup wawancaranya** (Admin Platform) begitu `restore.sh` selesai, supaya tidak ada yang menyetujui teks lama. Masuk lagi dulu, karena token yang dibuat setelah backup itu tidak berlaku. Kill switch yang dinyalakan atau dimatikan setelah backup itu juga kembali ke keadaan lamanya; samakan lagi dengan catatan insidennya.
 3. **Kembalikan versi yang hilang** (Admin Platform). Versi 1 dari migrasi tidak perlu dipasang ulang. Untuk versi lain, ambil berkas yang menurut [catatan pemasangan](teks-persetujuan/README.md) pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
    - `publishedAt` terisi: versinya masih ada, lanjut ke berkas berikutnya.
    - `publishedAt` `null`: pasang lagi, baru lanjut ke berkas berikutnya.
    - Ditolak `CONSENT_TEXT_SCOPE_MISSING` atau `CONSENT_TEXT_NOT_NEWER`: lewati. Versi itu tidak akan berlaku lagi di server ini, dan berkasnya tetap ada di repo. Versi sesudahnya lalu memberi peringatan `sequence: melompat`, dan itu wajar.
-4. **Bandingkan** `versions` di jawaban `katalog` dengan catatan pemasangannya. Setiap versi yang tidak dilewati harus ada, dengan `version`, `legalStatus`, dan `hash` yang sama, dan `currentCode` tiap jenis harus menunjuk versi terbarunya. `status` `active` saja tidak cukup, karena versi lama juga `active`.
+4. **Bandingkan** `versions` di jawaban `katalog` dengan catatan pemasangan dan berkasnya. Setiap versi yang tidak dilewati harus ada, dengan `version` dan `hash` seperti di catatan dan `legalStatus` seperti di berkasnya, dan `currentCode` tiap jenis harus menunjuk versi terbarunya. `status` `active` saja tidak cukup, karena versi lama juga `active`.
 5. **Buka lagi wawancaranya** (Admin Platform).
-6. **Ulangi penarikan dan penghapusan yang hilang** (HR tiap organisasi), di hari yang sama. Pemilik infra mencari namanya di `ewi.users` dengan `id_karyawan` dari langkah 1, lalu memberikannya ke HR. HR memandu karyawan yang dulu menarik persetujuan untuk menariknya lagi, dan menghapus lagi data yang dulu dihapus.
+6. **Ulangi penarikan dan penghapusan yang hilang** (HR tiap organisasi), di hari yang sama. Pemilik infra mencari namanya di `ewi.users` dengan `id_karyawan` dari langkah 1, lalu memberikannya ke HR bersama barisnya:
+   - `create` dengan `withdraw_consent`: karyawan menarik persetujuan. HR memandunya menarik lagi.
+   - `create` dengan `delete_data`, tanpa baris lain sesudahnya: permintaan hapusnya belum dikerjakan. Karyawan mengirimnya lagi.
+   - `delete`: datanya sudah dihapus. HR menghapusnya lagi di **Permintaan data karyawan**. Bila permintaannya ikut hilang, karyawan mengirimnya lagi, atau tim produk membantu seperti di Prosedur 4.
+   - `update`: karyawan membatalkan permintaan hapusnya, jadi datanya **tidak** dihapus. Bila permintaannya tampil terbuka lagi, karyawan membatalkannya lagi.
 7. **Hitung hasil yang belum selesai** (pemilik infra), seperti langkah 4 di "Mengganti lokasi AI server". Persetujuan dari sebelum lokasi AI berganti bisa muncul lagi.
 
 Bila `katalog` menjawab `INTERNAL`, backup itu berasal dari sebelum rilis yang membawa katalog teks. Minta pemilik infra memasang ulang rilis yang sama, supaya migrasinya dijalankan, lalu lanjutkan dari langkah 3. Wawancaranya tetap tertutup selama itu.
@@ -373,4 +389,4 @@ Kode ini masih ada di wawancara dan log audit lama. Teksnya tidak ada di katalog
 
 Karyawan yang wawancaranya masih berjalan dengan kode ini diminta menyetujui teks yang sekarang, satu kali. Kode suara tidak ditanyakan lagi: wawancaranya diteruskan dengan mengetik.
 
-Untuk wawancara yang sudah selesai, hasil yang belum diproses tetap diproses di server yang lokasi AI-nya Singapura, dan tertahan di server lain sampai karyawannya setuju ulang. Hasil wawancara yang tidak punya kode sama sekali tertahan di semua server. Karena itu, setelah rilis yang membawa setuju ulang terpasang di sebuah server, pemilik infra mengerjakan langkah 4 di "Mengganti lokasi AI server" di sana.
+Untuk wawancara yang sudah selesai, hasil yang belum diproses tetap diproses di server yang lokasi AI-nya Singapura, dan tertahan di server lain sampai karyawannya setuju ulang. Hasil wawancara yang tidak punya kode sama sekali tertahan di semua server.

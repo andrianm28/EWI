@@ -2,7 +2,7 @@
 
 Target: [`docs/designs/rv-1-4-pr3-setuju-ulang.md`](../../rv-1-4-pr3-setuju-ulang.md). Reviewer hanya diberi path spek, standar egm, daftar bacaan kode, `CLAUDE.md`, `CONTEXT.md`, ADR 0006, spek PR 1 dan PR 2, dan isi paket RV-1.4. Tiap tahap dikerjakan atas naskah yang sudah memperbaiki temuan tahap sebelumnya, kecuali tahap 4 dan 5, yang dijalankan bersamaan. Laporan dipadatkan menjadi satu baris per temuan.
 
-Kategori menurut `egm-resolve`: **PROPOSE FIX** (diperbaiki di spek), **CONTEST** (tidak tepat, dengan rujukan), **DECLINE** (dicatat, tidak diperbaiki). Tidak ada temuan ESCALATE.
+Kategori menurut `egm-resolve`: **PROPOSE FIX** (diperbaiki), **CONTEST** (tidak tepat, dengan rujukan), **DECLINE** (dicatat, tidak diperbaiki), **ESCALATE** (diteruskan ke pemiliknya; hanya IR5).
 
 ## Tahap 1 · `egm:egm-zoom-out` (1 Blocker, 4 Major, 9 Nit)
 
@@ -94,3 +94,136 @@ Kedua reviewer membaca naskah yang sama beserta kodenya, dan banyak temuannya sa
 | 25 | Hubungan dengan isi paket: tabel kode lama, dan skill untuk perubahan web | 3.1 dan bagian 7 |
 
 Tidak ada review spek ulangan. Perbaikan Blocker-nya dijaga test (6.2 nomor 7), dan kedua reviewer yang sama membaca lagi hasilnya di review perubahan. Satu ulangan yang dibolehkan paketnya disimpan untuk review perubahan itu.
+
+## Review perubahan · seluruh kode, teks, dan dokumen PR ini (49 temuan)
+
+Fixed point `4d0a9e07` (PR #105), kepala `fe2fe0ea`. Empat pemeriksa membaca perubahan yang sama tanpa saling melihat hasilnya: dua sub-agen `mattpocock-skills:code-review` (standar repo dan spek) dan dua agen egm. Hasilnya 1 Blocker, 14 Major, dan 34 Nit atau pertimbangan. Tiap temuan dicocokkan dulu ke kodenya. Perbaikan kode dikerjakan dengan test lebih dulu, dan test yang dikuatkan dibuktikan gagal saat kodenya dirusak.
+
+### Standar repo · `mattpocock-skills:code-review` (8 temuan)
+
+"Pelanggaran aturan arsitektur lain tidak ditemukan."
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| S1 | Aturan. Glosarium menghindari "perbarui persetujuan", tetapi pesan, komentar, dan satu judul test memakainya | PROPOSE FIX: judul dan komentarnya memakai "setuju ulang". Untuk karyawan, "persetujuan Anda perlu diperbarui" lebih mudah dimengerti, jadi glosarium sekarang membolehkannya di pesan |
+| S2 | Aturan. Perilaku baru ini tidak di balik flag | DECLINE: pengecualiannya sudah ditulis (3.9), dan menunggu persetujuan Andrian di PR-nya |
+| S3 | Spek PR 2 masih menulis "klaim" untuk hal yang sekarang disebut janji | PROPOSE FIX |
+| S4 | Syarat setuju ulang ditulis empat kali | PROPOSE FIX: satu fungsi, `needsReconsent` |
+| S5 | `requireAgreed` dipanggil di 14 rute, enam di antaranya tepat sesudah `requireActive` | PROPOSE FIX untuk enam rute itu: satu langkah. DECLINE untuk sisanya, karena pemeriksaan di rutenya lebih mudah dilihat daripada di lapisan lain |
+| S6 | `again` punya tiga arti, dan `consentFields` juga mengganti langkahnya | PROPOSE FIX: `sessionConsent`, dan parameter `again` di layar dihapus |
+| S7 | Label tombol dan susunan blok persetujuan ditulis sama di tiga layar | DECLINE: penyatuan layar wawancara adalah RV-6.1 (bagian 9 spek) |
+| S8 | Nama `reconsent` di kode, sedangkan glosarium menghindari "re-consent" | PROPOSE FIX: nama kodenya dicatat di entri glosarium |
+
+### Spek · `mattpocock-skills:code-review` (5 temuan)
+
+Bagian 3.1 sampai 3.4, 3.6, 3.7, 3.9, 6.3, 6.4, dan 7 terpenuhi. Ke-68 kalimat dan judul test di tabel janji cocok.
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| P1 | Test setuju ulang memeriksa waktu dan ringkasan hanya untuk Training Needs | PROPOSE FIX: juga untuk Core Competencies dan Developmental Needs |
+| P2 | Kalimat topik wawancara ukur dampak yang dimulai dari KPI atau OKR belum ada di tabel janji | PROPOSE FIX: barisnya ditambahkan, dengan e2e-nya |
+| P3 | Syarat bahwa `learner.home` menyala hanya ada di panduan | PROPOSE FIX di 3.7 dan 3.8 |
+| P4 | Pindah ke mengetik tidak diulang setelah setuju ulang bila suaranya ditolak karena sebab lain | PROPOSE FIX: penolakan karena teksnya berganti punya kode sendiri, jadi keduanya bisa dibedakan |
+| P5 | Pemeriksa tabel janji meloloskan test yang dilewati (`it.skip.each`) | PROPOSE FIX: test yang dilewati atau dijadikan komentar ditolak |
+
+### `egm:egm-codebase-details` (2 Major, 13 Nit)
+
+"Tidak ada Blocker, dan tidak ada kesalahan Major di kode yang diubah PR ini."
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| C1 | Major. Kalimat "Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda" hanya benar untuk suara. Prompt wawancara ketik tidak punya bagian untuk wawancara tanpa target dan tanpa topik | PROPOSE FIX di `ai/prompts.js`: tujuan yang sama untuk ketik dan suara, masing-masing dengan test-nya |
+| C2 | Major. Daftar analisis yang gagal di panduan juga memuat karyawan yang menarik persetujuannya | PROPOSE FIX: disaring, lalu tiap barisnya dicoba dulu dengan perintah `ulang` |
+| C3 | Setuju ulang yang berpapasan dengan pemeriksaan tiap jam bisa membuat hasilnya baru diproses paling lama sejam kemudian | DECLINE untuk kodenya, karena hasilnya tetap diproses. Batasnya ditulis di bagian 5 |
+| C4 | Panduan menyuruh HR menekan tombol yang belum ada di Training Needs | PROPOSE FIX: perintahnya ditulis, dan tombolnya di RV-3.22 |
+| C5 | Sama dengan P5 | PROPOSE FIX |
+| C6 | Galat sebuah wawancara tampil di wawancara lain yang dibuka sesudahnya | PROPOSE FIX di layar, dan test yang mengharapkannya diubah |
+| C7 | Setelah halaman dimuat ulang, layar tidak lagi tahu bahwa ia sedang pindah ke mengetik. Bila AI gagal membuat pertanyaan setelah setuju ulang, kotak jawabannya hilang | Yang pertama ditulis sebagai batas di 3.5. PROPOSE FIX untuk yang kedua |
+| C8 | Contoh baris di 3.8 berbeda dari tabel aslinya | PROPOSE FIX |
+| C9 | Tombol pilihan jawaban di Developmental Needs tidak dijaga test | PROPOSE FIX: e2e baru |
+| C10 | "Beserta angkanya" tidak diperiksa test yang ditunjuk | PROPOSE FIX: test-nya membandingkan target dan realisasinya |
+| C11 | "Satu kalimat alasan" tidak diperiksa test yang ditunjuk | PROPOSE FIX |
+| C12 | Sama dengan P2 | PROPOSE FIX |
+| C13 | Batas 3×24 jam di Prosedur 4 berbeda dari keterangan di layar **Permintaan data karyawan** | PROPOSE FIX: prosedurnya menjelaskan keduanya |
+| C14 | "Kirim dengan catatan" baru muncul setelah jatah mengulang habis, dan bergantung pada sebuah flag | PROPOSE FIX: cara mengoreksi ditulis menurut tahap temuannya |
+| C15 | Kueri di panduan ikut menghitung analisis modul lain | PROPOSE FIX |
+
+### `egm:egm-implementation-readiness` (1 Blocker, 12 Major, 8 Nit)
+
+"Belum siap dijalankan": kembali ke rilis lama, pemulihan basis data, mengganti pengaturan AI, wawancara dengan kode lama, dan Prosedur 4.
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| R1 | Blocker. Bila server dikembalikan ke rilis sebelum ini, menutup wawancara tidak menahan hasil yang menunggu setuju ulang | PROPOSE FIX di kode, test-first, sebagai ganti perintah manual ke basis data: hasil itu disimpan tanpa jadwal percobaan ulang, jadi rilis itu tidak mengulangnya (3.6). Langkahnya di bagian baru panduan, dan dicoba dengan rilis PR #105 |
+| R2 | Major. Penarikan dan penghapusan sesudah backup tidak diulang setelah pemulihan | PROPOSE FIX: dicatat sebelum memulihkan, lalu diulang |
+| R3 | Major. Langkah mengganti lokasi AI tidak bisa dijalankan di staging dan produksi | PROPOSE FIX: letak pengaturannya, perintahnya, pasangan variabelnya, dan jalan kembalinya |
+| R4 | Major. Setelah rilis ini terpasang, tidak ada yang ditugaskan mengurus hasil dari wawancara dengan kode lama | PROPOSE FIX: pemilik infra menghitungnya, lalu HR menghubungi karyawannya |
+| R5 | Major. Sama dengan C2. Daftar di Developmental Needs juga harus dibuka per jabatan | PROPOSE FIX |
+| R6 | Major. Langkah mengganti nama model bisa berputar tanpa selesai, dan penyedia lain membutuhkan rilis baru | PROPOSE FIX: batas tunggunya, sisa yang boleh ada, dan kapan harus berhenti |
+| R7 | Major. Nama model dan lokasi yang berganti bersama hanya ditulis "minta tim produk memeriksa" | PROPOSE FIX: dikerjakan dua kali, lokasinya lebih dulu |
+| R8 | Major. Tombol **Tarik persetujuan wawancara** juga butuh modul Training Needs, dan cara menyalakan `learner.home` belum ditulis | PROPOSE FIX di panduan, prosedur, dan contoh onboarding |
+| R9 | Major. Koreksi lewat Prosedur 4 bisa menghapus semua wawancara Training Needs karyawan itu | PROPOSE FIX: akibatnya dijelaskan dan disetujui tertulis lebih dulu |
+| R10 | Major. Prosedur 4 tidak punya langkah untuk akun yang tidak bisa masuk dan akun HR | PROPOSE FIX |
+| R11 | Major. Catatan permintaan di aplikasi terhapus bersama akunnya | PROPOSE FIX: buktinya catatan HR sendiri |
+| R12 | Major. Tidak ada yang menyuruh mengulang Prosedur 5 saat modelnya berganti | PROPOSE FIX di panduan |
+| R13 | Major. Syarat gabung merujuk patch yang tidak ada di repo | PROPOSE FIX: yang harus dikerjakan ditulis di 3.8 |
+| R14 | Pelaku dan urutan langkah 4 sampai 6 saat memasang teks belum jelas | PROPOSE FIX |
+| R15 | Cara mengubah tabel janji kurang tiga tindakan | PROPOSE FIX |
+| R16 | Sama dengan C15 | PROPOSE FIX |
+| R17 | Undangan tidak selalu bisa dibatalkan, dan pengingatnya tetap terkirim | PROPOSE FIX di Prosedur 1 |
+| R18 | Sama dengan C13 | PROPOSE FIX |
+| R19 | Pemberitahuan di Prosedur 2 tidak memuat semua tujuan dan penerima hasilnya | PROPOSE FIX |
+| R20 | Tindakan perbaikan tetap ada setelah data wawancaranya dihapus | PROPOSE FIX: HR memeriksanya sesudah penghapusan |
+| R21 | Berkas server yang tidak disebut di panduan | DECLINE: milik pemilik infra, dan disampaikan ke mereka |
+
+Perintah di panduan yang berubah dicoba pada API sungguhan dengan basis data coba: mengganti lokasi AI, mencari dan mengulang hasil yang tertahan, menutup dan membuka wawancara, kembali ke rilis PR #105 lalu ke rilis ini lagi, dan mencatat penarikan sebelum memulihkan backup.
+
+## Ulangan review perubahan (30 temuan)
+
+Satu ulangan, dikerjakan dua agen egm baru atas perbaikan di atas (`fe2fe0ea..b6fbf69d`). Hasilnya tanpa Blocker, 14 Major, dan 16 Nit, hampir semuanya di panduan operator dan Prosedur 4. Tiap temuan dicocokkan lagi ke kodenya. Batas review paket ini habis dengan ulangan ini.
+
+### `egm:egm-codebase-details` (2 Major, 6 Nit)
+
+"Aman digabung setelah D1 dan D2 diperbaiki."
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| K1 | Bila tiket suara ditolak lalu karyawan membuka wawancara lain, pesan wawancara yang ditinggalkan bisa tampil di sana | PROPOSE FIX, test-first. Yang ikut terbawa ternyata bukan hanya pesannya, juga isi wawancaranya. Layar sekarang mengabaikan jawaban server untuk wawancara yang sudah ditinggalkan |
+| T1 | Pemeriksa tabel janji meloloskan test di dalam komentar blok dan di dalam kelompok yang dilewati | PROPOSE FIX, test-first |
+| D1 | Major. Karyawan yang datanya dihapus hanya bisa ditugaskan lagi bila dua flag menyala | PROPOSE FIX: kelima flag yang dibutuhkan Prosedur 4 ditulis di panduan, dokumen onboarding, dan contohnya |
+| D2 | Major. Jatah tiga wawancara dihitung dari tiap kali mulai, termasuk **Ulangi wawancara**, dan baru ketahuan habis setelah datanya dihapus | PROPOSE FIX: tim produk memeriksa jatahnya sebelum datanya dihapus |
+| D3 | Klasifikasi temuan yang sudah ditinjau masih bisa diubah selama belum ditindaklanjuti | PROPOSE FIX |
+| D4 | **Kirim dengan catatan** tidak tampil bila mengulang ditolak karena undangannya berakhir atau jatah gapnya habis | PROPOSE FIX: jalan keluar untuk kedua keadaan itu ditulis |
+| D5 | `AI_ALLOW_GLOBAL_PROFILE` juga dibutuhkan `BEDROCK_PROFILE_SCOPE=global` | PROPOSE FIX |
+| D6 | Sama dengan IR4 | PROPOSE FIX |
+
+### `egm:egm-implementation-readiness` (12 Major, 10 Nit)
+
+"Siap setelah perbaikan; dahulukan IR3 dan IR10."
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| IR1 | Major. Tidak ada langkah yang membuktikan model AI yang baru bisa dipanggil | PROPOSE FIX: staging dulu, lalu satu wawancara dicoba di organisasi uji |
+| IR2 | Major. `BEDROCK_REGION` ada di satu berkas untuk kedua server, jadi staging berganti begitu PR-nya digabung | PROPOSE FIX |
+| IR3 | Major. Baris "karyawan membatalkan permintaan hapus" bisa terbaca sebagai permintaan hapus | PROPOSE FIX: arti tiap baris ditulis di langkah 6 pemulihan |
+| IR4 | Major. Setelah pemulihan, tombol hapus tidak ada bila permintaannya ikut hilang | PROPOSE FIX |
+| IR5 | Major. Runbook milik infra belum merujuk panduan ini | ESCALATE: berkasnya milik pemilik infra, dan disampaikan ke mereka |
+| IR6 | Major. "Dengan token HR" terbaca seperti menyuruh HR menyerahkan tokennya | PROPOSE FIX: HR menjalankannya sendiri, dipandu tim produk |
+| IR7 | Major. Tugas pemilik infra setelah rilis ini hanya disebut di akhir bagian 6 | PROPOSE FIX: pindah ke bagian 5 |
+| IR8 | Major. Atasan, HR, dan Admin Organisasi tidak bisa membuka layar yang disebut Prosedur 4 bila dua flag lain mati | PROPOSE FIX, bersama D1 |
+| IR9 | Major. Karyawan yang tidak bisa masuk juga membutuhkan bantuan untuk penarikan dan salinan | PROPOSE FIX |
+| IR10 | Major. Sama dengan D1 dan D2 | PROPOSE FIX |
+| IR11 | Major. Setelah datanya dihapus, HR tidak bisa tahu tindakan perbaikan mana yang memuat jawabannya | PROPOSE FIX: judul temuannya dicatat sebelum dihapus |
+| IR12 | Major. Organisasi yang dibuat dari konsol tidak punya akun Admin Platform, jadi perintah flag di panduan tidak bisa dipakai | PROPOSE FIX: lewat berkas onboarding |
+| IR13 | Butir di berkas server | DECLINE: milik pemilik infra, dan disampaikan ke mereka |
+| IR14 | Bila pemulihannya sudah berjalan, datanya masih ada di backup pengaman | PROPOSE FIX |
+| IR15 | Token dari setelah backup tidak berlaku setelah pemulihan | PROPOSE FIX |
+| IR16 | Kill switch yang dimatikan setelah backup juga kembali menyala | PROPOSE FIX |
+| IR17 | `git fetch` dulu sebelum memeriksa SHA rilis | PROPOSE FIX |
+| IR18 | Kalimat pembuka bagian pemulihan bisa terbaca terbalik | PROPOSE FIX |
+| IR19 | Menu karyawan di Developmental Needs bernama **Wawancara pengembangan** | PROPOSE FIX |
+| IR20 | `legalStatus` tidak ada di catatan pemasangan | PROPOSE FIX: dibandingkan dengan berkasnya |
+| IR21 | Cara menjalankan kueri di server belum ditulis | PROPOSE FIX |
+| IR22 | Di Core Competencies tombol batalnya ada di dalam **Lainnya** | PROPOSE FIX |
+
+Beberapa kalimat panduan yang tidak dibutuhkan pembacanya juga dibuang. Perintah menyalakan ulang di panduan sekarang ikut membuat ulang container web, karena alamat API hanya dicarinya saat menyala. Perintah itu belum bisa dicoba tanpa server, jadi dicoba dulu di staging.
