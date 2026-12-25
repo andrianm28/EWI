@@ -2,7 +2,7 @@
 
 Status: spek final dan sudah dibangun. Spek dan perubahannya masing-masing melewati satu review dan satu ulangan (triase di bagian 10). Perbedaan kecil antara rancangan dan kode sudah disamakan di sini dan dicatat di `docs/designs/egm/rv-1-4/`. Lanjutan dari [spek PR 1](rv-1-4-persetujuan.md), yang membangun katalog teks persetujuan. Istilah mengikuti [`CONTEXT.md`](../../CONTEXT.md), bagian "Privasi karyawan", dan spek PR 1 bagian 3.1.
 
-Base: branch `claude/project-thread-cpsnet` (PR 1, yaitu PR #102). PR ini dibuka sebagai draf di atasnya.
+Base: branch `claude/project-thread-cpsnet` (PR 1, yaitu PR #102). PR ini PR #105, dibuka sebagai draf di atasnya.
 
 **Syarat gabung:**
 
@@ -402,7 +402,7 @@ Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar s
 | Pengaturan AI diganti saat ada sesi yang sudah disetujui. Sampai PR 3, sesi itu juga tidak diminta setuju ulang | Lokasi wawancara ketik diganti hanya saat tidak ada wawancara yang berjalan atau analisis yang menunggu, dengan wawancara ditutup sampai lokasi barunya terpasang. Cara menghitung, menutup, dan memeriksanya ada di `docs/ewi/teks-persetujuan.md` bagian 5 |
 | Basis data dipulihkan dari backup yang lebih lama dari teks terbaru | Versi lama berlaku lagi dan tetap berstatus `active`. Prosedur di `docs/ewi/teks-persetujuan.md` bagian 5 menutup wawancara, memasang ulang versi yang hilang, dan membandingkannya dengan arsip |
 | Aplikasi dikembalikan ke rilis sebelumnya setelah ada persetujuan baru | Rilis lama tidak memeriksa kode sesi yang sedang berjalan, jadi sesinya berlanjut. Mode suara jatuh ke mengetik. `down` ditolak pengaman |
-| Bentrok saat digabung | PR #85, #94, dan #97 mengubah `IvSessionView.vue`; #85 juga `PersetujuanTna.vue`, `topik.ts`, dan `content/consent.ts`; #93 modul CCA, DNA, dan LIM; #96 `core/consent/index.js`; #92 `undo-guard.js`. Yang digabung belakangan mengganti kode teks lama dan field lama di berkasnya; test dan pemeriksaan tipe menunjukkannya |
+| Bentrok saat digabung | Percobaan gabung 25 Des 2026 dengan PR lain yang masih terbuka. Bentrok: #92 dan #104 (`undo-guard.js`), #93 (modul CCA, DNA, dan LIM), #94 dan #97 (`modules/interviews/index.js` dan e2e-nya), #95 dan #96 (`core/consent/index.js`), #103 (test suara). Tanpa bentrok: #85–#88, #90, #91, dan #99–#101. Yang digabung belakangan mengganti kode teks lama dan field lama di berkasnya; test dan pemeriksaan tipe menunjukkannya |
 | Panduan UAT memuat tangkapan layar teks lama | Diperbarui di paket panduan UAT (RV-1.25) |
 
 ## 9. Lanjutan

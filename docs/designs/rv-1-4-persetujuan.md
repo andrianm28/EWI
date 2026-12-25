@@ -13,7 +13,7 @@ Kode rujukan di dokumen ini:
 
 ## 0. Ringkasan
 
-Paket RV-1.4 dikerjakan dalam tiga PR bertumpuk. Spek ini merinci PR 1. PR 2 dirinci di [spek PR 2](rv-1-4-pr2-layar-persetujuan.md), dan PR 3 hanya digariskan.
+Paket RV-1.4 dikerjakan dalam tiga PR bertumpuk. Spek ini merinci PR 1. PR 2 (PR #105) dirinci di [spek PR 2](rv-1-4-pr2-layar-persetujuan.md), dan PR 3 hanya digariskan.
 
 | PR | Isi | Yang berubah bagi karyawan |
 | --- | --- | --- |
