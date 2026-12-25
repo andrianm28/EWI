@@ -553,6 +553,14 @@ test('RV-1.20 kode salah yang sudah terkirim tidak dipakai untuk saran AI yang b
   await expect.poll(() => pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
 })
 
+test('RV-1.20 kode salah yang sudah terkirim: saran AI yang belum dikonfirmasi dan tanpa rekomendasi tidak dipasangi kode itu', async ({ page }) => {
+  const sent = await setup(page, { temuan: [DUA_PELATIHAN[0]!, { ...DUA_PELATIHAN[1]!, reviewStatus: 'draft' }], rekomendasi: null, rencanaAwal: dimasTerkirimSalah })
+  await page.goto(ALAMAT)
+  await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(galatTeks(page)).toContainText('Rencana ini belum punya course')
+  expect(pengiriman(sent)).toEqual([`plan ${T_PELATIHAN}`, 'assign plan-3'])
+})
+
 test('RV-1.20 kode salah yang sudah terkirim: tanpa rekomendasi, rencana karyawan lain memakai course pilihan HR', async ({ page }) => {
   const sent = await setup(page, tanpaModul({ rencanaAwal: dimasTerkirimSalah }))
   await page.goto(ALAMAT)

@@ -92,7 +92,7 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       ['sudah dinonaktifkan', 'SD-NONAKTIF', { active: false }],
       ['hanya beda huruf besar/kecil', 'sd-basic', null],
       ['hanya ada di katalog Moodle', 'SD-MOODLE', { source: 'moodle' }],
-      ['hanya ada di katalog organisasi lain', 'SD-LAIN', { t: 'other' }],
+      ['hanya ada di katalog tenant lain', 'SD-LAIN', { t: 'other' }],
     ])('kode yang %s ditolak', async (_, ref, row) => {
       if (row) await course(ref, { ...row, t: row.t ? other.id : tenant.id });
       const id = await plan(ref);
@@ -166,7 +166,7 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       expect((await ld('get', `/trainings/${id}`)).body.data).toMatchObject({ assessmentMode: 'elitementor', assessmentRef: 'SD-BASIC' });
     });
 
-    it('pilihan di layar hanya course EliteMentor yang aktif di organisasi ini, urut judul', async () => {
+    it('pilihan di layar hanya course EliteMentor yang aktif di tenant ini, urut judul', async () => {
       await course('PIL-B', { title: 'Zona pilihan' });
       await course('PIL-A', { title: 'Awal pilihan' });
       await course('PIL-MATI', { active: false });
@@ -292,8 +292,10 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
     };
     const known = await planned('SD-BASIC');
     const unknown = await planned('SD-BASlC');
+    await course('MATI-1', { active: false });
+    const inactive = await planned('MATI-1');
     const { training } = (await request(app).get('/api/tna/review/solutions').set(as('hr'))).body.data;
     const courseInCatalog = (findingId) => training.find((x) => x.findingId === findingId).planItem.courseInCatalog;
-    expect([courseInCatalog(known), courseInCatalog(unknown)]).toEqual([true, false]);
+    expect([courseInCatalog(known), courseInCatalog(unknown), courseInCatalog(inactive)]).toEqual([true, false, false]);
   });
 });

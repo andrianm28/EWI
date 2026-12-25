@@ -32,7 +32,7 @@ Course **dikenal** bila organisasi punya baris katalog **aktif** dengan sumber d
    - Hanya rencana `new`/`in_progress` yang status penugasannya kosong atau `failed` dan tidak dibekukan. Rencana Moodle tidak disentuh: rencana itu bisa sudah berjalan di luar ELGOS lewat ekspor, dan kelulusannya dicocokkan lewat kode.
    - Pelepasan berjalan **sesudah** pengisian K-3 di impor yang sama. Jadi impor yang menonaktifkan course tidak pernah langsung memindahkan rencana ke course lain. Akibatnya, bila kode salah dan kode benar ada di satu berkas, rencananya baru terisi otomatis pada impor katalog berikutnya.
    - Tiap kode yang dilepas dicatat di audit `tna.plan_item` (rencana, karyawan, kode lama, batch) dalam satu transaksi dengan pelepasannya. Bila audit gagal, tidak ada rencana yang dilepas dan impornya bisa diulang. Jumlah rencananya ada di hasil impor (`plansReleased`).
-7. **Kode salah tidak menular.** Layar Tinjauan HR memasang course yang tampil di kartu ke rencana yang belum punya course. Kartu menampilkan course per temuan (`perbaikan-review-25des-pr89.md` bagian 3). `GET /api/tna/review/solutions` menambah `planItem.courseInCatalog`. Course rencana yang tidak dikenal, misalnya kode salah yang sudah terkirim, tetap tampil untuk temuannya sendiri, tetapi tidak pernah dipinjamkan ke temuan lain.
+7. **Kode salah tidak menular.** Layar Tinjauan HR memasang course yang tampil di kartu ke rencana yang belum punya course. Kartu menampilkan course per temuan (`perbaikan-review-25des-pr89.md` bagian 3). `GET /api/tna/review/solutions` menambah `planItem.courseInCatalog`. Course rencana yang tidak dikenal, misalnya kode salah yang sudah terkirim, tetap tampil untuk temuannya sendiri, tetapi tidak pernah dipinjamkan ke temuan lain. Akibat aturan ini, saat `tna.catalog_fallback` mati: karyawan yang satu-satunya course-nya berkode salah dihitung belum punya course. Temuannya yang lain, bila tanpa rekomendasi, meminjam satu-satunya course di gap itu, jadi bisa course rekannya. Temuan berkompetensi hanya meminjam dari temuan dengan kompetensi yang sama.
 
 Pencarian ada di satu fungsi, `findCourse(store, tenantId, { source, ref })` di `integrations/catalog`, yang memakai `itemsByRef` dan mengembalikan course atau `null`. Rute memilih galatnya. Penjelasan kolom di templat impor ikut dibetulkan: "kode program EliteMentor" (dulu "kode modul"), dan akibat status `nonaktif`. Tidak ada migrasi.
 
@@ -89,13 +89,13 @@ API (Postgres), `apps/api/tests/integration/rv-1-20-kode-course.test.js`:
 - [x] T4 asesmen offline: kode tak dikenal 400 dan pilihan lama tetap; kode dikenal tersimpan; `emCourses` hanya memuat course EliteMentor aktif organisasi ini.
 - [x] T5 impor beda huruf: ditolak dengan menyebut kode yang ada, juga untuk baris `nonaktif`; kode sama persis memperbarui, juga bila dua tulisan sudah aktif; sesudah kode lama dinonaktifkan, tulisan barunya diterima; kode salah yang sudah nonaktif tetap bisa dilepas dari rencana walau tulisan yang benar sudah aktif.
 - [x] T6 jalan keluar: impor yang menonaktifkan kode salah mengembalikan rencana ke "perlu modul" tanpa memindahkannya ke course lain untuk kompetensi yang sama, dan tercatat di audit; impor kode yang benar mengisinya, lalu penugasan berhasil. Rencana yang sudah terkirim, dibekukan, `completed`, Moodle, atau milik organisasi lain tidak berubah. Audit yang gagal membatalkan pelepasan, dan impor yang diulang melepasnya.
-- [x] T7 `/review/solutions`: `courseInCatalog` benar untuk course yang dikenal dan yang tidak.
+- [x] T7 `/review/solutions`: `courseInCatalog` benar untuk course yang dikenal, yang tidak ada di katalog, dan yang nonaktif.
 
 Web e2e (API tiruan):
 
 - [x] E1 `ld.spec.ts`: isian kode berisi course dari katalog; memilih lalu menyimpan mengirim kodenya; kode tersimpan di luar katalog tampil dengan tanda.
 - [x] E2 `ld.spec.ts`: penolakan server tampil sebagai galat dan pilihan HR tetap; daftar kosong menampilkan petunjuk.
-- [x] E3 `b7-tinjauan.spec.ts`: course terkirim yang tidak dikenal tidak dipasang ke rencana lain; yang dipasang rekomendasinya, atau pilihan HR bila tidak ada rekomendasi; untuk saran yang belum dikonfirmasi, course-nya baru ditugaskan setelah tampil di kartu.
+- [x] E3 `b7-tinjauan.spec.ts`: course terkirim yang tidak dikenal tidak dipasang ke rencana lain; yang dipasang rekomendasinya, atau pilihan HR bila tidak ada rekomendasi; untuk saran yang belum dikonfirmasi, course-nya baru ditugaskan setelah tampil di kartu, dan kode salah tidak dipasang ke saran itu walau tidak ada rekomendasi.
 
 ## Berkas
 
@@ -136,7 +136,7 @@ Satu putaran, dua reviewer tanpa konteks (`mattpocock-skills:code-review`): kese
 | --- | --- |
 | Sedang: kode salah yang hanya beda huruf dari course aktif, dan sudah nonaktif, tidak bisa dilepas dari rencana (butir 5 dan 6 bertentangan) | Diperbaiki: butir 5, T5 |
 | Pelepasan dan auditnya tidak satu transaksi; audit yang tidak ada dilewati diam-diam | Diperbaiki: butir 6, T6 |
-| Kartu masih menampilkan kode salah di atas tombol selama ada saran yang belum dikonfirmasi | Diperbaiki: butir 7, E3 |
+| Kartu masih menampilkan kode salah di atas tombol selama ada saran yang belum dikonfirmasi | Diperbaiki: butir 7, E3. Sejak kartu menampilkan course per temuan (PR #99), kode itu tampil lagi untuk temuannya sendiri, tetapi saran itu tidak memakainya |
 | Rencana berkode salah yang macet "sedang dikirim" menjadi buntu | Diterima, lihat Di luar cakupan |
 | E3 tidak menekan tombolnya, T6 tidak memeriksa batch, pelatihan offline demo memakai kode di luar katalog | Diperbaiki |
 | Tanpa flag baru (`CLAUDE.md` aturan 3); pelepasan rencana mengubah data karyawan | Lihat Pengecualian flag, menunggu persetujuan Andrian |

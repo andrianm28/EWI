@@ -54,7 +54,7 @@ export interface OpsiTinjauan {
    * rencananya dibuat tanpa course, dan penugasan ditolak 409 NEEDS_MODULE sampai course dipasang (PATCH).
    */
   tanpaKatalog?: string[]
-  /** Rencana yang sudah ada saat layar dibuka, per id temuan. RV-1.20: `dikenal: false` = kode course-nya tidak ada di katalog organisasi. */
+  /** Rencana yang sudah ada saat layar dibuka, per id temuan. RV-1.20: `dikenal: false` = kode course-nya tidak ada di katalog tenant. */
   rencanaAwal?: Record<string, { course: { source: string; ref: string; title: string }; assignmentStatus: 'sent' | null; dikenal?: boolean }>
   /** Kompetensi dan course per temuan (gap OKR berisi beberapa kompetensi). Bawaan: satu kompetensi dan `rekomendasi` untuk semua. */
   perTemuan?: Record<string, { competencyName: string | null; rekomendasi: Rekomendasi | null }>
