@@ -83,6 +83,14 @@ describe('buildIdToken', () => {
     const p = buildIdToken({ issuer: 'i', tool, link: { ...link, kind: 'offline_training', courseRef: 'IAC-1512' }, user, sub: 'abc', nonce: 'n', base, now });
     expect(p[CLAIM.custom]).toEqual({ course_code: 'IAC-1512', mode: 'offline', session_code: 'IAC-1512', training_title: 'Root Cause Analysis' });
   });
+  test('em.module_start: launch online meminta EliteMentor mendarat di modul berikutnya (em-mulai-modul.md)', () => {
+    const on = buildIdToken({ issuer: 'https://iss.test', tool, link, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16', moduleStart: true });
+    expect(on[CLAIM.custom]).toEqual({ course_code: 'SD-B1', mode: 'online', em_start: 'next_module' });
+    const off = buildIdToken({ issuer: 'https://iss.test', tool, link, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16' });
+    expect(off[CLAIM.custom]).toEqual({ course_code: 'SD-B1', mode: 'online' });
+    const offline = buildIdToken({ issuer: 'https://iss.test', tool, link: { ...link, kind: 'offline_training' }, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16', moduleStart: true });
+    expect(offline[CLAIM.custom].em_start).toBeUndefined();
+  });
 });
 
 describe('parseScope', () => {
