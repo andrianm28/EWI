@@ -89,10 +89,11 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
       terkirim.push({ path: 'turns', body })
       const ditolak = persetujuan.tolakLangkah()
       if (ditolak) return ditolak
+      if (s.summaryAt) return { status: 409, json: { error: { code: 'SUMMARY_PENDING', message: 'Ringkasan sudah dibuat. Kirim ke HR atau ulangi wawancara.' } } }
       s.turns.push({ speaker: 'human', text: body.text, at: '' })
-      const ditanyakan = s.turns.filter((t) => t.speaker === 'ai').length
-      if (ditanyakan >= (o.pertanyaan ?? 1)) return data({ question: null, done: true })
-      const q = { speaker: 'ai' as const, text: `Pertanyaan ke-${ditanyakan + 1} dari AI.`, at: '' }
+      const dijawab = s.turns.filter((t) => t.speaker === 'human').length
+      if (dijawab >= (o.pertanyaan ?? 1)) return data({ question: null, done: true })
+      const q = { speaker: 'ai' as const, text: `Pertanyaan ke-${dijawab + 1} dari AI.`, at: '' }
       s.turns.push(q)
       return data({ question: q, done: false })
     }

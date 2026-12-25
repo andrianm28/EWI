@@ -156,8 +156,10 @@ for (const [jenis, sesi, fakta] of [
 test('RV-1.4: wawancara dimulai dari awal: jawaban yang belum terkirim tidak terbawa', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON, state: BERJALAN })
   await page.goto('/iv/s1')
-  await page.getByLabel('Jawaban').fill('Belum saya kirim.')
-  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  await page.getByLabel('Jawaban').fill('Ditulis setelah ringkasannya ada.')
+  // Ringkasannya sudah dibuat dari tab lain, jadi server menolak jawaban ini
+  await page.evaluate("fetch('/api/tna/sessions/s1/summary', { method: 'POST' })")
+  await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: /Ulangi wawancara/ }).click()
   await page.getByTestId('consent-check').check()
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()

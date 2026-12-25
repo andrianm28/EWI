@@ -135,20 +135,6 @@ run('Wawancara ulang ukur dampak tindakan perbaikan', () => {
     expect(res.body.data.impact.sessionId).not.toBe(impact.sessionId);
   });
 
-  it('AI di sesi ukur dampak menerima topiknya dan daftar kompetensi jabatan, tanpa target kerja karyawan', async () => {
-    const setuju = async (id, consentVersion) => {
-      expect((await a.mentah('post', `/api/tna/sessions/${id}/consent`, orang.x, { consentVersion })).status).toBe(200);
-      return konteksAi.at(-1);
-    };
-    const { impact } = await lihat(orang.a1);
-    const dampakKe = await setuju(impact.sessionId, 'tna-dampak-v1.1');
-    expect(dampakKe).toEqual({ focus: { kind: 'okr', label: expect.stringContaining(KPI), impact: true }, competencies: expect.any(Array), triggers: [] });
-    expect(dampakKe.competencies.map((c) => c.name).sort()).toEqual(KOMPETENSI.map((k) => k.name).sort());
-    // Targetnya ada dan belum tercapai, dan wawancara biasa memang menerimanya
-    const [{ target }] = await sql('SELECT trigger_record_ids AS target FROM lna_interview_sessions WHERE id = :id', { id: sesiAsal });
-    expect(target).toHaveLength(1);
-  });
-
   it('temuan tanpa sesi wawancara bergap: impactAvailable false, permintaan 409 NO_INTERVIEW; tindakan tanpa temuan juga', async () => {
     const aid = await tindakan('Laporan dari survei, bukan wawancara', null);
     await selesaikan(aid);
@@ -170,5 +156,18 @@ run('Wawancara ulang ukur dampak tindakan perbaikan', () => {
     } finally {
       await db.query('UPDATE lna_projects SET status = :semula WHERE id = :p', { replacements: { p: projectId, semula } });
     }
+  });
+
+  it('AI di sesi ukur dampak menerima topiknya dan daftar kompetensi jabatan, tanpa target kerja karyawan', async () => {
+    // Sesi yang baru, apa pun keadaan sesi ukur dampak sebelumnya
+    await a.gap.batalkan(orang.hr, (await lihat(orang.a1)).impact.sessionId);
+    const { impact } = (await dampak(orang.a1)).body.data;
+    expect((await a.mentah('post', `/api/tna/sessions/${impact.sessionId}/consent`, orang.x, { consentVersion: 'tna-dampak-v1.1' })).status).toBe(200);
+    const dampakKe = konteksAi.at(-1);
+    expect(dampakKe).toEqual({ focus: { kind: 'okr', label: expect.stringContaining(KPI), impact: true }, competencies: expect.any(Array), triggers: [] });
+    expect(dampakKe.competencies.map((c) => c.name).sort()).toEqual(KOMPETENSI.map((k) => k.name).sort());
+    // Targetnya ada dan belum tercapai, dan wawancara biasa memang menerimanya
+    const [{ target }] = await sql('SELECT trigger_record_ids AS target FROM lna_interview_sessions WHERE id = :id', { id: sesiAsal });
+    expect(target).toHaveLength(1);
   });
 });
