@@ -1,6 +1,6 @@
 # RV-1.4 PR 3 · Review egm dan keputusan tiap temuan (25 Des 2026)
 
-Target: [`docs/designs/rv-1-4-pr3-setuju-ulang.md`](../../rv-1-4-pr3-setuju-ulang.md). Reviewer hanya diberi path spek, standar egm, daftar bacaan kode, `CLAUDE.md`, `CONTEXT.md`, ADR 0006, spek PR 1 dan PR 2, dan isi paket RV-1.4. Tiap tahap dikerjakan atas naskah yang sudah memperbaiki temuan tahap sebelumnya. Laporan dipadatkan menjadi satu baris per temuan.
+Target: [`docs/designs/rv-1-4-pr3-setuju-ulang.md`](../../rv-1-4-pr3-setuju-ulang.md). Reviewer hanya diberi path spek, standar egm, daftar bacaan kode, `CLAUDE.md`, `CONTEXT.md`, ADR 0006, spek PR 1 dan PR 2, dan isi paket RV-1.4. Tiap tahap dikerjakan atas naskah yang sudah memperbaiki temuan tahap sebelumnya, kecuali tahap 4 dan 5, yang dijalankan bersamaan. Laporan dipadatkan menjadi satu baris per temuan.
 
 Kategori menurut `egm-resolve`: **PROPOSE FIX** (diperbaiki di spek), **CONTEST** (tidak tepat, dengan rujukan), **DECLINE** (dicatat, tidak diperbaiki). Tidak ada temuan ESCALATE.
 
@@ -48,8 +48,49 @@ Temuan nomor 2, 3, dan 4 punya satu akar: rancangannya menganggap analisis yang 
 | 7 | Major. Tanda tangan prosedur harus per organisasi | PROPOSE FIX untuk prosedur 1, 2, dan 4. Prosedur 3 dan 5 cukup sekali (3.8) |
 | 8 | Major. "Tarik persetujuan" berlaku untuk semua wawancara Training Needs karyawan itu dan tidak bisa dibatalkan | PROPOSE FIX: jangkauannya ditulis di 3.7, dan catatan di layar menyebut bahwa jawaban baru diproses setelah setuju. DECLINE untuk menarik satu wawancara: RV-3.29 |
 | 9 | Tanpa teks yang berlaku, karyawan dan HR saling menyuruh menghubungi | PROPOSE FIX lewat pesan untuk HR, yang menyebut Admin Platform (3.2). DECLINE untuk galat kedua: sudah disederhanakan di tahap 1 nomor 9 |
-| 10 | Di Core Competencies dan Developmental Needs, `…/restart` tidak kembali ke persetujuan, dan `…/summary/confirm` tidak memeriksa status lebih dulu | PROPOSE FIX untuk keduanya di 3.2. DECLINE untuk memeriksa `…/restart`: rute itu tidak mengirim apa pun |
+| 10 | Di Core Competencies dan Developmental Needs, `…/restart` tidak kembali ke persetujuan, dan `…/summary/confirm` tidak memeriksa status lebih dulu | PROPOSE FIX untuk keduanya di 3.2. DECLINE untuk memeriksa `…/restart`: rute itu tidak mengirim apa pun. Keputusan ini diganti di tahap 4 dan 5 nomor 5 |
 | 11 | Sesi tanpa kode tidak akan pernah cocok bila kodenya dibandingkan dengan `=` | PROPOSE FIX: `IS NOT DISTINCT FROM`, dan test-nya menyelesaikan setuju ulangnya (3.4, 6.2 nomor 4) |
 | 12 | Log audit adalah satu-satunya riwayat, tetapi ditulis di luar transaksi | PROPOSE FIX: satu transaksi (3.4, 6.2 nomor 3) |
 | 13 | Jawaban yang ditolak hilang di halaman Training Needs yang dibuka sebelum deploy | PROPOSE FIX: ditulis di bagian 8, dan pemasangannya di luar jam kerja |
 | 14 | Tidak ada catatan server mana menerima versi mana | PROPOSE FIX: `README.md` di folder berkas teks (3.8) |
+
+## Tahap 4 · `egm:egm-codebase-details` (1 Blocker, 4 Major, 13 Nit) dan tahap 5 · `egm:egm-implementation-readiness` (8 Major, 17 Nit)
+
+Kedua reviewer membaca naskah yang sama beserta kodenya, dan banyak temuannya sama. Karena itu ke-43-nya ditanggapi per pokok. Kesimpulan tahap 5: siap dikerjakan setelah perbaikannya. Semua PROPOSE FIX, kecuali yang ditulis lain.
+
+**Blocker dan Major**
+
+| # | Pokok temuan | Keputusan |
+| --- | --- | --- |
+| 1 | Blocker. "Tertahan" ditentukan dari kode galat yang tersimpan. Pekerjaan yang sudah gagal karena sebab lain sebelum lokasinya berganti tidak pernah mendapat kode itu, jadi karyawannya tidak pernah diminta setuju ulang | Tertahan menjadi keadaan dengan empat syarat, dijawab satu fungsi di tiap modul (3.6). Test-nya di 6.2 nomor 7 |
+| 2 | Pekerjaan yang tertahan tidak berjalan lagi bila lokasinya cocok kembali tanpa setuju ulang, dan pemeriksaannya menghabiskan jatah percobaan | Penyapu memeriksanya lagi tiap jam, tanpa menghitungnya sebagai percobaan (3.6) |
+| 3 | Pekerjaan hilang bila API berhenti di antara setuju ulang dan menjalankannya. Setuju ulang juga bisa berpapasan dengan penarikan persetujuan | Diantrekan lagi di transaksi yang sama, dan persetujuan yang ditarik menjadi syaratnya (3.4) |
+| 4 | Bentuk `reconsent` dan `renewConsent`, kolom tiap tabel, dan respons tiap modul belum ditulis | Ditulis di 3.4 |
+| 5 | Di Core Competencies dan Developmental Needs, layar memanggil `…/restart` lalu `…/turns`. Percakapannya terhapus, lalu langkah berikutnya ditolak | `…/restart` ikut diperiksa (3.2). Ini mengganti keputusan tahap 3 nomor 10 |
+| 6 | Kalimat `lim` tentang keputusan promosi belum punya test, dan baru benar setelah PR #96 | "Menunggu PR #96" di barisnya, dengan pemeriksa yang gagal bila barisnya terlupa (3.8) |
+| 7 | Test yang direncanakan tidak membuktikan apa-apa: `--limit 0` tidak menjalankan pekerjaan, dan suite suara mengirim byte kosong | `run-analysis.js` mengekspor perakitannya (6.2), dan suara di test-nya bisa dikenali (6.3) |
+| 8 | Beberapa perilaku di spek tidak punya test bernama: teks suara, wawancara lama, wawancara yang sudah terkirim, `mode`, penyapu Developmental Needs, isi kotak jawaban, dan baris log audit | Ditambahkan di 6.1, 6.2, dan 6.4 |
+| 9 | Urutan memasang versi 2, isi prosedur janji, dan waktu tanda tangannya tidak sama di beberapa bagian | Satu urutan dan satu aturan tanda tangan di 3.8. Langkah dan bukti tiap prosedur ditulis sebagai usulan, dan dipastikan di RV-2.3 |
+| 10 | Suara: urutan setelah setuju ulang, keadaan bila pindah ke mengetik gagal, dan mikrofon yang masih menyala belum ditulis | Ditulis di 3.5, dengan e2e-nya di 6.4 nomor 6 |
+
+**Nit**
+
+| # | Pokok temuan | Keputusan |
+| --- | --- | --- |
+| 11 | Yang dilewati setuju ulang di wawancara ulang (LIM) | Peserta rencana pengukuran tidak diperiksa lagi (3.4) |
+| 12 | Kalimat fakta sesi tampil di atas teks untuk wawancara yang sudah selesai | Tidak ditampilkan (3.3). DECLINE untuk "Tidak sekarang": tombolnya tetap berguna |
+| 13 | Jawaban yang ditolak bisa muncul di wawancara lain yang dibuka sesudahnya | Hanya dikembalikan bila wawancaranya sama (3.3) |
+| 14 | `…/summary/confirm` tidak memeriksa status di dua modul, dan jawaban "sudah dikirim" hanya ada di sana | 3.2 dan 6.2 nomor 1 |
+| 15 | Pesan untuk HR dipilih dari perannya, padahal HR juga bisa diwawancarai | Dipilih dari apakah ia menutup wawancara orang lain (3.2) |
+| 16 | Atasan dan HR hanya bisa membuka sesi Training Needs | 3.3 |
+| 17 | HR tidak melihat sebabnya di `analysisStatus` | 3.6 menyebut `lastError` |
+| 18 | Wawancara lama di `/api/dna/sessions` yang tertahan tidak bisa dilanjutkan | DECLINE untuk jalan keluar baru: teksnya tidak pernah ada, dan batasnya ditulis (3.2) |
+| 19 | Kalimat `tna-dampak` tentang data yang dipakai AI | Pemeriksaan di `ina-wawancara-dampak` (6.3) |
+| 20 | Sumber berkas pemeriksa, cara membandingkan kolom jenis, dan arti `…` | 3.8 |
+| 21 | Test penyapu bisa menahan pekerjaan milik suite lain | Aturannya di 6.2 |
+| 22 | Hanya tiga test lama yang perlu berubah, bukan tujuh | 6.2 dan bagian 7 |
+| 23 | Akibat bila PR ini dibatalkan, dan bila dipasang bersama PR #105 | Dua baris di bagian 8 |
+| 24 | Path tipe, e2e, dan dua dokumen lain belum disebut | Bagian 7 |
+| 25 | Hubungan dengan isi paket: tabel kode lama, dan skill untuk perubahan web | 3.1 dan bagian 7 |
+
+Tidak ada review spek ulangan. Perbaikan Blocker-nya dijaga test (6.2 nomor 7), dan kedua reviewer yang sama membaca lagi hasilnya di review perubahan. Satu ulangan yang dibolehkan paketnya disimpan untuk review perubahan itu.

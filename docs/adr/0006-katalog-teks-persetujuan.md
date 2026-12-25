@@ -18,13 +18,13 @@ apa adanya.
 Persetujuan mengikat tepat satu teks. Bila teks yang berlaku berganti selagi wawancara berjalan, karyawan setuju ulang sebelum
 menjawab, meringkas, atau mengirim, kecuali isi teksnya sama persis. Setelah wawancaranya selesai karyawan tidak menambah
 jawaban lagi, jadi yang diperiksa tinggal lokasinya: bila lokasi AI yang ia setujui bukan lokasi server sekarang, analisisnya
-tertahan sampai ia setuju ulang.
+tertahan sampai ia setuju ulang atau lokasinya cocok lagi.
 
 Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog ini berlaku untuk semua tenant:
 
 - **Tanpa `tenant_id`.** Aturan arsitektur 2 di `CLAUDE.md` mengatur data bisnis tenant. Teks persetujuan adalah data platform, seperti `platform_settings`.
 - **Dicatat di log audit platform saja.** ADR 0002 meminta perubahan lintas tenant juga dicatat di audit tenant sasaran. Pemasangan teks tidak punya tenant sasaran.
-- **Tanpa flag baru.** Aturan arsitektur 3 meminta fitur baru di balik flag yang default mati. Rute memasang memakai flag `platform.console` yang sudah ada. Rute membaca tanpa flag, karena teks persetujuan harus terbaca di semua organisasi yang wawancaranya hidup (spek katalog 3.8). Perpindahan layar ke katalog juga tanpa flag, karena flag yang mati mengembalikan kalimat lokasi yang bisa salah (spek layar 3.10). Persetujuan Andrian atas butir ini adalah syarat gabung.
+- **Tanpa flag baru.** Aturan arsitektur 3 meminta fitur baru di balik flag yang default mati. Rute memasang memakai flag `platform.console` yang sudah ada. Rute membaca tanpa flag, karena teks persetujuan harus terbaca di semua organisasi yang wawancaranya hidup (spek katalog 3.8). Perpindahan layar ke katalog juga tanpa flag, karena flag yang mati mengembalikan kalimat lokasi yang bisa salah (spek layar 3.10). Setuju ulang juga tanpa flag, karena flag yang mati membiarkan jawaban diproses di lokasi yang tidak disetujui (spek setuju ulang 3.9). Persetujuan Andrian atas butir ini adalah syarat gabung.
 
 ## Pilihan yang ditimbang
 
@@ -44,6 +44,6 @@ Tiga aturan yang biasa tidak dipakai di sini. Dua yang pertama karena katalog in
 - Tiap kalimat di teks persetujuan dipasangkan dengan penjaganya di tabel janji (`docs/ewi/janji-persetujuan.md`), dan test memeriksa bahwa tidak ada kalimat yang terlewat.
 - Pemasangan langsung berlaku untuk semua tenant, jadi dua langkah: periksa dulu, lalu pasang dengan kode konfirmasi dari pemeriksaan itu.
 - Sebelum mengganti pengaturan AI server, versi yang memuat kalimat untuk pengaturan baru harus terpasang. Bila tidak, wawancaranya tertutup. Wawancaranya tidak perlu ditutup lebih dulu: yang sedang berjalan dan analisis yang belum selesai menunggu karyawannya setuju ulang.
-- Berkas teks dan hash-nya diarsipkan bersama dokumen legal, di luar basis data. Prosedurnya di `docs/ewi/teks-persetujuan.md`.
+- Berkas teks versi 2 dan seterusnya disimpan di `docs/ewi/teks-persetujuan/`, dan dokumen pengesahan yang memuat hash-nya disimpan legal. Prosedurnya di `docs/ewi/teks-persetujuan.md`.
 - Versi 1 tiap jenis dipasang migrasi, supaya wawancara tidak tertutup setelah deploy. Versi itu masih draf yang menunggu legal, dan tidak tercatat di log audit platform karena tidak dipasang oleh akun.
 - Migrasinya tidak bisa diturunkan setelah ada karyawan yang menyetujui teks di katalog, karena teks itu bukti persetujuannya.

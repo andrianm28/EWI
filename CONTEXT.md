@@ -198,7 +198,7 @@ Karyawan menyetujui teks persetujuan yang berlaku sekarang untuk wawancara yang 
 _Avoid_: re-consent, perbarui persetujuan, ulangi persetujuan
 
 **Analisis tertahan**:
-Analisis atau usulan skor AI dari wawancara yang sudah selesai, yang menunggu karyawannya setuju ulang karena lokasi AI server sudah berganti.
+Analisis atau usulan skor AI dari wawancara yang sudah selesai, yang tidak bisa dijalankan karena lokasi AI server bukan lokasi yang disetujui karyawannya. Berjalan lagi setelah karyawannya setuju ulang, atau setelah lokasinya cocok kembali.
 _Avoid_: analisis gagal (itu galat AI), analisis diblokir
 
 **Tabel janji**:
@@ -206,7 +206,7 @@ Daftar semua kalimat di teks persetujuan beserta yang menjaganya tetap benar: te
 _Avoid_: tabel klaim ("klaim" dipakai untuk penguncian pekerjaan, lihat **Impor data**), matriks klaim
 
 **Prosedur janji**:
-Langkah yang dikerjakan orang, bukan aplikasi, supaya sebuah kalimat di teks persetujuan tetap benar. Ditandatangani pemiliknya sebelum teks final dipasang.
+Langkah yang dikerjakan orang, bukan aplikasi, supaya sebuah kalimat di teks persetujuan tetap benar. Ditandatangani pemiliknya.
 _Avoid_: SOP consent
 
 **Tarik persetujuan**:
