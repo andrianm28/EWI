@@ -33,7 +33,8 @@ const retiredCodeError = (code, name) => `Kode ${code} milik kompetensi "${name}
 /**
  * RV-3.17: penaut nama kompetensi untuk modul dan katalog. Satu nama menaut ke semua kompetensi aktif bernama itu, bisa di
  * beberapa jabatan. Nama yang hanya dimiliki kompetensi pensiun, atau yang tidak ada di kamus, menolak seluruh selnya.
- * Return fungsi names -> { ids } atau { error }.
+ * Dengan skipRetired, nama yang pensiun dilewati dan tidak menolak selnya.
+ * Return fungsi (names, { skipRetired }) -> { ids } atau { error }.
  */
 function competencyLinker(comps, keyOf) {
   const active = new Map(); const retired = new Map();
@@ -42,12 +43,13 @@ function competencyLinker(comps, keyOf) {
     if (c.retired) retired.set(k, c.name);
     else active.set(k, [...(active.get(k) || []), c.id]);
   }
-  return (names) => {
+  return (names, { skipRetired = false } = {}) => {
     const ids = new Set();
     for (const n of names) {
       const k = keyOf(n);
-      if (!active.has(k)) return { error: retired.has(k) ? retiredError(retired.get(k)) : `Kompetensi "${n}" belum ada di kamus (impor Kamus kompetensi dulu)` };
-      active.get(k).forEach((id) => ids.add(id));
+      if (active.has(k)) active.get(k).forEach((id) => ids.add(id));
+      else if (!retired.has(k)) return { error: `Kompetensi "${n}" belum ada di kamus (impor Kamus kompetensi dulu)` };
+      else if (!skipRetired) return { error: retiredError(retired.get(k)) };
     }
     return { ids: [...ids] };
   };

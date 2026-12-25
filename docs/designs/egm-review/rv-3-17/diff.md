@@ -56,6 +56,12 @@ dengan alasan. Perbaikan perilaku ditulis dengan test yang merah lebih dulu.
 | 30 | `ImportFlow.vue` yang umum memuat kalimat khusus DNA | standar | ⏳ hanya tampil bila API mengirim `older`, dan hanya impor hasil DNA yang mengirimnya |
 | 31 | Pemeriksaan tanggal dan UUID disalin lagi | kode | ⏳ repo sudah punya 18 salinan pemeriksaan UUID dan 4 salinan pemeriksaan tanggal; mengambilnya dari modul INA atau TNA menambah ketergantungan yang aneh. Merapikannya pekerjaan tersendiri |
 
+## Sesudah PR dibuka
+
+| # | Temuan | Asal | Tindak |
+|---|---|---|---|
+| 32 | Baris course berstatus nonaktif ditolak bila menyebut kompetensi pensiun, jadi course-nya tetap aktif. Sebelum paket ini barisnya diterima | uji gabungan (PR #98) | ✅ nama yang pensiun dilewati di baris nonaktif (7.3, T3) |
+
 ## Cek drift
 
 Langkah `egm-drift-report` sesudah commit keempat, atas seluruh spek terhadap kode akhir: endpoint, isi permintaan dan
