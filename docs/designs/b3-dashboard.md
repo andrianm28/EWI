@@ -123,9 +123,9 @@ Hanya butir dengan `count > 0` yang dikirim, urutan tetap:
 | `plan_needs_module` | HR | butir rencana pelatihan milik karyawan dalam `people` tanpa modul (`needsModule`) yang belum `completed`/`rejected` | TNA terbuka |
 | `non_training_findings` | HR; atasan **hanya bila** `hasNonTrainingGrant` | temuan non-pelatihan yang sudah ditinjau, dalam cakupan | TNA terbuka + flag `tna.non_training_hr` |
 | `competencies_unapproved` | HR | kompetensi dengan `approvedAt` kosong | DNA terbuka |
-| `ina_assigned` | HR, atasan | tindakan perbaikan milik pemanggil yang sudah disetujui HR dan masih berstatus Baru | INA terbuka + flag `ina.workflow` |
-| `ina_completed` | HR | tindakan perbaikan yang diselesaikan atasan dan laporannya belum dibuka HR | INA terbuka + flag `ina.workflow` |
-| `ina_verifications` | HR, atasan | verifikasi AI milik pemanggil yang menunggu jawaban | INA terbuka + flag `ina.ai_verification` |
+| `ina_assigned` | HR, atasan | tindakan perbaikan milik pemanggil yang sudah disetujui HR dan masih berstatus Baru | INA terbuka + flag `ina.dashboard` dan `ina.workflow` |
+| `ina_completed` | HR | tindakan perbaikan yang diselesaikan atasan dan laporannya belum dibuka HR | INA terbuka + flag `ina.dashboard` dan `ina.workflow` |
+| `ina_verifications` | HR, atasan | verifikasi AI milik pemanggil yang menunggu jawaban | INA terbuka + flag `ina.dashboard` dan `ina.ai_verification` |
 
 - `non_training_findings` menerapkan K1: HR melihat secara bawaan; atasan langsung hanya bila HR memberinya akses. Tanpa akses, butir itu tidak dikirim (bukan dikirim dengan nol), sehingga atasan tidak bisa menyimpulkan ada temuan.
 - Ketiga kunci `ina_*` (RV-1.19) memakai hitungan dan syarat yang sama dengan pengingat Improvement Needs (`inaReminders()` di `ina/access.js`), sehingga angka di dashboard sama dengan pengingatnya.

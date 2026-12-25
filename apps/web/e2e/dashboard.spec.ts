@@ -280,25 +280,34 @@ test('Perlu tindakan atasan: tindakan dan verifikasi Improvement Needs miliknya 
   await expect(page).toHaveURL(/\/ina$/)
 })
 
-test('Perlu tindakan: tombol baris yang difokus tidak tertutup pengingat melayang', async ({ page }) => {
-  // tinggi layar yang membuat kartu "Perlu tindakan" tepat di bawah pengingat
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await inaMe(page, { level: 'owner', assignedActions: 2, pendingVerifications: 1 })
-  await loginAs(page, { role: 'supervisor', flags: { ...INA_ON, assistant: true }, dashboard: { ...TEAM_DATA, actions: [...TEAM_DATA.actions, { key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }] } })
-  await expect(page.getByTestId('ina-pengingat')).toBeVisible()
-  const tombol = page.getByTestId('tindakan-baris').getByRole('link')
-  await expect(tombol).toHaveCount(3)
-  await tombol.first().focus()
-  for (let i = 0; i < 3; i += 1) {
-    await expect(tombol.nth(i)).toBeFocused()
-    // elemen teratas di tengah tombol adalah tombol itu sendiri, bukan pengingat atau tombol asisten
-    expect(await tombol.nth(i).evaluate((el) => {
-      const r = el.getBoundingClientRect()
-      return el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-    })).toBe(true)
-    await page.keyboard.press('Tab')
-  }
-})
+for (const [layar, width, height] of [['lebar', 1280, 900], ['ponsel', 390, 844]] as const) {
+  test(`Layar ${layar}: tautan Pareto dan "Perlu tindakan" yang difokus tidak tertutup pengingat melayang`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await inaMe(page, { level: 'owner', assignedActions: 2, pendingVerifications: 1 })
+    await loginAs(page, {
+      role: 'supervisor', flags: { ...INA_ON, assistant: true, 'tna.gap_board': true },
+      dashboard: { ...TEAM_DATA, pareto: HR_DATA.pareto, actions: [...TEAM_DATA.actions, { key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }] },
+    })
+    await expect(page.getByTestId('ina-pengingat')).toBeVisible()
+    const tautan = page.getByTestId('pareto').or(page.getByTestId('tindakan')).getByRole('link')
+    await expect(tautan).toHaveCount(5)
+    for (let i = 0; i < 5; i += 1) {
+      // pengguna menggulir sampai tautan berikutnya ada di balik pengingat, lalu memindahkan fokus ke sana
+      await tautan.nth(i).evaluate((el) => {
+        const layarIni = el.ownerDocument.defaultView!
+        layarIni.scrollBy(0, el.getBoundingClientRect().bottom + 40 - layarIni.innerHeight)
+      })
+      if (i) await page.keyboard.press('Tab')
+      else await tautan.first().focus()
+      await expect(tautan.nth(i)).toBeFocused()
+      // elemen teratas di tepi atas dan bawah tautan adalah tautan itu sendiri, bukan pengingat atau tombol asisten
+      expect(await tautan.nth(i).evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return [r.top + 2, r.bottom - 2].every((y) => el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, y)))
+      }), `tautan ke-${i + 1}`).toBe(true)
+    }
+  })
+}
 
 test('Perlu tindakan HR: laporan penyelesaian atasan membuka daftar tindakan yang selesai', async ({ page }) => {
   await inaMe(page, { level: 'manage', assignedActions: 0, completedForHr: 3, pendingVerifications: 0 })

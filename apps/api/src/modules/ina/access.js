@@ -46,13 +46,15 @@ async function requireLevel(req, stores, levels, opts) {
 /**
  * RV-1.19: hitungan pengingat Improvement Needs pengguna ini untuk "Perlu tindakan" di dashboard. Syaratnya sama dengan
  * GET /ina/access/me (tests/integration/dashboard.test.js membandingkan keduanya).
+ * Hanya untuk peran yang membuka dashboard (HR dan atasan): dengan ina.workflow menyala, inaAccess() selalu memberi mereka
+ * akses, jadi izin K1 dan daftar bawahan tidak dibaca di sini.
  * on = flag yang menyala: { dashboard: ina.dashboard, workflow: ina.workflow, aiVerification: ina.ai_verification }.
  */
 async function inaReminders(req, stores, on) {
-  const { level } = on.dashboard && on.workflow ? await inaAccess(req, stores, { workflow: true }) : { level: null };
+  const workflow = on.dashboard && on.workflow;
   const [assigned, completed, verifications] = await Promise.all([
-    level ? stores.ina.countAssigned(req.tenantId, req.user.id) : 0,
-    level === LEVELS.MANAGE ? stores.ina.countUnseenDone(req.tenantId) : 0,
+    workflow ? stores.ina.countAssigned(req.tenantId, req.user.id) : 0,
+    workflow && req.user.role === ROLES.HR_ADMIN ? stores.ina.countUnseenDone(req.tenantId) : 0,
     on.dashboard && on.aiVerification ? stores.ina.countPending(req.tenantId, req.user.id) : 0,
   ]);
   return { assigned, completed, verifications };

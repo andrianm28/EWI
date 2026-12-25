@@ -111,9 +111,9 @@ Aturannya: setiap pengingat Improvement Needs yang tampil punya baris dengan ang
 | `ina_verifications` | `stores.ina.countPending(tenant, pengguna)` | flag `ina.ai_verification` | "n verifikasi tindakan perbaikan menunggu jawaban Anda" · "Wawancara singkat AI tentang status tindakan Anda." | "Buka" ke `/ina/verifikasi` |
 
 - Hitungannya ada di satu fungsi, `inaReminders()` di `modules/ina/access.js`, dengan syarat yang sama dengan `GET /ina/access/me`. `modules/ina/index.js` tidak diubah di paket ini karena termasuk berkas panas (aturan kerja 16). Test integrasi membandingkan angka kedua endpoint, supaya selisih di kemudian hari ketahuan. Memindahkan `/ina/access/me` ke fungsi ini bisa menjadi PR kecil berikutnya.
-- Ketiga kunci ditaruh di akhir urutan B3 bagian 3.5. Bila modul atau flag tertutup, store tidak dipanggil.
+- Ketiga kunci ditaruh di akhir urutan B3 bagian 3.5. Bila modul atau flag tertutup, store tidak dipanggil. Izin K1 dan daftar bawahan juga tidak dibaca lagi, karena dashboard hanya dibuka HR dan atasan, dan keduanya selalu punya akses bila `ina.workflow` menyala.
 - Aturan K1 (atasan melihat Improvement Needs tim hanya bila HR memberinya akses) tetap berlaku. `ina_assigned` dan `ina_verifications` hanya menghitung milik pengguna sendiri, yang memang boleh ia lihat tanpa izin itu (PK-U5 bagian 6). `ina_completed` hanya untuk HR.
-- Pengingatnya tetap tampil di kanan bawah, juga di dashboard, karena langkah panduan UAT 6b dan 6c memakainya. Letaknya tepat di atas kartu "Perlu tindakan". Karena itu dashboard menambah ruang gulir setinggi pengingat yang tampil, supaya tombol di baris terakhir tidak tertutup, termasuk saat berpindah dengan keyboard. Tanpa pengingat, tata letaknya tidak berubah.
+- Pengingatnya tetap tampil di kanan bawah, juga di dashboard, karena langkah panduan UAT 6b dan 6c memakainya. Letaknya tepat di atas kartu "Perlu tindakan". Karena itu dashboard menambah ruang gulir untuk setiap baris yang punya pengingat, supaya tautan Pareto dan tombol "Perlu tindakan" tidak tertutup, termasuk saat berpindah dengan keyboard dan di ponsel. Ruangnya mengikuti baris di dashboard, bukan pengingat yang sedang tampil. Tanpa baris itu, tata letaknya tidak berubah.
 
 ### 7. Tombol ringkasan muncul setelah AI selesai (web dan API)
 
@@ -191,7 +191,7 @@ E2E dengan API tiruan, minimal satu per butir:
 - [x] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [x] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
 - [x] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
-- [x] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`; tombol baris yang difokus dengan keyboard tidak tertutup pengingat.
+- [x] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`; tautan Pareto dan tombol baris yang difokus dengan keyboard tidak tertutup pengingat, di layar 1280 px dan 390 px.
 - [x] E7 `iv.spec.ts`: sesudah jawaban pertama yang masih dilanjutkan AI, tombol ringkasan belum ada; sesudah AI selesai, ada. `iv-suara.spec.ts`: sambungan suara putus saat pertanyaan habis → tombol ringkasan ada; kotak jawaban, ajakan mengetik, dan "Kembali ke suara" tidak ada. Wawancara suara selesai biasa → tombol ringkasan ada. AI gagal saat pindah → galat tampil, "Ketik saja" bisa diulang, dan ketukan ganda hanya satu permintaan. "Ketik saja" saat AI bicara → pertanyaannya tetap tampil.
 - [x] E8 `b16-cp.spec.ts`: sesudah direkomendasikan, "Rekomendasikan" nonaktif, fokus tetap di tombol, dan klik tidak mengirim apa pun; "Tunda" tetap aktif; catatan baru mengaktifkannya lagi; HR tetap bisa menunda walaupun atasan menunda.
 
