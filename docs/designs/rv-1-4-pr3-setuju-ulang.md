@@ -133,7 +133,8 @@ Tombolnya "Setujui dan lanjutkan" di keempat layar, dan "Tidak sekarang" di Trai
 Layar Training Needs berubah lebih banyak:
 
 - Setelah setuju ulang, sesinya dimuat ulang dari server. Sebelum PR ini, layarnya menyusun sendiri keadaan "baru mulai" setelah karyawan setuju, dan mengosongkan percakapannya. Itu tetap dipakai untuk persetujuan pertama.
-- Jawaban yang sedang diketik disimpan di `IvSessionView.vue`, bukan lagi di `PercakapanWawancara.vue`, supaya tidak hilang saat langkahnya berganti. Isinya dikosongkan saat wawancara dimulai dari awal dan saat karyawan membuka wawancara lain. Jawaban yang ditolak hanya dikembalikan bila wawancara yang terbuka masih sama. Ketiga layar lain sudah menyimpannya di tempat yang bertahan.
+- Jawaban yang sedang diketik disimpan di `IvSessionView.vue`, bukan lagi di `PercakapanWawancara.vue`, supaya tidak hilang saat langkahnya berganti. Isinya dikosongkan saat wawancara dimulai dari awal dan saat karyawan membuka wawancara lain. Ketiga layar lain sudah menyimpannya di tempat yang bertahan.
+- Bila karyawan membuka wawancara lain selagi permintaan sebelumnya belum dijawab server, sesi, jawaban yang ditolak, dan galat dari permintaan itu tidak ditampilkan di sana.
 - Selama `reconsent`, baris kecil "log audit: …" di bawah kartu wawancara menulis "persetujuan perlu diperbarui", bukan "persetujuan belum" atau "persetujuan tercatat".
 
 ### 3.4 `POST …/consent` untuk setuju ulang
@@ -247,8 +248,8 @@ Di Developmental Needs, HR melihat yang tertahan di daftar "Belum dinilai AI" ya
 **Yang diperiksa test** (`unit/janji-persetujuan.test.js`). "Berkas teks" di sini berarti semua JSON di dua folder: berkas versi 1 di folder migrasi, dan versi berikutnya di `docs/ewi/teks-persetujuan/`.
 
 - Tiap kalimat di berkas teks mana pun punya tepat satu baris, dan jenis di baris itu sama dengan semua jenis yang memuatnya. Baris yang kalimatnya tidak ada di berkas mana pun ditolak.
-- Tiap baris punya penjaga: `Test N`, `Prosedur N`, `Menunggu PR #N`, atau `Bukan janji: alasannya`. Tiap nomor test dan prosedur yang disebut ada, dan yang ada disebut. Untuk tiap `Menunggu PR #N`, test-nya tahu cara mengenali kode PR itu; tanpa itu barisnya ditolak.
-- Tiap judul test ada di berkasnya, sebagai test yang dijalankan. Test yang dilewati, juga lewat kelompoknya, atau yang dijadikan komentar ditolak.
+- Tiap baris punya penjaga: `Test N`, `Prosedur N`, `Menunggu PR #N`, atau `Bukan janji: alasannya`. Tiap nomor test dan prosedur yang disebut ada, yang ada disebut, dan tidak ada nomor kembar. Untuk tiap `Menunggu PR #N`, test-nya tahu cara mengenali kode PR itu; tanpa itu barisnya ditolak.
+- Tiap judul test ada di berkasnya, sebagai test yang dijalankan. Test yang dilewati atau dijadikan komentar ditolak. Berkas yang memuat kelompok test yang dilewati dianggap tidak menjalankan apa pun.
 - Tiap kalimat fakta sesi ada di berkas e2e-nya. Berkas e2e menulis nilai contohnya, jadi `…` cocok dengan tulisan apa pun.
 
 Test ini membuktikan bahwa pasangannya ada, bukan bahwa test yang ditunjuk cukup membuktikan kalimatnya. Ia juga tidak menemukan kalimat fakta sesi yang belum didaftarkan. Keduanya dinilai orang saat review PR.
@@ -306,6 +307,7 @@ Kalimat "setiap akses tercatat", yang dulu tampil di layar Training Needs, sudah
 - `[⏳ DITERIMA]` Permintaan ke AI yang sedang berjalan saat teksnya berganti diselesaikan. Yang diperiksa permintaan berikutnya. Percakapan suara yang sudah tersambung juga diselesaikan dengan teks lama, paling lama sampai batas waktu wawancaranya (3.5).
 - `[⏳ DITERIMA]` Mengganti nama model atau penyedia AI tanpa mengganti teksnya tidak terdeteksi, karena cakupan hanya memuat lokasi. Untuk keadaan itu, panduan operator bagian 5 tetap menyuruh menutup wawancara, menyelesaikan analisis yang tersisa, lalu memasang teks barunya.
 - `[⏳ DITERIMA]` Bila karyawan setuju ulang tepat saat penyapu memeriksa hasil yang sama, hasil itu bisa tetap tertahan sampai pemeriksaan berikutnya, paling lama sekitar satu jam. Sesudah itu diproses sendiri, tanpa langkah lagi dari karyawannya.
+- `[⏳ DITERIMA]` Di layar Training Needs, hasil langkah lain yang baru dijawab server setelah karyawan membuka wawancara lain masih bisa tampil di sana sampai halamannya dimuat ulang, misalnya ringkasan yang selesai dibuat. Keadaan itu sudah ada sebelum PR ini, dan hanya terjadi bila ia berpindah dengan riwayat browser, bukan lewat daftar wawancara.
 - `[⏳ DITERIMA]` Karyawan dan HR tidak diberi tahu bahwa sebuah wawancara menunggu setuju ulang. Statusnya tetap "berjalan" atau "selesai", dan karyawannya melihat teksnya begitu membuka wawancara.
 
 ## 6. Test
@@ -372,7 +374,7 @@ Lima test yang sudah ada ditunjuk tabel janji tetapi belum memeriksa seluruh kal
 
 Review perubahan menambah tiga penjaga lagi:
 
-- `interview-summary` (unit): pertanyaan AI untuk karyawan tanpa target yang meleset dan tanpa topik. Prompt mengetiknya selalu menyebut target yang meleset, berbeda dari kalimat di layarnya, jadi prompt itu ikut diperbaiki di `ai/prompts.js`.
+- `interview-summary` dan `voice-prompt` (unit): pertanyaan AI untuk karyawan tanpa target yang meleset dan tanpa topik. Prompt mengetiknya, dan kalimat tujuan di prompt suaranya, tetap menyebut target yang meleset, berbeda dari kalimat di layarnya. Keduanya ikut diperbaiki di `ai/prompts.js`.
 - `dn1-wawancara` (e2e): karyawan memilih jawaban yang disarankan, lalu menulis jawabannya sendiri.
 - `alur-tna` dan `lim-ai`: isi yang disebut kalimatnya diperiksa nilainya, yaitu nama dan angka target kerja, dan panjang alasan skornya.
 
@@ -385,7 +387,7 @@ Review perubahan menambah tiga penjaga lagi:
 5. Wawancara Training Needs dan Developmental Needs yang selesai dan tertahan: blok persetujuan tampil bersama percakapan atau ringkasannya, tanpa kalimat fakta sesi, dan catatan "terkirim" kembali setelah karyawan setuju.
 6. "Ketik saja" yang ditolak karena teksnya berganti: setelah setuju ulang, wawancaranya di mode mengetik, dan tiket suara serta mikrofon tidak diminta lagi. Mikrofonnya juga dilepas bila yang ditolak "Lihat ringkasan temuan".
 7. Tiket atau sambungan suara yang ditolak karena teks utamanya berganti: langkah persetujuan langsung tampil bersama pesannya. Bila pindah ke mengetik gagal sesudah setuju ulang, galatnya tampil dan kotak jawabannya tetap ada.
-8. Isi, jawaban, dan galat dari wawancara yang sudah ditinggalkan tidak muncul di wawancara lain yang sedang dibuka, juga bila yang ditolak tiket suaranya.
+8. Isi, jawaban, dan galat dari wawancara yang sudah ditinggalkan tidak muncul di wawancara lain yang sedang dibuka, juga bila yang ditolak tiket suaranya. "Ketik saja" yang ditolak di satu wawancara tidak dijalankan di wawancara lain, juga bila wawancara lain itu dibuka selagi setuju ulangnya dikirim.
 
 ## 7. Daftar perubahan file
 
@@ -403,7 +405,7 @@ Kode API ada di `apps/api/src`, test API di `apps/api/tests`, layar di `apps/web
 
 **Fase 2, layar**, dengan `modern-web-guidance`. Yang bertambah di tampilan hanya catatan di atas teks, label tombol, dan blok persetujuan di layar hasil.
 
-- [x] ubah · `TeksPersetujuan.vue` (komponen); `b6-iv/PersetujuanTna.vue`, `b6-iv/IvSessionView.vue`, `b6-iv/PercakapanWawancara.vue`, `b10-core-competencies/InterviewSession.vue`, `b4-dna/DnaInterviewSession.vue`, `b15-lim/ReinterviewSession.vue`
+- [x] ubah · `TeksPersetujuan.vue` (komponen); `b6-iv/PersetujuanTna.vue`, `b6-iv/IvSessionView.vue`, `b6-iv/PercakapanWawancara.vue`, `b6-iv/PanelSuara.vue` (3.5), `b10-core-competencies/InterviewSession.vue`, `b4-dna/DnaInterviewSession.vue`, `b15-lim/ReinterviewSession.vue`
 - [x] ubah · tipe respons sesinya: `apps/web/src/api/consent-texts.ts` (yang dipakai bersama), `apps/web/src/api/cca.ts`, `apps/web/src/api/dna-interview.ts`, `b6-iv/api.ts`, `b15-lim/api.ts`
 - [x] ubah · API tiruan `support/wawancara.ts` dan `support/teks-persetujuan.ts`; e2e `iv`, `iv-suara`, `cca-wawancara`, `dn1-wawancara`, `lim-wawancara-ulang`
 
@@ -415,7 +417,7 @@ Kode API ada di `apps/api/src`, test API di `apps/api/tests`, layar di `apps/web
 
 **Fase 4, dokumen**
 
-- [x] ubah · panduan operator (`docs/ewi/teks-persetujuan.md`): yang dialami karyawan setelah versi baru; baris tabel janji dan berkas di repo sebelum memasang; tabel "Mengganti pengaturan AI server", yang tidak lagi menutup wawancara bila hanya lokasinya berganti; kuerinya, yang menghitung analisis yang belum selesai dan yang tertahan; dan yang dikerjakan HR untuk yang tertahan
+- [x] ubah · panduan operator (`docs/ewi/teks-persetujuan.md`): yang dialami karyawan setelah versi baru; baris tabel janji dan berkas di repo sebelum memasang; mengganti lokasi AI server, yang tidak lagi menutup wawancara, dan mengganti nama model atau penyedia AI, yang masih menutupnya; kembali ke rilis sebelum setuju ulang; memulihkan basis data dari backup; kueri yang menghitung analisis yang belum selesai dan yang tertahan; dan yang dikerjakan HR untuk yang tertahan
 - [x] ubah · `CONTEXT.md` (setuju ulang, analisis tertahan, tabel janji, prosedur janji, kalimat lokasi AI), `docs/adr/0006-katalog-teks-persetujuan.md`
 - [x] ubah · `docs/ewi/onboarding-tenant.md` dan kedua contoh berkas onboarding: flag yang dibutuhkan Prosedur 4 (3.8)
 - [x] ubah · `docs/ewi/privasi-audit-pk15.md` (baris Persetujuan) dan `docs/ewi/poc-dna-tna.md` (analisis sebagai job): pemeriksaan ulang dan analisis tertahan

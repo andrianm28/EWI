@@ -227,3 +227,10 @@ Satu ulangan, dikerjakan dua agen egm baru atas perbaikan di atas (`fe2fe0ea..b6
 | IR22 | Di Core Competencies tombol batalnya ada di dalam **Lainnya** | PROPOSE FIX |
 
 Beberapa kalimat panduan yang tidak dibutuhkan pembacanya juga dibuang. Perintah menyalakan ulang di panduan sekarang ikut membuat ulang container web, karena alamat API hanya dicarinya saat menyala. Perintah itu belum bisa dicoba tanpa server, jadi dicoba dulu di staging.
+
+## Verifikasi
+
+- **Gate atas kode akhirnya:** test API 139 suite, 1.953 lulus. Test layar 605 lulus, ditambah satu test untuk K1 yang ditulis sesudahnya. Lint dan build lulus.
+- **Test lebih dulu:** tiap perbaikan kode di atas punya test yang merah sebelum diperbaiki. Test yang sudah hijau sejak ditulis dibuktikan dengan mutasi: kodenya diubah sengaja, dan test-nya menjadi merah.
+- **Panduan operator bagian 5:** perintah dan kuerinya dijalankan pada API sungguhan dengan basis data coba, dari panduannya sendiri. Yang belum bisa dicoba tanpa server hanya perintah menyalakan ulang container.
+- **Kembali ke rilis sebelum setuju ulang:** dicoba dengan rilis PR #105 di atas basis data yang sama. Empat hasil yang tertahan tidak diproses rilis itu, sedangkan satu pembanding yang disimpan tanpa penanda tertahan diproses. Setelah rilis ini dipasang lagi, hasilnya berjalan sesudah karyawannya setuju ulang, dan yang belum setuju tetap tertahan.
