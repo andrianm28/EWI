@@ -72,7 +72,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   const platformSettings = stores.platformSettings && platformLog ? createPlatformSettings({ store: stores.platformSettings, platformLog }) : null;
   // RV-1.4: katalog teks persetujuan (dipasang lewat /api/platform, dibaca lewat /api/consent-texts)
   const consentTexts = stores.consentTexts && platformLog
-    ? createConsentTextCatalog({ store: stores.consentTexts, serverScopes: serverScopesOf(config), server: config.appBaseUrl }) : null;
+    ? createConsentTextCatalog({ store: stores.consentTexts, platformLog, serverScopes: serverScopesOf(config), server: config.appBaseUrl }) : null;
   const sessions = createSessionService({
     store: stores.authSessions || memorySessionStore(), tokens,
     // B2: pindah tampilan hanya untuk tenant yang flag auth.multi_role-nya menyala

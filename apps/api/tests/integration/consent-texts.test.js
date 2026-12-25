@@ -38,6 +38,9 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
   const terbitkan = async (doc, opsi) => pasang(doc, (await periksa(doc, opsi)).body.data?.confirm, opsi);
   const galat = (res) => [res.status, res.body.error?.code, res.body.error?.message];
   const ringkasan = async (server = app) => (await request(server).get(PLATFORM).set(as('super'))).body.data;
+  /** Baris log audit platform untuk pemasangan oleh Admin Platform uji ini. Suite lain ikut menulis log yang sama. */
+  const jejak = async (version) => (await request(app).get('/api/platform/log').query({ limit: 200 }).set(as('super'))).body.data
+    .filter((r) => r.actorEmail === `super-${stamp}@rv14.test` && r.meta.version === version);
   const jenis = async (kind, server) => (await ringkasan(server)).kinds.find((k) => k.kind === kind);
 
   async function orang(tenantKey, key, role) {
@@ -207,6 +210,7 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
       const confirm = await kode(doc);
       const hasil = await Promise.all([pasang(doc, confirm), pasang(doc, confirm)]);
       expect(hasil.map((r) => [r.status, r.body.data?.created]).sort()).toEqual([[200, false], [201, true]]);
+      expect(await jejak(`uji-v${doc.sequence}`)).toHaveLength(1);
     });
 
     it('dua versi dipasang bersamaan: hanya satu yang lolos, yang lain harus diperiksa ulang', async () => {
@@ -222,6 +226,44 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
       expect(galat(await coba('yes'))).toEqual([400, 'BAD_REQUEST', 'dryRun harus 1 atau true']);
       expect(galat(await coba(''))).toEqual([400, 'BAD_REQUEST', 'dryRun harus 1 atau true']);
       expect((await request(app).post(PLATFORM).query({ dryRun: 'true' }).set(as('super')).send(await dokumen())).body.data).toMatchObject({ dryRun: true, created: false });
+    });
+  });
+
+  describe('jejak pemasangan', () => {
+    it('tercatat sekali, dengan yang digantikan dan peringatan yang dilihat pemasang', async () => {
+      const final = await dokumen({ legalStatus: 'final', legalReference: 'LEGAL-1' });
+      expect((await terbitkan(final)).status).toBe(201);
+      const draf = { ...await dokumen(), sequence: final.sequence + 3, text: { ...UJI.text, statement: 'Saya setuju diproses di Jakarta.' } };
+      const version = `uji-v${draf.sequence}`;
+
+      const res = await terbitkan(draf);
+      expect(res.status).toBe(201);
+      expect(res.body.data).toMatchObject({
+        replaces: `uji-v${final.sequence}.1`,
+        warnings: [
+          'text.statement: menyebut Jakarta; lokasi AI hanya ditulis di aiLocations',
+          `legalStatus: uji-v${final.sequence} sudah final, sedangkan dokumen ini masih draf`,
+          `sequence: melompat dari ${final.sequence} ke ${draf.sequence}`,
+        ],
+      });
+
+      expect((await pasang(draf)).status).toBe(200);
+      const { hash, currentCode, replaces, warnings } = res.body.data;
+      expect(await jejak(version)).toEqual([expect.objectContaining({
+        action: 'create', resource: 'consent.text', targetTenantName: null,
+        meta: { version, hash, legalStatus: 'draft', legalReference: null, currentCode, replaces, warnings },
+      })]);
+      expect((await jejak(`uji-v${final.sequence}`))[0].meta).toMatchObject({ legalStatus: 'final', legalReference: 'LEGAL-1', warnings: [] });
+    });
+
+    it('log gagal ditulis: teksnya juga tidak tersimpan', async () => {
+      const logMati = createApp({ config: cfg(), stores: { ...stores, platformLog: { ...stores.platformLog, insert: async () => { throw new Error('log mati'); } } } });
+      const doc = await dokumen();
+      const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await terbitkan(doc, { server: logMati });
+      spy.mockRestore();
+      expect(res.status).toBe(500);
+      expect((await baca(`uji-v${doc.sequence}.1`)).status).toBe(404);
     });
   });
 });

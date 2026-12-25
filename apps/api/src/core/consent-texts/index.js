@@ -9,7 +9,7 @@ const refuse = (code, message) => new HttpError(409, code, message);
 /** Di mana tiap saluran memproses AI di server ini; null = salurannya mati. Bentuknya sama dengan `scopes` di dokumen. */
 const serverScopesOf = ({ ai, voice }) => ({ text: ai.processing, voice: voice.provider === 'none' ? null : voice.locations.join(',') });
 
-function createConsentTextCatalog({ store, serverScopes, server }) {
+function createConsentTextCatalog({ store, platformLog, serverScopes, server }) {
   const scopeFor = (kind) => serverScopes[KINDS[kind].channel];
   /** Teks satu versi yang cocok dengan server ini, atau null. */
   const matching = (row) => (row && textsOf(row).find((t) => t.scopes.includes(scopeFor(row.kind)))) || null;
@@ -28,8 +28,9 @@ function createConsentTextCatalog({ store, serverScopes, server }) {
     const serverScope = scopeFor(doc.kind);
     const newest = await store.newest(doc.kind, options);
     const currentCode = matching(newest)?.code ?? null;
+    const warnings = locationWarnings(doc.text);
     const answer = (row, effect) => ({
-      ...describe(row), created: false, server, serverScope, aiLocation: matching(row)?.aiLocation ?? null, ...effect, warnings: locationWarnings(doc.text),
+      ...describe(row), created: false, server, serverScope, aiLocation: matching(row)?.aiLocation ?? null, ...effect, warnings,
     });
 
     const published = await store.find(doc.kind, doc.sequence, options);
@@ -43,12 +44,15 @@ function createConsentTextCatalog({ store, serverScopes, server }) {
     if (serverScope && !next) {
       throw refuse('CONSENT_TEXT_SCOPE_MISSING', `Dokumen ini tidak punya kalimat lokasi untuk pengaturan AI server ini (${serverScope}). Bila dipasang, tidak ada teks yang berlaku untuk jenis ${doc.kind}.`);
     }
+    if (newest?.legalStatus === 'final' && doc.legalStatus === 'draft') warnings.push(`legalStatus: ${versionOf(newest)} sudah final, sedangkan dokumen ini masih draf`);
+    const last = newest?.sequence ?? 0;
+    if (doc.sequence > last + 1) warnings.push(`sequence: melompat dari ${last} ke ${doc.sequence}`);
     return { confirmation: confirmationFor(doc, newest, serverScope), result: answer(doc, { currentCode: next?.code ?? null, replaces: currentCode }) };
   }
 
   return {
     /** Dua langkah: `dryRun` hanya memeriksa dan memberi kode konfirmasi; tanpa kode yang masih cocok, tidak ada yang tersimpan. */
-    async publish(_actor, input, { dryRun = false, confirm } = {}) {
+    async publish(actor, input, { dryRun = false, confirm } = {}) {
       const doc = prepare(input);
       if (dryRun) {
         const { result, confirmation } = await assess(doc);
@@ -63,6 +67,10 @@ function createConsentTextCatalog({ store, serverScopes, server }) {
           throw refuse('CONSENT_TEXT_NOT_CHECKED', 'Periksa dokumen ini dulu dengan ?dryRun=1, lalu pasang dengan ?confirm= dari hasil periksa. Bila sudah diperiksa: dokumen, versi terbaru, atau pengaturan server berubah sejak itu, jadi periksa ulang.');
         }
         const { publishedAt } = await store.insert(doc, { transaction });
+        const { version, hash, legalStatus, legalReference, currentCode, replaces, warnings } = result;
+        // Gagal mencatat = teksnya batal terpasang (R2-2)
+        await platformLog.record({ actor, action: 'create', resource: 'consent.text', targetTenantId: null,
+          meta: { version, hash, legalStatus, legalReference, currentCode, replaces, warnings } }, { transaction });
         return { ...result, publishedAt, created: true };
       });
     },
