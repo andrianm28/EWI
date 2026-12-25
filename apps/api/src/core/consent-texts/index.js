@@ -1,10 +1,19 @@
 'use strict';
 // RV-1.4: katalog teks persetujuan. Versi hanya bisa ditambah; yang berlaku adalah versi terbaru jenisnya, dengan kalimat
-// lokasi AI yang cocok dengan pengaturan server ini. Spek: docs/designs/rv-1-4-persetujuan.md (3.3 Aturan bisnis, 3.6 Modul).
+// lokasi AI yang cocok dengan pengaturan server ini. Spek: docs/designs/rv-1-4-persetujuan.md (3.3 Aturan bisnis, 3.6 Modul)
+// dan docs/designs/rv-1-4-pr3-setuju-ulang.md (3.1: apakah persetujuan lama masih berlaku).
 const { HttpError, badRequest } = require('../errors');
 const { KINDS, prepare, textsOf, versionOf, parseCode, locationWarnings, canonicalJson, sha256 } = require('./document');
 
 const refuse = (code, message) => new HttpError(409, code, message);
+
+// Kode dari sebelum ada katalog, untuk wawancara yang jawabannya masih bisa dikirim ke AI setelah selesai, dan lokasi AI yang
+// disebut teksnya. Daftarnya tidak akan bertambah: kode lama tidak bisa disetujui lagi (spek rv-1-4-pr3 3.1).
+const OLD_LOCATIONS = Object.freeze({
+  'tna-consent-id-v1.0': 'in-region:ap-southeast-1',
+  'tna-consent-id-v1.1': 'in-region:ap-southeast-1',
+  'dna-posisi-consent-id-v1.0': 'in-region:ap-southeast-1',
+});
 
 /** Di mana tiap saluran memproses AI di server ini; null = salurannya mati. Bentuknya sama dengan `scopes` di dokumen. */
 const serverScopesOf = ({ ai, voice }) => ({ text: ai.processing, voice: voice.provider === 'none' ? null : voice.locations.join(',') });
@@ -58,8 +67,41 @@ function createConsentTextCatalog({ store, platformLog, serverScopes, server }) 
     return text && readable(text);
   }
 
+  /** Teks yang dibaca karyawan, lewat kodenya; null bila kodenya tidak dikenal. */
+  async function get(code) {
+    const parsed = parseCode(code);
+    const row = parsed && await store.find(parsed.kind, parsed.sequence);
+    const found = row && textsOf(row)[parsed.n - 1];
+    return found ? readable(found) : null;
+  }
+
+  /** Teks yang berlaku sekarang masih sama persis dengan yang disetujui karyawan lewat kode ini. */
+  async function stillAgreed(code) {
+    const agreed = await get(code);
+    const now = agreed && await current(agreed.kind);
+    return Boolean(now) && now.textHash === agreed.textHash;
+  }
+
   return {
     current,
+    get,
+    stillAgreed,
+
+    /** Dipanggil sebelum jawaban wawancara yang sedang berjalan dikirim ke AI atau ke HR. */
+    async requireAgreed(code, message = 'Langkah tadi belum dijalankan, karena persetujuan Anda untuk wawancara ini perlu diperbarui.') {
+      if (!(await stillAgreed(code))) throw refuse('CONSENT_VERSION_OUTDATED', message);
+    },
+
+    /**
+     * Lokasi AI yang disetujui karyawan lewat kode ini masih lokasi AI server ini. Dipakai setelah wawancaranya selesai. Semua
+     * versi dilihat, karena kalimat yang sama bisa belakangan mencakup lokasi lain.
+     */
+    async locationAgreed(code) {
+      if (Object.hasOwn(OLD_LOCATIONS, code)) return OLD_LOCATIONS[code] === serverScopes.text;
+      const agreed = await get(code);
+      if (!agreed) return false;
+      return (await store.list()).flatMap(textsOf).some((t) => t.textHash === agreed.textHash && t.scopes.includes(scopeFor(agreed.kind)));
+    },
 
     /** Karyawan hanya bisa menyetujui teks yang berlaku. Mengembalikan bukti yang disimpan dan dicatat, atau menolak. */
     async agree(kind, sent) {
@@ -94,14 +136,6 @@ function createConsentTextCatalog({ store, platformLog, serverScopes, server }) 
           meta: { version, hash, legalStatus, legalReference, currentCode, replaces, warnings } }, { transaction });
         return { ...result, publishedAt, created: true };
       });
-    },
-
-    /** Teks yang dibaca karyawan, lewat kodenya; null bila kodenya tidak dikenal. */
-    async get(code) {
-      const parsed = parseCode(code);
-      const row = parsed && await store.find(parsed.kind, parsed.sequence);
-      const found = row && textsOf(row)[parsed.n - 1];
-      return found ? readable(found) : null;
     },
 
     /** Isi katalog dan apa yang berlaku di server ini. */

@@ -50,6 +50,7 @@ describe('AI wawancara ulang LIM', () => {
     expect(out.usage[0].operation).toBe('summarize_lim');
     const system = client.sent[0].input.system[0].text;
     expect(system).toMatch(/K1: Eskalasi insiden/);
+    expect(system).toMatch(/"reason" satu kalimat, paling banyak 200 karakter/);
     expect(system).toMatch(/Jangan mengutip jawaban/);
     expect(JSON.stringify(client.sent[0].input)).not.toMatch(/c-1|c-2/);
   });

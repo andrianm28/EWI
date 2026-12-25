@@ -182,7 +182,7 @@ Satu teks persetujuan bernomor urut untuk satu jenis, yang sudah terbit dan tida
 _Avoid_: revisi, edisi
 
 **Kalimat lokasi AI**:
-Bagian teks persetujuan yang menyebut di mana jawaban karyawan diproses AI. Satu versi bisa memuat beberapa, satu untuk tiap pengaturan AI.
+Bagian teks persetujuan yang menyebut di mana jawaban karyawan diproses AI. Satu versi bisa memuat beberapa, dan tiap kalimat berlaku untuk satu atau beberapa pengaturan AI.
 _Avoid_: klausul region, disclaimer
 
 **Kode teks persetujuan**:
@@ -192,6 +192,22 @@ _Avoid_: ID consent
 **Katalog teks persetujuan**:
 Kumpulan semua versi teks persetujuan yang pernah terbit, sama untuk semua tenant. Hanya bisa ditambah.
 _Avoid_: tabel consent, CMS
+
+**Setuju ulang**:
+Karyawan menyetujui teks persetujuan yang berlaku sekarang untuk wawancara yang sudah ia mulai dengan teks sebelumnya. Jawabannya tetap ada, dan wawancara atau analisisnya dilanjutkan. Di kode: `reconsent`.
+_Avoid_: re-consent, ulangi persetujuan, perbarui persetujuan (di kalimat kepada karyawan dan HR boleh: "persetujuan Anda perlu diperbarui"; sebagai nama tindakannya tidak)
+
+**Analisis tertahan**:
+Analisis atau usulan skor AI dari wawancara yang sudah selesai, yang tidak bisa dijalankan karena lokasi AI server bukan lokasi yang disetujui karyawannya. Berjalan lagi setelah karyawannya setuju ulang, atau setelah lokasinya cocok kembali.
+_Avoid_: analisis gagal (itu galat AI), analisis diblokir
+
+**Tabel janji**:
+Daftar semua kalimat di teks persetujuan beserta yang menjaganya tetap benar: test otomatis, prosedur janji, atau keterangan bahwa kalimat itu bukan janji.
+_Avoid_: tabel klaim ("klaim" dipakai untuk penguncian pekerjaan, lihat **Impor data**), matriks klaim
+
+**Prosedur janji**:
+Langkah yang dikerjakan orang, bukan aplikasi, supaya sebuah kalimat di teks persetujuan tetap benar. Ditandatangani pemiliknya.
+_Avoid_: SOP consent
 
 **Tarik persetujuan**:
 Permintaan karyawan untuk menghentikan wawancara akar masalah yang sudah atau akan ia setujui; datanya tetap tersimpan sampai HR menghapusnya.

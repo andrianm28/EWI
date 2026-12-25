@@ -2,6 +2,7 @@
 // Store Postgres untuk Core Competencies (modul cca). Setiap query memfilter tenant_id.
 // Skor angka disimpan terbuka agar bisa diagregasi; ringkasan wawancara dienkripsi per tenant (R2-3).
 const { QueryTypes } = require('sequelize');
+const { createRenewConsent } = require('./renew-consent');
 
 const SOURCE_COLS = `s.id, s.kind, s.title, s.text, s.source_ref AS "sourceRef", s.position, s.status`;
 const REQ_COLS = `r.id, r.source_id AS "sourceId", r.name, r.definition, r.target_score::float8 AS "targetScore",
@@ -302,6 +303,8 @@ function createCcaStores(sequelize, { cipher } = {}) {
           WHERE a.tenant_id = :tenantId AND a.id = :id AND a.status = 'assigned' RETURNING ${ASSIGNMENT_COLS}`,
         { tenantId, id, consentVersion, ids: `{${requirementIds.join(',')}}` });
     },
+    /** RV-1.4: setuju ulang. */
+    renewConsent: createRenewConsent(sequelize, 'cca_assignments', { also: 'updated_at = now()' }),
     async listTurns(tenantId, assignmentId) {
       const rows = await select(`SELECT ${TURN_COLS} FROM cca_interview_turns t
                                   WHERE t.tenant_id = :tenantId AND t.assignment_id = :assignmentId ORDER BY t.position`, { tenantId, assignmentId });

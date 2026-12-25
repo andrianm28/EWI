@@ -139,6 +139,9 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
     expect(raw.length).toBeGreaterThan(0);
     expect(raw.map((x) => x.text).join(' ')).not.toMatch(/matriks/);
     expect((await send('post', me('a', '/turns'), { text: 'x'.repeat(2001) }, 'a')).status).toBe(400);
+    // RV-1.4: karyawan membaca percakapannya selama wawancara berlangsung
+    const berjalan = (await get(me('a', '/session'), 'a')).body.data;
+    expect([berjalan.step, berjalan.turns.map((t) => t.text)]).toEqual(['chat', expect.arrayContaining(['Saya cek matriks eskalasi.'])]);
     const last = await answerAll('a');
     expect(last.body.data).toEqual({ question: null, done: true });
     const s = await get(me('a', '/session'), 'a');
@@ -148,6 +151,19 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
       FROM lim_measurements m JOIN lim_reinterviews r ON r.plan_id = m.plan_id AND r.user_id = m.user_id WHERE m.user_id = :u`, { u: u.a });
     expect(rows).toEqual([{ s: 'done', score: 60, linked: true }, { s: 'done', score: 60, linked: true }]);
     expect((await send('post', me('a', '/turns'), { text: 'lagi' }, 'a')).status).toBe(409);
+  });
+
+  it('wawancara yang selesai tidak bisa diulang, oleh karyawannya maupun lewat jadwal baru dari HR', async () => {
+    const hasil = () => q('SELECT id, status, completed_at, summary FROM lim_reinterviews WHERE user_id = :u', { u: u.a });
+    const semula = await hasil();
+    expect(semula).toEqual([expect.objectContaining({ status: 'completed' })]);
+    const setuju = await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a');
+    expect([setuju.status, setuju.body.error.code]).toEqual([409, 'INVALID_STATE']);
+    const jadwal = await send('post', `/plans/${plan.id}/queue/schedule`, { userIds: [u.a], date: day(5) }, 'hr');
+    expect(jadwal.body.data).toMatchObject({ scheduled: [], skipped: [{ userId: u.a, reason: 'done' }] });
+    expect((await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a')).status).toBe(409);
+    expect((await get(me('a', '/session'), 'a')).body.data.step).toBe('done');
+    expect(await hasil()).toEqual(semula);
   });
 
   it('antrean HR: canView dan reinterviewId; hasil HR berisi skor dan alasan tanpa transkrip, dengan audit baca individu', async () => {

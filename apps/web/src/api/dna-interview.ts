@@ -1,6 +1,6 @@
 // Klien API wawancara AI Developmental Needs (DN-1). Bentuk respons: docs/designs/dn1-wawancara-ai-dna.md bagian 6.
 import { api } from '@/api/client'
-import type { ConsentText } from '@/api/consent-texts'
+import type { SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 import type { Tier } from '@/screens/b4-dna/api'
 
@@ -32,11 +32,9 @@ export interface SummaryProposal {
   proposed: { name?: string; programTier?: Tier; requiredScore?: number }; reason: string | null
 }
 export interface DnaSummary { themes: { theme: DnaTheme; question: string | null; answer: string | null }[]; proposals?: SummaryProposal[]; createdAt: string }
-export interface DnaSession {
+export interface DnaSession extends SessionConsent {
   assignment: DnaAssignment & { restartsLeft: number }
   step: 'consent' | 'chat' | 'summary' | 'done' | 'cancelled'
-  /** RV-1.4: hanya di langkah persetujuan; null = belum ada teks yang berlaku. */
-  consentText?: ConsentText | null
   turns: DnaTurn[]; answerCount: number; questionCount: number
   competencies: { covered: number; total: number }
   summary: DnaSummary | null
