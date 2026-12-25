@@ -21,6 +21,8 @@ const FLAGS = Object.freeze({
   DNA_DACUM_AGENT: 'dna.dacum_agent',
   // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
   DNA_INTERVIEW: 'dna.interview',
+  // RV-3.17 (25 Des): HR mengoreksi atau menghapus satu hasil asesmen, tercatat di audit. Butuh dna.development
+  DNA_ASSESSMENT_CORRECTION: 'dna.assessment_correction',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',

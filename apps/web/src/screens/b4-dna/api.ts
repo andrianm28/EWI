@@ -30,6 +30,16 @@ export interface DevelopmentPlan {
   stage: Stage; met: number; assessed: number; total: number; untiered: number; focus: string[]; advice: string
   tiers: { tier: Tier; modules: PlanModule[] }[]
 }
+// RV-3.17: hasil asesmen untuk dikoreksi HR (apps/api/src/modules/dna/correction-routes.js). assessedOn = hari di WIB.
+export interface AssessmentPerson { id: string; name: string | null; employeeId: string | null; jobRoleName: string | null }
+export interface AssessedPerson extends AssessmentPerson { disabled: boolean; count: number; futureCount: number }
+export interface AssessmentValue { score: number; assessedOn: string }
+export interface Assessment extends AssessmentValue {
+  id: string; source: string; assessor: string | null; latest: boolean; correctedAt: string | null
+  competency: { id: string; code: string | null; name: string; retired: boolean; jobRoleName: string | null; careerLevelName: string | null }
+}
+export const DELETE_REASONS = { wrong_employee: 'Salah karyawan', wrong_competency: 'Salah kompetensi', duplicate: 'Data ganda', other: 'Lainnya' } as const
+export type DeleteReason = keyof typeof DELETE_REASONS
 
 const call = <T>(path: string, init: RequestInit = {}) => api<{ data: T }>(path, init, useSessionStore().token).then((r) => r.data)
 const q = (params: Record<string, string | null | undefined>) => {
@@ -44,6 +54,13 @@ export const dnaApi = {
   curriculum: (jobRoleId: string) => call<Curriculum>(`/dna/job-roles/${jobRoleId}/curriculum`),
   employees: (jobRoleId: string) => call<EmployeeNeed[]>(`/dna/development/employees${q({ jobRoleId })}`),
   plan: (userId: string) => call<DevelopmentPlan>(`/dna/employees/${userId}/development-plan`),
+  assessedPeople: () => call<AssessedPerson[]>('/dna/assessments/employees'),
+  assessments: (userId: string) => call<{ person: AssessmentPerson; assessments: Assessment[] }>(`/dna/employees/${encodeURIComponent(userId)}/assessments`),
+  /** `from` = nilai yang dilihat HR; API menolak bila sudah diubah orang lain. */
+  correctAssessment: (id: string, from: AssessmentValue, to: AssessmentValue) =>
+    call<AssessmentValue & { id: string }>(`/dna/assessments/${id}`, { method: 'PATCH', body: JSON.stringify({ from, to }) }),
+  deleteAssessment: (id: string, from: AssessmentValue, reason: DeleteReason) =>
+    call<{ id: string }>(`/dna/assessments/${id}/delete`, { method: 'POST', body: JSON.stringify({ from, reason }) }),
 }
 
 export const TIER_LABEL: Record<Tier, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced' }

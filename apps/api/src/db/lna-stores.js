@@ -462,7 +462,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async assessments(tenantId, userId) {
       return open(tenantId, await select(`SELECT id, competency_id AS "competencyId", score, confidence, evidence, session_id AS "sessionId", source, assessor,
-                            assessed_at AS "assessedAt", created_at AS "createdAt"
+                            assessed_at AS "assessedAt", created_at AS "createdAt", corrected_at AS "correctedAt"
                        FROM lna_assessments WHERE tenant_id = :tenantId AND user_id = :userId ORDER BY created_at, id`, { tenantId, userId }), ['evidence']);
     },
     async assessmentsFor(tenantId, userIds) {

@@ -20,6 +20,8 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
+// RV-3.17: koreksi hasil asesmen (HR, flag dna.assessment_correction)
+const correctionOpen = computed(() => routeOpen('dna-asesmen', session.activeView))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },
@@ -201,6 +203,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
             </UiCard>
           </div>
           <p v-if="cfgTo" style="margin-top:16px"><RouterLink :to="cfgTo">Impor data dan hasil asesmen per karyawan</RouterLink></p>
+          <p v-if="correctionOpen" style="margin-top:16px"><RouterLink :to="{ name: 'dna-asesmen' }" class="dn-link">Koreksi hasil asesmen</RouterLink></p>
         </div>
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
@@ -292,6 +295,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   </div>
                 </UiCard>
               </div>
+              <p v-if="correctionOpen" style="margin-top:16px"><RouterLink :to="{ name: 'dna-asesmen', query: { karyawan: plan.person.id } }" class="dn-link">Koreksi hasil asesmen<span class="el-sr-only"> {{ plan.person.name ?? '' }}</span></RouterLink></p>
             </UiCard>
           </template>
         </div>
@@ -320,6 +324,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 .dn-mod--btn { width: 100%; cursor: pointer; color: inherit; font: inherit; }
 .dn-pick { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: inherit; cursor: pointer; text-align: left; }
 .dn-pick:hover { text-decoration: underline; }
+.dn-link { color: var(--el-primary); font-weight: 500; text-decoration: underline; }
 .dn-pick:focus-visible { outline: 2px solid var(--el-primary); outline-offset: 2px; }
 .dn-mod--on { border-color: var(--el-primary); box-shadow: inset 0 0 0 1px var(--el-primary); }
 </style>

@@ -100,6 +100,16 @@ _Avoid_: kompetensi CC, gap CC per karyawan
 Persyaratan kompetensi inti yang diturunkan dari satu nilai korporasi.
 _Avoid_: perilaku nilai, value item
 
+### Developmental Needs (DNA)
+
+**Hasil asesmen**:
+Skor 0 sampai 4 milik satu karyawan untuk satu kompetensi, beserta tanggal asesmennya. Asalnya impor hasil DNA, wawancara AI, atau penilaian ulang Admin Platform. Bila ada beberapa untuk kompetensi yang sama, yang dihitung hanya **hasil terbaru**: yang tanggal asesmennya paling akhir.
+_Avoid_: nilai, hasil wawancara (itu **Ringkasan temuan**)
+
+**Koreksi hasil asesmen**:
+HR membetulkan skor atau tanggal satu hasil asesmen yang salah dicatat, atau menghapusnya, dan ELGOS mencatat nilai lamanya. Bukan penilaian ulang: asesmen yang diulang masuk sebagai hasil asesmen baru.
+_Avoid_: edit skor, revisi nilai, **Koreksi jawaban** (itu milik karyawan di wawancara)
+
 ### Organisasi karyawan
 
 **Divisi**:

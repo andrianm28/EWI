@@ -2,7 +2,15 @@
 // Hasil wawancara DNA manual (cadence 11 Nov, C2): satu baris = karyawan x kompetensi, skor 0-4.
 // Kompetensi dicocokkan dengan kamus (nama tanpa beda huruf besar/kecil atau competencyId); tidak dibuat otomatis.
 const v = require('../values');
+const { todayJakarta } = require('../../ld/domain');
+const { latestByCompetency } = require('../../dna/gap');
 const { EMPLOYEE_FIELDS, employeeFinder, employeeError, NOT_FOUND } = require('./common');
+
+/** RV-3.17: yang dihitung adalah hasil terbaru, jadi skor bertanggal masa depan menang atas semua koreksinya. */
+function futureDateError(when) {
+  const day = v.isoDate(when);
+  return day > todayJakarta() ? `Tanggal Wawancara ${day} ada di masa depan` : null;
+}
 
 /**
  * T4: dari kompetensi bernama sama, pilih yang berlaku untuk posisi karyawan. Urutan: jabatan karyawan dengan jenjang
@@ -45,8 +53,9 @@ module.exports = {
     { key: 'assessedAt', label: 'Tanggal wawancara (bila kolom kosong)', type: 'date' },
   ],
   checkOptions(o) {
-    if (o.assessedAt && !v.date(o.assessedAt)) return 'Tanggal wawancara tidak valid';
-    return null;
+    if (!o.assessedAt) return null;
+    const when = v.date(o.assessedAt);
+    return when ? futureDateError(when) : 'Tanggal wawancara tidak valid';
   },
   async context({ stores, tenantId, rows }) {
     const comps = await stores.dna.listCompetencies(tenantId);
@@ -71,17 +80,26 @@ module.exports = {
     if (!u) return { error: NOT_FOUND };
     const when = v.blank(row.assessedAt) ? (options.assessedAt ? v.date(options.assessedAt) : null) : v.date(row.assessedAt);
     if (!v.blank(row.assessedAt) && !when) return { error: 'Tanggal Wawancara tidak valid' };
+    const future = when && futureDateError(when); if (future) return { error: future };
     return {
       value: {
-        userId: u.id, competencyId: comp.id, score, evidence: v.text(row.evidence) || null,
+        row: row.__row, userId: u.id, competencyId: comp.id, score, evidence: v.text(row.evidence) || null,
         assessor: v.text(row.assessor) || v.text(options.assessor) || null, assessedAt: when,
       },
     };
   },
+  /** RV-3.17 `older`: nomor baris yang tersimpan tetapi belum dipakai, karena hasil sebelum impor ini lebih baru. */
   async commit({ stores, tenantId, values, batchId }) {
-    for (const a of values) {
-      await stores.dna.addAssessment(tenantId, { ...a, confidence: 1, source: 'manual_interview', importBatchId: batchId });
+    const before = new Map();
+    for (const a of await stores.dna.assessmentsFor(tenantId, [...new Set(values.map((x) => x.userId))])) {
+      if (!before.has(a.userId)) before.set(a.userId, []);
+      before.get(a.userId).push(a);
     }
-    return { assessments: values.length };
+    const older = [];
+    for (const { row, ...a } of values) {
+      const saved = await stores.dna.addAssessment(tenantId, { ...a, confidence: 1, source: 'manual_interview', importBatchId: batchId });
+      if (latestByCompetency([...(before.get(a.userId) || []), saved]).get(a.competencyId) !== saved) older.push(row);
+    }
+    return { assessments: values.length, older };
   },
 };

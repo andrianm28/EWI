@@ -398,6 +398,24 @@ describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan
     });
   });
 
+  describe('RV-3.17: tanggal wawancara dibandingkan dengan hari ini di WIB, bukan UTC', () => {
+    const kind = getKind('dna_results');
+    const ctx = { find: () => ({ id: 'u1', jobRoleId: 'r1', careerLevelId: null }), comps: [{ id: 'c1', name: 'SLA', jobRoleId: 'r1', careerLevelId: null }] };
+    const cek = (assessedAt) => kind.validate({ employeeId: 'E1', competency: 'SLA', score: 2, assessedAt }, ctx);
+    afterEach(() => jest.useRealTimers());
+    it.each([
+      ['2026-12-25T16:59:59Z', '23.59 WIB tanggal 25', 'ditolak'],
+      ['2026-12-25T17:00:00Z', '00.00 WIB tanggal 26, di UTC masih tanggal 25', 'diterima'],
+    ])('%s (%s): tanggal 26 Desember %s', (kini, _jam, hasil) => {
+      jest.useFakeTimers({ now: new Date(kini) });
+      for (const tanggal of ['2026-12-26', '26/12/2026']) {
+        if (hasil === 'ditolak') expect(cek(tanggal).error).toBe('Tanggal Wawancara 2026-12-26 ada di masa depan');
+        else expect(cek(tanggal).value.assessedAt.toISOString()).toBe('2026-12-26T00:00:00.000Z');
+      }
+      expect(kind.checkOptions({ assessedAt: '2026-12-26' })).toBe(hasil === 'ditolak' ? 'Tanggal Wawancara 2026-12-26 ada di masa depan' : null);
+    });
+  });
+
   it('T5: Katalog course membawa kolom LMS (moodle bawaan, elitementor); kode sama di LMS berbeda boleh, ganda di LMS sama ditolak', () => {
     const kind = getKind('catalog_courses');
     const ctx = { byName: new Map([['rca', ['c1']]]), seen: new Set(), targets: ['elitementor', 'moodle'] };

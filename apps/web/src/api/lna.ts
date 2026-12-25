@@ -201,6 +201,6 @@ export const FLAG_TRAINING_REQUEST = 'tna.training_request'
 export const FLAG_NON_TRAINING_HR = 'tna.non_training_hr'
 export const formatWib = (iso: string) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 export const ASSESSMENT_SOURCE_LABEL: Record<string, string> = {
-  manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang ETA',
+  manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang Admin Platform',
 }
 export const TIER_LABEL: Record<string, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced' }

@@ -17,6 +17,7 @@ const { dacumRouter } = require('../dacum/routes');
 const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { developmentRoutes, isUuid, orConflict, b4Flag } = require('./development-routes');
+const { correctionRoutes } = require('./correction-routes');
 const { dnaInterviewRouter } = require('./interview');
 
 const TIERS = ['basic', 'intermediate', 'advanced'];
@@ -189,6 +190,8 @@ module.exports = {
 
     // B4: kamus per job function, kurikulum BIA, tahap dan rencana pengembangan
     developmentRoutes(r, { stores, audit, flags });
+    // RV-3.17: koreksi dan hapus satu hasil asesmen
+    correctionRoutes(r, { stores, audit, flags });
 
     // RG-1c terbuka: wawancara SME -> DACUM belum dibangun.
     r.post('/dacum/sessions', hr, (_req, _res, next) => next(new HttpError(501, 'DECISION_PENDING',
