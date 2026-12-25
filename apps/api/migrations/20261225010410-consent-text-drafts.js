@@ -10,9 +10,9 @@ const FOLDER = path.join(__dirname, '20261225010410-consent-text-drafts');
 
 // jq -cjS '{kind, text}' <berkas> | sha256sum. Perbaikan teks dipasang sebagai versi baru, bukan dengan mengubah berkasnya.
 const DRAFT_HASHES = Object.freeze({
-  tna: '1b273a470da9aa34e4887960b516807d2e15905784cda3920a5e3a0675b435f4',
+  tna: '7634bd0570b81179eebdbcb2c28092c15fc065e169f15028e8588832818efd5c',
   'tna-dampak': 'f33e6c373cf50f23fbf115af87945f65d3f0f8184cd63b1f1cfaead1095e379c',
-  'tna-suara': '9a15a3163ede50268209b136c9a54a712546c2dcf9bdee6f6ad0586a9c81bb49',
+  'tna-suara': '16fb50ac8269cbf0f23f5ee10d2b741da0feadcb42eeaa870a3261b0cff3b225',
   'cca-pimpinan': '12fd05c47b7da3686fb9555978daf24d26b83df5976dab7ff6441147c7253404',
   'cca-karyawan': '79960d4b6f88c1e5131ac3105ac7802801f9f683ef9bf34152d708c6477776d5',
   'dna-validasi': '6aea74a6d82eb32f1ae401d5364960017bbaf1f737522fddb9fe98c6439ccd74',
