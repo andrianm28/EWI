@@ -3,6 +3,7 @@
 // Kredensial: BEDROCK_ACCESS_KEY_ID/BEDROCK_SECRET_ACCESS_KEY bila diisi (akun AI terpisah), selain itu rantai
 // bawaan AWS SDK (kunci IAM yang sama dengan KMS dan SES di etavm2).
 // Setiap panggilan model mengembalikan catatan pemakaian token (R3-6) untuk disimpan pemanggil.
+const crypto = require('crypto');
 const { BedrockRuntimeClient, ConverseCommand } = require('@aws-sdk/client-bedrock-runtime');
 const { AiError, AI_ERRORS } = require('./errors');
 const P = require('./prompts');
@@ -13,6 +14,9 @@ const P = require('./prompts');
 const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000 });
 // Batas waktu per operasi (default config.timeoutMs). PK-U3: Ubah DACUM menulis paket panjang dan berjalan di latar.
 const TIMEOUT_MS = Object.freeze({ convert_dacum: 300000 });
+// RV-1.5 (C-13): temperatur analisis TNA ditetapkan eksplisit. null = tidak dikirim (bawaan model), karena Claude
+// Sonnet 5.x (PD-2b) menolak temperatur selain bawaan dengan galat 400. Spek: docs/designs/rv-1-5-topik-versi-analisis.md.
+const ANALYZE_TNA_TEMPERATURE = null;
 
 /** Ubah galat SDK menjadi AiError dengan pesan yang jelas. */
 function mapError(err, modelId, region) {
@@ -49,8 +53,16 @@ function bedrockClientOptions(config) {
 function createBedrockProvider(config, { client } = {}) {
   const { modelId, region } = config;
   const bedrock = client || new BedrockRuntimeClient(bedrockClientOptions(config));
+  // RV-1.5: catatan per analisis. BEDROCK_EXTRA_FIELDS ikut dicatat (sidik JSON) karena bisa membawa pengaturan model.
+  const extra = config.extraFields && Object.keys(config.extraFields).length ? config.extraFields : null;
+  const analysisMeta = Object.freeze({
+    model: modelId,
+    promptVersion: P.ANALYZE_TNA_PROMPT_VERSION,
+    temperature: extra && typeof extra.temperature === 'number' ? extra.temperature : ANALYZE_TNA_TEMPERATURE,
+    extraFields: extra ? crypto.createHash('sha256').update(JSON.stringify(extra)).digest('hex').slice(0, 12) : null,
+  });
 
-  async function converse(operation, { system, messages }) {
+  async function converse(operation, { system, messages, temperature = null }) {
     const started = Date.now();
     const input = {
       modelId,
@@ -58,6 +70,7 @@ function createBedrockProvider(config, { client } = {}) {
       messages: messages.map((m) => ({ role: m.role, content: [{ text: m.text }] })),
       inferenceConfig: { maxTokens: MAX_TOKENS[operation] },
     };
+    if (temperature !== null && temperature !== undefined) input.inferenceConfig.temperature = temperature;
     if (config.extraFields) input.additionalModelRequestFields = config.extraFields;
     let response;
     try {
@@ -85,7 +98,7 @@ function createBedrockProvider(config, { client } = {}) {
     const usage = [];
     const messages = [...prompt.messages];
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const r = await converse(operation, { system: prompt.system, messages });
+      const r = await converse(operation, { system: prompt.system, messages, temperature: prompt.temperature });
       usage.push(r.usage);
       try {
         return { value: parse(r.text), usage };
@@ -128,11 +141,12 @@ function createBedrockProvider(config, { client } = {}) {
       return { results: value, usage };
     },
 
-    async analyzeTna({ transcript, triggers, competencies }) {
-      const p = P.analyzeTnaPrompt({ transcript, triggers, competencies });
-      const { value, usage } = await converseParsed('analyze_tna', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+    async analyzeTna({ transcript, triggers, competencies, focus = null }) {
+      const p = P.analyzeTnaPrompt({ transcript, triggers, competencies, focus });
+      const { value, usage } = await converseParsed('analyze_tna',
+        { system: p.system, messages: [{ role: 'user', text: p.user }], temperature: ANALYZE_TNA_TEMPERATURE },
         (raw) => P.parseTnaFindings(raw, p.codes), 'analisis TNA');
-      return { findings: value, usage };
+      return { findings: value, usage, meta: { ...analysisMeta } };
     },
 
     // B10 tahap 2: pertanyaan wawancara Core Competencies { text, options }
@@ -220,4 +234,4 @@ function createBedrockProvider(config, { client } = {}) {
   };
 }
 
-module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS, TIMEOUT_MS };
+module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS, TIMEOUT_MS, ANALYZE_TNA_TEMPERATURE };

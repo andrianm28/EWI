@@ -541,7 +541,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                          s.started_at AS "startedAt", s.ended_at AS "endedAt", s.invite_expires_at AS "inviteExpiresAt",
                          s.invite_extended_count AS "inviteExtendedCount", s.consent_withdrawn_at AS "consentWithdrawnAt",
                          s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel", s.focus_metric_type AS "focusMetricType",
-                         s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
+                         s.focus_competency_id AS "focusCompetencyId", s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
                          s.summary_at AS "summaryAt", s.summary_confirmed_at AS "summaryConfirmedAt",
                          s.summary_disputed AS "summaryDisputed", s.restart_count AS "restartCount",
                          s.voice_consent_version AS "voiceConsentVersion", s.voice_consent_at AS "voiceConsentAt", s.voice_epoch AS "voiceEpoch",
@@ -556,17 +556,20 @@ function createLnaStores(sequelize, { cipher } = {}) {
      * Simpan ringkasan hanya bila sesi masih berjalan, belum punya ringkasan, belum diulang, dan tidak ada jawaban baru
      * sejak permintaan dimulai (A2). null bila kalah balapan.
      */
-    async saveSummary(tenantId, id, findings, { restartCount, turnCount, editedAt = null }) {
+    async saveSummary(tenantId, id, findings, { restartCount, turnCount, editedAt = null, aiMeta = null }) {
       // turnCount: jumlah giliran saat transkrip dibaca. Jawaban yang masuk selama AI meringkas membatalkan ringkasan ini.
       // Kunci baris lebih dulu (menunggu addTurn yang sedang menyimpan), lalu hitung giliran di pernyataan baru supaya
       // jawaban yang baru commit ikut terhitung.
       // B19: editedAt = transcript_edited_at saat transkrip dibaca; koreksi jawaban di tengah pembuatan ringkasan membatalkannya.
-      const replacements = { tenantId, id, restartCount, turnCount, editedAt, findings: JSON.stringify(await cipher.encryptJson(tenantId, findings)) };
+      // RV-1.5: catatan model/versi prompt ditulis di UPDATE bersyarat yang sama, jadi yang kalah balapan tidak menimpanya.
+      const replacements = { tenantId, id, restartCount, turnCount, editedAt, findings: JSON.stringify(await cipher.encryptJson(tenantId, findings)),
+        aiMeta: aiMeta ? JSON.stringify(aiMeta) : null };
       // Bergantung pada READ COMMITTED (bawaan): hitungan giliran di pernyataan kedua memakai snapshot baru.
       return sequelize.transaction(async (transaction) => {
         const q = (sql) => sequelize.query(sql, { replacements, transaction });
         await q(`SELECT id FROM lna_interview_sessions WHERE tenant_id = :tenantId AND id = :id FOR UPDATE`);
-        const [[row]] = await q(`UPDATE lna_interview_sessions s SET summary_findings = CAST(:findings AS jsonb), summary_at = now()
+        const [[row]] = await q(`UPDATE lna_interview_sessions s SET summary_findings = CAST(:findings AS jsonb), summary_at = now(),
+                                                            summary_ai_meta = CAST(:aiMeta AS jsonb)
                       WHERE s.tenant_id = :tenantId AND s.id = :id AND s.status = 'in_progress' AND s.summary_at IS NULL AND s.restart_count = :restartCount
                         AND (SELECT count(*) FROM lna_interview_turns t WHERE t.session_id = s.id) = :turnCount
                         AND s.transcript_edited_at IS NOT DISTINCT FROM CAST(:editedAt AS timestamptz)
@@ -581,11 +584,14 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (!row) return null;
       return { ...row, findings: (await cipher.decryptJson(tenantId, row.findings)) || [] };
     },
-    /** A8: temuan yang dikonfirmasi karyawan menjadi penilaian pertama job analisis. null bila tidak dikonfirmasi. */
+    /**
+     * A8: temuan yang dikonfirmasi karyawan menjadi penilaian pertama job analisis, beserta catatan model/versi
+     * promptnya (RV-1.5; null untuk ringkasan lama). null bila tidak dikonfirmasi.
+     */
     async summaryForAnalysis(tenantId, id) {
-      const row = await one(`SELECT summary_findings AS findings FROM lna_interview_sessions
+      const row = await one(`SELECT summary_findings AS findings, summary_ai_meta AS "aiMeta" FROM lna_interview_sessions
                               WHERE tenant_id = :tenantId AND id = :id AND summary_at IS NOT NULL AND summary_confirmed_at IS NOT NULL`, { tenantId, id });
-      return row ? (await cipher.decryptJson(tenantId, row.findings)) || [] : null;
+      return row ? { findings: (await cipher.decryptJson(tenantId, row.findings)) || [], aiMeta: row.aiMeta || null } : null;
     },
     /**
      * A5: konfirmasi ringkasan, tutup sesi, dan buat job analisis dalam satu transaksi. Dari dua permintaan
@@ -621,7 +627,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                     WHERE s.id = t.session_id AND s.tenant_id = :tenantId AND s.id = :id RETURNING t.id`);
         const [[row]] = await q(`UPDATE lna_interview_sessions
                                     SET status = 'scheduled', consent_at = NULL, consent_version = NULL, started_at = NULL,
-                                        summary_findings = NULL, summary_at = NULL, restart_count = restart_count + 1,
+                                        summary_findings = NULL, summary_at = NULL, summary_ai_meta = NULL, restart_count = restart_count + 1,
                                         mode = 'text', voice_consent_version = NULL, voice_consent_at = NULL, voice_epoch = voice_epoch + 1,
                                         voice_started_at = NULL, ai_done_at = NULL, transcript_edited_at = NULL
                                   WHERE tenant_id = :tenantId AND id = :id
@@ -1840,7 +1846,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
         const [findings] = await q('DELETE FROM lna_findings WHERE tenant_id = :tenantId AND session_id IN (:ids) RETURNING id', { tenantId, ids });
         await q('UPDATE lna_analysis_jobs SET result = NULL WHERE tenant_id = :tenantId AND session_id IN (:ids)', { tenantId, ids });
         // B6: ringkasan temuan dan catatan karyawan disimpan di baris sesi, jadi ikut dikosongkan
-        await q(`UPDATE lna_interview_sessions SET summary_findings = NULL, summary_note = NULL, summary_at = NULL,
+        await q(`UPDATE lna_interview_sessions SET summary_findings = NULL, summary_note = NULL, summary_at = NULL, summary_ai_meta = NULL,
                         summary_confirmed_at = NULL, summary_disputed = false
                   WHERE tenant_id = :tenantId AND id IN (:ids)`, { tenantId, ids });
         return done({ erased: true, deletedTurns: turns.length, deletedFindings: findings.length, deletedPlanItems });
@@ -1892,13 +1898,15 @@ function createLnaStores(sequelize, { cipher } = {}) {
         { replacements: { tenantId: job.tenantId, id: job.id }, type: QueryTypes.SELECT, transaction });
       return Boolean(row && row.status === 'running' && row.attempts === job.attempts);
     },
-    async finish(job, result, transaction) {
-      await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'done', finished_at = now(), locked_until = NULL, result = CAST(:result AS jsonb)
+    async finish(job, result, transaction, aiMeta = null) {
+      // RV-1.5: ai_meta ditulis bersama penandaan selesai, di dalam transaksi yang memegang kunci job
+      await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'done', finished_at = now(), locked_until = NULL, result = CAST(:result AS jsonb),
+                                    ai_meta = CAST(:aiMeta AS jsonb)
                               WHERE tenant_id = :tenantId AND id = :id`,
-      { replacements: { tenantId: job.tenantId, id: job.id, result: JSON.stringify(result) }, transaction });
+      { replacements: { tenantId: job.tenantId, id: job.id, result: JSON.stringify(result), aiMeta: aiMeta ? JSON.stringify(aiMeta) : null }, transaction });
     },
     /** Simpan temuan TNA sebagai draf (PD-14 ★A) dan tandai job selesai, semuanya atau tidak sama sekali. */
-    async saveTna(tenantId, job, session, findings, { onlySecond = 0 } = {}) {
+    async saveTna(tenantId, job, session, findings, { onlySecond = 0, aiMeta = null } = {}) {
       const rows = [];
       for (const f of findings) {
         rows.push({ ...f, titleEnc: await enc(tenantId, f.title), detailEnc: await enc(tenantId, f.detail) });
@@ -1925,7 +1933,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
           if (f.category === 'training') lastTraining = row.id;
         }
         const result = { findings: rows.length, agreed: rows.filter((f) => f.agreement).length, onlySecond };
-        await analysis.finish(job, result, transaction);
+        await analysis.finish(job, result, transaction, aiMeta);
         return result;
       });
     },
