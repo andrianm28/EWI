@@ -99,7 +99,10 @@ run('RV-1.12 galat AI di wawancara (Postgres)', () => {
     await runner.sweep();
     const after = await stores.analysis.forSession(tenant.id, sid);
     expect([after.status, after.lastError]).toEqual(['failed', 'INTERRUPTED']);
-    expect(logger.error.mock.calls.map((c) => JSON.parse(c[0])).filter((l) => l.event === 'analysis_interrupted').map((l) => l.code)).toContain('INTERRUPTED');
+    // Penyapu dari berkas test lain bisa lebih dulu memulihkan job di atas, jadi catatannya diperiksa dengan job tiruan
+    const analisisTiruan = { ...stores.analysis, recoverInterrupted: async () => [{ id: 'job-uji', tenantId: tenant.id }], pending: async () => [] };
+    await createAnalysisRunner({ stores: { ...stores, analysis: analisisTiruan }, ai: createStubProvider(), consentTexts: app.locals.consentTexts, logger }).sweep();
+    expect(JSON.parse(logger.error.mock.calls.at(-1)[0])).toMatchObject({ event: 'analysis_interrupted', jobId: 'job-uji', code: 'INTERRUPTED' });
     expect((await stores.analysis.forSession(tenant.id, jalan)).status).toBe('running');
     expect((await stores.analysis.forSession(tenant.id, sisa)).lastError).not.toBe('INTERRUPTED');
 
