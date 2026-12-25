@@ -84,15 +84,13 @@ function platformRouter({ service, settings, platformLog, consentTexts, limits =
   }));
 
   // RV-1.4: memasang teks persetujuan. Berlaku untuk semua organisasi, jadi tanpa tenant sasaran (ADR 0006)
-  if (consentTexts) {
-    r.get('/consent-texts', wrap(async (_req, res) => res.json({ data: await consentTexts.overview() })));
-    r.post('/consent-texts', wrap(async (req, res) => {
-      const { dryRun, confirm } = req.query;
-      if (dryRun !== undefined && dryRun !== '1' && dryRun !== 'true') throw badRequest('dryRun harus 1 atau true');
-      const out = await consentTexts.publish(actorOf(req), req.body, { dryRun: dryRun !== undefined, confirm });
-      res.status(out.created ? 201 : 200).json({ data: out });
-    }));
-  }
+  r.get('/consent-texts', wrap(async (_req, res) => res.json({ data: await consentTexts.overview() })));
+  r.post('/consent-texts', wrap(async (req, res) => {
+    const { dryRun, confirm } = req.query;
+    if (dryRun !== undefined && dryRun !== '1' && dryRun !== 'true') throw badRequest('dryRun harus 1 atau true');
+    const out = await consentTexts.publish(actorOf(req), req.body, { dryRun: dryRun !== undefined, confirm });
+    res.status(out.created ? 201 : 200).json({ data: out });
+  }));
 
   // Path platform yang tidak dikenal berhenti di sini, tidak jatuh ke router /api (auth dua kali)
   r.use((_req, _res, next) => next(notFound()));

@@ -94,15 +94,17 @@ run('role aplikasi non-superuser (Postgres)', () => {
       await expect(jalankan(sql)).rejects.toThrow(/permission denied/);
     });
 
-    it.each(UBAH)('%s tetap ditolak trigger bila haknya diberikan, juga dalam mode pemeliharaan', async (nama, sql) => {
-      await owner.query(`GRANT ${nama} ON consent_texts TO "${role}"`);
-      try {
+    describe('bila haknya diberikan', () => {
+      beforeAll(() => owner.query(`GRANT UPDATE, DELETE, TRUNCATE ON consent_texts TO "${role}"`));
+      afterAll(() => owner.query(`REVOKE UPDATE, DELETE, TRUNCATE ON consent_texts FROM "${role}"`));
+
+      it.each(UBAH)('%s tetap ditolak trigger, juga dalam mode pemeliharaan', async (_nama, sql) => {
         await expect(jalankan(sql)).rejects.toThrow(/append-only/);
         await expect(app.transaction(async (transaction) => {
           await app.query("SET LOCAL ewi.audit_maintenance = 'on'", { transaction });
           await jalankan(sql, { transaction });
         })).rejects.toThrow(/append-only/);
-      } finally { await owner.query(`REVOKE ${nama} ON consent_texts FROM "${role}"`); }
+      });
     });
   });
 

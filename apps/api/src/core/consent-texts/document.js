@@ -17,6 +17,7 @@ const SCOPES = Object.freeze({
 const BLOCKS = Object.freeze({ heading: 'text', subheading: 'text', paragraph: 'text', list: 'items', ai_location: null });
 
 const MAX_SEQUENCE = 999999;
+const MAX_LOCATIONS = 8;
 const MAX_BYTES = 32768;
 /** Karakter kontrol, format, surrogate lepas, dan spasi selain spasi biasa: sering terbawa dari Word, tak terlihat, mengubah hash. */
 const HIDDEN = /[\p{C}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
@@ -37,9 +38,11 @@ function findProblems(input) {
   const problems = [];
   const report = (at, problem) => problems.push(`${at}: ${problem}`);
 
+  /** true bila objek; kunci asingnya dilaporkan. */
   function object(at, value, keys) {
-    if (!isObject(value)) return report(at, 'harus objek');
-    return Object.keys(value).filter((k) => !keys.includes(k)).forEach((k) => report(at ? `${at}.${k}` : k, 'kunci tidak dikenal'));
+    if (!isObject(value)) { report(at, 'harus objek'); return false; }
+    Object.keys(value).filter((k) => !keys.includes(k)).forEach((k) => report(at ? `${at}.${k}` : k, 'kunci tidak dikenal'));
+    return true;
   }
   /** true bila jumlahnya sesuai; isinya hanya diperiksa pada keadaan itu. */
   function list(at, value, max, check) {
@@ -83,15 +86,13 @@ function findProblems(input) {
   else if (Object.hasOwn(input, 'legalReference')) report('legalReference', 'hanya diisi bila legalStatus final');
 
   const { text } = input;
-  object('text', text, ['blocks', 'aiLocations', 'statement']);
-  if (!isObject(text)) return problems;
+  if (!object('text', text, ['blocks', 'aiLocations', 'statement'])) return problems;
   if (list('text.blocks', text.blocks, 60, block) && text.blocks.filter((b) => b?.type === 'ai_location').length !== 1) {
     report('text.blocks', 'harus memuat tepat satu blok ai_location');
   }
   const scopes = [];
-  list('text.aiLocations', text.aiLocations, 8, (at, location) => {
-    object(at, location, ['scopes', 'text']);
-    if (!isObject(location)) return;
+  list('text.aiLocations', text.aiLocations, MAX_LOCATIONS, (at, location) => {
+    if (!object(at, location, ['scopes', 'text'])) return;
     list(`${at}.scopes`, location.scopes, 8, (scopeAt, scope) => {
       scopes.push(scope);
       if (scopeRule && !(typeof scope === 'string' && scopeRule.pattern.test(scope))) report(scopeAt, scopeRule.problem);
@@ -115,7 +116,7 @@ function prepare(input) {
 
 /** Versi ditulis `uji-v2`; teks di dalamnya `uji-v2.1`, dengan nomor kalimat lokasi AI mulai dari 1. */
 const versionOf = ({ kind, sequence }) => `${kind}-v${sequence}`;
-const CODE = /^([a-z]+(?:-[a-z]+)*)-v([1-9]\d{0,5})\.([1-8])$/;
+const CODE = new RegExp(`^([a-z]+(?:-[a-z]+)*)-v([1-9]\\d{0,5})\\.([1-${MAX_LOCATIONS}])$`);
 function parseCode(code) {
   const [, kind, sequence, n] = String(code).match(CODE) || [];
   return oneOf(KINDS, kind) ? { kind, sequence: Number(sequence), n: Number(n) } : null;

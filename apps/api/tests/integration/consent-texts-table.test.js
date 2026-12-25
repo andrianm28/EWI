@@ -56,7 +56,7 @@ run('RV-1.4 tabel teks persetujuan (Postgres)', () => {
     const log = (resource) => db.query(`INSERT INTO platform_audit_logs (action, resource, meta) VALUES ('create', :resource, :meta::jsonb)`,
       { replacements: { resource, meta: JSON.stringify({ uji: kind }) } });
     await log('consent.text');
-    await log('platform.setting');
+    await log('tenant.module');
     await expect(log('consent')).rejects.toThrow(/platform_audit_logs_resource_check/);
   });
 });
