@@ -2,13 +2,14 @@
 // PK-07 / PD-8 opsi A: hak role aplikasi di schema ELGOS.
 // - DML (SELECT, INSERT, UPDATE, DELETE) pada tabel bisnis, tanpa DDL (tidak punya CREATE di schema,
 //   bukan pemilik tabel, jadi tidak bisa ALTER/DROP atau mematikan trigger audit).
-// - audit_logs: hanya SELECT + INSERT (R2-2). UPDATE, DELETE, TRUNCATE dicabut, di samping trigger append-only.
+// - Tabel hanya-tambah (AUDIT_TABLES: log audit, dan teks persetujuan RV-1.4): hanya SELECT + INSERT (R2-2). UPDATE, DELETE,
+//   TRUNCATE dicabut, di samping trigger append-only.
 // - sequelize_meta: hanya SELECT (riwayat migrasi tidak bisa diubah aplikasi).
 // - Default privileges: tabel yang nanti dibuat role migrasi otomatis mendapat DML yang sama.
 // Dipakai migrasi 20261117000200 dan scripts/grant-app-role.js (aman diulang).
 
 const IDENT = /^[a-z_][a-z0-9_$-]{0,62}$/i;
-const AUDIT_TABLES = ['audit_logs', 'platform_audit_logs'];
+const AUDIT_TABLES = ['audit_logs', 'platform_audit_logs', 'consent_texts'];
 
 function quoteIdent(name) {
   if (!IDENT.test(name || '')) throw new Error(`Nama role/schema tidak valid: ${name}`);
