@@ -182,7 +182,7 @@ Satu teks persetujuan bernomor urut untuk satu jenis, yang sudah terbit dan tida
 _Avoid_: revisi, edisi
 
 **Kalimat lokasi AI**:
-Bagian teks persetujuan yang menyebut di mana jawaban karyawan diproses AI. Satu versi bisa memuat beberapa, satu untuk tiap pengaturan AI.
+Bagian teks persetujuan yang menyebut di mana jawaban karyawan diproses AI. Satu versi bisa memuat beberapa, dan tiap kalimat berlaku untuk satu atau beberapa pengaturan AI.
 _Avoid_: klausul region, disclaimer
 
 **Kode teks persetujuan**:
