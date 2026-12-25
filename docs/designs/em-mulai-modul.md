@@ -7,7 +7,18 @@ Status: draf 25 Des 2026. Spek utama ada di `elitery/lti-dashboard-backend` `doc
 - Flag baru `em.module_start` (default mati, aturan 3 CLAUDE.md; butuh `em.lti`). Bila menyala untuk tenant, `apps/api/src/modules/lti/index.js` `authorize` meneruskan `moduleStart` ke `buildIdToken`.
 - `apps/api/src/modules/lti/domain.js` `buildIdToken`: launch **online** dengan `moduleStart` menambah `custom.em_start = 'next_module'`. EliteMentor lalu mendaratkan karyawan di modul berikutnya yang belum ia kuasai (nilai kuis terbaik < 70) dan mentor membuka pelajaran tanpa menunggu karyawan mengetik. Bila karyawan sudah punya percakapan di modul itu, percakapan itu yang dibuka.
 - Launch **offline** (ujian dengan check-in) tidak berubah.
-- Tidak ada migrasi, env, atau perubahan layar. Menyalakan flag untuk tenant cukup lewat konsol Admin Platform (atau SQL `feature_flags` yang tercatat audit, seperti flag lain di staging). EliteMentor versi lama mengabaikan klaim yang tidak dikenalnya, jadi urutan deploy kedua sisi bebas.
+- Tidak ada migrasi, env, atau perubahan layar. EliteMentor versi lama mengabaikan klaim yang tidak dikenalnya, jadi urutan deploy kedua sisi bebas.
+- Profil flag (RV-1.14, `apps/api/src/core/flags/profiles/`): `em.module_start` tercatat mati di profil tahap ukur, dengan prasyarat `em.lti` di `PRASYARAT_KHUSUS`. Profil yang menyalakannya tanpa `em.lti` ditolak validasi.
+
+## Menyalakan flag untuk satu tenant
+
+Konsol Admin Platform **tidak** punya tombol untuk flag ini: layarnya hanya menyalakan delapan modul (`apps/api/src/modules/platform/modules.js`). Pilih salah satu:
+
+1. API, masuk sebagai Admin Platform (`eta_admin`) di tenant itu: `PUT /api/admin/flags/em.module_start` dengan body `{ "enabled": true }`. Berlaku untuk tenant tempat Admin Platform masuk (`req.tenantId`) dan tercatat di audit log.
+2. Profil flag: catat `"em.module_start": { "nilai": true, ... }` (dan `em.lti` menyala) di profil yang dipakai tenant itu, lalu `node apps/api/scripts/flag-profile.js terapkan <profil> <slug-tenant> --periksa`, sesudah itu dengan `--oleh "<nama>" --konfirmasi <slug-tenant>`.
+3. SQL ke `ewi.feature_flags` hanya bila kedua jalur di atas tidak bisa dipakai, dengan baris audit dicatat manual seperti flag lain di staging.
+
+Pastikan `em.lti` sudah menyala untuk tenant itu; tanpa `em.lti` tidak ada launch EliteMentor dan flag ini tidak berpengaruh.
 
 ## Aturan selesai
 
