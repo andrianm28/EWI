@@ -3,7 +3,7 @@
   "slug": "hr-elitery",
   "name": "HR Elitery",
   "products": ["full_suite"],
-  "flags": ["module.dna", "module.tna"],
+  "flags": ["module.dna", "module.tna", "learner.home"],
   "users": [
     { "email": "admin@example.test", "name": "Admin Organisasi Elitery", "role": "tenant_admin" },
     { "email": "hr@example.test", "name": "HR Elitery", "role": "hr_admin" },

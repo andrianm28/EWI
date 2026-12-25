@@ -25,7 +25,7 @@ Lembar bertanda tangan dan buktinya disimpan bersama dokumen legal, bukan di rep
 1. Sebelum undangan pertama, HR memberi tahu karyawan dan atasan secara tertulis bahwa wawancaranya sukarela. Pemberitahuan itu menyebut orang HR yang bisa dihubungi.
 2. HR dan atasan boleh mengingatkan karyawan yang belum ikut, tanpa menyebut akibat apa pun. Ikut wawancara tidak menjadi syarat penilaian, kenaikan gaji, promosi, atau pelatihan.
 3. HR dan atasan bisa melihat siapa yang sudah selesai dan siapa yang belum. Status itu tidak dibahas dalam penilaian dan tidak dicatat di berkas karyawan.
-4. Karyawan yang menolak tidak perlu memberi alasan. Undangannya dibatalkan oleh yang menugaskan, atau dibiarkan.
+4. Karyawan yang menolak tidak perlu memberi alasan. Bila halamannya punya tombol **Batalkan**, yang menugaskan membatalkan undangannya. Bila tidak ada, undangannya dibiarkan, dan HR memberi tahu karyawan bahwa pengingat otomatisnya boleh diabaikan.
 5. Karyawan yang merasa ditekan melapor ke orang HR di langkah 1. HR menindaklanjutinya dan mencatat hasilnya.
 
 **Bukti:** pemberitahuan tertulis dengan tanggal dan penerimanya, serta catatan laporan dan tindak lanjutnya.
@@ -44,7 +44,7 @@ Yang dijaga aplikasi hanya rekomendasi promosinya sendiri. Prosedur ini untuk ke
 
 **Langkah:**
 
-1. Sebelum wawancaranya dinyalakan, HR memberi tahu semua orang yang bisa melihat hasilnya bahwa hasil itu hanya untuk rencana belajar, tindakan perbaikan, dan menilai program pelatihan. Mereka adalah HR, atasan, dan penanggung jawab tindakan perbaikan.
+1. Sebelum wawancaranya dinyalakan, HR memberi tahu semua orang yang bisa melihat hasilnya untuk apa hasil itu boleh dipakai. Yang boleh hanya tujuan di teks persetujuannya: rencana belajar dan rencana pengembangan, tindakan perbaikan dan dampaknya, kamus kompetensi, pemahaman visi, misi, dan nilai perusahaan, dan dampak program pelatihan. Yang bisa melihatnya adalah HR, atasan langsung, penanggung jawab tindakan perbaikan, dan atasan penanggung jawab itu.
 2. Temuan, skor, ringkasan, dan status wawancara tidak menjadi bahan penilaian kinerja, dan tidak dikutip di berkas sanksi atau usulan promosi.
 3. Yang memimpin rapat penilaian, sanksi, atau promosi menolak bahan yang berasal dari wawancara.
 4. Bila hasil wawancara ternyata sudah terpakai, keputusannya ditinjau ulang tanpa bahan itu. HR mencatat kejadian dan tindak lanjutnya.
@@ -72,7 +72,9 @@ Akun Admin Platform tidak bisa membuka isi wawancara di aplikasi. Prosedur ini u
 
 **Kalimatnya** (Training Needs): "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus dengan menghubungi HR."
 
-Karyawan bisa mengerjakan sebagian sendiri di **Hasil saya**, kartu **Data saya**, bila flag `learner.home` menyala di organisasinya. HR belum punya tombol untuk menarik persetujuan atau mengunduh salinan atas nama karyawan (paket RV-3.29). Sampai tombol itu ada, HR memandu karyawan di halaman tersebut, jadi flag itu harus menyala di organisasi yang memakai wawancara Training Needs.
+Karyawan mengerjakan sebagian sendiri di **Hasil saya**, kartu **Data saya**. HR belum punya tombol untuk menarik persetujuan atau mengunduh salinan atas nama karyawan (paket RV-3.29), jadi HR memandu karyawan di halaman itu.
+
+Halaman itu tampil bila flag `learner.home` menyala di organisasinya, dan tombol **Tarik persetujuan wawancara** hanya tampil selama modul Training Needs juga menyala. Keduanya dinyalakan sebelum wawancara Training Needs dipakai, menurut bagian 5 [panduan operator](teks-persetujuan.md).
 
 **Pemilik:** HR organisasi.
 
@@ -80,16 +82,30 @@ Karyawan bisa mengerjakan sebagian sendiri di **Hasil saya**, kartu **Data saya*
 
 1. HR menetapkan satu alamat untuk permintaan data dan mencantumkannya di pemberitahuan Prosedur 1.
 2. Permintaan dicatat pada hari diterima: siapa, meminta apa, dan kapan. HR memastikan permintaannya memang dari karyawan itu.
-3. HR memenuhinya paling lambat 3×24 jam setelah diterima, lalu memberi tahu karyawannya. Batas untuk koreksi, salinan, dan penarikan persetujuan berasal dari UU 27/2022 pasal 30, 32, dan 40. Batas untuk penghapusan sama dengan yang ditampilkan aplikasi.
+3. HR memenuhinya paling lambat 3×24 jam setelah diterima, lalu memberi tahu karyawannya. Batas untuk koreksi, salinan, dan penarikan persetujuan berasal dari UU 27/2022 pasal 30, 32, dan 40. Batas untuk penghapusan sama dengan yang ditampilkan aplikasi. Halaman **Permintaan data karyawan** menulis bahwa penarikan persetujuan tidak bertenggat; untuk prosedur ini, batas 3×24 jam tetap berlaku.
 
 | Permintaan | Cara memenuhinya |
 | --- | --- |
-| Menarik persetujuan | Karyawan menekan **Tarik persetujuan wawancara**. Semua wawancara Training Needs miliknya berhenti dan hasilnya tidak diproses lagi. Penarikan ini tidak bisa dibatalkan, tetapi HR bisa mengundangnya lagi. HR lalu menutup permintaannya di **Permintaan data karyawan**, dengan **Tutup** atau **Tutup dan hapus data wawancara** sesuai keinginan karyawan |
+| Menarik persetujuan | HR bertanya dulu apakah data wawancaranya juga ingin dihapus, karena permintaan yang sudah ditutup tidak bisa dibuka lagi. Karyawan menekan **Tarik persetujuan wawancara**. Semua wawancara Training Needs miliknya berhenti dan hasilnya tidak diproses lagi. Penarikan ini tidak bisa dibatalkan, tetapi HR bisa mengundangnya lagi. HR lalu menutup permintaannya di **Permintaan data karyawan**, dengan **Tutup**, atau **Tutup dan hapus data wawancara** bila karyawan memintanya |
 | Salinan | Karyawan menekan **Unduh data saya**. Berkasnya memuat percakapan lengkap, yang tidak bisa dilihat HR |
-| Koreksi | Sebelum mengirim ringkasannya, karyawan mengulang wawancara atau menulis catatan untuk HR. Selama temuannya belum ditinjau, HR bisa mengubah atau menolaknya. Sesudah itu, data wawancaranya dihapus lewat penarikan persetujuan, lalu karyawan diundang lagi |
+| Koreksi | Tergantung sudah sampai mana temuannya, lihat di bawah |
 | Penghapusan | Karyawan menekan **Kirim permintaan hapus**, lalu HR menekan **Hapus akun dan data karyawan** di **Permintaan data karyawan**. Untuk menghapus data wawancara Training Needs saja, pakai penarikan persetujuan |
 
-**Bukti:** daftar di **Permintaan data karyawan**, dan catatan HR untuk permintaan yang datang langsung.
+**Koreksi:**
+
+- **Ringkasannya belum dikirim.** Karyawan menekan **Ulangi wawancara**. Bila jatah mengulangnya habis, ia menekan **Kirim dengan catatan** dan menulis bagian yang tidak sesuai. Kedua tombol itu ada bila flag `tna.interview_summary` menyala.
+- **Sudah dikirim, dan temuannya belum ditinjau.** HR mengubah atau menolak temuannya saat meninjau.
+- **Temuannya sudah ditinjau.** Temuannya hanya bisa dihapus, lewat penarikan persetujuan dengan **Tutup dan hapus data wawancara**. Yang terhapus adalah percakapan, temuan, dan rencana belajar dari **semua** wawancara Training Needs milik karyawan itu, jadi HR menjelaskannya dan meminta persetujuan tertulis lebih dulu. Karyawan lalu ditugaskan lagi dari daftar gap, karena undangan massal melewati yang pernah menarik persetujuan. Batasnya tiga wawancara untuk tiap gap di satu proyek, termasuk yang sudah ditarik. Bila salah satu wawancaranya mengukur dampak sebuah tindakan perbaikan, hubungi tim produk sebelum menghapus, karena wawancara seperti itu tidak bisa diminta dua kali.
+
+**Setelah data dihapus,** tindakan perbaikan yang dibuat dari temuannya tetap ada di Improvement Needs. HR membaca isinya, dan mengubah bagian yang memuat jawaban karyawan itu.
+
+**Akun yang tidak bisa mengerjakannya sendiri:**
+
+- **Akunnya nonaktif.** Admin Organisasi menekan **Aktifkan** di **Pengguna & peran**, dan **Nonaktifkan** lagi setelah permintaannya selesai.
+- **Karyawannya tetap tidak bisa masuk.** Tim produk membantu HR menghapus akun dan datanya tanpa permintaan dari layar.
+- **Peran utamanya HR.** Akun seperti itu tidak bisa dihapus, jadi Admin Organisasi mengganti peran utamanya lebih dulu. Permintaan milik HR sendiri dikerjakan HR lain.
+
+**Bukti:** catatan HR sendiri di luar ELGOS untuk tiap permintaan: siapa, meminta apa, kapan diterima, dan kapan dipenuhi. Daftar di **Permintaan data karyawan** hanya pelengkap, karena barisnya ikut terhapus bersama akun karyawannya.
 
 ## Prosedur 5: Percakapan tidak dipakai untuk melatih model AI
 

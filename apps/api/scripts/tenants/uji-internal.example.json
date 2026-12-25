@@ -3,7 +3,7 @@
   "slug": "uji-internal",
   "name": "Uji Internal ETA",
   "products": ["full_suite"],
-  "flags": ["module.dna", "module.tna"],
+  "flags": ["module.dna", "module.tna", "learner.home"],
   "users": [
     { "email": "admin.uji@example.test", "name": "Admin Organisasi Uji", "role": "tenant_admin" },
     { "email": "hr.uji@example.test", "name": "HR Uji", "role": "hr_admin" },

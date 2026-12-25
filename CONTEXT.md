@@ -194,8 +194,8 @@ Kumpulan semua versi teks persetujuan yang pernah terbit, sama untuk semua tenan
 _Avoid_: tabel consent, CMS
 
 **Setuju ulang**:
-Karyawan menyetujui teks persetujuan yang berlaku sekarang untuk wawancara yang sudah ia mulai dengan teks sebelumnya. Jawabannya tetap ada, dan wawancara atau analisisnya dilanjutkan.
-_Avoid_: re-consent, perbarui persetujuan, ulangi persetujuan
+Karyawan menyetujui teks persetujuan yang berlaku sekarang untuk wawancara yang sudah ia mulai dengan teks sebelumnya. Jawabannya tetap ada, dan wawancara atau analisisnya dilanjutkan. Di kode: `reconsent`.
+_Avoid_: re-consent, ulangi persetujuan, perbarui persetujuan (di kalimat kepada karyawan dan HR boleh: "persetujuan Anda perlu diperbarui"; sebagai nama tindakannya tidak)
 
 **Analisis tertahan**:
 Analisis atau usulan skor AI dari wawancara yang sudah selesai, yang tidak bisa dijalankan karena lokasi AI server bukan lokasi yang disetujui karyawannya. Berjalan lagi setelah karyawannya setuju ulang, atau setelah lokasinya cocok kembali.

@@ -16,6 +16,8 @@ Isi kolom Penjaga, yang bisa lebih dari satu:
 **Mengubah tabel ini:**
 
 - **Teks versi baru:** simpan berkasnya di [`teks-persetujuan/`](teks-persetujuan/README.md), lalu tambahkan baris untuk kalimat yang belum ada. Baris kalimat versi lama tetap ada, karena data karyawan yang menyetujuinya masih tersimpan.
+- **Baris baru:** kolom Jenis ditulis menurut abjad. Test baru memakai nomor berikutnya di bagian 2, dan tiap nomor di sana dipakai paling sedikit satu kalimat.
+- **Penjaganya datang bersama PR lain:** tulis `Menunggu PR #N`, dan tambahkan tanda bahwa PR itu sudah masuk ke `prSudahAda` di `apps/api/tests/unit/janji-persetujuan.test.js`.
 - **Test berganti judul atau pindah berkas:** ubah juga barisnya di bagian 2.
 - **Aplikasi berubah sehingga sebuah kalimat tidak benar lagi:** jangan ubah barisnya. Pasang teks yang sudah disesuaikan lebih dulu (bagian 5 panduan operator).
 
