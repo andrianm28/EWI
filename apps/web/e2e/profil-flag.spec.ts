@@ -33,10 +33,9 @@ async function masukDenganProfil(page: Page, peran: Peran, profil: string) {
 const DI_LUAR_SKRIP_HR = ['Improvement Needs', 'Career & Promotion', 'Core Competencies', 'Learning Impact Measurement', 'Learning Delivery']
 const asisten = (page: Page) => page.getByRole('button', { name: 'Buka Asisten ELGOS' })
 
-test('profil tahap ukur memuat 46 flag dengan tepat sebelas menyala', () => {
-  const flags = flagProfil('tahap-ukur')
-  expect(Object.keys(flags)).toHaveLength(46)
-  expect(Object.values(flags).filter(Boolean)).toHaveLength(11)
+// Kelengkapan daftar flag dijaga test unit API (flag-profiles.test.js), jadi PR yang menambah flag tidak perlu mengubah berkas ini
+test('profil tahap ukur menyalakan tepat sebelas flag', () => {
+  expect(Object.values(flagProfil('tahap-ukur')).filter(Boolean)).toHaveLength(11)
 })
 
 test('tahap ukur, HR: Dashboard utama, bukan Beranda lama; fitur di luar skrip dan Asisten tidak tampil', async ({ page }) => {
