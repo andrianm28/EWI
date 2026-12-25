@@ -1,7 +1,7 @@
 import type { ConsentText } from '../../src/api/consent-texts'
 import { cocok, responsData as data, type Penangan, type ResponsApi, type Terkirim } from './api'
 import { akhirHariWib } from './tanggal'
-import { teksPersetujuan, tolakPersetujuan } from './teks-persetujuan'
+import { persetujuanTiruan, teksPersetujuan } from './teks-persetujuan'
 
 // B6 Wawancara akar masalah: mock berstate untuk sesi s1, dipakai iv.spec.ts dan alur/jalur-utama.spec.ts.
 // Data karangan tangan mengikuti kontrak di docs/designs/b6-wawancara-akar-masalah.md, bukan fixture tangkapan;
@@ -35,6 +35,10 @@ export interface OpsiSesiWawancara {
   detail?: Record<string, unknown>
   /** RV-1.4: teks persetujuan yang berlaku saat itu (null = belum terbit). Bawaan: teks awal jenisnya, lokasi AI Singapura. */
   teks?: () => ConsentText | null
+  /** RV-1.4: hasil wawancara yang selesai menunggu setuju ulang selama teks yang berlaku bukan teks awal lokasi Singapura. */
+  tertahan?: boolean
+  /** Banyaknya pertanyaan AI sebelum ia selesai bertanya. Bawaan: 1. */
+  pertanyaan?: number
 }
 
 const TEMUAN_RINGKASAN = [
@@ -54,21 +58,24 @@ function summaryStateOf(s: StateSesi) {
 }
 
 /** Penangan untuk daftar sesi (s1 terbuka, s0 riwayat) dan seluruh langkah sesi s1, dengan state antar-permintaan. */
-export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terkirim: Terkirim[] } {
+export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terkirim: Terkirim[]; persetujuan: ReturnType<typeof persetujuanTiruan> } {
   const terkirim: Terkirim[] = []
-  const s: StateSesi = { status: 'scheduled', summaryAt: null, restartCount: 0, summaryConfirmedAt: null, summaryDisputed: false, turns: [], ...o.state }
+  // Percakapan disalin: langkah sesi menambahinya, sedangkan state awalnya bisa dipakai beberapa test
+  const s: StateSesi = { status: 'scheduled', summaryAt: null, restartCount: 0, summaryConfirmedAt: null, summaryDisputed: false, ...o.state, turns: [...(o.state?.turns ?? [])] }
   const ringkasan = () => ({ findings: TEMUAN_RINGKASAN, createdAt: s.summaryAt, confirmedAt: null, state: 'pending' })
-  const teks = o.teks ?? (() => teksPersetujuan(o.ukurDampak ? 'tna-dampak' : 'tna'))
+  const teksAwal = teksPersetujuan(o.ukurDampak ? 'tna-dampak' : 'tna')
+  // Wawancara yang sudah berjalan saat test mulai disetujui dengan teks awal
+  const persetujuan = persetujuanTiruan(o.teks ?? (() => teksAwal), s.status === 'scheduled' ? null : teksAwal)
   const penangan: Penangan = (req) => {
     if (cocok(req, 'GET /tna/sessions')) return data([
       { id: 's1', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: s.status, triggerCount: 0, focusKind: 'competency', focusLabel: 'Analisis insiden', durationMinutes: 15, inviteExpiresAt: akhirHariWib(7) },
       { id: 's0', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: 'completed', triggerCount: 1, focusKind: null, focusLabel: null, durationMinutes: null, inviteExpiresAt: '2026-11-10T16:59:59.000Z' },
     ])
     if (cocok(req, 'GET /tna/sessions/s1')) {
-      const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, step: stepOf(s), summaryState: summaryStateOf(s), focusKind: 'competency', focusLabel: o.ukurDampak ? 'Analisis insiden (ukur dampak)' : 'Analisis insiden', focusImpact: Boolean(o.ukurDampak), triggerRecordIds: [], durationMinutes: 15, ...o.detail }
+      const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, ...persetujuan.sesi(stepOf(s), o.tertahan), summaryState: summaryStateOf(s), focusKind: 'competency', focusLabel: o.ukurDampak ? 'Analisis insiden (ukur dampak)' : 'Analisis insiden', focusImpact: Boolean(o.ukurDampak), triggerRecordIds: [], durationMinutes: 15, ...o.detail }
       if (o.interviewee === false) return data({ ...base, transcriptVisible: false })
       return data({
-        ...base, transcriptVisible: true, turns: s.turns, ...(s.status === 'scheduled' && { consentText: teks(), voiceConsentText: null }),
+        ...base, transcriptVisible: true, turns: s.turns, ...('consentText' in base && { voiceConsentText: null }),
         answerCount: s.turns.filter((t) => t.speaker === 'human').length, questionLimit: 5, restartCount: s.restartCount, restartsLeft: 2 - s.restartCount,
         summaryAt: s.summaryAt, summaryConfirmedAt: s.summaryConfirmedAt, aiLabel: 'bedrock · penyedia-model-uji', sessionCode: 'S1ABCDEF', consentWithdrawnAt: o.withdrawnAt ?? null,
       })
@@ -76,8 +83,9 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
     if (cocok(req, 'POST /tna/sessions/s1/consent')) {
       terkirim.push({ path: 'consent', body: req.body })
       const { consentVersion } = req.body as { consentVersion?: string }
-      const ditolak = tolakPersetujuan(teks(), consentVersion)
+      const ditolak = persetujuan.setuju(consentVersion)
       if (ditolak) return ditolak
+      if (s.status !== 'scheduled') return data({ status: s.status, consentVersion, question: null })
       s.status = 'in_progress'
       const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '', id: '101' }
       s.turns.push(q)
@@ -86,22 +94,33 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
     if (cocok(req, 'POST /tna/sessions/s1/turns')) {
       const body = req.body as { text: string; afterTurnId?: string | null }
       terkirim.push({ path: 'turns', body })
+      const ditolak = persetujuan.tolakLangkah()
+      if (ditolak) return ditolak
+      if (s.summaryAt) return { status: 409, json: { error: { code: 'SUMMARY_PENDING', message: 'Ringkasan sudah dibuat. Kirim ke HR atau ulangi wawancara.' } } }
       if (o.tolakJawaban && terkirim.filter((x) => x.path === 'turns').length === 1) {
         if (o.tolakJawaban === 'TURN_DUPLICATE') s.turns.push({ speaker: 'human', text: body.text, at: '', id: '102' }, { speaker: 'ai', text: 'Pertanyaan berikutnya dari AI.', at: '', id: '103' })
         else s.turns.push({ speaker: 'ai', text: 'Pertanyaan baru setelah pindah mode.', at: '', id: '103' })
         return { status: 409, json: { error: { code: o.tolakJawaban, message: o.tolakJawaban === 'TURN_DUPLICATE' ? 'Jawaban ini sudah tersimpan.' : 'Pertanyaan sudah berganti sebelum jawaban ini terkirim.' } } }
       }
       s.turns.push({ speaker: 'human', text: body.text, at: '' })
-      return data({ question: null, done: true })
+      const dijawab = s.turns.filter((t) => t.speaker === 'human').length
+      if (dijawab >= (o.pertanyaan ?? 1)) return data({ question: null, done: true })
+      const q = { speaker: 'ai' as const, text: `Pertanyaan ke-${dijawab + 1} dari AI.`, at: '' }
+      s.turns.push(q)
+      return data({ question: q, done: false })
     }
     if (cocok(req, 'GET /tna/sessions/s1/summary')) return o.summary ?? data(ringkasan())
     if (cocok(req, 'POST /tna/sessions/s1/summary')) {
       terkirim.push({ path: 'summary', body: null })
+      const ditolak = persetujuan.tolakLangkah()
+      if (ditolak) return ditolak
       s.summaryAt = s.summaryAt ?? '2026-11-20T03:00:00.000Z'
       return data(ringkasan(), 201)
     }
     if (cocok(req, 'POST /tna/sessions/s1/summary/confirm')) {
       terkirim.push({ path: 'confirm', body: req.body })
+      const ditolak = persetujuan.tolakLangkah()
+      if (ditolak) return ditolak
       if (o.tolakKonfirmasi) return { status: 409, json: { error: { code: 'INVALID_STATE', message: 'Sesi sudah berubah. Muat ulang halaman ini.' } } }
       s.status = 'completed'; s.summaryConfirmedAt = '2026-11-20T03:05:00.000Z'; s.summaryDisputed = (req.body as { accurate?: boolean }).accurate === false
       return data({ status: 'completed', analysis: { status: 'queued' }, summaryState: summaryStateOf(s) }, 202)
@@ -113,10 +132,12 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
     }
     if (cocok(req, 'POST /tna/sessions/s1/complete')) {
       terkirim.push({ path: 'complete', body: null })
+      const ditolak = persetujuan.tolakLangkah()
+      if (ditolak) return ditolak
       s.status = 'completed'
       return data({ status: 'completed', analysis: { status: 'queued' } }, 202)
     }
     return undefined
   }
-  return { penangan, terkirim }
+  return { penangan, terkirim, persetujuan }
 }

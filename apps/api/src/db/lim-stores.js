@@ -2,6 +2,7 @@
 // Store Postgres untuk B15 Learning Impact Measurement. Setiap query memfilter tenant_id; rujukan (modul, jabatan,
 // karyawan, kompetensi) dicek milik tenant yang sama. Skor per karyawan adalah data individu: audit di router.
 const { QueryTypes } = require('sequelize');
+const { createRenewConsent } = require('./renew-consent');
 
 const PLAN_COLS = `p.id, p.title, p.job_role_id AS "jobRoleId", jr.name AS "jobRoleName",
   to_char(p.period_from, 'YYYY-MM-DD') AS "periodFrom", to_char(p.period_until, 'YYYY-MM-DD') AS "periodUntil",
@@ -257,6 +258,8 @@ function createLimStores(sequelize, { cipher } = {}) {
       { tenantId, planId, userId, consentVersion, ids: `{${competencyIds.join(',')}}` });
       return rows.length ? one(`SELECT ${RI_COLS} FROM lim_reinterviews r WHERE r.tenant_id = :tenantId AND r.id = :id`, { tenantId, id: rows[0].id }) : null;
     },
+    /** RV-1.4: setuju ulang. */
+    renewConsent: createRenewConsent(sequelize, 'lim_reinterviews', { also: 'updated_at = now()' }),
     async listReinterviewTurns(tenantId, reinterviewId) {
       const rows = await select(`SELECT t.position, t.role, t.kind, t.competency_id AS "competencyId", t.text, t.options FROM lim_reinterview_turns t
         WHERE t.tenant_id = :tenantId AND t.reinterview_id = :reinterviewId ORDER BY t.position`, { tenantId, reinterviewId });

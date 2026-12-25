@@ -5,6 +5,8 @@ const { QueryTypes } = require('sequelize');
 const { competencyKeySql } = require('./competency-key');
 const { PRIVILEGED_ROLES } = require('../core/rbac/roles');
 const { conflict, notFound } = require('../core/errors');
+const { LOCATION_CHANGED, RECHECK_SECONDS } = require('../core/consent-texts/reconsent');
+const { createRenewConsent } = require('./renew-consent');
 const { createLiStores } = require('./li-stores');
 const { createDacumStores } = require('./dacum-stores');
 const { createLdStores } = require('./ld-stores');
@@ -766,6 +768,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                       WHERE tenant_id = :tenantId AND id = :id AND status = 'scheduled' AND consent_withdrawn_at IS NULL
                       RETURNING id, status, mode`, { tenantId, id, consentAt, consentVersion, mode: voice ? 'voice' : 'text', voiceConsentVersion: voice ? voiceConsentVersion : null, voice });
     },
+    /** RV-1.4: setuju ulang. Menarik persetujuan tidak mengubah status wawancara yang selesai, jadi penandanya ikut diperiksa. */
+    renewConsent: createRenewConsent(sequelize, 'lna_interview_sessions', { onlyIf: 'consent_withdrawn_at IS NULL' }),
     /**
      * Satu pintu penyimpanan giliran. Giliran hanya tersimpan selama sesi masih berjalan (B8: sesi bisa dihentikan
      * saat AI menyusun pertanyaan).
@@ -1807,6 +1811,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
   // PK-14 / PD-13 ★A: job analisis per sesi. Klaim bersyarat + lease; simpan hasil dan tandai selesai dalam satu transaksi.
   const JOB_COLS = `id, tenant_id AS "tenantId", session_id AS "sessionId", submodule, status, attempts, last_error AS "lastError",
     result, created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt"`;
+  // Siap diklaim: antre; terputus atau gagal dan masih punya jatah percobaan; atau tertahan (hold) dan sudah sejam tidak diperiksa
+  const JOB_READY = `(status = 'queued'
+    OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts)
+    OR (status = 'failed' AND last_error = '${LOCATION_CHANGED}' AND finished_at < now() - interval '${RECHECK_SECONDS} seconds'))`;
   // B8: permintaan data karyawan (tarik persetujuan, minta hapus data). reason dan resolution_note terenkripsi.
   const DSR_COLS = `d.id, d.user_id AS "userId", u.name AS "userName", d.type, d.status, d.reason, d.created_at AS "createdAt",
     d.due_at AS "dueAt", d.resolved_at AS "resolvedAt", rb.name AS "resolvedByName"`;
@@ -1940,15 +1948,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
                         SET status = 'running', attempts = attempts + 1, started_at = now(), last_error = NULL,
                             locked_until = now() + make_interval(secs => :leaseSeconds)
                       WHERE tenant_id = :tenantId AND id = :id
-                        AND (status = 'queued'
-                             OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts))
+                        AND ${JOB_READY}
                       RETURNING ${JOB_COLS}`, { tenantId, id, maxAttempts, leaseSeconds });
     },
     /** Job lintas tenant yang siap dijalankan (dipakai penyapu di server dan skrip, bukan dari request). */
     async pending({ maxAttempts, limit }) {
       return select(`SELECT id, tenant_id AS "tenantId" FROM lna_analysis_jobs
-                      WHERE status = 'queued'
-                         OR (status IN ('running', 'failed') AND locked_until IS NOT NULL AND locked_until < now() AND attempts < :maxAttempts)
+                      WHERE ${JOB_READY}
                       ORDER BY created_at LIMIT :limit`, { maxAttempts, limit });
     },
     /**
@@ -1966,11 +1972,21 @@ function createLnaStores(sequelize, { cipher } = {}) {
                               WHERE tenant_id = :tenantId AND id = :id AND status = 'running' AND attempts = :attempts`,
       { replacements: { tenantId, id: job.id, attempts: job.attempts, code, retry: retryInSeconds, final: Boolean(final) } });
     },
-    async requeue(tenantId, sessionId) {
+    /**
+     * RV-1.4: tertahan sampai karyawannya setuju ulang, dan diperiksa lagi tiap jam (JOB_READY). Tidak dihitung sebagai percobaan.
+     * locked_until dikosongkan karena rilis sebelum setuju ulang mengulang setiap job gagal yang kolom itu terisi, padahal rilis
+     * itu tidak memeriksa persetujuan. Jadi yang tertahan tetap tertahan bila rilis seperti itu dipasang kembali.
+     */
+    async hold(tenantId, job) {
+      await sequelize.query(`UPDATE lna_analysis_jobs SET status = 'failed', last_error = :code, finished_at = now(), attempts = attempts - 1, locked_until = NULL
+                              WHERE tenant_id = :tenantId AND id = :id AND status = 'running' AND attempts = :attempts`,
+      { replacements: { tenantId, id: job.id, attempts: job.attempts, code: LOCATION_CHANGED } });
+    },
+    async requeue(tenantId, sessionId, { transaction } = {}) {
       return insert(`UPDATE lna_analysis_jobs SET status = 'queued', attempts = 0, locked_until = NULL, last_error = NULL
                       WHERE tenant_id = :tenantId AND session_id = :sessionId AND status = 'failed'
                         AND NOT EXISTS (SELECT 1 FROM lna_interview_sessions s WHERE s.id = lna_analysis_jobs.session_id AND s.consent_withdrawn_at IS NOT NULL)
-                      RETURNING ${JOB_COLS}`, { tenantId, sessionId });
+                      RETURNING ${JOB_COLS}`, { tenantId, sessionId }, transaction);
     },
     /** Kunci baris job; lanjut hanya bila job masih milik percobaan ini (pekerja lain tidak mengambil alih). */
     async lockOwned(job, transaction) {

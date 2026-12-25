@@ -20,7 +20,7 @@ Asumsi keputusan (★, belum dijawab user per 17 Nov): PD-19 butir 6 (UUID tenan
    | `id` | UUID dari Terraform. Wajib bila memakai KMS. |
    | `slug`, `name` | Slug login (huruf kecil, angka, tanda hubung) dan nama organisasi. Slug tidak bisa diganti lewat skrip. |
    | `products` | `full_suite` atau sebagian dari `cca`, `dna`, `tna`, `ina`. Boleh kosong (B12): modul lalu dinyalakan per tenant dari konsol Super Admin. |
-   | `flags` | Daftar flag yang dinyalakan, atau objek `{ "flag": true/false }`. Flag yang tidak disebut tetap mati. POC: `module.dna`, `module.tna`. |
+   | `flags` | Daftar flag yang dinyalakan, atau objek `{ "flag": true/false }`. Flag yang tidak disebut tetap mati, atau tidak berubah bila organisasinya sudah ada. POC: `module.dna` dan `module.tna`. Bila Training Needs dipakai, juga `learner.home`, `auth.multi_role`, `admin.tenant`, `tna.gap_board`, dan `tna.interview_assignment`, karena permintaan data karyawan dikerjakan di layar yang dibuka flag itu ([Prosedur 4](prosedur-janji-persetujuan.md)). |
    | `users` | Akun pengelola: minimal satu `tenant_admin` (wajib sejak masa interim `hr_admin` dicabut 24 Nov), lalu opsional `hr_admin`, `eta_admin`, `pimpinan`. Karyawan masuk lewat impor, bukan di sini. |
    | `settings` | Opsional, digabung di tingkat atas, mis. `{ "tna": { "interviewScope": "all_members", "interviewJobRoleId": "..." } }`. Karena hanya digabung di tingkat atas, tulis objek `tna` utuh setiap kali: begitu ada isinya yang berubah, isi lama yang tidak disebut hilang. Pengali kompetensi inti pada prioritas pelatihan diatur di sini juga: lihat "Pengali kompetensi inti" di bawah. |
 

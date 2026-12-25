@@ -19,7 +19,7 @@ Paket RV-1.4 dikerjakan dalam tiga PR bertumpuk. Spek ini merinci PR 1. PR 2 (PR
 | --- | --- | --- |
 | 1 (spek ini, #102) | Katalog teks persetujuan: tabel yang hanya bisa ditambah, hash isi, kalimat lokasi AI yang dipilih menurut pengaturan server, API baca, dan API pasang untuk Admin Platform. Hanya memuat dua jenis latihan | Tidak ada. Belum ada alur yang memakai katalog |
 | 2 | Empat layar persetujuan mengambil teks dari katalog; jenis yang sungguhan dan draf teksnya ditambahkan, termasuk jenis sendiri untuk wawancara ukur dampak | Kalimat lokasi AI sesuai pengaturan server |
-| 3 | Persetujuan ulang untuk sesi yang berjalan dengan teks lama, dan tabel klaim | Sesi lama diminta setuju ulang |
+| 3 | Persetujuan ulang untuk sesi yang berjalan dengan teks lama, dan [tabel janji](../ewi/janji-persetujuan.md) | Sesi lama diminta setuju ulang |
 
 PR 1 tidak menambah flag, tidak mengubah alur persetujuan yang ada, dan tidak memasang teks apa pun.
 
@@ -551,7 +551,7 @@ Tiap fase ditutup dengan lint dan test hijau, kecuali test 6.2 butir 1 yang ditu
 - Tabel tidak mendapat kolom `source`, dan teks awal dari migrasi tidak dicatat di log audit platform.
 - Versi lama yang ditolak setelah basis data dipulihkan tetap di arsip. Tidak ada cara memasangnya kembali sebagai riwayat.
 
-**PR 3 (persetujuan ulang).** Sesi berjalan yang kodenya bukan kode yang berlaku diminta setuju ulang, kecuali `textHash`-nya sama (draf yang disahkan tanpa perubahan). Analisis sesi yang sudah selesai juga memeriksa bahwa kalimat lokasi pada kode yang disetujui cocok dengan cakupan server sebelum memproses percakapan. Lampirannya: tabel kode lama ke baru, dan tabel klaim (tiap kalimat fakta dipasangkan dengan mekanisme dan test, atau prosedur manual bertanda tangan).
+**PR 3 (persetujuan ulang, [spek](rv-1-4-pr3-setuju-ulang.md)).** Sesi berjalan yang kodenya bukan kode yang berlaku diminta setuju ulang, kecuali `textHash`-nya sama (draf yang disahkan tanpa perubahan). Analisis sesi yang sudah selesai juga memeriksa bahwa kalimat lokasi pada kode yang disetujui cocok dengan cakupan server sebelum memproses percakapan. Lampirannya: tabel kode lama ke baru, dan tabel janji (tiap kalimat fakta dipasangkan dengan test, atau prosedur manual bertanda tangan).
 
 **Paket lain.** Hash di baris tiap persetujuan dan pemeriksaan saat boot yang lengkap: RV-3.12. Teks final dari legal: RV-2.3, dipasang lewat API ini.
 

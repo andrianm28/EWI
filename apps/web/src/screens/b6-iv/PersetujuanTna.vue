@@ -11,7 +11,11 @@ import { MIC_CONSTRAINTS } from './audio'
 import { topikPersetujuan, type TopikSesi } from './topik'
 import './iv.css'
 
-const props = defineProps<{ text?: ConsentText | null; voiceText?: ConsentText | null; busy?: boolean; topik: TopikSesi }>()
+const props = defineProps<{
+  text?: ConsentText | null; voiceText?: ConsentText | null; reconsent?: boolean; busy?: boolean
+  /** Tidak ada untuk wawancara yang sudah selesai: tidak ada lagi yang ditanyakan AI. */
+  topik?: TopikSesi
+}>()
 const emit = defineEmits<{ agree: [payload: AgreePayload]; later: [] }>()
 /** Kode teks yang dicentang; '' bila belum. */
 const agreed = ref('')
@@ -61,8 +65,8 @@ async function next() {
 <template>
   <section class="iv-consent" data-testid="consent">
     <UiErrorSummary :errors="errors" />
-    <p>{{ topikPersetujuan(topik) }}</p>
-    <TeksPersetujuan id="iv-consent" v-model="agreed" :text="text" title-class="iv-h2" data-testid="consent-check">
+    <p v-if="topik">{{ topikPersetujuan(topik) }}</p>
+    <TeksPersetujuan id="iv-consent" v-model="agreed" :text="text" :reconsent="reconsent" title-class="iv-h2" data-testid="consent-check">
       <fieldset v-if="voiceText" class="iv-mode" data-testid="mode-jawab">
         <legend>Cara menjawab</legend>
         <div class="iv-mode__options">
@@ -75,7 +79,7 @@ async function next() {
         />
       </fieldset>
       <div class="iv-actions">
-        <UiButton :disabled="busy || (checking && byVoice)" @click="next">Lanjut ke wawancara</UiButton>
+        <UiButton :disabled="busy || (checking && byVoice)" @click="next">{{ reconsent ? 'Setujui dan lanjutkan' : 'Lanjut ke wawancara' }}</UiButton>
         <UiButton variant="outlined" @click="later">Tidak sekarang</UiButton>
       </div>
     </TeksPersetujuan>

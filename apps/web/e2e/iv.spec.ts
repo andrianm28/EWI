@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { ConsentText } from '../src/api/consent-texts'
 import { loginSebagai, type Peran } from './support/sesi'
-import { mockApi, permintaanBelumDimock } from './support/api'
+import { cocok, mockApi, permintaanBelumDimock, responsData } from './support/api'
 import { sesiWawancara, type OpsiSesiWawancara } from './support/wawancara'
 import { penanganHasilSaya } from './support/hasil-saya'
-import { teksPersetujuan } from './support/teks-persetujuan'
+import { teksPersetujuan, ujiHasilTertahan, ujiSetujuUlang } from './support/teks-persetujuan'
 
 // B6 Wawancara akar masalah: daftar sesi dan alur persetujuan → wawancara → ringkasan → selesai.
 // Spek: docs/designs/b6-wawancara-akar-masalah.md bagian 15. API di-mock.
@@ -130,6 +130,107 @@ test('RV-1.4: teks persetujuan belum terbit: ada pesan, tanpa kotak centang dan 
   await expect(page.getByRole('button', { name: 'Lanjut ke wawancara' })).toHaveCount(0)
 })
 
+/** Wawancara yang sudah berjalan: satu jawaban tersimpan, dan pertanyaan kedua menunggu dijawab. */
+const BERJALAN: Opts['state'] = {
+  status: 'in_progress',
+  turns: [
+    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '' },
+    { speaker: 'human', text: 'Minggu lalu, gangguan pembayaran.', at: '' },
+    { speaker: 'ai', text: 'Apa yang paling menghambat saat itu?', at: '' },
+  ],
+}
+
+for (const [jenis, sesi, fakta] of [
+  ['tna', {}, 'Asisten AI akan membahas kompetensi "Analisis insiden" dan pekerjaan Anda yang terkait.'],
+  ['tna-dampak', { ukurDampak: true }, 'Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada kompetensi "Analisis insiden" sejak itu.'],
+] as [string, Opts, string][]) {
+  test(`RV-1.4: teks ${jenis} berganti selagi mengisi: karyawan setuju ulang, lalu melanjutkan percakapan yang sama`, async ({ page }) => {
+    const berlaku: { teks: ConsentText | null } = { teks: teksPersetujuan(jenis) }
+    const sent = await setup(page, { ...sesi, state: BERJALAN, pertanyaan: 3, teks: () => berlaku.teks })
+    await page.goto('/iv/s1')
+    await ujiSetujuUlang(page, { jenis, berlaku, fakta, layar: page.getByTestId('consent') })
+    expect(sent.filter((x) => x.path === 'consent').map((x) => x.body)).toEqual([{ consentVersion: `${jenis}-v1.2` }])
+  })
+}
+
+test('RV-1.4: wawancara dimulai dari awal: jawaban yang belum terkirim tidak terbawa', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: BERJALAN })
+  await page.goto('/iv/s1')
+  await page.getByLabel('Jawaban').fill('Ditulis setelah ringkasannya ada.')
+  // Ringkasannya sudah dibuat dari tab lain, jadi server menolak jawaban ini
+  await page.evaluate("fetch('/api/tna/sessions/s1/summary', { method: 'POST' })")
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await page.getByRole('button', { name: /Ulangi wawancara/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Hapus dan ulangi' }).click()
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+})
+
+/** Wawancara kedua (s2) yang sedang berjalan, lalu wawancara pertama (s1) dibuka dari daftar. */
+async function bukaDuaWawancara(page: Page) {
+  await mockApi(page, (req) => (cocok(req, 'GET /tna/sessions/s2')
+    ? responsData({ id: 's2', status: 'in_progress', step: 'chat', turns: [{ speaker: 'ai', text: 'Pertanyaan di wawancara kedua.', at: '' }], transcriptVisible: true })
+    : undefined))
+  await page.goto('/iv/s2')
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByTestId('iv-open').getByRole('link', { name: /Analisis insiden/ }).click()
+  await expect(page.getByText('Apa yang paling menghambat saat itu?')).toBeVisible()
+}
+
+test('RV-1.4: wawancara lain dibuka: jawaban yang belum terkirim tidak terbawa', async ({ page }) => {
+  await setup(page, { state: BERJALAN })
+  await bukaDuaWawancara(page)
+  await page.getByLabel('Jawaban').fill('Belum saya kirim.')
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Pertanyaan di wawancara kedua.')).toBeVisible()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+})
+
+test('RV-1.4: jawaban ditolak setelah wawancara lain dibuka: jawaban dan galatnya tidak muncul di sana', async ({ page }) => {
+  let teks = teksPersetujuan('tna')
+  const sent = await setup(page, { state: BERJALAN, teks: () => teks })
+  let jawab = () => {}
+  const tahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => { if (cocok(req, 'POST /tna/sessions/s1/turns')) await tahan; return undefined })
+  await bukaDuaWawancara(page)
+  teks = teksPersetujuan('tna', 2)
+  await page.getByLabel('Jawaban').fill('Jawaban untuk wawancara pertama.')
+  const ditolak = page.waitForResponse('**/api/tna/sessions/s1/turns')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Pertanyaan di wawancara kedua.')).toBeVisible()
+  jawab()
+  expect((await ditolak).status()).toBe(409)
+  await page.evaluate('new Promise((lanjut) => { setTimeout(lanjut, 200) })') // layar selesai mengolah penolakannya
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+  expect(sent.map((x) => x.path)).toEqual(['turns'])
+})
+
+test('RV-1.4: setuju ulang di langkah ringkasan: ringkasannya tampil lagi dan bisa dikirim', async ({ page }) => {
+  let teks = teksPersetujuan('tna')
+  const sent = await setup(page, { flags: SUMMARY_ON, state: { ...BERJALAN, summaryAt: '2026-11-20T03:00:00.000Z' }, teks: () => teks })
+  await page.goto('/iv/s1')
+  const temuan = page.getByText('Belum paham langkah eskalasi insiden')
+  const audit = page.locator('.el-card .el-audit')
+  await expect(temuan).toBeVisible()
+  await expect(audit).toContainText('log audit: persetujuan tercatat · 1 jawaban')
+  teks = teksPersetujuan('tna', 2)
+  await page.getByRole('button', { name: 'Sesuai, kirim ke HR' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
+  await expect(audit).toContainText('log audit: persetujuan perlu diperbarui · 1 jawaban')
+  await expect(temuan).toHaveCount(0)
+  await page.getByTestId('consent-check').check()
+  await page.getByRole('button', { name: 'Setujui dan lanjutkan' }).click()
+  await expect(temuan).toBeVisible()
+  await expect(audit).toContainText('log audit: persetujuan tercatat · 1 jawaban')
+  await page.getByRole('button', { name: 'Sesuai, kirim ke HR' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
+  await expect(page.getByText('Ringkasan sudah dikirim ke HR untuk ditinjau.')).toBeVisible()
+  expect(sent.map((x) => x.path)).toEqual(['confirm', 'consent', 'confirm'])
+})
+
 // RV-1.4: topik sesi ditulis aplikasi di atas teks katalog. Target dan realisasi hanya disebut bila AI menerimanya
 const KPI = { focusKind: 'okr', focusLabel: 'Waktu respons', focusMetricType: 'kpi' }
 const TANPA_TOPIK = { focusKind: null, focusLabel: null }
@@ -141,6 +242,7 @@ for (const [gap, sesi, kalimat] of [
   ['undangan tanpa topik', { detail: { ...TANPA_TOPIK, ...MELESET } }, 'Asisten AI akan menyebut KPI Anda yang belum tercapai beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.'],
   ['undangan tanpa topik, tanpa target yang meleset', { detail: TANPA_TOPIK }, 'Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda.'],
   ['ukur dampak (INA 11.2)', { ukurDampak: true }, 'Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada kompetensi "Analisis insiden" sejak itu.'],
+  ['ukur dampak target kerja', { ukurDampak: true, detail: { ...KPI, focusLabel: 'Waktu respons (ukur dampak)' } }, 'Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada target kerja KPI "Waktu respons" sejak itu.'],
 ] as [string, Opts, string][]) {
   test(`persetujuan menyebut topik sesuai jenis gap: ${gap}`, async ({ page }) => {
     await setup(page, sesi)
@@ -346,6 +448,19 @@ test('sesi selesai menampilkan transkrip read-only untuk yang diwawancarai', asy
   await expect(transkrip).toContainText('Saya belum pernah dilatih eskalasi.')
   await expect(transkrip.getByRole('textbox')).toHaveCount(0)
 })
+
+for (const [siapa, summaryConfirmedAt, terkirim] of [
+  ['dikirim karyawan', '2026-11-19T03:00:00.000Z', 'Ringkasan sudah dikirim ke HR untuk ditinjau.'],
+  ['ditutup HR', null, 'Wawancara ini sudah selesai.'],
+] as const) {
+  test(`RV-1.4: analisis tertahan, wawancara ${siapa}: persetujuan diminta di layar hasil, dan transkripnya tetap terbaca`, async ({ page }) => {
+    const sent = await setup(page, { tertahan: true, state: { status: 'completed', summaryConfirmedAt, turns: TRANSKRIP }, teks: () => teksPersetujuan('tna', 2) })
+    await page.goto('/iv/s1')
+    await expect(page.locator('.el-card .el-audit')).toContainText('log audit: persetujuan perlu diperbarui · 1 jawaban')
+    await ujiHasilTertahan({ layar: page.getByTestId('consent'), terkirim: page.getByText(terkirim), isi: page.getByRole('region', { name: 'Transkrip' }) })
+    expect(sent).toEqual([{ path: 'consent', body: { consentVersion: 'tna-v1.2' } }])
+  })
+}
 
 test('sesi yang persetujuannya ditarik menyebut penarikan, bukan sekadar dibatalkan', async ({ page }) => {
   await setup(page, { state: { status: 'abandoned', turns: TRANSKRIP }, withdrawnAt: '2026-11-20T03:00:00.000Z' })

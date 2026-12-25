@@ -283,6 +283,9 @@ run('B15 Learning Impact Measurement (Postgres)', () => {
     const d = (await get(`/plans/${plan.id}/overview`, 'spv')).body.data;
     expect(d.participants).toBe(2);
     expect(d.competencies.find((c) => c.competencyId === k3).postN).toBe(0); // c bukan timnya
+    // RV-1.4: baru b yang diwawancara ulang, jadi rata-rata tim sama dengan skornya
+    expect(d.chain[2].finding).toBe('1 dari 2 karyawan sudah diwawancara ulang');
+    expect(d.competencies.find((c) => c.competencyId === k1)).toMatchObject({ reinterview: 66, reinterviewN: 1 });
     expect((await get(`/plans/${plan.id}/overview`, 'dir')).body.data.participants).toBe(1); // pimpinan: bawahan langsung (c)
     expect((await get(`/plans/${plan.id}/measurements`, 'spv')).status).toBe(403);
     expect((await get(`/plans/${plan.id}/queue`, 'spv')).status).toBe(403);

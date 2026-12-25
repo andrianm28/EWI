@@ -7,6 +7,7 @@
 // - Temuan TNA disimpan sebagai draf dan baru terlihat setelah direview HR (PD-14 ★A, PM-5 ★A).
 const { buildContext, aiContext, callAi } = require('./ai-calls');
 const { aiFailureLine } = require('../../core/errors');
+const { LOCATION_CHANGED } = require('../../core/consent-texts/reconsent');
 
 const DEFAULT_CONFIDENCE = 0.5;
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -41,10 +42,10 @@ const combineTnaFindings = (a, b) => combineRuns(a, b, findingKey);
 const combineAssessments = (a, b) => combineRuns(a, b, (r) => r.competencyId, (x, y) => Math.abs(x.score - y.score) <= 0);
 
 /**
- * stores: interviews, people, dna, tna, aiUsage, analysis.
+ * stores: interviews, people, dna, tna, aiUsage, analysis. consentTexts: katalog teks persetujuan (RV-1.4).
  * Pemanggil (route) memakai enqueue + kick; server dan skrip memakai sweep untuk job yang tertinggal atau gagal.
  */
-function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, maxAttempts = 3, leaseSeconds = 600 }) {
+function createAnalysisRunner({ stores, ai, aiConfig = {}, consentTexts, logger = console, maxAttempts = 3, leaseSeconds = 600 }) {
   const inflight = new Set();
 
   /** Kompetensi/target yang sudah tidak ada di tenant ini dilepas dari temuan, supaya FK tidak menggagalkan job. */
@@ -96,6 +97,11 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
       if (session.consentWithdrawnAt) {
         await stores.analysis.fail(tenantId, job, { code: 'CONSENT_WITHDRAWN', retryInSeconds: 0, final: true });
         return { skipped: true, code: 'CONSENT_WITHDRAWN' };
+      }
+      // RV-1.4: AI server ini tidak berada di lokasi yang disetujui karyawan -> tertahan sampai ia setuju ulang
+      if (!(await consentTexts.locationAgreed(session.consentVersion))) {
+        await stores.analysis.hold(tenantId, job);
+        return { skipped: true, code: LOCATION_CHANGED };
       }
       const saved = await analyze(job, session);
       return saved || { skipped: true };
