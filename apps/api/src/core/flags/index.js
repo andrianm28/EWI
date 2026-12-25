@@ -82,6 +82,9 @@ const FLAGS = Object.freeze({
   // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
   // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
+  // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
+  // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
+  TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));
