@@ -27,6 +27,8 @@ export interface OpsiSesiWawancara {
    * (jawaban ikut masuk ke percakapan server); TURN_STALE meniru pertanyaan yang sudah berganti.
    */
   tolakJawaban?: 'TURN_DUPLICATE' | 'TURN_STALE'
+  /** Tinjauan PR #97 (PR97-2): konfirmasi ringkasan ditolak 409 karena sesi berubah di tempat lain. */
+  tolakKonfirmasi?: boolean
 }
 
 const TEMUAN_RINGKASAN = [
@@ -90,6 +92,7 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
     }
     if (cocok(req, 'POST /tna/sessions/s1/summary/confirm')) {
       terkirim.push({ path: 'confirm', body: req.body })
+      if (o.tolakKonfirmasi) return { status: 409, json: { error: { code: 'INVALID_STATE', message: 'Sesi sudah berubah. Muat ulang halaman ini.' } } }
       s.status = 'completed'; s.summaryConfirmedAt = '2026-11-20T03:05:00.000Z'; s.summaryDisputed = (req.body as { accurate?: boolean }).accurate === false
       return data({ status: 'completed', analysis: { status: 'queued' }, summaryState: summaryStateOf(s) }, 202)
     }
