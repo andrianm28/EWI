@@ -87,6 +87,10 @@ const NOT_WITHDRAWN_DRAFT = `NOT (f.review_status = 'draft' AND s.consent_withdr
 const { isFrozen, notFrozen, planFrozen } = require('./frozen-sql');
 
 // MoM UAT final (c): run wawancara AI satu sesi = setiap mulai (started_at) + setiap "Ulangi wawancara" (restart_count)
+/** Batalkan penugasan wawancara TNA yang belum dimulai (dipakai pembatalan HR dan tindakan perbaikan yang dibuka lagi). */
+const CANCEL_ASSIGNED_SQL = `UPDATE lna_interview_sessions SET status = 'abandoned', ended_at = now()
+                              WHERE tenant_id = :tenantId AND id = :id AND submodule = 'tna' AND status = 'scheduled' AND assigned_by IS NOT NULL
+                              RETURNING id, status`;
 const RUNS_SQL = 'COALESCE(SUM(x.restart_count + (x.started_at IS NOT NULL)::int), 0)::int';
 // Gap yang sama dengan nilai fokus di replacements (identitas papan gap: kompetensi, atau jenis+kunci+periode metrik)
 const SAME_FOCUS_SQL = `x.focus_kind = :kind AND x.focus_competency_id IS NOT DISTINCT FROM CAST(:competencyId AS uuid)
@@ -713,9 +717,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     /** B5 (R10b): batalkan penugasan yang belum dimulai. null bila sesi bukan penugasan atau sudah berjalan/selesai. */
     async cancelAssigned(tenantId, id) {
-      return insert(`UPDATE lna_interview_sessions SET status = 'abandoned', ended_at = now()
-                      WHERE tenant_id = :tenantId AND id = :id AND submodule = 'tna' AND status = 'scheduled' AND assigned_by IS NOT NULL
-                      RETURNING id, status`, { tenantId, id });
+      return insert(CANCEL_ASSIGNED_SQL, { tenantId, id });
     },
     /**
      * Giliran sesi (B19 7.4): `text` = koreksi karyawan bila ada (dipakai ringkasan dan analisis), `originalText` hanya
@@ -1119,8 +1121,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
     /**
      * Putusan review satu temuan (PD-14 ★A). Hanya temuan draf; dua pe-review bersamaan tidak saling timpa
      * (yang kedua mendapat null). 'edited' menyimpan versi asli AI untuk pemantauan akurasi (PM-2).
+     * requireNotHeld: temuan yang ditahan HR tidak ikut diputus (konfirmasi saran AI dari tombol solusi).
      */
-    async reviewFinding(tenantId, id, { decision, title, detail, category, note, reviewerId }) {
+    async reviewFinding(tenantId, id, { decision, title, detail, category, note, reviewerId, requireNotHeld = false }) {
       const rep = { tenantId, id, decision, reviewerId, note: note ? await enc(tenantId, note) : null };
       let sets = '';
       if (decision === 'edited') {
@@ -1132,7 +1135,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
       }
       const row = await insert(`UPDATE lna_findings SET review_status = :decision, reviewed_by = :reviewerId, reviewed_at = now(),
                                        review_note = :note${sets}
-                                 WHERE tenant_id = :tenantId AND id = :id AND review_status = 'draft'
+                                 WHERE tenant_id = :tenantId AND id = :id AND review_status = 'draft'${requireNotHeld ? ' AND review_hold_at IS NULL' : ''}
                                  RETURNING id`, rep);
       return row ? tna.getReviewItem(tenantId, id) : null;
     },
@@ -1445,6 +1448,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
   };
 
+  // RG-1: belajar Basic, lalu Intermediate, lalu Advanced. Tingkat yang diminta (bila ada) menang; tanpa tingkat paling akhir.
+  const tierOrderSql = (col, wanted) => `(${col} = ${wanted}) IS TRUE DESC, array_position(ARRAY['basic','intermediate','advanced'], ${col}::text) NULLS LAST`;
+
   // PK-18: katalog course statis (impor daftar course Moodle), pemetaan ke kompetensi, dan status lulus per course.
   const ITEM_COLS = `ci.id, ci.source, ci.external_ref AS ref, ci.title, ci.url, ci.category, ci.program_tier AS "programTier", ci.active`;
   const catalog = {
@@ -1471,28 +1477,34 @@ function createLnaStores(sequelize, { cipher } = {}) {
                              WHERE m.tenant_id = :tenantId AND ci.active AND m.competency_id IN (:ids)`, { tenantId, ids })).map((r) => r.id);
     },
     /**
-     * Course aktif yang dipetakan ke kompetensi; course dengan program yang sama diutamakan.
+     * Course aktif yang dipetakan ke kompetensi, urut: tingkat yang diminta, tingkat terendah, tanpa tingkat, lalu judul.
      * PK-U1 viaModules: bila pemetaan langsung kosong, course yang ditautkan ke modul Library yang terhubung ke
      * kompetensi bernama sama (dinormalisasi seperti competencyKeys Library; Paket DACUM menautkan modul ke kompetensi
-     * satu jabatan, temuan membawa kompetensi jabatan karyawannya).
+     * satu jabatan, temuan membawa kompetensi jabatan karyawannya). Modul milik kompetensi itu sendiri didahulukan, dan
+     * tingkat course yang kosong diisi tingkat modulnya.
      */
     async findForCompetency(tenantId, { source, competencyId, tier, viaModules = false }) {
       if (!competencyId) return [];
       const direct = await select(`SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
                        FROM lna_catalog_items ci JOIN lna_catalog_item_competencies m ON m.catalog_item_id = ci.id
                       WHERE ci.tenant_id = :tenantId AND ci.source = :source AND ci.active AND m.competency_id = :competencyId
-                      ORDER BY (ci.program_tier IS NOT DISTINCT FROM :tier) DESC, ci.title`,
+                      ORDER BY ${tierOrderSql('ci.program_tier', ':tier')}, ci.title, ci.id`,
       { tenantId, source, competencyId, tier: tier ?? null });
       if (direct.length || !viaModules) return direct;
-      return select(`SELECT DISTINCT ON (ci.title, ci.id) ci.id, ci.external_ref AS ref, ci.title, ci.url, ci.program_tier AS "programTier"
-                       FROM lna_competencies f
-                       JOIN lna_competencies c ON c.tenant_id = f.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('f')}
-                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
-                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
-                       JOIN lna_catalog_items ci ON ci.tenant_id = lm.tenant_id AND ci.id = lm.catalog_item_id
-                      WHERE f.tenant_id = :tenantId AND f.id = :competencyId AND ci.source = :source AND ci.active
-                      ORDER BY ci.title, ci.id`,
-      { tenantId, source, competencyId });
+      // satu course bisa tertaut ke beberapa modul: dipakai tautan yang urutannya paling depan
+      const order = (row) => `${row}.own DESC, ${tierOrderSql(`${row}."programTier"`, ':tier')}`;
+      return select(`SELECT id, ref, title, url, "programTier"
+                       FROM (SELECT DISTINCT ON (x.id) x.*
+                               FROM (SELECT ci.id, ci.external_ref AS ref, ci.title, ci.url, COALESCE(ci.program_tier, lm.level) AS "programTier", c.id = f.id AS own
+                                       FROM lna_competencies f
+                                       JOIN lna_competencies c ON c.tenant_id = f.tenant_id AND ${competencyKeySql('c')} = ${competencyKeySql('f')}
+                                       JOIN li_module_competencies mc ON mc.tenant_id = c.tenant_id AND mc.competency_id = c.id
+                                       JOIN li_modules lm ON lm.tenant_id = mc.tenant_id AND lm.id = mc.module_id
+                                       JOIN lna_catalog_items ci ON ci.tenant_id = lm.tenant_id AND ci.id = lm.catalog_item_id
+                                      WHERE f.tenant_id = :tenantId AND f.id = :competencyId AND ci.source = :source AND ci.active) x
+                              ORDER BY x.id, ${order('x')}) y
+                      ORDER BY ${order('y')}, y.title, y.id`,
+      { tenantId, source, competencyId, tier: tier ?? null });
     },
     /**
      * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
@@ -1590,7 +1602,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                    JOIN lna_catalog_items ci ON ci.id = m2.catalog_item_id AND ci.active AND ci.source IN (:sources)
                   WHERE p2.tenant_id = :tenantId AND p2.status = 'new' AND p2.catalog_item_ref IS NULL AND p2.origin <> 'learner_request'
                   ORDER BY p2.id, array_position(ARRAY[:sources]::varchar[], ci.source),
-                           (ci.program_tier IS NOT DISTINCT FROM p2.program_tier) DESC, ci.title) m
+                           ${tierOrderSql('ci.program_tier', 'p2.program_tier')}, ci.title, ci.id) m
           WHERE p.tenant_id = :tenantId AND p.id = m.plan_id`,
         { replacements: { tenantId, sources } },
       );
@@ -2152,4 +2164,4 @@ function createLnaStores(sequelize, { cipher } = {}) {
   return { people, settings, dna, interviews, tna, catalog, projectsExtra, imports, aiUsage, analysis, dataRequests, assistant, promotion, ...createLiStores(sequelize), ...createDacumStores(sequelize), ...createLdStores(sequelize), ...createLimStores(sequelize, { cipher }) };
 }
 
-module.exports = { createLnaStores, scopeSql };
+module.exports = { createLnaStores, scopeSql, CANCEL_ASSIGNED_SQL };

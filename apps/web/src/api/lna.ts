@@ -125,13 +125,16 @@ export const lna = {
   /** `gap`: rujukan gap (parameter sama dengan /tna/gaps/detail) untuk tinjauan per gap; respons lalu memuat `gap`. */
   reviewQueue: (status: 'draft' | 'reviewed' | 'all' = 'draft', gap?: ReviewGapQuery) =>
     call<{ data: ReviewItem[]; counts: ReviewCounts; targetDays: number; gap?: { key: string; label: string } }>(`/tna/review?${new URLSearchParams({ status, ...gap })}`),
-  classifyFinding: (id: string, classification: ReviewClassification, note?: string) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, note }),
-  reviewSolutions: (gap?: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions${gap ? `?${new URLSearchParams(gap)}` : ''}`),
-  reviewCatalog: (gap?: ReviewGapQuery) => call<{ data: ReviewCatalogItem[] }>(`/tna/review/catalog${gap ? `?${new URLSearchParams(gap)}` : ''}`),
+  classifyFinding: (id: string, classification: ReviewClassification) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification }),
+  /** Simpan saran AI yang tampil (tombol solusi). 409 bila temuan sudah diputus lain atau ditahan HR lain. */
+  confirmSuggestion: (id: string, classification: ReviewClassification) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, confirmSuggestion: true }),
+  // rujukan gap wajib: tanpa filter, API menjawab untuk seluruh organisasi
+  reviewSolutions: (gap: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions?${new URLSearchParams(gap)}`),
+  reviewCatalog: (gap: ReviewGapQuery) => call<{ data: ReviewCatalogItem[] }>(`/tna/review/catalog?${new URLSearchParams(gap)}`),
   assignPlanItem: (id: string) => post<{ data: PlanItem }>(`/tna/plan-items/${id}/assign`, {}),
   /** B7: ekspor daftar gap (CSV) untuk LMS klien; diunduh lewat fetch karena butuh token. `gap`: hanya rencana gap itu (P9 IR-5). */
-  async downloadGapCsv(gap?: ReviewGapQuery) {
-    await downloadFile(`/tna/plan-items/export.csv${gap ? `?${new URLSearchParams(gap)}` : ''}`, `elgos-gap-${new Date().toISOString().slice(0, 10)}.csv`)
+  async downloadGapCsv(gap: ReviewGapQuery) {
+    await downloadFile(`/tna/plan-items/export.csv?${new URLSearchParams(gap)}`, `elgos-gap-${new Date().toISOString().slice(0, 10)}.csv`)
   },
   handoffImprovement: (findingIds: string[]) => post<{ data: { handedOff: string[]; already: string[]; skipped: string[]; actionsCreated?: number } }>('/tna/review/improvement-handoff', { findingIds }),
   reviewFinding: (id: string, body: ReviewDecision) => post<{ data: ReviewItem }>(`/tna/findings/${id}/review`, body),

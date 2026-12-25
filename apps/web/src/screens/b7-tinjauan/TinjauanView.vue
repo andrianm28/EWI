@@ -13,6 +13,7 @@ import { gapRefFromQuery } from '@/screens/b5-tna/api'
 import { li } from '@/screens/b13-li/api'
 import { CLASSIFICATION_LABEL } from '@/screens/b5-tna/labels'
 import { ALL, cardState, initialPerson, nextPerson, people, scope, statusLabel, statusOf, unconfirmedOf, type PersonStatus } from './per-karyawan'
+import { competencyKey, courseKey, coursesFor, groupCourses, uncoveredOf, type CourseGroup } from './course-per-temuan'
 import CourseChooser from './CourseChooser.vue'
 import './b7.css'
 
@@ -38,7 +39,7 @@ const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.mes
 // P9 CD-12: pindah gap (watch kunci gap) saat respons gap sebelumnya belum tiba; respons lama dibuang (pola listSeq LibraryView)
 let loadSeq = 0
 /** Muat ulang temuan dan solusi gap ini. Temuan yang ditolak tidak diklasifikasi lagi (menolak dan riwayatnya di antrean lama). */
-async function refresh(query: ReviewGapQuery, seq = loadSeq) {
+async function refresh(query: ReviewGapQuery, seq: number) {
   const [q, s] = await Promise.all([lna.reviewQueue('all', query), lna.reviewSolutions(query)])
   if (seq !== loadSeq) return
   items.value = q.data.filter((f) => f.reviewStatus !== 'rejected')
@@ -61,8 +62,27 @@ onMounted(load)
 onUnmounted(() => { loadSeq += 1 })
 // PK-U6: hanya kunci gap yang memuat ulang; `userId` (pemilih karyawan) dan `tab` tidak (spek 4.2)
 const gapKey = computed(() => JSON.stringify(gapRef.value))
-// PK-U1: course pilihan HR (dialog modul Pareto) hanya berlaku untuk gap dan karyawan yang sedang tampil
-watch(gapKey, () => { errors.value = []; handedCount.value = null; selected.value = null; chosen.value = null; load() })
+// PK-U1: course pilihan HR (dialog modul Pareto) hanya berlaku untuk gap dan karyawan yang sedang tampil.
+// Kartu gap lama langsung dikosongkan: klik saat gap baru dimuat tidak boleh memakai data gap lama atau baru yang belum dilihat.
+watch(gapKey, () => {
+  errors.value = []; handedCount.value = null; selected.value = null
+  picks.value = new Map(); chooserFor.value = null
+  items.value = []; solutions.value = null; gapLabel.value = ''
+  // proses gap lama berhenti sendiri (nomor muat berubah) dan tidak menyentuh kunci milik gap baru
+  busy.value = false; pendingIds.value = new Set()
+  load()
+})
+
+/** Satu klik solusi: gap, orang, dan temuan yang tampil saat klik. Hanya itu yang boleh diproses, juga setelah muat ulang. */
+interface Run { query: ReviewGapQuery; seq: number; uid: string; ids: Set<string> }
+function startRun(key: 'training' | 'improvement'): Run | null {
+  if (solutionBlocked.value || !gapQuery.value) return null
+  errors.value = []; busy.value = true
+  const uid = activeUser.value
+  return { query: gapQuery.value, seq: loadSeq, uid, ids: new Set([...scope(items.value, solutions.value, uid)[key].map((x) => x.findingId), ...unconfirmed(key, uid).map((f) => f.id)]) }
+}
+/** Gap berganti atau layar ditutup sejak klik: berhenti sebelum temuan berikutnya, tanpa menulis apa pun ke layar. */
+const stale = (r: { seq: number }) => r.seq !== loadSeq
 
 // --- PK-U6: tinjauan per karyawan (flag tna.review_per_employee; mati = seluruh gap seperti sebelumnya) ---
 const perEmployee = computed(() => session.hasFlag('tna.review_per_employee'))
@@ -91,7 +111,7 @@ function resolveSelection() {
 function choose(id: string) {
   if (solutionBlocked.value || id === selected.value) return
   selected.value = id
-  errors.value = []; handedCount.value = null; chosen.value = null
+  errors.value = []; handedCount.value = null; picks.value = new Map()
   announce.value = id === ALL ? 'Menampilkan semua karyawan' : `Menampilkan ${personLabel(id)}`
   router.replace({ query: { ...route.query, userId: id } })
 }
@@ -131,28 +151,35 @@ const unconfirmed = (key: ReviewClassification, uid: string = activeUser.value) 
  * `ok` = data setelahnya berhasil dimuat ulang. 409 (diputus di tempat lain) memuat ulang temuan juga, supaya nilai
  * server yang tampil, bukan saran lama.
  */
-async function confirmSuggestions(key: ReviewClassification, uid: string) {
+async function confirmSuggestions(key: ReviewClassification, run: Run) {
   const failed: { message: string }[] = []
   let saved = 0
   let conflict = false
-  for (const f of unconfirmed(key, uid)) {
+  for (const f of unconfirmed(key, run.uid)) {
     try {
-      const out = (await lna.classifyFinding(f.id, key)).data
+      const out = (await lna.confirmSuggestion(f.id, key)).data
+      if (stale(run)) return { failed, ok: false }
       items.value = items.value.map((x) => (x.id === f.id ? out : x))
       saved += 1
     } catch (e) {
+      if (stale(run)) return { failed, ok: false }
+      run.ids.delete(f.id)
       failed.push({ message: `${f.title}: ${message(e, 'klasifikasi gagal disimpan')}` })
       if (e instanceof ApiError && e.status === 409) conflict = true
     }
   }
   if (!saved && !conflict) return { failed, ok: true }
   try {
-    if (conflict) await refresh(gapQuery.value!)
-    else solutions.value = (await lna.reviewSolutions(gapQuery.value!)).data
-    return { failed, ok: true }
+    if (conflict) await refresh(run.query, run.seq)
+    else await reloadSolutions(run)
+    return { failed, ok: !stale(run) }
   } catch {
     return { failed: [...failed, saved ? savedButStale('Klasifikasi tersimpan') : { message: 'Tinjauan temuan tidak bisa dimuat ulang' }], ok: false }
   }
+}
+async function reloadSolutions(r: { query: ReviewGapQuery; seq: number }) {
+  const { data } = await lna.reviewSolutions(r.query)
+  if (!stale(r)) solutions.value = data
 }
 const SUGGESTION_HINT = 'saran AI, belum dikonfirmasi'
 const planned = computed(() => new Set((solutions.value?.training ?? []).filter((t) => t.planItem).map((t) => t.findingId)))
@@ -176,22 +203,25 @@ const solutionBlocked = computed(() => busy.value || pendingIds.value.size > 0)
 const pct = (c: number | null) => (c === null ? '' : ` · AI ${Math.round(c * 100)}%`)
 
 async function classify(f: ReviewItem, key: string) {
-  if (key === current(f) || busy.value || pendingIds.value.has(f.id)) return
+  if (key === current(f) || busy.value || pendingIds.value.has(f.id) || !gapQuery.value) return
+  const at = { query: gapQuery.value, seq: loadSeq }
   errors.value = []; setPending(f.id, true)
   let saved = false
   try {
     const out = (await lna.classifyFinding(f.id, key as ReviewClassification)).data
+    if (stale(at)) return
     items.value = items.value.map((x) => (x.id === f.id ? out : x))
     saved = true
-    solutions.value = (await lna.reviewSolutions(gapQuery.value!)).data
+    await reloadSolutions(at)
   } catch (e) {
+    if (stale(at)) return
     if (saved) { errors.value = [savedButStale('Klasifikasi tersimpan')]; return }
     errors.value = [{ message: message(e, 'Klasifikasi gagal disimpan') }]
     // 409: temuan sudah diputus atau ditindaklanjuti di tempat lain; tampilkan nilai dari server
     if (e instanceof ApiError && e.status === 409) {
-      try { await refresh(gapQuery.value!) } catch { errors.value.push({ message: 'Tinjauan temuan tidak bisa dimuat ulang' }) }
+      try { await refresh(at.query, at.seq) } catch { if (!stale(at)) errors.value.push({ message: 'Tinjauan temuan tidak bisa dimuat ulang' }) }
     }
-  } finally { setPending(f.id, false) }
+  } finally { if (!stale(at)) setPending(f.id, false) }
 }
 
 // --- Solusi pelatihan (mockup `modRec`, `sendEM`) ---
@@ -199,46 +229,33 @@ async function classify(f: ReviewItem, key: string) {
 const trainingOf = (uid: string) => scope(items.value, solutions.value, uid).training
 const training = computed(() => scoped.value.training)
 const delivery = computed(() => solutions.value?.delivery ?? null)
-// PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto"; hanya di layar sampai tombol utama ditekan
-const chosen = ref<ReviewCatalogItem | null>(null)
-interface ShownModule { source: string | null; code: string; name: string; tier: string | null; competency: string | null; catalogItemId?: string; picked?: boolean }
-function moduleIn(list: typeof training.value): ShownModule | null {
-  const withCourse = list.find((t) => t.planItem?.catalogItemRef)
-  if (withCourse?.planItem) return { source: withCourse.planItem.catalogSource ?? null, code: withCourse.planItem.catalogItemRef!, name: withCourse.planItem.catalogItemTitle ?? '', tier: null, competency: withCourse.competencyName }
-  const rec = list.find((t) => t.recommendation)
-  if (rec?.recommendation) {
-    const r = rec.recommendation
-    return { source: r.source, code: r.ref, name: r.title, tier: r.programTier, competency: rec.competencyName, ...(r.catalogItemId ? { catalogItemId: r.catalogItemId } : {}) }
-  }
-  return null
-}
-/**
- * Modul orang itu, selain itu modul pertama di gap (PK-U6 4.3): server hanya merekomendasikan untuk temuan
- * berkompetensi, dan fallback UAT E-02 di runTraining butuh modul supaya penugasan tidak ditolak NEEDS_MODULE.
- */
-function moduleFor(uid: string): ShownModule | null {
-  const m = moduleIn(trainingOf(uid)) ?? moduleIn(solutions.value?.training ?? [])
-  if (m) return m
-  const c = chosen.value
-  return c ? { source: c.source, code: c.ref, name: c.title, tier: null, competency: trainingOf(uid)[0]?.competencyName ?? null, catalogItemId: c.id, picked: true } : null
-}
-const module_ = computed(() => moduleFor(activeUser.value))
-const moduleMeta = computed(() => {
-  const m = module_.value
-  if (!m) return ''
-  return [m.tier ? `Level ${TIER_LABEL[m.tier] ?? m.tier}` : '', m.competency ?? ''].filter(Boolean).join(' · ')
-})
+// PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto", per kompetensi; hanya di layar sampai tombol utama ditekan
+const picks = ref(new Map<string, ReviewCatalogItem>())
+/** Course per temuan di gap ini. Kartu dan tombol solusi memakai hasil yang sama: yang ditugaskan = yang tampil. */
+const courses = computed(() => coursesFor(solutions.value?.training ?? [], picks.value, !!solutions.value?.fallback))
+const groups = computed(() => groupCourses(training.value, courses.value))
+const uncovered = computed(() => uncoveredOf(training.value, courses.value))
+const groupMeta = (g: CourseGroup) => [
+  g.course.tier ? `Level ${TIER_LABEL[g.course.tier] ?? g.course.tier}` : '', g.competencies.join(', '), groups.value.length > 1 ? `${g.count} temuan` : '',
+].filter(Boolean).join(' · ')
+/** " untuk X, Y": hanya bila ada course lain di kartu atau lebih dari satu kompetensi, supaya jelas mana yang belum punya modul. */
+const uncoveredFor = computed(() => (groups.value.length || uncovered.value.length > 1 || uncovered.value[0]?.key === ''
+  ? ` untuk ${uncovered.value.map((u) => u.label).join(', ')}` : ''))
 const card = computed(() => cardState(scoped.value, solutions.value))
 const hasTraining = computed(() => training.value.length > 0 || unconfirmed('training').length > 0)
 /** Kartu tanpa tombol pelatihan: semua terkirim (penugasan langsung) atau semua punya rencana (ekspor). Sama dengan status pemilih. */
 const trainingDone = computed(() => hasTraining.value && !card.value.trainingPending)
-const allSent = computed(() => !unconfirmed('training').length && training.value.length > 0 && training.value.every((t) => t.planItem?.assignmentStatus === 'sent'))
-const allPlanned = computed(() => !unconfirmed('training').length && training.value.length > 0 && training.value.every((t) => t.planItem))
-// PK-U1 (flag tna.catalog_fallback, spek 3.1): tanpa course dari rencana, server, atau pilihan HR -> tiga pilihan
+// PK-U1 (flag tna.catalog_fallback, spek 3.1): temuan tanpa course dari rencana, server, atau pilihan HR -> tiga pilihan
 const fallback = computed(() => solutions.value?.fallback ?? null)
-const noModule = computed(() => !!fallback.value && training.value.length > 0 && !module_.value && !allSent.value)
-/** PK-U1: course tampil (pilihan HR atau rekomendasi) tetapi ada rencana tanpa course: tombol utama tetap ditawarkan untuk memasangnya. */
-const needsAttach = computed(() => !!fallback.value && !!module_.value && training.value.some((t) => t.planItem && !t.planItem.catalogItemRef && t.planItem.assignmentStatus !== 'sending' && t.planItem.assignmentStatus !== 'sent'))
+const showOptions = computed(() => !!fallback.value && uncovered.value.length > 0)
+/** Tidak ada satu course pun: tombol utama pasti gagal (NEEDS_MODULE), jadi hanya pilihan yang tampil. */
+const noModule = computed(() => showOptions.value && !groups.value.length)
+const uncoveredPlanned = computed(() => !unconfirmed('training').length && training.value.every((t) => courses.value.get(t.findingId) || t.planItem))
+/** PK-U1: course tampil (pilihan HR atau rekomendasi) tetapi rencananya belum memuat course itu: tombol utama tetap ditawarkan untuk memasangnya. */
+const needsAttach = computed(() => !!fallback.value && training.value.some((t) => courses.value.get(t.findingId) && t.planItem && !t.planItem.catalogItemRef && t.planItem.assignmentStatus !== 'sending' && t.planItem.assignmentStatus !== 'sent'))
+/** Course yang ada sudah diproses semua dan tinggal temuan tanpa course: tombol utama tidak punya pekerjaan. */
+const onlyUncoveredLeft = computed(() => showOptions.value && groups.value.length > 0 && !unconfirmed('training').length && !needsAttach.value
+  && training.value.every((t) => !courses.value.get(t.findingId) || (delivery.value?.assignAvailable ? t.planItem?.assignmentStatus === 'sent' : t.planItem)))
 /** Tautan "Pesan ke vendor": sampai tiga modul terkait masing-masing ke detailnya, selain itu ke Library. */
 const vendorLinks = computed(() => {
   const v = fallback.value?.vendor
@@ -264,18 +281,25 @@ async function buildModule(moduleId: string) {
     errors.value = [{ message: message(e, 'Rancangan modul tidak bisa dibuat') }]
   } finally { drafting.value = null }
 }
-const chooserOpen = ref(false)
-const changeBtn = ref<InstanceType<typeof UiButton> | null>(null)
+/** Kompetensi (`competencyKey`) yang course-nya sedang dipilih; null = dialog tertutup. */
+const chooserFor = ref<string | null>(null)
+const chooserTarget = computed(() => {
+  const list = training.value.filter((t) => competencyKey(t.competencyName) === chooserFor.value && (!courses.value.get(t.findingId) || courses.value.get(t.findingId)?.picked))
+  return list.length ? `${list.length} temuan${chooserFor.value ? `: ${list[0]!.competencyName}` : ' tanpa kompetensi'}` : ''
+})
+const changeId = (key: string) => `b7-ganti-${key.replace(/\s+/g, '-')}`
 async function useCourse(c: ReviewCatalogItem) {
-  chosen.value = c
-  chooserOpen.value = false
+  const key = chooserFor.value
+  if (key === null) return
+  picks.value = new Map(picks.value).set(key, c)
+  chooserFor.value = null
   // tombol pembuka hilang setelah course dipilih: fokus pindah ke "Ganti course" supaya tidak jatuh ke body
   // UiDialog menutup <dialog> di nextTick-nya sendiri; tunggu satu frame supaya latar tidak lagi inert
   await nextTick()
-  requestAnimationFrame(() => (changeBtn.value?.$el as HTMLElement | undefined)?.focus())
+  requestAnimationFrame(() => document.getElementById(changeId(key))?.focus())
 }
-/** Pasang course yang tampil ke rencana tanpa course. true = rencana kini punya course (atau sudah diisi orang lain). */
-async function attachCourse(planId: string, shown: ShownModule) {
+/** Pasang course yang tampil ke rencana tanpa course. true = rencana kini punya course itu. */
+async function attachCourse(planId: string, shown: CourseGroup['course']) {
   if (shown.catalogItemId && fallback.value) {
     try { await lna.setPlanCourseById(planId, shown.catalogItemId) } catch (e) {
       // diisi orang lain atau impor katalog sementara itu: bukan galat. Course itu belum dilihat HR, jadi rencana ini
@@ -289,73 +313,90 @@ async function attachCourse(planId: string, shown: ShownModule) {
   await lna.setPlanCourse(planId, { catalogSource: shown.source, catalogItemRef: shown.code, catalogItemTitle: shown.name })
   return true
 }
+const unseen = (title: string, course: string) => ({ message: `${title}: course "${course}" belum Anda lihat. Periksa, lalu tekan tombol sekali lagi.` })
 
 async function runTraining() {
-  if (!delivery.value || solutionBlocked.value) return
-  // PK-U6: orang terpilih dicatat saat klik; daftar diturunkan ulang dari `uid` setelah await, bukan dari pemilih
-  const uid = activeUser.value
-  errors.value = []; busy.value = true
-  const confirmed = await confirmSuggestions('training', uid)
+  if (!delivery.value) return
+  // yang tampil di kartu saat klik; penugasan tidak bisa ditarik, jadi course lain menunggu klik berikutnya
+  const before = new Map(training.value.map((t) => [t.findingId, courses.value.get(t.findingId) ?? null]))
+  const seen = new Set(groups.value.map((g) => courseKey(g.course)))
+  const run = startRun('training')
+  if (!run) return
+  const confirmed = await confirmSuggestions('training', run)
+  if (stale(run)) return
   const failed: { message: string }[] = [...confirmed.failed]
   // muat ulang gagal: solusi tidak dijalankan dengan data lama
   if (!confirmed.ok) { errors.value = failed; busy.value = false; return }
   let wrote = false
-  // UAT E-02: temuan tanpa kompetensi katalog (mis. dari Claude asli) mendapat rencana tanpa course;
-  // modul yang tampil di kartu dipasang dulu supaya penugasan tidak ditolak NEEDS_MODULE
-  const shown = moduleFor(uid)
-  for (const t of trainingOf(uid)) {
+  const { assignAvailable } = delivery.value
+  const shownCourses = courses.value
+  for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId))) {
+    if (stale(run)) return
+    const shown = shownCourses.get(t.findingId) ?? null
+    const wasShown = before.has(t.findingId) ? before.get(t.findingId) : undefined
+    // temuan yang baru dikonfirmasi: course-nya harus sudah tampil di kartu, kecuali kartu belum menampilkan course apa pun ("Satu klik")
+    const changed = wasShown === undefined ? seen.size > 0 && !!shown && !seen.has(courseKey(shown)) : !!shown && (!wasShown || courseKey(wasShown) !== courseKey(shown))
+    if (changed && shown) { failed.push(unseen(t.title, shown.name)); continue }
     try {
       const plan = t.planItem ?? (await lna.planFinding(t.findingId)).data
       const planId = plan.id
       if (!t.planItem) wrote = true
       let hasCourse = !!plan.catalogItemRef
+      // server mencocokkan ulang saat rencana dibuat: course yang berubah sejak tampil tidak ditugaskan
+      if (!t.planItem && plan.catalogItemRef && (!shown || courseKey({ source: plan.catalogSource ?? null, code: plan.catalogItemRef }) !== courseKey(shown))) {
+        failed.push(unseen(t.title, plan.catalogItemTitle ?? plan.catalogItemRef)); continue
+      }
       if (!hasCourse && shown && plan.assignmentStatus !== 'sent' && plan.assignmentStatus !== 'sending') {
         hasCourse = await attachCourse(planId, shown)
         wrote = wrote || hasCourse
       }
       // PK-U1: dengan pilihan katalog, rencana tanpa course tidak ditugaskan (pasti 409 NEEDS_MODULE)
       const assignable = !fallback.value || hasCourse
-      if (delivery.value.assignAvailable && assignable && t.planItem?.assignmentStatus !== 'sent') { await lna.assignPlanItem(planId); wrote = true }
+      if (assignAvailable && assignable && t.planItem?.assignmentStatus !== 'sent') { await lna.assignPlanItem(planId); wrote = true }
     } catch (e) { failed.push({ message: `${t.title}: ${message(e, 'gagal diproses')}` }) }
   }
-  chosen.value = null
+  await finishTraining(run, failed, wrote)
+}
+/** Muat ulang solusi setelah rencana dibuat, tampilkan galat per temuan, lalu lepaskan kunci. */
+async function finishTraining(run: Run, failed: { message: string }[], wrote: boolean) {
+  if (stale(run)) return
   errors.value = failed
   try {
-    solutions.value = (await lna.reviewSolutions(gapQuery.value!)).data
+    await reloadSolutions(run)
   } catch (e) {
+    if (stale(run)) return
     errors.value.push(wrote ? savedButStale('Rencana tersimpan') : { message: message(e, 'Solusi tidak bisa dimuat ulang') })
   }
+  if (stale(run)) return
+  picks.value = new Map()
   busy.value = false
-  await afterSolution(uid)
+  await afterSolution(run.uid)
 }
 /**
- * PK-U1 "Unduh daftar gap" (spek 3.2): konfirmasi saran AI, buat rencana tanpa course untuk temuan yang belum punya,
- * lalu unduh CSV gap walau sebagian gagal; galat per temuan ditampilkan setelah solusi dimuat ulang.
+ * PK-U1 "Unduh daftar gap" (spek 3.2): konfirmasi saran AI, buat rencana tanpa course untuk temuan tanpa modul yang belum
+ * punya, lalu unduh CSV gap walau sebagian gagal; galat per temuan ditampilkan setelah solusi dimuat ulang.
  */
 async function planAndDownload() {
-  if (solutionBlocked.value) return
-  const uid = activeUser.value
-  errors.value = []; busy.value = true
-  const confirmed = await confirmSuggestions('training', uid)
+  const run = startRun('training')
+  if (!run) return
+  const confirmed = await confirmSuggestions('training', run)
+  if (stale(run)) return
   const failed: { message: string }[] = [...confirmed.failed]
   if (!confirmed.ok) { errors.value = failed; busy.value = false; return }
   let wrote = false
-  for (const t of trainingOf(uid).filter((x) => !x.planItem)) {
+  const shownCourses = courses.value
+  for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId) && !x.planItem && !shownCourses.get(x.findingId))) {
+    if (stale(run)) return
     try { await lna.planFinding(t.findingId); wrote = true } catch (e) { failed.push({ message: `${t.title}: ${message(e, 'gagal diproses')}` }) }
   }
-  try { await lna.downloadGapCsv(gapQuery.value ?? undefined) } catch (e) { failed.push({ message: message(e, 'Daftar gap tidak bisa diunduh') }) }
-  errors.value = failed
-  try {
-    solutions.value = (await lna.reviewSolutions(gapQuery.value!)).data
-  } catch (e) {
-    errors.value.push(wrote ? savedButStale('Rencana tersimpan') : { message: message(e, 'Solusi tidak bisa dimuat ulang') })
-  }
-  busy.value = false
-  await afterSolution(uid)
+  if (stale(run)) return
+  try { await lna.downloadGapCsv(run.query) } catch (e) { failed.push({ message: message(e, 'Daftar gap tidak bisa diunduh') }) }
+  await finishTraining(run, failed, wrote)
 }
 async function downloadCsv() {
+  if (!gapQuery.value) return
   errors.value = []
-  try { await lna.downloadGapCsv(gapQuery.value ?? undefined) } catch (e) { errors.value = [{ message: message(e, 'Daftar gap tidak bisa diunduh') }] }
+  try { await lna.downloadGapCsv(gapQuery.value) } catch (e) { errors.value = [{ message: message(e, 'Daftar gap tidak bisa diunduh') }] }
 }
 
 // --- Tindakan perbaikan (mockup `makeIna`): temuan diteruskan ke modul Improvement Needs (B9); teks sukses persis mockup (review 24 Nov) ---
@@ -369,27 +410,28 @@ const handedNote = computed(() => {
   return handedCount.value ?? improvement.value.length
 })
 async function handoff() {
-  if (solutionBlocked.value) return
-  const uid = activeUser.value
-  errors.value = []; busy.value = true
+  const run = startRun('improvement')
+  if (!run) return
   let saved = false
   let failed: { message: string }[] = []
   try {
-    const confirmed = await confirmSuggestions('improvement', uid)
+    const confirmed = await confirmSuggestions('improvement', run)
+    if (stale(run)) return
     failed = confirmed.failed
     if (!confirmed.ok) { errors.value = failed; return }
-    const ids = scope(items.value, solutions.value, uid).improvement.filter((i) => !i.handedOffAt).map((i) => i.findingId)
+    const ids = scope(items.value, solutions.value, run.uid).improvement.filter((i) => run.ids.has(i.findingId) && !i.handedOffAt).map((i) => i.findingId)
     if (ids.length) {
       const r = (await lna.handoffImprovement(ids)).data
+      if (stale(run)) return
       handedCount.value = r.handedOff.length + r.already.length
       saved = true
-      await refresh(gapQuery.value!)
+      await refresh(run.query, run.seq)
     }
-    errors.value = failed
+    if (!stale(run)) errors.value = failed
   } catch (e) {
-    errors.value = [...failed, saved ? savedButStale('Temuan diteruskan ke Improvement Needs dan tersimpan') : { message: message(e, 'Temuan tidak bisa diteruskan') }]
-  } finally { busy.value = false }
-  await afterSolution(uid)
+    if (!stale(run)) errors.value = [...failed, saved ? savedButStale('Temuan diteruskan ke Improvement Needs dan tersimpan') : { message: message(e, 'Temuan tidak bisa diteruskan') }]
+  } finally { if (!stale(run)) busy.value = false }
+  if (!stale(run)) await afterSolution(run.uid)
 }
 </script>
 
@@ -439,14 +481,27 @@ async function handoff() {
           <div class="b7-head"><h3 class="el-h3 b7-h3">Solusi pelatihan</h3><UiChip tone="training">Training Needs</UiChip></div>
           <template v-if="hasTraining">
             <!-- hanya saran AI yang belum dikonfirmasi: rekomendasi modul belum dihitung server, blok modul tidak ditampilkan -->
-            <template v-if="noModule && fallback">
-              <!-- PK-U1 (spek 3.2): keadaan di luar mockup; tombol yang pasti gagal (NEEDS_MODULE) tidak ditampilkan -->
+            <ul v-if="groups.length" class="b7-mods" role="list">
+              <li v-for="g in groups" :key="g.key" class="b7-mod">
+                <span class="el-mono b7-mod__code">{{ g.course.code }}</span>
+                <div class="b7-mod__name">{{ g.course.name }}</div>
+                <div v-if="groupMeta(g)" class="el-muted b7-small">{{ groupMeta(g) }}</div>
+                <div v-if="g.course.picked" class="b7-row b7-gap-xs">
+                  <UiChip tone="neutral">Dipilih HR</UiChip>
+                  <UiButton :id="changeId(competencyKey(g.competencies[0] ?? null))" variant="text" size="sm" :disabled="solutionBlocked" @click="chooserFor = competencyKey(g.competencies[0] ?? null)">Ganti course<span v-if="groups.length > 1" class="el-sr-only"> untuk {{ g.competencies[0] ?? 'temuan tanpa kompetensi' }}</span></UiButton>
+                </div>
+              </li>
+            </ul>
+            <template v-if="showOptions && fallback">
+              <!-- PK-U1 (spek 3.2): keadaan di luar mockup; pilihan hanya untuk temuan yang belum punya course -->
               <div class="b7-mod">
-                <div class="el-muted">Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:</div>
-                <div v-if="allPlanned" class="el-muted b7-small b7-gap-xs">Rencana dibuat sebagai kebutuhan modul baru.</div>
+                <div class="el-muted">Belum ada modul yang cocok di katalog{{ uncoveredFor }}. Pilih cara melengkapinya:</div>
+                <div v-if="uncoveredPlanned" class="el-muted b7-small b7-gap-xs">Rencana dibuat sebagai kebutuhan modul baru.</div>
               </div>
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
-                <UiButton v-if="fallback.catalogCount > 0" variant="outlined" :disabled="solutionBlocked" @click="chooserOpen = true">Ambil dari modul Pareto</UiButton>
+                <template v-if="fallback.catalogCount > 0">
+                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari modul Pareto: ${u.label}` : 'Ambil dari modul Pareto' }}</UiButton>
+                </template>
                 <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
                 <template v-for="b in buildOptions" :key="`buat-${b.key}`">
                   <UiButton v-if="b.moduleId" variant="outlined" :disabled="solutionBlocked || drafting !== null" @click="buildModule(b.moduleId)">{{ b.label }}</UiButton>
@@ -455,21 +510,13 @@ async function handoff() {
                 <UiButton variant="outlined" icon="download" :disabled="solutionBlocked" @click="planAndDownload">Unduh daftar gap</UiButton>
               </div>
               <div v-if="fallback.catalogCount === 0" class="el-muted b7-small b7-gap-s">Katalog belum berisi course. Impor katalog di Admin › Impor data &amp; integrasi.</div>
-              <div class="el-muted b7-small b7-gap-s">Rencana dibuat sebagai kebutuhan modul baru, lalu daftar gap per karyawan diunduh untuk LMS atau tim konten internal.</div>
+              <div class="el-muted b7-small b7-gap-s" :class="{ 'b7-gap-below': groups.length }">Rencana dibuat sebagai kebutuhan modul baru, lalu daftar gap per karyawan diunduh untuk LMS atau tim konten internal.</div>
             </template>
-            <div v-else-if="training.length" class="b7-mod">
-              <template v-if="module_">
-                <span class="el-mono b7-mod__code">{{ module_.code }}</span>
-                <div class="b7-mod__name">{{ module_.name }}</div>
-                <div v-if="moduleMeta" class="el-muted b7-small">{{ moduleMeta }}</div>
-                <div v-if="module_.picked" class="b7-row b7-gap-xs">
-                  <UiChip tone="neutral">Dipilih HR</UiChip>
-                  <UiButton ref="changeBtn" variant="text" size="sm" :disabled="solutionBlocked" @click="chooserOpen = true">Ganti course</UiButton>
-                </div>
-              </template>
-              <div v-else class="el-muted">Belum ada modul yang cocok di katalog. Rencana dibuat sebagai kebutuhan modul baru.</div>
+            <div v-else-if="uncovered.length" class="b7-mod">
+              <div class="el-muted">Belum ada modul yang cocok di katalog{{ groups.length ? uncoveredFor : '' }}. Rencana dibuat sebagai kebutuhan modul baru.</div>
             </div>
-            <template v-if="!noModule && delivery?.assignAvailable">
+            <UiNote v-if="onlyUncoveredLeft" tone="success">{{ delivery?.assignAvailable ? 'Course yang tersedia sudah ditugaskan ke EliteMentor.' : 'Rencana untuk course yang tersedia sudah dibuat.' }}</UiNote>
+            <template v-else-if="!noModule && delivery?.assignAvailable">
               <UiNote v-if="trainingDone" tone="success">Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.</UiNote>
               <template v-else>
                 <UiButton icon="open_in_new" :disabled="solutionBlocked" @click="runTraining">Tugaskan di EliteMentor</UiButton>
@@ -504,6 +551,9 @@ async function handoff() {
         </UiCard>
       </div>
     </div>
-    <CourseChooser :open="chooserOpen" :gap="gapQuery" :selected-id="chosen?.id ?? null" @close="chooserOpen = false" @choose="useCourse" />
+    <CourseChooser 
+      :open="chooserFor !== null" :gap="gapQuery" :selected-id="picks.get(chooserFor ?? '')?.id ?? null" :target="chooserTarget"
+      @close="chooserFor = null" @choose="useCourse"
+    />
   </AppShell>
 </template>
