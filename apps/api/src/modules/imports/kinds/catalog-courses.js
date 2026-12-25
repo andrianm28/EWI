@@ -10,6 +10,8 @@ const ACTIVE_CHOICES = { active: ['aktif', 'ya', 'tampil', 'visible', '1', 'true
 // Temuan UAT 10 Des (T5): course EliteMentor juga dari katalog statis sampai kontrak API katalog EM final
 const STATIC_SOURCES = ['moodle', 'elitementor'];
 const SOURCE_CHOICES = { moodle: ['moodle', 'lms', 'lms perusahaan'], elitementor: ['elitementor', 'elite mentor', 'em'] };
+/** Kunci pembanding kode course per LMS, tanpa membedakan huruf besar dan kecil. */
+const refKey = (source, ref) => `${source}|${ref.toLowerCase()}`;
 /** Tujuan LMS tenant dari setelan yang sudah dinormalisasi (setelan rusak jatuh ke bawaan, bukan 500). */
 async function lmsTargets(stores, tenantId) {
   const conf = await createSettingsService(stores.settings).get(tenantId);
@@ -25,14 +27,14 @@ module.exports = {
   // PK-U4: konfigurasi, boleh diimpor Super Admin
   configData: true,
   fields: [
-    { key: 'courseRef', header: 'Kode Course', required: true, aliases: ['id course', 'course id', 'shortname', 'short name', 'kode', 'kode kursus', 'idnumber', 'id number'], example: 'SDL1-101', help: 'Kode unik course di LMS (shortname Moodle atau kode modul EliteMentor).' },
+    { key: 'courseRef', header: 'Kode Course', required: true, aliases: ['id course', 'course id', 'shortname', 'short name', 'kode', 'kode kursus', 'idnumber', 'id number'], example: 'SDL1-101', help: 'Kode unik course di LMS (shortname Moodle atau kode program EliteMentor). Huruf besar dan kecil dibedakan, jadi salin persis dari LMS.' },
     { key: 'title', header: 'Judul Course', required: true, aliases: ['nama course', 'fullname', 'full name', 'judul', 'nama kursus', 'course name', 'course'], example: 'Membaca SLA dan Kontrak Layanan' },
     { key: 'competencies', header: 'Kompetensi', aliases: ['kompetensi terkait', 'competency', 'competencies', 'nama kompetensi'], example: 'Memahami kontrak proyek', help: 'Nama kompetensi persis seperti di Kamus kompetensi; pisahkan dengan titik koma. Kosong = course masuk katalog tanpa pemetaan.' },
     { key: 'programTier', header: 'Program', aliases: ['learning program', 'tier', 'level program'], example: 'basic', help: 'Opsional: basic/dasar, intermediate/menengah, advanced/lanjutan.' },
     { key: 'url', header: 'Tautan', aliases: ['url', 'link', 'course url', 'tautan course'], example: 'https://lms.perusahaan.co.id/course/view.php?id=101', help: 'Opsional: alamat course di LMS.' },
     { key: 'category', header: 'Kategori', aliases: ['category', 'kategori course'], example: 'Service Delivery' },
     { key: 'source', header: 'LMS', aliases: ['lms tujuan'], example: 'moodle', help: 'Opsional: moodle (bawaan) atau elitementor. Course elitementor bisa ditugaskan ke EliteMentor.' },
-    { key: 'active', header: 'Status', aliases: ['aktif', 'visible', 'status course'], example: 'aktif', help: 'aktif (default) atau nonaktif. Course nonaktif tidak diusulkan ke rencana training.' },
+    { key: 'active', header: 'Status', aliases: ['aktif', 'visible', 'status course'], example: 'aktif', help: 'aktif (default) atau nonaktif. Course nonaktif tidak diusulkan ke rencana training. Course EliteMentor yang nonaktif juga dilepas dari rencana yang belum ditugaskan, jadi rencananya kembali perlu modul.' },
   ],
   async context({ stores, tenantId }) {
     const comps = await stores.dna.listCompetencies(tenantId);
@@ -41,7 +43,12 @@ module.exports = {
       const k = c.name.trim().toLowerCase();
       byName.set(k, [...(byName.get(k) || []), c.id]);
     }
-    return { byName, seen: new Set(), targets: await lmsTargets(stores, tenantId) };
+    const activeRefs = new Map();
+    for (const c of (await stores.catalog.listItems(tenantId)).filter((x) => x.active)) {
+      const k = refKey(c.source, c.ref);
+      activeRefs.set(k, [...(activeRefs.get(k) || []), c.ref]);
+    }
+    return { byName, activeRefs, seen: new Set(), targets: await lmsTargets(stores, tenantId) };
   },
   validate(row, ctx) {
     const courseRef = v.text(row.courseRef); const title = v.text(row.title);
@@ -54,8 +61,13 @@ module.exports = {
     const source = v.blank(row.source) ? 'moodle' : v.choice(row.source, SOURCE_CHOICES);
     if (!source) return { error: 'LMS harus moodle atau elitementor' };
     if (!v.blank(row.source) && !(ctx.targets || []).includes(source)) return { error: `LMS ${source} belum diaktifkan untuk organisasi ini; hubungi admin ELGOS` };
-    const seenKey = `${source}|${courseRef.toLowerCase()}`;
+    const seenKey = refKey(source, courseRef);
     if (ctx.seen.has(seenKey)) return { error: 'Kode Course muncul lebih dari sekali di file' };
+    // RV-1.20: LMS membedakan huruf besar dan kecil, jadi "sd-basic" akan menjadi course kedua di samping "SD-BASIC"
+    const known = ctx.activeRefs?.get(seenKey) ?? [];
+    if (known.length && !known.includes(courseRef)) {
+      return { error: `Kode Course "${courseRef}" sudah ada di katalog sebagai "${known[0]}". Samakan huruf besar dan kecilnya; bila "${known[0]}" yang salah, nonaktifkan dulu lewat impor terpisah` };
+    }
     const programTier = v.blank(row.programTier) ? null : v.choice(row.programTier, TIER_CHOICES);
     if (!v.blank(row.programTier) && !programTier) return { error: 'Program harus basic, intermediate, atau advanced' };
     const active = v.blank(row.active) ? 'active' : v.choice(row.active, ACTIVE_CHOICES);
@@ -72,7 +84,7 @@ module.exports = {
     ctx.seen.add(seenKey);
     return { value: { source, ref: courseRef, title, url, category: v.text(row.category) || null, programTier, active: active === 'active', competencyIds: [...new Set(competencyIds)] } };
   },
-  async commit({ stores, tenantId, values, batchId }) {
+  async commit({ stores, tenantId, values, batchId, audit }) {
     let created = 0; let updated = 0;
     for (const source of STATIC_SOURCES) {
       const items = values.filter((x) => x.source === source);
@@ -82,6 +94,15 @@ module.exports = {
     }
     const sources = await lmsTargets(stores, tenantId);
     const plansMatched = await stores.catalog.rematchNeedsModule(tenantId, sources);
-    return { courses: values.length, created, updated, mapped: values.filter((x) => x.competencyIds.length).length, plansMatched };
+    // RV-1.20: sesudah pengisian di atas, supaya rencana yang baru dilepas tidak langsung dipindahkan ke course lain
+    const released = await stores.catalog.releaseInactiveCourses(tenantId, values.filter((x) => x.source === 'elitementor' && !x.active).map((x) => x.ref));
+    for (const ref of new Set(released.map((p) => p.ref))) {
+      const plans = released.filter((p) => p.ref === ref);
+      await audit?.record('update', 'tna.plan_item', {
+        employeeIds: [...new Set(plans.map((p) => p.userId))], objectType: 'tna_plan_item', objectIds: plans.map((p) => p.id),
+        from: { catalogSource: 'elitementor', catalogItemRef: ref }, changed: { catalogSource: null, catalogItemRef: null }, via: 'import', batchId,
+      });
+    }
+    return { courses: values.length, created, updated, mapped: values.filter((x) => x.competencyIds.length).length, plansMatched, plansReleased: released.length };
   },
 };

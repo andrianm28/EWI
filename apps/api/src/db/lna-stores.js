@@ -1596,6 +1596,25 @@ function createLnaStores(sequelize, { cipher } = {}) {
       );
       return (meta && meta.rowCount) || 0;
     },
+    /**
+     * RV-1.20: course EliteMentor yang kini nonaktif dilepas dari rencana yang belum terkirim, jadi rencananya kembali
+     * perlu modul. Rencana Moodle tidak disentuh karena bisa sudah berjalan lewat ekspor. Return rencana yang dilepas.
+     */
+    async releaseInactiveCourses(tenantId, refs) {
+      if (!refs.length) return [];
+      const [rows] = await sequelize.query(
+        `UPDATE lna_training_plan_items p
+            SET catalog_source = NULL, catalog_item_ref = NULL, catalog_item_title = NULL, updated_at = now()
+           FROM lna_catalog_items ci
+          WHERE p.tenant_id = :tenantId AND p.status IN ('new','in_progress')
+            AND (p.assignment_status IS NULL OR p.assignment_status = 'failed') AND NOT ${planFrozen('p')}
+            AND ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
+            AND ci.source = 'elitementor' AND ci.external_ref IN (:refs) AND NOT ci.active
+          RETURNING p.id, p.user_id AS "userId", ci.external_ref AS ref`,
+        { replacements: { tenantId, refs } },
+      );
+      return rows;
+    },
     async upsertCompletions(tenantId, rows, { batchId = null, recordedBy = null } = {}) {
       const t = await sequelize.transaction();
       try {

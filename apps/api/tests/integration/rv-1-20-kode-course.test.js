@@ -13,20 +13,20 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
 const platformPem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
 
 run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
-  let db; let app; let tenant; let other; const u = {}; const tok = {};
+  let db; let app; let stores; let tenant; let other; let projectId; const u = {}; const tok = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
   const q = (sql, replacements) => db.query(sql, { replacements });
   const course = (ref, { source = 'elitementor', title = `Course ${ref}`, active = true, t = tenant.id } = {}) => q(
     `INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, active) VALUES (:t, :source, :ref, :title, :active)`, { t, source, ref, title, active },
   );
   /** Rencana belajar Ani dengan kode course yang tersimpan apa adanya; `null` = rencana tanpa course. */
-  const plan = async (ref, { status = 'new', source = 'elitementor', title = 'Judul rencana' } = {}) => {
-    const [[row]] = await q(`INSERT INTO lna_training_plan_items (tenant_id, user_id, origin, status, catalog_source, catalog_item_ref, catalog_item_title)
-      VALUES (:t, :u, 'hr', :status, :source, :ref, :title) RETURNING id`, { t: tenant.id, u: u.ani, status, source, ref, title });
+  const plan = async (ref, { status = 'new', source = 'elitementor', title = 'Judul rencana', assignment = null, findingId = null, t = tenant.id, userId = u.ani } = {}) => {
+    const [[row]] = await q(`INSERT INTO lna_training_plan_items (tenant_id, user_id, finding_id, origin, status, catalog_source, catalog_item_ref, catalog_item_title, assignment_status)
+      VALUES (:t, :userId, :findingId, 'hr', :status, :source, :ref, :title, :assignment) RETURNING id`, { t, userId, findingId, status, source, ref, title, assignment });
     return row.id;
   };
   const assign = (id) => request(app).post(`/api/tna/plan-items/${id}/assign`).set(as('hr'));
-  const hrPlan = async (id) => (await request(app).get('/api/tna/plan-items').set(as('hr'))).body.data.find((p) => p.id === id);
+  const hrPlan = async (id, who = 'hr') => (await request(app).get('/api/tna/plan-items').set(as(who))).body.data.find((p) => p.id === id);
   /** Jejak audit satu rencana. Tidak ada endpoint untuk membacanya, jadi dibaca dari tabelnya seperti test lain. */
   const planAudits = async (id) => {
     const [rows] = await q(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.plan_item' AND meta->'objectIds' @> to_jsonb(CAST(:id AS text)) ORDER BY id`, { t: tenant.id, id });
@@ -38,25 +38,28 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
   beforeAll(async () => {
     const config = makeConfig({ APP_BASE_URL: 'https://elgos.test', LTI_ISSUER: 'https://elgos-uji.local', ELGOS_LTI_PRIVATE_KEY: platformPem });
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
-    const stores = createStores(db);
+    stores = createStores(db);
     app = createApp({ config, stores, mailer: memoryMailer() });
     const tokens = sessionSigner(config, stores.authSessions);
     const stamp = Date.now();
     [[tenant]] = await q(`INSERT INTO tenants (slug, name) VALUES (:slug, 'RV-1.20 uji') RETURNING id`, { slug: `rv120-${stamp}` });
     [[other]] = await q(`INSERT INTO tenants (slug, name) VALUES (:slug, 'RV-1.20 lain') RETURNING id`, { slug: `rv120x-${stamp}` });
-    for (const [key, role] of [['hr', 'hr_admin'], ['ani', 'learner']]) {
-      const email = `${key}-${stamp}@rv120.test`;
-      const [[row]] = await q(`INSERT INTO users (tenant_id, email, name, role, status) VALUES (:t, :email, :key, :role, 'active') RETURNING id`, { t: tenant.id, email, key, role });
+    for (const [key, role, t] of [['hr', 'hr_admin', tenant.id], ['ani', 'learner', tenant.id], ['hrLain', 'hr_admin', other.id], ['cici', 'learner', other.id]]) {
+      const email = `${key.toLowerCase()}-${stamp}@rv120.test`;
+      const [[row]] = await q(`INSERT INTO users (tenant_id, email, name, role, status) VALUES (:t, :email, :key, :role, 'active') RETURNING id`, { t, email, key, role });
       u[key] = row.id;
-      tok[key] = await tokens.sign({ id: row.id, tenantId: tenant.id, role, email });
+      tok[key] = await tokens.sign({ id: row.id, tenantId: t, role, email });
     }
-    await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { t: tenant.id });
-    for (const key of ['module.tna', 'module.ld', 'learner.home', 'em.lti', 'em.webhook_sync', 'tna.review_workspace']) {
-      await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, true)`, { t: tenant.id, key });
+    for (const t of [tenant.id, other.id]) {
+      await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { t });
+      for (const key of ['module.tna', 'module.ld', 'learner.home', 'em.lti', 'em.webhook_sync', 'tna.review_workspace']) {
+        await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, true)`, { t, key });
+      }
     }
     await q(`INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url)
       VALUES (:t, 'EliteMentor (simulasi)', :cid, 'dep-1', '/em-sim/lti/login', '/em-sim/lti/launch', ARRAY['/em-sim/lti/launch'], 'http://em-sim.internal/lti/keys')`, { t: tenant.id, cid: `em-rv120-${stamp}` });
     await course('SD-BASIC', { title: 'Service Delivery - Basic' });
+    [[{ id: projectId }]] = await q(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'RV-1.20') RETURNING id`, { t: tenant.id });
   });
 
   afterAll(async () => {
@@ -171,6 +174,87 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       await course('PIL-LAIN', { t: other.id });
       const { emCourses } = (await ld('get', '/options')).body.data;
       expect(emCourses.filter((c) => c.ref.startsWith('PIL-'))).toEqual([{ ref: 'PIL-A', title: 'Awal pilihan' }, { ref: 'PIL-B', title: 'Zona pilihan' }]);
+    });
+  });
+
+  describe('Impor Katalog course', () => {
+    const batches = '/api/tna/imports/batches';
+    /** Baris: kode, judul, kompetensi, LMS, status. */
+    const upload = async (rows) => {
+      const res = await request(app).post('/api/tna/imports/catalog_courses?filename=katalog.csv').set(as('hr')).set('Content-Type', 'application/octet-stream')
+        .send(Buffer.from(['Kode Course,Judul Course,Kompetensi,LMS,Status', ...rows].join('\n')));
+      expect(res.status).toBe(201);
+      return res.body.data.id;
+    };
+    const preview = async (...rows) => (await request(app).post(`${batches}/${await upload(rows)}/preview`).set(as('hr')).send({})).body.data;
+    const importCourses = async (...rows) => {
+      const res = await request(app).post(`${batches}/${await upload(rows)}/commit`).set(as('hr')).send({});
+      expect(res.status).toBe(200);
+      return res.body.data.result;
+    };
+
+    it.each(['aktif', 'nonaktif'])('baris %s yang kodenya hanya beda huruf besar/kecil dari course aktif ditolak dengan menyebut kode yang ada', async (status) => {
+      const { valid, rejected } = await preview(`sd-basic,Service Delivery,,elitementor,${status}`);
+      expect({ valid, rows: rejected.map((r) => r.row) }).toEqual({ valid: 0, rows: [2] });
+      expect(rejected[0].reason).toContain('"sd-basic" sudah ada di katalog sebagai "SD-BASIC"');
+    });
+
+    it('kode yang sama persis memperbarui course, juga bila dua tulisan sudah terlanjur aktif; LMS lain tidak ikut dibandingkan', async () => {
+      await course('KEMBAR');
+      await course('kembar');
+      const result = await importCourses('KEMBAR,Judul baru,,elitementor,aktif', 'sd-basic,Course Moodle,,moodle,aktif');
+      expect(result).toMatchObject({ rejectedCount: 0, updated: 1, created: 1 });
+    });
+
+    it('setelah kode yang salah dinonaktifkan, tulisan yang benar diterima', async () => {
+      await course('Rca-01');
+      expect((await preview('RCA-01,Root Cause Analysis,,elitementor,aktif')).valid).toBe(0);
+      expect(await importCourses('Rca-01,Root Cause Analysis,,elitementor,nonaktif')).toMatchObject({ updated: 1 });
+      expect(await importCourses('RCA-01,Root Cause Analysis,,elitementor,aktif')).toMatchObject({ created: 1, rejectedCount: 0 });
+    });
+
+    it('kode salah yang dinonaktifkan dilepas dari rencana dan tidak diganti course lain; kode yang benar lalu mengisinya dan bisa ditugaskan', async () => {
+      const [[{ id: competencyId }]] = await q(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'job', 'Kontrak layanan') RETURNING id`, { t: tenant.id });
+      await importCourses('SLA-O1,Kontrak layanan,Kontrak layanan,elitementor,aktif');
+      const f = await stores.tna.insertFinding(tenant.id, { projectId, userId: u.ani, competencyId, category: 'training', title: 'Belum paham SLA', reviewStatus: 'approved' });
+      const { id, catalogItemRef } = (await request(app).post(`/api/tna/findings/${f.id}/plan`).set(as('hr')).send({})).body.data;
+      expect(catalogItemRef).toBe('SLA-O1');
+
+      const off = await importCourses('SLA-O1,Kontrak layanan,Kontrak layanan,elitementor,nonaktif', 'SLA-LAIN,Zona layanan,Kontrak layanan,elitementor,aktif');
+      expect(off).toMatchObject({ plansReleased: 1, plansMatched: 0 });
+      expect(await hrPlan(id)).toMatchObject({ needsModule: true, catalogSource: null, catalogItemRef: null, catalogItemTitle: null });
+      expect((await planAudits(id)).at(-1)).toMatchObject({
+        employeeIds: [u.ani], from: { catalogSource: 'elitementor', catalogItemRef: 'SLA-O1' }, changed: { catalogItemRef: null }, via: 'import',
+      });
+
+      expect(await importCourses('SLA-01,Kontrak layanan,Kontrak layanan,elitementor,aktif')).toMatchObject({ plansReleased: 0, plansMatched: 1 });
+      expect(await hrPlan(id)).toMatchObject({ needsModule: false, catalogItemRef: 'SLA-01', catalogItemTitle: 'Kontrak layanan' });
+      expect((await assign(id)).body.data).toMatchObject({ assignmentStatus: 'sent' });
+    });
+
+    it('hanya rencana EliteMentor yang belum terkirim yang dilepas; yang lain tidak berubah', async () => {
+      for (const over of [{}, { source: 'moodle' }, { t: other.id, active: false }]) await course('LEPAS-1', over);
+      const session = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u.ani });
+      await q(`UPDATE lna_interview_sessions SET status = 'completed', consent_withdrawn_at = now() WHERE id = :id`, { id: session.id });
+      const frozen = await stores.tna.insertFinding(tenant.id, { projectId, userId: u.ani, sessionId: session.id, category: 'training', title: 'Temuan beku', reviewStatus: 'approved' });
+      const released = [await plan('LEPAS-1'), await plan('LEPAS-1', { status: 'in_progress' }), await plan('LEPAS-1', { assignment: 'failed' })];
+      const kept = {
+        terkirim: await plan('LEPAS-1', { status: 'in_progress', assignment: 'sent' }),
+        'sedang dikirim': await plan('LEPAS-1', { assignment: 'sending' }),
+        selesai: await plan('LEPAS-1', { status: 'completed' }),
+        ditolak: await plan('LEPAS-1', { status: 'rejected' }),
+        dibekukan: await plan('LEPAS-1', { findingId: frozen.id }),
+        Moodle: await plan('LEPAS-1', { source: 'moodle' }),
+        'kode lain': await plan('SD-BASIC'),
+      };
+      const elsewhere = await plan('LEPAS-1', { t: other.id, userId: u.cici });
+
+      // course Moodle yang dinonaktifkan tidak melepas rencana: bisa sudah berjalan di luar ELGOS lewat ekspor
+      expect((await importCourses('LEPAS-1,Kode salah,,moodle,nonaktif')).plansReleased).toBe(0);
+      expect((await importCourses('LEPAS-1,Kode salah,,elitementor,nonaktif')).plansReleased).toBe(3);
+      for (const id of released) expect((await hrPlan(id)).needsModule).toBe(true);
+      for (const [name, id] of Object.entries(kept)) expect([name, (await hrPlan(id)).needsModule]).toEqual([name, false]);
+      expect((await hrPlan(elsewhere, 'hrLain')).catalogItemRef).toBe('LEPAS-1');
     });
   });
 });
