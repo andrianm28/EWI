@@ -1,0 +1,39 @@
+{
+  "kind": "tna-dampak",
+  "sequence": 1,
+  "legalStatus": "draft",
+  "text": {
+    "blocks": [
+      { "type": "heading", "text": "Persetujuan sebelum mulai" },
+      { "type": "paragraph", "text": "Wawancara ulang ini membantu perusahaan menilai apakah tindakan perbaikan sudah membantu pekerjaan Anda, dan dukungan apa yang masih Anda butuhkan. Wawancara ini **bukan penilaian kinerja** dan tidak dipakai untuk sanksi atau keputusan promosi." },
+      { "type": "subheading", "text": "Yang akan terjadi" },
+      { "type": "list", "items": [
+        "Anda bercakap dengan asisten AI. Anda bisa berhenti dan melanjutkan nanti.",
+        "Setelah selesai, AI menyusun temuan dari jawaban Anda. **Tim HR meninjau temuan itu** sebelum dipakai."
+      ] },
+      { "type": "subheading", "text": "Siapa melihat apa" },
+      { "type": "list", "items": [
+        "**Anda:** seluruh percakapan dan temuan dari wawancara ini.",
+        "**HR:** temuan dari wawancara dan catatan yang Anda tulis untuk HR. Bukan percakapan Anda.",
+        "**Atasan langsung:** status wawancara, dan temuan yang sudah ditinjau HR. Bukan percakapan Anda.",
+        "**Penanggung jawab tindakan perbaikan:** tindakan yang dibuat HR dari temuan itu.",
+        "**Tim teknis ETA:** hanya untuk memperbaiki masalah teknis."
+      ] },
+      { "type": "ai_location" },
+      { "type": "paragraph", "text": "Percakapan Anda disimpan terenkripsi dan tidak dipakai untuk melatih model AI." },
+      { "type": "subheading", "text": "Hak Anda" },
+      { "type": "list", "items": [
+        "Ikut wawancara ini sukarela. Menolak atau berhenti **tidak berdampak** pada penilaian atau status kerja Anda.",
+        "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus, lewat Data saya di halaman Hasil saya atau dengan menghubungi HR.",
+        "Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain."
+      ] }
+    ],
+    "aiLocations": [
+      { "scopes": ["in-region:ap-southeast-1"], "text": "Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Singapura." },
+      { "scopes": ["in-region:ap-southeast-3"], "text": "Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Jakarta, Indonesia." },
+      { "scopes": ["cross-region:apac"], "text": "Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services. Pemrosesannya bisa terjadi di pusat data AWS di negara lain di Asia Pasifik." },
+      { "scopes": ["cross-region:global"], "text": "Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services. Pemrosesannya bisa terjadi di pusat data AWS di negara lain, termasuk Amerika Serikat dan Eropa." }
+    ],
+    "statement": "Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara."
+  }
+}
