@@ -87,7 +87,7 @@ function recognizeEta(sheets, { jobRole }) {
     const definition = c.objective || null;
     competencies.push({
       code: c.code, name, kind: 'job', stream, programTier: c.tier, careerLevel: null, definition,
-      indicators: [...c.contexts.values()], requiredScore: 3, importance: 4, stage: null,
+      indicators: [...c.contexts.values()], requiredScore: null, importance: null, stage: null,
       jobFunctions: c.fns.size ? [...c.fns].sort((a, b) => a - b) : null,
     });
     if (c.items.size) modules.push({ code: c.code, name, level: c.tier, stream, objective: definition, items: [...c.items.values()] });
