@@ -162,4 +162,4 @@ function locationWarnings({ blocks, aiLocations, statement }) {
   return warnings;
 }
 
-module.exports = { prepare, textsOf, versionOf, parseCode, locationWarnings };
+module.exports = { KINDS, prepare, textsOf, versionOf, parseCode, locationWarnings };
