@@ -19,14 +19,19 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
   const course = (ref, { source = 'elitementor', title = `Course ${ref}`, active = true, t = tenant.id } = {}) => q(
     `INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, active) VALUES (:t, :source, :ref, :title, :active)`, { t, source, ref, title, active },
   );
-  /** Rencana belajar Ani dengan kode course yang tersimpan apa adanya (sumber course: EliteMentor). */
-  const plan = async (ref, { status = 'new', title = 'Judul rencana' } = {}) => {
+  /** Rencana belajar Ani dengan kode course yang tersimpan apa adanya; `null` = rencana tanpa course. */
+  const plan = async (ref, { status = 'new', source = 'elitementor', title = 'Judul rencana' } = {}) => {
     const [[row]] = await q(`INSERT INTO lna_training_plan_items (tenant_id, user_id, origin, status, catalog_source, catalog_item_ref, catalog_item_title)
-      VALUES (:t, :u, 'hr', :status, 'elitementor', :ref, :title) RETURNING id`, { t: tenant.id, u: u.ani, status, ref, title });
+      VALUES (:t, :u, 'hr', :status, :source, :ref, :title) RETURNING id`, { t: tenant.id, u: u.ani, status, source, ref, title });
     return row.id;
   };
   const assign = (id) => request(app).post(`/api/tna/plan-items/${id}/assign`).set(as('hr'));
   const hrPlan = async (id) => (await request(app).get('/api/tna/plan-items').set(as('hr'))).body.data.find((p) => p.id === id);
+  /** Jejak audit satu rencana. Tidak ada endpoint untuk membacanya, jadi dibaca dari tabelnya seperti test lain. */
+  const planAudits = async (id) => {
+    const [rows] = await q(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.plan_item' AND meta->'objectIds' @> to_jsonb(CAST(:id AS text)) ORDER BY id`, { t: tenant.id, id });
+    return rows.map((r) => r.meta);
+  };
   /** Tombol EliteMentor di rencana belajar Ani; null = tidak ada yang bisa dibuka, jadi tidak ada program yang terbuat. */
   const launchButton = async (id) => (await request(app).get('/api/my/learning-plan').set(as('ani'))).body.data.find((p) => p.id === id).lti;
 
@@ -78,6 +83,70 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       expect(res.status).toBe(200);
       expect(res.body.data).toMatchObject({ assignmentStatus: 'sent' });
       expect(await launchButton(id)).toMatchObject({ label: 'Belajar dengan EliteMentor' });
+    });
+
+    it.each([
+      ['sudah dinonaktifkan', 'SD-NONAKTIF', { active: false }],
+      ['hanya beda huruf besar/kecil', 'sd-basic', null],
+      ['hanya ada di katalog Moodle', 'SD-MOODLE', { source: 'moodle' }],
+      ['hanya ada di katalog organisasi lain', 'SD-LAIN', { t: 'other' }],
+    ])('kode yang %s ditolak', async (_, ref, row) => {
+      if (row) await course(ref, { ...row, t: row.t ? other.id : tenant.id });
+      const id = await plan(ref);
+      const res = await assign(id);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('COURSE_NOT_IN_CATALOG');
+      expect(await launchButton(id)).toBeNull();
+    });
+  });
+
+  describe('Memasang course ke rencana', () => {
+    const patch = (id, body) => request(app).patch(`/api/tna/plan-items/${id}`).set(as('hr')).send(body);
+
+    it('kode yang tidak ada di katalog ditolak dan rencana tidak berubah', async () => {
+      const id = await plan(null, { source: null, title: null });
+      const res = await patch(id, { catalogSource: 'elitementor', catalogItemRef: 'SD-BASlC', catalogItemTitle: 'Service Delivery - Basic' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatchObject({ code: 'COURSE_NOT_FOUND', message: expect.stringContaining('"SD-BASlC"') });
+      expect(await hrPlan(id)).toMatchObject({ needsModule: true, catalogSource: null, catalogItemRef: null, catalogItemTitle: null });
+    });
+
+    it('kode yang dikenal tersimpan dan diaudit dengan judul dari katalog, bukan judul dari klien', async () => {
+      const id = await plan(null, { source: null, title: null });
+      const res = await patch(id, { catalogSource: 'elitementor', catalogItemRef: ' SD-BASIC ', catalogItemTitle: 'Judul karangan' });
+      expect(res.status).toBe(200);
+      const saved = { catalogSource: 'elitementor', catalogItemRef: 'SD-BASIC', catalogItemTitle: 'Service Delivery - Basic' };
+      expect(await hrPlan(id)).toMatchObject({ needsModule: false, ...saved });
+      expect((await planAudits(id)).at(-1).changed).toEqual(saved);
+    });
+
+    it('hanya kode yang dikirim: sumbernya memakai sumber course di rencana', async () => {
+      await course('SD-LANJUT');
+      const id = await plan('SD-BASIC');
+      expect((await patch(id, { catalogItemRef: 'SD-LANJUT' })).status).toBe(200);
+      expect(await hrPlan(id)).toMatchObject({ catalogSource: 'elitementor', catalogItemRef: 'SD-LANJUT', catalogItemTitle: 'Course SD-LANJUT' });
+    });
+
+    it.each([
+      ['tanpa sumber', { catalogItemRef: 'SD-BASIC' }],
+      ['tanpa kode', { catalogSource: 'elitementor', catalogItemTitle: 'Service Delivery - Basic' }],
+      ['kode kosong', { catalogSource: 'elitementor', catalogItemRef: '  ' }],
+    ])('rencana tanpa course, isian %s: 400', async (_, body) => {
+      const id = await plan(null, { source: null, title: null });
+      const res = await patch(id, body);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('BAD_REQUEST');
+      expect(await hrPlan(id)).toMatchObject({ needsModule: true, catalogSource: null, catalogItemTitle: null });
+    });
+
+    it('rencana dengan kode salah tetap bisa diubah statusnya, dan setelah terkirim jawabannya "sudah ditugaskan"', async () => {
+      const id = await plan('SD-BASlC');
+      expect((await patch(id, { status: 'in_progress' })).status).toBe(200);
+      expect(await hrPlan(id)).toMatchObject({ status: 'in_progress', catalogItemRef: 'SD-BASlC' });
+      await q(`UPDATE lna_training_plan_items SET assignment_status = 'sent' WHERE id = :id`, { id });
+      const res = await patch(id, { catalogItemRef: 'JUGA-SALAH' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('ALREADY_ASSIGNED');
     });
   });
 });

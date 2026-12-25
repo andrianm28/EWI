@@ -62,6 +62,8 @@ run('B7 tinjauan HR (Postgres)', () => {
     projectId = p.id;
     const [[c]] = await db.query(`INSERT INTO lna_competencies (tenant_id, kind, name) VALUES (:t, 'job', 'Pemahaman SLA') RETURNING id`, { replacements: { t: tenant.id } });
     competencyId = c.id;
+    // RV-1.20: penugasan memeriksa katalog organisasi, bukan rekomendasi dari `catalog` tiruan di atas
+    await db.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title) VALUES (:t, 'elitementor', 'EM-101', 'Dasar SLA')`, { replacements: { t: tenant.id } });
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u.ani });
     sessionId = s.id;
     await db.query(`UPDATE lna_interview_sessions SET status = 'in_progress' WHERE id = :id`, { replacements: { id: sessionId } });
@@ -301,6 +303,10 @@ run('B7 tinjauan HR (Postgres)', () => {
       await db.query(`UPDATE lna_training_plan_items SET catalog_source = 'moodle' WHERE id = :id`, { replacements: { id: f.planT2 } });
       expect((await assign(a, f.planT2)).body.error.code).toBe('COURSE_NOT_IN_TARGET');
       await db.query(`UPDATE lna_training_plan_items SET catalog_source = 'elitementor' WHERE id = :id`, { replacements: { id: f.planT2 } });
+      // RV-1.20: kode course tidak ada di katalog organisasi (huruf O, bukan angka 0)
+      await db.query(`UPDATE lna_training_plan_items SET catalog_item_ref = 'EM-1O1' WHERE id = :id`, { replacements: { id: f.planT2 } });
+      expect((await assign(a, f.planT2)).body.error.code).toBe('COURSE_NOT_IN_CATALOG');
+      await db.query(`UPDATE lna_training_plan_items SET catalog_item_ref = 'EM-101' WHERE id = :id`, { replacements: { id: f.planT2 } });
       // status rencana tidak aktif
       await db.query(`UPDATE lna_training_plan_items SET status = 'rejected' WHERE id = :id`, { replacements: { id: f.planT2 } });
       expect((await assign(a, f.planT2)).body.error.code).toBe('INVALID_STATE');
