@@ -7,6 +7,7 @@ const { requireRole, ROLES } = require('../../core/rbac');
 const { scopeFor } = require('../../core/rbac/scope');
 const { FLAGS } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
+const { findCourse, unknownCourseMessage } = require('../../integrations/catalog');
 const { detectType, allowedFor, safeFilename, newKey } = require('../../integrations/storage');
 const { todayJakarta, decorate, kpis, buildInsights, readiness, INACTIVE_DAYS, HR_MESSAGE_GAP_MS, MESSAGE_KINDS } = require('./domain');
 
@@ -74,13 +75,15 @@ module.exports = {
       res.json({ data: rows.filter((x) => (!state || x.group === state) && (!mode || x.mode === mode)) });
     }));
 
-    // Pilihan peserta (jabatan dan karyawan) dalam cakupan visibleEmployeeScope (RG-3: HR melihat semua karyawan tenant).
+    // Pilihan peserta (jabatan dan karyawan) dalam cakupan visibleEmployeeScope (RG-3: HR melihat semua karyawan tenant),
+    // dan pilihan asesmen (emCourses: course EliteMentor aktif di katalog, RV-1.20).
     r.get('/options', wrap(async (req, res) => {
       const conf = await settings.get(req.tenantId);
       const webhookSync = await flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC);
       const options = await stores.ld.participantOptions(req.tenantId, await scopeFor(req, stores.people));
+      const emCourses = (await stores.catalog.listItems(req.tenantId, { source: 'elitementor' })).filter((c) => c.active).map(({ ref, title }) => ({ ref, title }));
       await audit.readIndividual(req, 'ld.options', { employeeIds: options.employees.map((e) => e.id), objectType: 'users' });
-      res.json({ data: { ...options, vendorName: conf.li.vendorName, storageReady: !!storage, webhookSync } });
+      res.json({ data: { ...options, emCourses, vendorName: conf.li.vendorName, storageReady: !!storage, webhookSync } });
     }));
 
     // --- Pelatihan offline ---
@@ -183,6 +186,9 @@ module.exports = {
         if (!(await flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC))) throw forbidden('FEATURE_DISABLED', 'Sinkron skor dari EliteMentor belum diaktifkan. Pakai input skor dari vendor');
         patch.assessmentRef = text(assessmentRef, 128);
         if (!patch.assessmentRef) throw badRequest('Isi kode asesmen di EliteMentor agar skor bisa dicocokkan');
+        // RV-1.20: skor dicocokkan lewat kode ini, jadi kode di luar katalog tidak akan pernah menerima skor
+        const courseKey = { source: 'elitementor', ref: patch.assessmentRef };
+        if (!(await findCourse(stores.catalog, req.tenantId, courseKey))) throw new HttpError(400, 'COURSE_NOT_FOUND', unknownCourseMessage(courseKey));
         if (await stores.ld.assessmentRefTaken(req.tenantId, t.id, patch.assessmentRef)) throw conflict('ASSESSMENT_REF_TAKEN', 'Kode asesmen ini sudah dipakai pelatihan lain');
       }
       await stores.ld.updateTraining(req.tenantId, t.id, patch);

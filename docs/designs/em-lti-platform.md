@@ -74,7 +74,7 @@ Gerbang AGS: token valid untuk tool aktif, link milik tenant tool itu, `userId` 
 
 ### 3.4 Penugasan HR ("Tugaskan di EliteMentor")
 
-`POST /api/tna/plan-items/:id/assign` tetap satu jalur. Cek `lms_export` (ASSIGN_VIA_EXPORT) dan `catalogSource` (COURSE_NOT_IN_TARGET) tetap lebih dulu (review egm #12). Lalu `assignGate` memilih adapter: (a) mode LTI: flag `em.lti` + tool aktif untuk tenant, atau (b) jalur lama (adapter REST + `elitementorOrganizationId` + `em.gaps_autosend`). Mode LTI didahulukan; keduanya memakai antarmuka `assign()` yang sama. Di mode LTI `assign()` membuat resource link `kind=plan_item` (idempoten per rencana) dan mengembalikan `ref = linkId`; status rencana `sent`, target `elitementor` (kolom yang sudah ada). Tidak ada panggilan jaringan, jadi tidak ada galat 502.
+`POST /api/tna/plan-items/:id/assign` tetap satu jalur. Cek `lms_export` (ASSIGN_VIA_EXPORT) dan `catalogSource` (COURSE_NOT_IN_TARGET) tetap lebih dulu (review egm #12). Sejak RV-1.20 course rencana juga harus aktif di katalog organisasi (COURSE_NOT_IN_CATALOG), karena EliteMentor membuat program kosong untuk kode yang tidak dikenalnya. `assignGate` memilih adapter: (a) mode LTI: flag `em.lti` + tool aktif untuk tenant, atau (b) jalur lama (adapter REST + `elitementorOrganizationId` + `em.gaps_autosend`). Mode LTI didahulukan; keduanya memakai antarmuka `assign()` yang sama. Di mode LTI `assign()` membuat resource link `kind=plan_item` (idempoten per rencana) dan mengembalikan `ref = linkId`; status rencana `sent`, target `elitementor` (kolom yang sudah ada). Tidak ada panggilan jaringan, jadi tidak ada galat 502.
 
 ### 3.5 Rencana belajar karyawan
 

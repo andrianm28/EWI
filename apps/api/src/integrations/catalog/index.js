@@ -69,4 +69,19 @@ function createCatalogService(adapters = {}) {
   };
 }
 
-module.exports = { createCatalogService, elitementorAdapter, moodleAdapter, memoryAdapter };
+/**
+ * RV-1.20: course yang dikenal tenant, yaitu baris katalog aktif dengan sumber dan kode yang sama persis, atau null.
+ * Huruf besar dan kecil dibedakan karena EliteMentor juga membedakannya. store = stores.catalog.
+ */
+async function findCourse(store, tenantId, { source, ref }) {
+  const [course] = await store.itemsByRef(tenantId, [ref], source);
+  return course && course.active ? course : null;
+}
+
+const LMS_NAME = { elitementor: 'EliteMentor', moodle: 'Moodle' };
+/** RV-1.20: satu pesan untuk semua penolakan kode course. Hanya Admin Organisasi yang bisa mengimpor katalog (PK-U4). */
+function unknownCourseMessage({ source, ref }) {
+  return `Kode course "${ref}" tidak aktif atau tidak ada di katalog course (LMS: ${LMS_NAME[source] || source}). Minta Admin Organisasi memeriksanya di Admin › Impor data & integrasi.`;
+}
+
+module.exports = { createCatalogService, elitementorAdapter, moodleAdapter, memoryAdapter, findCourse, unknownCourseMessage };

@@ -76,6 +76,7 @@ run('LTI 1.3 Platform (Postgres)', () => {
       await db.query(`INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url)
         VALUES (:t, 'EliteMentor (simulasi)', :cid, 'dep-1', '/em-sim/lti/login', '/em-sim/lti/launch', ARRAY['/em-sim/lti/launch'], :jwks)`, { replacements: { t, cid, jwks: TOOL_JWKS } });
     }
+    await db.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title) VALUES (:t, 'elitementor', 'SD-B1', 'Root Cause Analysis')`, { replacements: { t: tenant.id } });
     [[{ id: planId }]] = await db.query(`INSERT INTO lna_training_plan_items (tenant_id, user_id, origin, status, program_tier, catalog_source, catalog_item_ref, catalog_item_title)
       VALUES (:t, :u, 'hr', 'new', 'basic', 'elitementor', 'SD-B1', 'Root Cause Analysis') RETURNING id`, { replacements: { t: tenant.id, u: u.ani } });
     [[{ id: trainingId }]] = await db.query(`INSERT INTO ld_trainings (tenant_id, title, mode, source, status, starts_on, ends_on, assessment_mode, assessment_ref, session_count)

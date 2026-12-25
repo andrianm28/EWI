@@ -31,10 +31,12 @@ function onlyCourse(list: TrainingSolution[]): ShownCourse | null {
  * orang itu, selain itu satu-satunya course di gap (UAT E-02). Temuan berkompetensi tidak pernah meminjam course lain.
  */
 export function coursesFor(gap: TrainingSolution[], picks: Picks, canPick: boolean): Map<string, ShownCourse | null> {
+  // RV-1.20: course yang kodenya tidak ada di katalog tetap tampil untuk temuannya sendiri, tetapi tidak dipinjamkan
+  const lendable = gap.filter((x) => !x.planItem?.catalogItemRef || x.planItem.courseInCatalog)
   const borrowed = (t: TrainingSolution): ShownCourse | null => {
     if (canPick || competencyKey(t.competencyName)) return null
-    const mine = gap.filter((x) => x.userId === t.userId)
-    const c = onlyCourse(mine.some(ownCourse) ? mine : gap)
+    const mine = lendable.filter((x) => x.userId === t.userId)
+    const c = onlyCourse(mine.some(ownCourse) ? mine : lendable)
     return c && { ...c, borrowed: true }
   }
   const picked = (t: TrainingSolution): ShownCourse | null => {

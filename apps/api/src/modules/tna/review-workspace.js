@@ -16,6 +16,7 @@ const { metricKey } = require('./performance');
 const { parseGapQuery } = require('./assignment');
 const { inferCategory, ruleSuggestion } = require('../ina/domain');
 const { submoduleActive } = require('../../core/entitlement/guard');
+const { findCourse, unknownCourseMessage } = require('../../integrations/catalog');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_PLAN = ['new', 'in_progress'];
@@ -230,6 +231,9 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     const gate = await assignGate(req.tenantId, conf);
     if (gate.blocked) throw gate.blocked;
     if (plan.catalogSource !== 'elitementor') throw conflict('COURSE_NOT_IN_TARGET', 'Course rencana ini bukan course EliteMentor. Ekspor daftar gap untuk LMS perusahaan.');
+    // RV-1.20: EliteMentor membuat program kosong untuk kode yang tidak dikenalnya, jadi kode dicek ke katalog sebelum klaim
+    const courseKey = { source: plan.catalogSource, ref: plan.catalogItemRef };
+    if (!(await findCourse(stores.catalog, req.tenantId, courseKey))) throw conflict('COURSE_NOT_IN_CATALOG', unknownCourseMessage(courseKey));
     const claimedAt = await stores.tna.claimPlanAssignment(req.tenantId, plan.id);
     if (!claimedAt) throw conflict('ASSIGN_IN_PROGRESS', 'Penugasan rencana ini sedang dikirim. Coba lagi sebentar.');
 
