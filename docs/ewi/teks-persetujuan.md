@@ -275,7 +275,7 @@ Berlaku bila model wawancara ketik bukan lagi Claude lewat Amazon Web Services, 
 
 1. **Siapkan teksnya** (Admin Platform): versi yang menyebut nama barunya, untuk semua jenis yang terkena, sampai langkah 4 di bagian 3. Jangan dipasang dulu.
 2. **Selesaikan hasil yang belum diproses** (pemilik infra dan HR). Hasil itu berasal dari karyawan yang menyetujui nama lama. Jalankan kueri di atas, tunggu yang masih diproses, dan minta HR mengulang yang gagal. Yang tersisa hanya boleh yang menunggu karyawannya setuju ulang: angka `tertahan`, dan yang saat diulang HR ditolak dengan pesan "menunggu persetujuan karyawannya". Langkah ini tidak perlu untuk penyedia suara.
-3. **Tutup wawancaranya** (Admin Platform), tunggu beberapa menit, lalu ulangi kuerinya (pemilik infra). Bila ada yang baru gagal, buka lagi, lalu ulangi dari langkah 2.
+3. **Tutup wawancaranya** (Admin Platform), tunggu beberapa menit, lalu ulangi kuerinya (pemilik infra). Bila ada hasil lain yang belum selesai, buka lagi, lalu ulangi dari langkah 2.
 4. **Pasang teksnya** (Admin Platform), lalu **ganti pengaturannya dan nyalakan ulang API** (pemilik infra).
 5. **Periksa** seperti langkah 3 di atas, lalu **buka lagi wawancaranya** (Admin Platform). Karyawan yang wawancaranya masih berjalan diminta menyetujui teks yang baru.
 
