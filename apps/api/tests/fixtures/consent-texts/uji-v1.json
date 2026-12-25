@@ -1,0 +1,19 @@
+{
+  "kind": "uji",
+  "sequence": 1,
+  "legalStatus": "draft",
+  "text": {
+    "blocks": [
+      { "type": "heading", "text": "Persetujuan sebelum mulai" },
+      { "type": "paragraph", "text": "Wawancara ini **bukan penilaian kinerja**." },
+      { "type": "subheading", "text": "Yang akan terjadi" },
+      { "type": "list", "items": ["Anda bercakap lewat teks dengan asisten AI.", "Tim HR meninjau hasilnya."] },
+      { "type": "ai_location" }
+    ],
+    "aiLocations": [
+      { "scopes": ["in-region:ap-southeast-1"], "text": "Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Singapura." },
+      { "scopes": ["cross-region:global"], "text": "Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services. Pemrosesannya bisa terjadi di pusat data AWS di negara lain, termasuk Amerika Serikat dan Eropa." }
+    ],
+    "statement": "Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara."
+  }
+}
