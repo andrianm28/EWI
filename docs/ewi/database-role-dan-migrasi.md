@@ -58,7 +58,7 @@ Catatan untuk alur hapus user (B5/PK-15): aksi foreign key `ON DELETE SET NULL` 
 Turunkan migrasi hanya lewat `npm run migrate:undo` (satu terakhir), `npm run migrate:undo:all`, atau `node scripts/migrate-undo.js --to <berkas>`. Skrip memeriksa daftar `GUARDS` di `src/db/undo-guard.js` sebelum memanggil sequelize-cli. Daftar lengkap dan alasan tiap pengaman ada di berkas itu; contohnya:
 
 - `20261113000008-tenant-keys.js` ditolak (kode keluar 2) bila ada baris `tenant_keys` atau nilai berawalan `enc:` di kolom terenkripsi atau `import_batches.rows`. Arah turunnya menghapus DEK terbungkus, jadi data terenkripsi tidak bisa dibaca lagi. Untuk kembali ke versi sebelum enkripsi, pulihkan dari backup.
-- `20261225010400-consent-texts.js` dan `20261225010410-consent-text-drafts.js` ditolak bila ada versi teks persetujuan selain teks awal, atau ada persetujuan karyawan yang menunjuk teks di katalog. Arah turunnya menghapus teks itu, yaitu bukti apa yang disetujui karyawan.
+- `20261225010400-consent-texts.js` dan `20261225010410-consent-text-drafts.js` ditolak bila ada versi teks persetujuan selain teks awal, atau ada persetujuan karyawan yang menunjuk teks di katalog. Versi jenis latihan (`uji` dan `uji-suara`) tidak dihitung. Arah turunnya menghapus teks itu, yaitu bukti apa yang disetujui karyawan.
 - Jangan memanggil `sequelize-cli db:migrate:undo` langsung di staging atau produksi.
 
 ## 5. Pola migrasi dua langkah (PD-19 butir 8)

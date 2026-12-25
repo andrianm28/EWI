@@ -36,10 +36,10 @@ export function topikUndangan(t: TopikSesi): string {
 /** RV-1.4: kalimat di atas teks persetujuan, yaitu apa yang dibahas asisten AI di sesi ini. Tujuan dan ketentuannya ada di teks katalog. */
 export function topikPersetujuan(t: TopikSesi): string {
   if (dampak(t)) return `Ini wawancara ulang setelah tindakan perbaikan selesai. Asisten AI akan menanyakan apa yang berubah pada ${namaTopik(t)} sejak itu.`
-  const angka = 'beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.'
   const adaAngka = Boolean(t.triggerRecordIds?.length)
+  const denganAngka = 'beserta target dan realisasinya. Bila angkanya salah, sampaikan saat wawancara.'
   if (bertopik(t)) {
-    return `Asisten AI akan membahas ${namaTopik(t)} ${adaAngka && t.focusKind === 'okr' ? angka : 'dan pekerjaan Anda yang terkait.'}`
+    return `Asisten AI akan membahas ${namaTopik(t)} ${adaAngka && t.focusKind === 'okr' ? denganAngka : 'dan pekerjaan Anda yang terkait.'}`
   }
-  return adaAngka ? `Asisten AI akan menyebut KPI Anda yang belum tercapai ${angka}` : 'Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda.'
+  return adaAngka ? `Asisten AI akan menyebut KPI Anda yang belum tercapai ${denganAngka}` : 'Asisten AI akan membahas pekerjaan Anda dan kompetensi di jabatan Anda.'
 }

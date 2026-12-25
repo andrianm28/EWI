@@ -9,7 +9,7 @@ import '@/screens/b6-iv/iv.css'
 
 defineOptions({ inheritAttrs: false })
 defineProps<{ text?: ConsentText | null; id: string; titleClass?: string }>()
-/** Kode teks yang dicentang, '' bila tidak ada. Centangnya hilang sendiri saat teks yang tampil berganti kode. */
+/** Kode teks yang dicentang, '' bila tidak ada. Setelah teksnya berganti isinya masih kode lama, jadi layar membandingkannya dengan kode yang tampil. */
 const agreed = defineModel<string>({ required: true })
 
 /** Potongan di antara dua `**` menjadi tebal; selebihnya teks biasa, tanpa v-html. */

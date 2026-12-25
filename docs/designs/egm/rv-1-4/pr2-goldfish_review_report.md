@@ -80,6 +80,61 @@ Satu ulangan, karena tahap 4b menemukan Blocker. Cakupannya kedelapan teks awal 
 
 Jatah review spek PR 2 (satu putaran dan satu ulangan) sudah habis.
 
+## Review perubahan · seluruh kode, teks, dan dokumen PR ini
+
+Fixed point `cd5d42a` (PR #102). Empat pemeriksa membaca perubahan yang sama tanpa saling melihat hasilnya: dua sub-agen `mattpocock-skills:code-review` (standar repo dan spek) dan dua agen egm. 29 temuan: 1 Blocker, 8 Major, 20 Nit atau pertimbangan.
+
+### Standar repo · `mattpocock-skills:code-review` (7 pertimbangan, tanpa pelanggaran aturan tertulis)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| S1 | Pesan penolakan menulis "versi" untuk sebuah kode teks | PROPOSE FIX: "Baca dan setujui teks tna-v1.1" |
+| S2 | `TeksPersetujuan.vue` memakai `iv.css` milik layar wawancara | CONTEST: tiga layar lain sudah memakai berkas itu, dan menyalin gayanya membuat dua sumber |
+| S3 | Istilah untuk wawancara ukur dampak belum ada di glosarium | PROPOSE FIX: ditambahkan ke `CONTEXT.md` |
+| S4 | Perbandingan kode yang dicentang dengan kode yang tampil ditulis di empat layar | CONTEST: kotak centang suara bisa tidak terpasang saat teksnya berganti, jadi komponennya tidak bisa menggantikan pemeriksaan di layar. Komentar di komponennya diperbaiki |
+| S5 | Pengaman turun menulis nama jenis latihan sebagai nilai tetap | DECLINE: jenis baru yang lupa ditulis di sana ikut dihitung, jadi pengamannya menolak, bukan meloloskan |
+| S6 | `modules/interviews` memakai konstanta dari `modules/voice` | DECLINE: satu sumber, tanpa lingkaran antarberkas |
+| S7 | Nama `angka` di `topik.ts` berisi akhiran kalimat | PROPOSE FIX: `denganAngka` |
+
+### Spek · `mattpocock-skills:code-review` (2 temuan, tanpa perilaku yang keliru atau di luar spek)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| P1 | E2e Training Needs baru mencoba satu kalimat lokasi, spek meminta dua | PROPOSE FIX |
+| P2 | Teks karyawan di jawaban sesi Developmental Needs belum diuji lewat API | PROPOSE FIX |
+
+### `egm:egm-codebase-details` (1 Blocker, 1 Major, 6 Nit)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| C1 | Blocker. Teks Training Needs belum menyebut bahwa atasan langsung melihat rencana belajar | PROPOSE FIX di `tna` dan `tna-dampak` |
+| C2 | Major. Pilihan "Suara" dan centangnya masih bisa diubah selagi izin mikrofon diminta | PROPOSE FIX: diperiksa lagi setelah izinnya dijawab. Test-nya juga menemukan keadaan yang sama untuk tombol "Tidak sekarang" |
+| C3 | Lima teks belum menyebut bahwa HR melihat status wawancara | PROPOSE FIX, termasuk `lim`, dan jumlah anggota tim yang dilihat atasan di sana |
+| C4 | `.env.example` menulis pengaturan model diabaikan bila `AI_PROVIDER=stub` | PROPOSE FIX: tetap menentukan lokasi di teks |
+| C5 | Spek menulis angka skor tidak dikirim ke AI, padahal skor yang diharapkan jabatannya ikut | PROPOSE FIX di spek. Teksnya sudah tepat: yang disebut adalah daftar kompetensi jabatan |
+| C6 | API tiruan di e2e tidak menolak seperti API sungguhan pada dua keadaan | PROPOSE FIX |
+| C7 | Dokumen pengaman turun tidak menyebut bahwa jenis latihan tidak dihitung | PROPOSE FIX |
+| C8 | Komentar menunjuk berkas yang salah untuk teks verifikasi tindakan | PROPOSE FIX |
+
+### `egm:egm-implementation-readiness` (7 Major, 5 Nit)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| R1 | Major. Wawancara yang sedang berjalan saat deploy tetap memakai persetujuan lama, dan itu belum disebut di syarat gabung | PROPOSE FIX: syarat gabung 4, keputusan Andrian |
+| R2 | Major. Pemeriksaan setelah pemulihan basis data tidak menunjukkan versi yang hilang | PROPOSE FIX: dibandingkan dengan arsip, dan wawancara ditutup selama itu |
+| R3 | Major. `status` bisa `active` untuk lokasi lama bila API belum dinyalakan ulang | PROPOSE FIX: `serverScopes` diperiksa lebih dulu |
+| R4 | Major. "Tidak ada wawancara yang berjalan" tidak bisa diperiksa operator | PROPOSE FIX: kueri hitungan di panduan |
+| R5 | Major. Jalan setuju ulang untuk sesi yang berjalan belum diputuskan | PROPOSE FIX: ditulis sebagai keputusan untuk spek PR 3, dengan arah yang disarankan |
+| R6 | Major. Katalog belum bisa menjawab apakah persetujuan lama masih berlaku | Sama dengan R5 |
+| R7 | Major. Panduan tidak menjelaskan cakupan mana yang dihasilkan sebuah pengaturan | PROPOSE FIX: tabel di panduan bagian 2 |
+| R8 | Catatan untuk berkas milik infra belum lengkap | Diteruskan ke pemiliknya, di luar repo |
+| R9 | Lokasi yang disebut kode lama tidak tercatat | PROPOSE FIX: tabel di spek bagian 9 |
+| R10 | Kunci tabel klaim belum ditentukan | PROPOSE FIX: spek bagian 9 |
+| R11 | Akibat untuk percakapan suara hanya berlaku bila yang dipasang `tna-suara` | PROPOSE FIX di panduan |
+| R12 | Peringatan tentang lokasi yang belum dikenal tidak disebut wajar | PROPOSE FIX di panduan |
+
+Perintah di panduan yang berubah dicoba pada API sungguhan dengan basis data coba: memasang versi 2, memulihkan backup dari sebelum versi itu, menutup dan membuka wawancara, dan mengganti lokasi AI.
+
 ## Verifikasi
 
 Setelah perbaikan, kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong.

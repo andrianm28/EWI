@@ -9,6 +9,7 @@ Base: branch `claude/project-thread-cpsnet` (PR 1, yaitu PR #102). PR ini dibuka
 1. PR #102 lebih dulu.
 2. PR #96 lebih dulu. PR itu membuat hasil wawancara ulang pelatihan tidak dipakai untuk rekomendasi promosi, kecuali teks yang disetujui karyawan mengizinkannya. Tanpa PR itu, kalimat "tidak dipakai untuk … keputusan promosi" di teks wawancara tersebut belum benar.
 3. Dua orang menyetujui PR ini di GitHub, salah satunya Andrian, karena PR ini mengubah migrasi dan persetujuan karyawan. Andrian juga menyetujui bagian 3.10 (tanpa flag).
+4. Andrian memilih: PR 3 dipasang ke server bersama PR ini (disarankan), atau jeda di antara keduanya diterima. Selama jeda itu, wawancara yang sudah disetujui dengan teks lama ("di Singapura") berjalan terus tanpa diminta setuju ulang, apa pun lokasi AI servernya.
 
 Rujukan dan tanda di dokumen ini:
 
@@ -109,8 +110,8 @@ Penolakan `agree`, sama untuk semua modul:
 | Keadaan | Jawaban |
 | --- | --- |
 | Tidak ada teks yang berlaku | 409 `CONSENT_TEXT_PENDING` "Teks persetujuan untuk wawancara ini belum terbit" |
-| Kode tidak dikirim | 400 `BAD_REQUEST` "consentVersion wajib diisi (versi berlaku: tna-v1.1)" |
-| Kode lain, termasuk semua kode lama | 409 `CONSENT_VERSION_OUTDATED` "Teks persetujuan sudah berubah. Baca dan setujui versi tna-v1.1. Bila teksnya belum berganti, muat ulang halaman." |
+| Kode tidak dikirim | 400 `BAD_REQUEST` "consentVersion wajib diisi (kode teks yang berlaku: tna-v1.1)" |
+| Kode lain, termasuk semua kode lama | 409 `CONSENT_VERSION_OUTDATED` "Teks persetujuan sudah berubah. Baca dan setujui teks tna-v1.1. Bila teksnya belum berganti, muat ulang halaman." |
 
 Untuk jenis bersaluran `voice`, pesannya memakai "Teks persetujuan suara" dan `voiceConsentVersion`.
 
@@ -197,22 +198,24 @@ Yang berbeda dari teks di layar sekarang:
 | --- | --- | --- | --- |
 | Semua, kecuali suara | "…di Singapura" | Kalimat lokasi AI menurut cakupan server, di bawah | P0-2, B-1, C-1, F-01, H-01, LEG-2, DK-6 |
 | `tna`, `tna-dampak`, `dna-*` | Tujuan menyebut nama kompetensi, target, atau jabatan | Tujuan umum | 3.2 |
-| `tna` | Target dan realisasi hanya disebut di kalimat topik | "Asisten AI memakai daftar kompetensi jabatan Anda dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Data itu memang dikirim ke AI (`ai/prompts.js`), jadi ikut disetujui. Dari skor kompetensi, yang dikirim hanya keterangan bahwa skornya di bawah target, bukan angkanya |
-| `tna-dampak` | (tidak ada) | "Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda." | Sama. Angka target dan skor tidak dikirim pada sesi ukur dampak |
+| `tna` | Target dan realisasi hanya disebut di kalimat topik | "Asisten AI memakai daftar kompetensi jabatan Anda dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Data itu memang dikirim ke AI (`ai/prompts.js`), jadi ikut disetujui. Skor karyawan tidak dikirim, hanya keterangan bahwa skornya di bawah target. Daftar kompetensinya memuat skor yang diharapkan untuk jabatan itu |
+| `tna-dampak` | (tidak ada) | "Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda." | Sama. Angka target kerja dan keterangan tentang skor karyawan tidak dikirim pada sesi ukur dampak |
 | `tna-suara` | (tidak ada) | "Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Sama, dan penerimanya berbeda dari wawancara ketik |
 | `tna`, `tna-dampak` | "Anda bercakap lewat teks" | "Anda bercakap" | Teks yang sama dibaca karyawan yang memilih suara |
 | `tna`, `tna-dampak` | "AI menyusun ringkasan, temuan, dan rekomendasi" | "AI menyusun temuan dari jawaban Anda. Temuan bisa memuat kutipan singkat dari jawaban Anda." | Hasil wawancara adalah temuan, dan AI diminta menyertakan buktinya. Ringkasan yang diperiksa karyawan berisi temuan yang sama, dan rekomendasi course dibuat di langkah lain |
 | `tna`, `tna-dampak` | "Anda: seluruh percakapan, ringkasan, dan rekomendasi untuk Anda" | "Anda: seluruh percakapan, dan rencana belajar yang dibuat HR dari temuan itu" | Dua hal ini terlihat pada semua susunan flag: transkripnya di halaman sesi, dan rencananya di "Rencana belajar", atau di halaman Training Needs bila `learner.home` mati. Daftar temuannya sendiri tidak punya menu saat `learner.home` menyala, jadi tidak dijanjikan |
-| `tna`, `tna-dampak` | "Atasan langsung dan HR: ringkasan dan temuan" | HR: temuan dan catatan untuk HR. Atasan langsung: status wawancara dan temuan yang sudah ditinjau HR | Yang dilihat keduanya berbeda |
+| `tna`, `tna-dampak` | "Atasan langsung dan HR: ringkasan dan temuan" | HR: status wawancara, temuan, dan catatan untuk HR. Atasan langsung: status wawancara, temuan yang sudah ditinjau HR, serta rencana belajar karyawan dan kemajuannya | Yang dilihat keduanya berbeda. Rencana belajar bawahan langsung tampil di layar atasan (`GET /api/tna/plan-items`), dan atasan bisa mengubah statusnya |
 | `tna`, `tna-dampak` | (tidak ada) | "Penanggung jawab tindakan perbaikan dan atasannya: tindakan yang dibuat HR dari temuan itu, termasuk judul temuannya" | Penanggung jawabnya bisa orang lain di organisasi, HR bisa memberi akses baca ke atasannya, dan judul tindakannya berasal dari judul temuan |
 | `tna`, `tna-dampak` | "Tim teknis ETA: …, dan setiap akses tercatat" | "Tim teknis ETA (Elite Academy): hanya untuk memperbaiki masalah teknis" | Kalimat tentang pencatatan masuk bersama RV-2.8 |
 | `cca-*`, `dna-*` | "Anda: seluruh percakapan dan ringkasan" | "Anda: percakapan selama wawancara berlangsung, dan ringkasannya" | Setelah ringkasan dibuat, layarnya hanya menampilkan ringkasan |
 | `lim` | "Anda: seluruh percakapan" | "Anda: percakapan selama wawancara berlangsung" | Setelah selesai, layarnya hanya menampilkan ucapan terima kasih |
 | `cca-karyawan` | "HR: hanya angka gabungan seluruh karyawan" | "HR: status selesai atau belum, dan angka gabungan seluruh karyawan" | HR juga melihat hitungan karyawan yang selesai per tim |
 | `dna-posisi` | "Anda memeriksa ringkasan sebelum dikirim" | Ditambah "Setelah Anda mengirimnya, AI mengusulkan skor per kompetensi dari seluruh percakapan, bukan dari ringkasan itu. HR meninjau usulan skor itu sebelum dipakai." | Skornya dihitung setelah wawancara dikirim, dari transkrip |
-| `dna-posisi` | "HR: usulan skor per kompetensi dan alasan singkatnya" | Ditambah "yang bisa memuat kutipan singkat dari jawaban Anda" | AI diminta menulis bukti dari jawaban karyawan |
-| `cca-pimpinan` | "HR: ringkasan per tema" | "HR: ringkasan per tema dan angka kesepakatan para pimpinan" | HR juga melihat angka itu di kartu Sintesis AI |
-| `lim` | "Atasan Anda: hanya angka gabungan tim" | "Atasan Anda: angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda. Bila rata-rata sebuah kompetensi baru berasal dari Anda sendiri, angkanya sama dengan skor Anda." | Disamakan dengan yang tampil di layar atasan ([spek B15](b15-impact-measurement.md) bagian 6.5) |
+| `dna-posisi` | "HR: usulan skor per kompetensi dan alasan singkatnya" | Ditambah "status selesai atau belum" dan "yang bisa memuat kutipan singkat dari jawaban Anda" | HR melihat siapa yang sudah selesai, dan AI diminta menulis bukti dari jawaban karyawan |
+| `cca-pimpinan` | "HR: ringkasan per tema" | "HR: status selesai atau belum, ringkasan per tema, dan angka kesepakatan para pimpinan" | HR melihat status tiap pimpinan, dan angka itu di kartu Sintesis AI |
+| `dna-validasi` | "HR: usulan perubahan kamus" | "HR: status selesai atau belum, dan usulan perubahan kamus beserta alasan singkat yang diringkas AI dari jawaban Anda" | HR juga melihat status dan alasan itu |
+| `lim` | "HR: skor dan alasan singkat per kompetensi" | Ditambah "status selesai atau belum" | Antrean HR menampilkan status tiap karyawan |
+| `lim` | "Atasan Anda: hanya angka gabungan tim" | "Atasan Anda: jumlah anggota tim yang sudah diwawancara dan angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda. Bila rata-rata sebuah kompetensi baru berasal dari Anda sendiri, angkanya sama dengan skor Anda." | Disamakan dengan yang tampil di layar atasan ([spek B15](b15-impact-measurement.md) bagian 6.5) |
 | `tna-suara` | "…bukan oleh Claude di Singapura seperti wawancara ketik" | Dihapus | Teks suara tidak menyebut lokasi wawancara ketik (spek PR 1 bagian 3.3 butir 7) |
 
 Lama penyimpanan, batas waktu jawaban HR, dan alamat kontak tidak ditulis, karena itu keputusan legal dan HR (RV-2.3).
@@ -253,6 +256,7 @@ Komponen baru `apps/web/src/components/TeksPersetujuan.vue` menampilkan satu tek
 - **Bila `text` `null`:** hanya "Teks persetujuan untuk wawancara ini belum terbit. Hubungi HR." Tanpa kotak centang dan tanpa isi slot, jadi tidak ada tombol mulai.
 - **Teks berganti di tengah jalan** terlihat saat server menjawab 409: keempat layar sudah memuat ulang sesi sesudahnya, dan teks baru datang bersama sesi itu. Yang dibandingkan saat "Mulai" ditekan adalah kode yang dicentang dengan kode teks yang tampil.
 - **Pilihan "Suara" hanya dihitung selama `voiceConsentText` ada.** Bila teks suaranya hilang setelah sesi dimuat ulang, pilihannya kembali ke "Ketik" dan izin mikrofon tidak diminta.
+- **Yang terkirim adalah yang masih disetujui setelah izin mikrofon dijawab.** Jendela izin browser bisa terbuka lama, dan selama itu pilihan di layar tetap bisa diubah. Karena itu centang dan pilihan "Suara" diperiksa lagi sesudahnya. Bila ada yang berubah, atau karyawan menekan "Tidak sekarang", tidak ada yang dikirim dan mikrofonnya langsung dimatikan.
 
 Id dan `data-testid` yang dipakai test dan panduan UAT tidak berubah: `iv-consent`, `iv-voice-consent`, `cc-consent`, `dn-consent`, `wu-consent`, `consent-check`, `voice-consent-check`.
 
@@ -333,8 +337,9 @@ API tiruan mengisi `consentText` dari berkas teks awal yang sebenarnya, sehingga
 1. Training Needs: topik di atas teks, isi teks, dan kode tampil dari jawaban API, dan kode yang dikirim sama. Dua sesi dengan kalimat lokasi berbeda menampilkan kalimatnya masing-masing. Sesi tanpa target yang meleset tidak menyebut target dan realisasi.
 2. Teks berganti di tengah jalan: setuju ditolak 409, layar menampilkan teks dan kode baru, centang terhapus, galatnya dibacakan, dan setuju berikutnya mengirim kode baru.
 3. Tanpa teks yang berlaku: pesan "belum terbit", tanpa kotak centang dan tombol mulai.
-4. Suara: teks suara dari katalog menjadi deskripsi kotak centangnya, dan tidak menyebut Singapura. Bila teks suaranya hilang setelah 409, pilihan kembali ke "Ketik" dan setuju berikutnya mengirim mode teks.
+4. Suara: teks suara dari katalog menjadi deskripsi kotak centangnya, dan tidak menyebut Singapura. Bila teks suaranya hilang setelah 409, pilihan kembali ke "Ketik" dan setuju berikutnya mengirim mode teks. Selagi izin mikrofon diminta, pindah ke "Ketik", melepas centang suara, atau menekan "Tidak sekarang" membuat persetujuannya tidak terkirim dan mikrofonnya dimatikan.
 5. Core Competencies, Developmental Needs (dua `tier`), dan wawancara ulang: fakta sesi, teks dari katalog, dan kode yang dikirim.
+6. Kalimat tentang siapa melihat apa, sekurangnya satu untuk tiap jenis yang bersaluran `text`, ditulis utuh di test. Mengubah kalimat itu di berkas teks awal menggagalkan test-nya.
 
 ## 7. Daftar perubahan file
 
@@ -386,14 +391,37 @@ Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar s
 | --- | --- |
 | Kalimat "tidak dipakai untuk … keputusan promosi" di `lim` belum benar tanpa PR #96 | PR #96 digabung lebih dulu (syarat gabung 2). Di PR itu, daftar kode teks yang mengizinkan hasilnya dipakai untuk rekomendasi promosi masih kosong, jadi hasil dengan kode `lim-v1.x` tidak dipakai |
 | Pengaturan AI server di luar empat cakupan di 3.7 | Sebelum deploy, cocokkan lokasi di baris `AI:` dan `Suara:` pada log boot API dengan tabel di 3.7. Sesudah deploy, `GET /api/platform/consent-texts` menunjukkan `status` tiap jenis. Jenis yang tertutup juga tercatat di log saat boot (3.9) |
-| Pengaturan AI diganti saat ada sesi yang sudah disetujui. Sampai PR 3, sesi itu tidak diminta setuju ulang | PR 3 sebaiknya dipasang ke server bersama PR ini. Bila pengaturannya harus diganti sebelum itu, lakukan saat tidak ada wawancara yang berjalan atau analisis yang menunggu. Aturannya ditulis di `docs/ewi/teks-persetujuan.md` bagian 5 |
+| Wawancara yang sedang berjalan saat deploy disetujui dengan teks lama "di Singapura", dan sampai PR 3 tidak diminta setuju ulang | Syarat gabung 4 |
+| Pengaturan AI diganti saat ada sesi yang sudah disetujui. Sampai PR 3, sesi itu juga tidak diminta setuju ulang | Diganti hanya saat tidak ada wawancara yang berjalan atau analisis yang menunggu. Cara menghitungnya, dan pemeriksaan sesudahnya, ada di `docs/ewi/teks-persetujuan.md` bagian 5 |
+| Basis data dipulihkan dari backup yang lebih lama dari teks terbaru | Versi lama berlaku lagi dan tetap berstatus `active`. Prosedur di `docs/ewi/teks-persetujuan.md` bagian 5 menutup wawancara, memasang ulang versi yang hilang, dan membandingkannya dengan arsip |
 | Aplikasi dikembalikan ke rilis sebelumnya setelah ada persetujuan baru | Rilis lama tidak memeriksa kode sesi yang sedang berjalan, jadi sesinya berlanjut. Mode suara jatuh ke mengetik. `down` ditolak pengaman |
 | Bentrok saat digabung | PR #85, #94, dan #97 mengubah `IvSessionView.vue`; #85 juga `PersetujuanTna.vue`, `topik.ts`, dan `content/consent.ts`; #93 modul CCA, DNA, dan LIM; #96 `core/consent/index.js`; #92 `undo-guard.js`. Yang digabung belakangan mengganti kode teks lama dan field lama di berkasnya; test dan pemeriksaan tipe menunjukkannya |
 | Panduan UAT memuat tangkapan layar teks lama | Diperbarui di paket panduan UAT (RV-1.25) |
 
 ## 9. Lanjutan
 
-**PR 3:** sesi berjalan dengan kode lama diminta setuju ulang, kecuali `textHash`-nya sama, termasuk persetujuan suara; analisis sesi yang sudah selesai memeriksa bahwa lokasi yang disetujui cocok dengan server; tabel kode lama ke baru; tabel klaim, dengan mekanisme dan test atau prosedur bertanda tangan untuk tiap kalimat fakta, juga yang ditampilkan aplikasi (3.2).
+**PR 3** terdiri dari dua bagian.
+
+*Setuju ulang.* Sesi berjalan yang teksnya sudah tidak berlaku diminta setuju ulang sebelum giliran berikutnya, kecuali `textHash`-nya sama. Ini juga berlaku untuk persetujuan suara. Analisis sesi yang sudah selesai memeriksa bahwa lokasi yang disetujui cocok dengan server. Spek PR 3 perlu memutuskan:
+
+1. **Bagaimana teksnya sampai ke sesi yang sudah berjalan.** Jawaban sesi sekarang hanya memuat teks di langkah `consent`. Arah yang disarankan: `step` kembali ke `consent` selama teksnya belum disetujui ulang, jadi layar, field, dan `POST …/consent` yang sama dipakai lagi, dan percakapannya dilanjutkan sesudahnya.
+2. **Kode galat** untuk `POST …/turns` dan `…/complete` pada sesi seperti itu, supaya halaman yang sudah terbuka memuat ulang sesinya.
+3. **Persetujuan lama**: ditimpa di baris sesi dengan riwayat di log audit, atau disimpan bersama yang baru.
+4. **Satu fungsi katalog untuk pertanyaan "apakah persetujuan ini masih berlaku di server ini"** dari kode yang tersimpan, termasuk kode lama. Pemanggilnya: setiap giliran wawancara, analisis Training Needs, usulan skor Developmental Needs (juga saat HR mengulangnya), dan `hasVoiceConsent`.
+
+Kode lama tidak ada di katalog. Lokasi yang disebut teksnya:
+
+| Kode lama | Jenis sekarang | Lokasi yang disebut |
+| --- | --- | --- |
+| `tna-consent-id-v1.0`, `tna-consent-id-v1.1` | `tna`, atau `tna-dampak` untuk sesi ukur dampak | Singapura |
+| `cca-consent-id-v1.0` | `cca-pimpinan` atau `cca-karyawan`, menurut `tier` | Singapura |
+| `dna-validasi-consent-id-v1.0`, `dna-posisi-consent-id-v1.0` | `dna-validasi`, `dna-posisi` | Singapura |
+| `lim-consent-id-v1.0` | `lim` | Singapura |
+| `tna-voice-consent-id-v0.3` | `tna-suara` | Mumbai, atau Amerika Serikat bila Mumbai tidak tersedia |
+
+Kode suara v0.1 dan v0.2 sudah dicabut sebelum rilis ini.
+
+*Tabel klaim.* Tiap kalimat fakta dipasangkan dengan mekanisme dan test-nya, atau dengan prosedur bertanda tangan. Kalimat fakta sesi yang ditampilkan aplikasi (3.2) ikut. Kuncinya versi teks ditambah kutipan kalimatnya, dan satu test mencari kutipan itu di berkas JSON, supaya kalimat yang diubah tanpa memperbarui tabelnya ketahuan.
 
 **Paket lain:** RV-3.26 (verifikasi tindakan dan Asisten ELGOS), RV-3.12 (hash di baris persetujuan), RV-2.3 (teks final), RV-2.8 (pencatatan akses).
 
@@ -410,3 +438,12 @@ Review spek egm dengan lima reviewer goldfish, 53 temuan (2 Blocker, 29 Major, 2
 | 4 | `egm:egm-codebase-details` | 2 Blocker, 5 Major, 5 Nit | Semua diperbaiki. Kedua Blocker adalah kalimat teks awal yang tidak cocok dengan aplikasi |
 
 Satu ulangan dengan `egm:egm-codebase-details`, khusus mencocokkan teks awal dan bagian yang berubah dengan kode: 5 temuan (1 Blocker, 3 Major, 1 Nit), semuanya diperbaiki.
+
+Review atas seluruh perubahan (kode, teks awal, dan dokumen) dengan `mattpocock-skills:code-review` dan dua agen egm: 29 temuan (1 Blocker, 8 Major, sisanya Nit atau pertimbangan).
+
+| Pemeriksa | Temuan | Hasil |
+| --- | --- | --- |
+| `mattpocock-skills:code-review`, standar repo | 7 pertimbangan, tanpa pelanggaran aturan tertulis | 3 diperbaiki, 4 ditolak dengan alasan |
+| `mattpocock-skills:code-review`, spek | 2 | Keduanya diperbaiki. Tidak ada perilaku yang keliru atau di luar spek |
+| `egm:egm-codebase-details` | 1 Blocker, 1 Major, 6 Nit | Semua diperbaiki. Blocker-nya teks Training Needs yang belum menyebut bahwa atasan melihat rencana belajar |
+| `egm:egm-implementation-readiness` | 7 Major, 5 Nit | 9 diperbaiki, 2 ditulis sebagai keputusan untuk spek PR 3, 1 diteruskan ke pemilik infra |

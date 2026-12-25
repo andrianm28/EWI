@@ -74,7 +74,15 @@ Aturan untuk isinya:
 
 Aturan untuk kalimat lokasi AI:
 
-- `scopes` harus **sama persis** dengan `serverScopes` server. Untuk wawancara ketik contohnya `in-region:ap-southeast-1` atau `cross-region:global`. Untuk `tna-suara` dan `uji-suara` contohnya `asia-south1`, atau `asia-south1,us-central1` bila ada lokasi cadangan. Urutannya berarti: yang pertama lokasi utama.
+- `scopes` harus **sama persis** dengan `serverScopes` server. Untuk wawancara ketik nilainya `serverScopes.text`, untuk `tna-suara` dan `uji-suara` nilainya `serverScopes.voice`. Keduanya dihitung dari pengaturan server, juga bila `AI_PROVIDER=stub`:
+
+  | Pengaturan | Cakupannya |
+  |---|---|
+  | `BEDROCK_MODEL_ID` berawalan `global.` atau `apac.` | `cross-region:global` atau `cross-region:apac`, apa pun isi `BEDROCK_REGION` |
+  | `BEDROCK_MODEL_ID` tanpa awalan itu, atau kosong | `in-region:` ditambah isi `BEDROCK_REGION`, misalnya `in-region:ap-southeast-1` |
+  | `BEDROCK_MODEL_ID` berupa ARN application inference profile | Menurut `BEDROCK_PROFILE_SCOPE`: `global` dan `apac` seperti baris pertama, `in-region` seperti baris kedua |
+  | `VOICE_LOCATION` | Isinya tanpa spasi, misalnya `asia-south1,us-central1`. Urutannya berarti: yang pertama lokasi utama, yang kedua cadangan |
+
 - Arti lokasi yang sering dipakai: `ap-southeast-1` Singapura, `ap-southeast-3` Jakarta, `apac` pusat data di Asia Pasifik, `global` pusat data di berbagai negara, `asia-south1` Mumbai di India, dan `us-central1` Amerika Serikat.
 - Tulis kalimat lokasi untuk pengaturan semua server tujuan, dan untuk pengaturan lain yang mungkin dipakai nanti. Satu kalimat boleh dipakai beberapa pengaturan. Versi 1 memuat keempat pengaturan wawancara ketik di atas (Singapura, Jakarta, Asia Pasifik, global), dan keempat susunan Mumbai dan Amerika Serikat untuk suara. Bawa semuanya ke versi berikutnya.
 - Lokasi AI hanya ditulis di `aiLocations`, dan hanya untuk jenis itu sendiri. Teks suara tidak menyebut lokasi wawancara ketik, dan sebaliknya.
@@ -107,7 +115,10 @@ Contoh di bawah memakai berkas latihan `uji-v1.json`. Ganti dengan nama berkas A
    - `hash` sama dengan hasil langkah 1.
    - `aiLocation` benar untuk `serverScope`. Kalimat inilah yang akan dibaca karyawan di server ini.
    - `replaces` adalah teks yang akan digantikan (`null` bila belum ada).
-   - `warnings` kosong, atau setiap isinya memang disengaja. Dua yang wajar: `sequence: melompat` di server yang nomor terbarunya tertinggal dari server lain, dan `legalStatus: … sudah final` selama dokumennya masih menunggu legal.
+   - `warnings` kosong, atau setiap isinya memang disengaja. Tiga yang wajar:
+     - `sequence: melompat` di server yang nomor terbarunya tertinggal dari server lain.
+     - `legalStatus: … sudah final` selama dokumennya masih menunggu legal.
+     - `cakupan … belum ada di daftar tempat` untuk lokasi yang belum dikenal aplikasi. Pastikan sendiri bahwa kalimatnya menyebut tempat yang benar.
 
    Bila `publishedAt` terisi dan `confirm` tidak ada, versi ini sudah terpasang di server itu.
 
@@ -129,8 +140,8 @@ Setiap pemasangan tampil di **Konfigurasi platform › Log audit platform**.
 Yang dialami karyawan setelah versi baru terpasang:
 
 - **Belum setuju:** membaca teks yang baru. Bila teks lama sedang terbuka, tombol mulai menolak, teks baru tampil, dan kotak centangnya kosong lagi.
-- **Sudah setuju dan menjawab dengan mengetik:** wawancaranya berlanjut.
-- **Sudah setuju dan sedang bersuara:** percakapan yang tersambung tidak terputus. Bila sambungannya putus atau halamannya dimuat ulang, wawancaranya dilanjutkan dengan mengetik.
+- **Sudah setuju:** wawancaranya berlanjut tanpa diminta setuju lagi.
+- **Sudah setuju dan sedang bersuara, bila yang dipasang `tna-suara`:** percakapan yang tersambung tidak terputus. Bila sambungannya putus atau halamannya dimuat ulang, wawancaranya dilanjutkan dengan mengetik.
 
 ## 4. Bila ditolak
 
@@ -171,9 +182,24 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 **Sebelum mengganti pengaturan AI server** (`BEDROCK_REGION`, `BEDROCK_MODEL_ID`, `BEDROCK_PROFILE_SCOPE`, atau `VOICE_LOCATION`).
 
-1. Pastikan versi terbaru tiap jenis punya kalimat untuk pengaturan barunya, dari `versions[].texts[].scopes` di daftar katalog. Bila belum, pasang versi yang memuatnya. Cara ini juga cukup untuk lokasi suara yang baru, tanpa mengubah kode.
-2. Ganti pengaturannya saat tidak ada wawancara yang berjalan dan tidak ada analisis yang menunggu. Wawancara yang sudah disetujui tidak diminta setuju ulang, sedangkan lokasinya sudah berbeda dari yang dibaca karyawan.
-3. Sesudahnya, `status` tiap jenis yang dipakai di daftar katalog harus `active`:
+Di staging dan produksi, pengaturan ini dan basis datanya dipegang pemilik infra server.
+
+1. Tentukan cakupan barunya dari tabel di bagian 2, lalu pastikan versi terbaru tiap jenis punya kalimat untuk cakupan itu, dari `versions[].texts[].scopes` di daftar katalog. Bila belum, pasang versi yang memuatnya. Cara ini juga cukup untuk lokasi suara yang baru, tanpa mengubah kode.
+2. Pastikan tidak ada wawancara yang berjalan dan tidak ada analisis yang menunggu. Wawancara yang sudah disetujui tidak diminta setuju ulang, sedangkan lokasinya akan berbeda dari yang dibaca karyawan. Kueri ini hanya menghitung, dan semua hasilnya harus 0:
+
+   ```sql
+   SELECT 'Wawancara Training Needs' AS yang_dihitung, count(*) FROM ewi.lna_interview_sessions WHERE status = 'in_progress'
+   UNION ALL SELECT 'Wawancara Core Competencies', count(*) FROM ewi.cca_assignments WHERE status = 'in_progress'
+   UNION ALL SELECT 'Wawancara Developmental Needs', count(*) FROM ewi.dna_assignments WHERE status = 'in_progress'
+   UNION ALL SELECT 'Wawancara ulang hasil pelatihan', count(*) FROM ewi.lim_reinterviews WHERE status = 'in_progress'
+   UNION ALL SELECT 'Analisis Training Needs', count(*) FROM ewi.lna_analysis_jobs WHERE status <> 'done' AND last_error IS DISTINCT FROM 'CONSENT_WITHDRAWN'
+   UNION ALL SELECT 'Usulan skor Developmental Needs', count(*) FROM ewi.dna_assignments WHERE tier = 'employee' AND status = 'completed' AND scored_at IS NULL;
+   ```
+
+   Wawancara yang sudah dimulai tidak bisa dibatalkan HR, hanya diselesaikan karyawannya. Analisis dan usulan skor yang gagal ikut dihitung, karena HR bisa mengulangnya kapan saja: minta HR mengulangnya dulu. Bila hitungannya tetap tidak 0, tunda pergantiannya.
+3. Ganti pengaturannya, lalu nyalakan ulang API. Pengaturan baru dibaca saat API menyala.
+4. Jalankan `katalog`. `serverScopes` harus sama dengan cakupan yang ditentukan di langkah 1. Bila masih yang lama, API-nya belum memakai pengaturan baru, dan `status` di bawah ini masih menilai lokasi yang lama.
+5. `status` tiap jenis yang dipakai harus `active`:
 
    | `status` | Artinya |
    |---|---|
@@ -190,10 +216,26 @@ curl -sS -X PUT "$ALAMAT/api/admin/flags/platform.console" -H "Authorization: Be
 
 **Sebelum menyalakan suara untuk organisasi sungguhan** (flag `voice.realtime`). Versi terbaru `tna-suara` di server itu harus berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke Amerika Serikat ([ADR 0005](../adr/0005-lokasi-cadangan-gemini-live.md)). Aplikasi tidak memeriksa ini. Versi 1 berstatus `draft`, jadi suara hanya untuk demo dan organisasi uji.
 
-**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang. Versi 1 dari migrasi tidak perlu dipasang ulang. Untuk versi lain, ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
+**Basis data dipulihkan dari backup.** Versi yang dipasang setelah backup itu hilang, dan versi sebelumnya berlaku lagi tanpa pesan apa pun. Kerjakan segera setelah pemulihan, di terminal dari bagian 1:
 
-- `publishedAt` terisi: versinya masih ada, lanjut ke berkas berikutnya.
-- `publishedAt` `null`: pasang lagi, baru lanjut ke berkas berikutnya.
-- Ditolak `CONSENT_TEXT_SCOPE_MISSING` atau `CONSENT_TEXT_NOT_NEWER`: lewati. Versi itu tidak akan berlaku lagi di server ini, dan buktinya tetap ada di arsip. Versi sesudahnya lalu memberi peringatan `sequence: melompat`, dan itu wajar.
+1. Tutup wawancaranya di semua organisasi, supaya tidak ada yang menyetujui teks lama. Selama itu modul Training Needs tertutup seluruhnya:
 
-Sesudahnya `status` tiap jenis yang dipakai harus `active`.
+   ```bash
+   curl -sS "$ALAMAT/api/admin/flags" -H "Authorization: Bearer $TOKEN" | jq -r '.data[] | select(.killSwitch) | .key'
+   saklar() { for KUNCI in module.tna cca.interview dna.interview lim.reinterview; do curl -sS -X PUT "$ALAMAT/api/admin/kill-switches/$KUNCI" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$1" | jq -c .; done; }
+   saklar '{"active":true,"reason":"Memulihkan teks persetujuan"}'
+   ```
+
+   Perintah pertama menampilkan fitur yang memang sudah dimatikan sebelumnya. Bila salah satu dari keempat kunci itu ada di sana, matikan lagi setelah langkah 4.
+2. Kembalikan versi yang hilang. Versi 1 dari migrasi tidak perlu dipasang ulang. Untuk versi lain, ambil dari arsip berkas yang tercatat pernah terpasang di server ini, lalu periksa satu per satu mulai dari nomor terkecil, **tanpa mengubah nomor atau isinya**:
+   - `publishedAt` terisi: versinya masih ada, lanjut ke berkas berikutnya.
+   - `publishedAt` `null`: pasang lagi, baru lanjut ke berkas berikutnya.
+   - Ditolak `CONSENT_TEXT_SCOPE_MISSING` atau `CONSENT_TEXT_NOT_NEWER`: lewati. Versi itu tidak akan berlaku lagi di server ini, dan buktinya tetap ada di arsip. Versi sesudahnya lalu memberi peringatan `sequence: melompat`, dan itu wajar.
+3. Jalankan `katalog`, lalu bandingkan `versions` dengan arsip. Setiap versi yang tidak dilewati harus ada, dengan `version`, `legalStatus`, dan `hash` yang sama, dan `currentCode` tiap jenis harus menunjuk versi terbarunya. `status` `active` saja tidak cukup, karena versi lama juga `active`.
+4. Buka lagi wawancaranya:
+
+   ```bash
+   saklar '{"active":false}'
+   ```
+
+Bila `katalog` menjawab `INTERNAL`, backup itu berasal dari sebelum rilis yang membawa katalog teks. Minta pemilik infra memasang ulang rilis yang sama, supaya migrasinya dijalankan, lalu mulai lagi dari langkah 1.

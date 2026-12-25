@@ -32,7 +32,7 @@ Lima layar menampilkan teks persetujuan yang ditulis langsung di berkas Vue: `ap
 3. **Mengubah teks berarti mengubah kode di banyak tempat dan membangun ulang (LK-13).** Teks final dari legal tidak bisa dipasang tanpa commit, build, dan deploy baru. Commit baru mengubah SHA kandidat rilis yang sedang diuji, sehingga pengujian harus diulang.
 4. **Tidak ada aturan yang mewajibkan kalimat lokasi AI.** Layar verifikasi tindakan (`ActionVerificationView.vue`) tidak punya kalimat itu.
 
-PR 1 menyediakan mekanisme untuk keempat butir. Bagi karyawan, butir 1 dan 3 tertutup setelah PR 2, butir 2 setelah PR 3, dan butir 4 setelah RV-3.26 (paket untuk layar verifikasi tindakan dan Asisten ELGOS, yaitu chat bantuan di aplikasi). Temuan lain di paket ini (OC-1.4, B-6, C-9) menyangkut isi teksnya, dan dikerjakan di PR 2, PR 3, dan RV-2.3.
+PR 1 menyediakan mekanisme untuk keempat butir. Bagi karyawan, butir 1 dan 3 tertutup setelah PR 2 (butir 1 untuk wawancara yang sudah berjalan setelah PR 3), butir 2 setelah PR 3, dan butir 4 setelah RV-3.26 (paket untuk layar verifikasi tindakan dan Asisten ELGOS, yaitu chat bantuan di aplikasi). Temuan lain di paket ini (OC-1.4, B-6, C-9) menyangkut isi teksnya, dan dikerjakan di PR 2, PR 3, dan RV-2.3.
 
 ## 2. Tujuan dan bukan tujuan
 
