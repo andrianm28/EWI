@@ -67,7 +67,7 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
    aws s3 cp s3://<bucket>/staging/nightly/<berkas>-uploads.tar.gz /tmp/
    sudo tar -xzf /tmp/<berkas>-uploads.tar.gz -C /srv/elgos-staging/uploads && sudo chown -R 1000:1000 /srv/elgos-staging/uploads
    ```
-   Sebelum aplikasi dibuka untuk pengguna: hubungi Admin Platform dan ikuti bagian "Memulihkan basis data dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi).
+   Sebelum aplikasi dibuka untuk pengguna: hubungi Admin Platform dan ikuti bagian 5 "Memulihkan basis data dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi).
 6. Arahkan DNS `stg-elgos` (Cloudflare) ke Elastic IP baru, lalu cek `/api/ready` dari luar.
 7. Catat waktu tiap langkah di `deploy.log` sebagai bukti RTO.
 

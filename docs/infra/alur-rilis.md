@@ -79,3 +79,5 @@ image lama harus tetap jalan di atas skema baru:
 4. Run workflow `prod` + `image_tag`, penyetuju menyetujui di GitHub.
 5. Setelah sukses: cek `https://elgos.eliteacademy.id/api/ready` dan log `/srv/elgos-prod/deploy.log`.
 6. Rollback manual: Run workflow `prod` dengan SHA sebelumnya (`/srv/elgos-prod/previous.env`).
+   Ikuti `docs/ewi/teks-persetujuan.md` bagian 5 ("Kembali ke rilis sebelum setuju ulang"; bila
+   basis data dipulihkan: "Memulihkan basis data dari backup").
