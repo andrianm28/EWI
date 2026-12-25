@@ -172,13 +172,13 @@ Audit: `create`/`update` resource `tenant_admin.job_role`.
 
 ```json
 {
-  "elitementor": { "status": "terkonfigurasi | belum_dikonfigurasi", "organizationMapped": true, "sso": false, "webhookSync": false },
+  "elitementor": { "status": "terkonfigurasi | belum_dikonfigurasi", "organizationMapped": true, "lti": false, "sso": false, "webhookSync": false },
   "lms": { "targets": ["elitementor"], "gapExport": true }
 }
 ```
 
-- `status = terkonfigurasi` bila konfigurasi server (env `ELITEMENTOR_*`) punya `baseUrl`, `tokenUrl`, `clientId`, `clientSecret` **dan** tenant punya `elitementor_organization_id`. Hanya boolean yang dikirim; nilai secret, URL, dan id organisasi tidak pernah dikirim.
-- `sso` = flag `em.sso`, `webhookSync` = flag `em.webhook_sync`.
+- Jalur API siap bila konfigurasi server (env `ELITEMENTOR_*`) punya `baseUrl`, `tokenUrl`, `clientId`, `clientSecret` **dan** tenant punya `elitementor_organization_id`. Jalur LTI siap (`lti = true`) bila flag `em.lti` menyala, kunci platform ada, dan tenant punya tool LTI yang aktif. `status = terkonfigurasi` bila salah satu jalur siap (sejak RV-1.19; sebelumnya hanya jalur API). Hanya boolean yang dikirim; nilai secret, URL, dan id organisasi tidak pernah dikirim.
+- `sso` = flag `em.sso` dan jalur API siap. `webhookSync` = flag `em.webhook_sync`, tenant punya `elitementor_organization_id`, dan server punya `ELITEMENTOR_WEBHOOK_SECRET` (sejak RV-1.19; sebelumnya keduanya hanya mengikuti flag).
 - `lms.targets` dari `settings.lms.targets` (bawaan `["elitementor", "moodle"]` dari `core/settings`). `gapExport` selalu `true` sebagai keterangan K4 ("LMS perusahaan: ekspor gap bila EliteMentor tidak dipakai"); fitur ekspornya milik B8/B13, tidak dibangun di sini.
 - `[⚠️ BELUM TERVERIFIKASI]` "Terkonfigurasi" bukan hasil uji panggil ke EliteMentor. Uji sambungan sungguhan butuh kontrak FR-EM yang belum ada (`integrations/elitementor/client.js` belum punya endpoint).
 
@@ -215,7 +215,7 @@ Detail tampilan (hasil code review):
 
 - kolom Sumber di Jabatan menampilkan label sumber dan nama berkas impor terakhir (`DACUM · DACUM_SD_v2.1.xlsx`);
 - ringkasan impor menampilkan sumber per berkas; sumber data kinerja dipilih admin (Berkas, HRIS, Sistem OKR) dan dikirim sebagai opsi `source`;
-- status EliteMentor ditulis "Terkonfigurasi" (nilai API `terkonfigurasi`), karena belum ada uji panggil (lihat 10).
+- status EliteMentor ditulis "Terkonfigurasi" (nilai API `terkonfigurasi`), karena belum ada uji panggil (lihat 10). Jalur yang siap ditulis di belakangnya, misalnya "Terkonfigurasi (LTI)" (RV-1.19).
 
 E2E `apps/web/e2e/admin-tenant.spec.ts` (4 test) dengan API mock.
 

@@ -88,7 +88,7 @@ const emDetail = computed(() => {
   const e = em.value
   if (!e) return ''
   // status ini hanya berarti konfigurasi lengkap, bukan uji koneksi langsung
-  const parts = [e.sso ? 'SSO' : '', e.webhookSync ? 'sync-back' : ''].filter(Boolean)
+  const parts = [e.lti ? 'LTI' : '', e.sso ? 'SSO' : '', e.webhookSync ? 'sync-back' : ''].filter(Boolean)
   if (e.status !== 'terkonfigurasi') return 'Belum dikonfigurasi'
   // CFG-2 tidak dikerjakan: B11 §7/§13 mewajibkan "Terkonfigurasi", karena belum ada uji koneksi langsung
   return parts.length ? `Terkonfigurasi (${parts.join(' · ')})` : 'Terkonfigurasi'
@@ -203,7 +203,7 @@ async function invite() {
           <UiChip>Tujuan pembelajaran: {{ summary.integrations.lms.targets.map((t) => LMS_LABEL[t] ?? t).join(', ') || 'belum dipilih' }}</UiChip>
           <UiChip v-if="summary.integrations.lms.gapExport">LMS perusahaan: ekspor gap bila EliteMentor tidak dipakai</UiChip>
         </div>
-        <p v-if="em && !em.organizationMapped" class="el-muted adm__section">Perusahaan Anda belum disambungkan ke EliteMentor. Hubungi ETA untuk menyambungkannya.</p>
+        <p v-if="em && !em.organizationMapped && !em.lti" class="el-muted adm__section">Perusahaan Anda belum disambungkan ke EliteMentor. Hubungi ETA untuk menyambungkannya.</p>
       </UiCard>
     </template>
   </AppShell>

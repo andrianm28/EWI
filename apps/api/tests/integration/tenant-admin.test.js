@@ -286,7 +286,7 @@ run('Admin Tenant B11 (Postgres)', () => {
   it('status integrasi: boolean saja, tanpa secret, URL, atau id organisasi', async () => {
     const a = (await get('/imports/summary')).body;
     expect(a.data.integrations).toEqual({
-      elitementor: { status: 'terkonfigurasi', organizationMapped: true, sso: false, webhookSync: false },
+      elitementor: { status: 'terkonfigurasi', organizationMapped: true, lti: false, sso: false, webhookSync: false },
       lms: { targets: ['elitementor', 'moodle'], gapExport: true },
     });
     expect(JSON.stringify(a)).not.toMatch(/rahasia-klien|em\.test|organizationId|clientId/);
@@ -501,7 +501,7 @@ run('Admin Tenant B11 (Postgres)', () => {
   });
 
   // docs/designs/rv-1-19-butir-kecil-impor-admin.md
-  describe('RV-1.19: ringkasan impor organisasi yang datanya belum lengkap', () => {
+  describe('RV-1.19: ringkasan impor di organisasi baru', () => {
     let D;
     const steps = async () => (await get('/imports/summary', 'adminD')).body.data.steps;
     const step = async (key) => (await steps()).find((s) => s.key === key);
@@ -554,6 +554,36 @@ run('Admin Tenant B11 (Postgres)', () => {
       await q('UPDATE lna_competencies SET retired_at = NULL WHERE tenant_id = :t AND id = :c', { c: c.id });
       await q('UPDATE lna_catalog_items SET active = true WHERE tenant_id = :t');
       expect(await ready()).toMatchObject({ dna_competencies: true, catalog_courses: true });
+    });
+
+    describe('status EliteMentor', () => {
+      const setFlags = async (tenantId, values) => {
+        for (const [key, enabled] of Object.entries(values)) {
+          await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, :enabled)
+            ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = :enabled`, { replacements: { t: tenantId, key, enabled } });
+        }
+      };
+      const status = async (who, target = app) => (await request(target).get(`${BASE}/imports/summary`).set(as(who))).body.data.integrations.elitementor;
+
+      it('peluncuran lewat LTI saja sudah terkonfigurasi, tanpa mengaku SSO atau sync-back', async () => {
+        const belum = { status: 'belum_dikonfigurasi', organizationMapped: false, lti: false, sso: false, webhookSync: false };
+        await setFlags(D.id, { 'em.lti': true, 'em.sso': true, 'em.webhook_sync': true });
+        expect(await status('adminD')).toEqual(belum);
+        await q(`INSERT INTO lti_tools (tenant_id, name, client_id, deployment_id, login_url, launch_url, redirect_uris, jwks_url)
+          VALUES (:t, 'EliteMentor (simulasi)', :cid, 'dep-1', '/em-sim/lti/login', '/em-sim/lti/launch', ARRAY['/em-sim/lti/launch'], 'https://elgos.test/em-sim/jwks')`, { cid: `cid-${slugA}` });
+        expect(await status('adminD')).toEqual({ ...belum, status: 'terkonfigurasi', lti: true });
+        expect(JSON.stringify((await get('/imports/summary', 'adminD')).body)).not.toMatch(/em-sim|cid-|dep-1/);
+        await setFlags(D.id, { 'em.lti': false });
+        expect(await status('adminD')).toEqual(belum);
+      });
+
+      it('SSO butuh jalur API, dan sync-back butuh rahasia webhook di server', async () => {
+        await setFlags(A.id, { 'em.sso': true, 'em.webhook_sync': true });
+        expect(await status('admin')).toEqual({ status: 'terkonfigurasi', organizationMapped: true, lti: false, sso: true, webhookSync: false });
+        const hanyaWebhook = createApp({ config: makeConfig({ APP_BASE_URL: 'https://elgos.test', ELITEMENTOR_WEBHOOK_SECRET: `rahasia-${slugA}` }), stores, mailer });
+        expect(await status('admin', hanyaWebhook)).toEqual({ status: 'belum_dikonfigurasi', organizationMapped: true, lti: false, sso: false, webhookSync: true });
+        await setFlags(A.id, { 'em.sso': false, 'em.webhook_sync': false });
+      });
     });
   });
 });

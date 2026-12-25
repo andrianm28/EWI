@@ -27,7 +27,8 @@ export interface ImportSummary {
   competencyModel: { jobRoleId: string; jobRoleName: string; competencyCount: number; status: 'terimpor' | 'belum'; lastImport: (LastImport & { imported: number | null }) | null }[]
   performance: { period: string; records: number; missed: number; lastImport: LastImport | null }[]
   integrations: {
-    elitementor: { status: 'terkonfigurasi' | 'belum_dikonfigurasi'; organizationMapped: boolean; sso: boolean; webhookSync: boolean }
+    // lti (RV-1.19): EliteMentor diluncurkan lewat tool LTI yang aktif; sso dan webhookSync hanya benar bila jalurnya memang siap
+    elitementor: { status: 'terkonfigurasi' | 'belum_dikonfigurasi'; organizationMapped: boolean; lti: boolean; sso: boolean; webhookSync: boolean }
     lms: { targets: string[]; gapExport: boolean }
   }
   /** PK-U4: langkah impor berurutan (nomor statis, hanya langkah yang terbuka untuk tenant dan aktor). */

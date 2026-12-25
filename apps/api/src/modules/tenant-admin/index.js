@@ -68,7 +68,7 @@ async function assertRecoveryGrant(req, role, db) {
 module.exports = {
   key: 'tenant-admin',
   title: 'Admin Organisasi',
-  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, ai, aiConfig }) {
+  router({ stores, flags, audit, settings, entitlements, links, elitementor = {}, lti, ai, aiConfig }) {
     const r = express.Router();
     const db = stores.tenantAdmin;
     r.use(requireFlag(flags, FLAGS.TENANT_ADMIN, 'Layar Admin belum diaktifkan untuk perusahaan Anda'));
@@ -286,16 +286,19 @@ module.exports = {
 
     // ---------- Impor data & integrasi ----------
     r.get('/imports/summary', wrap(async (req, res) => {
-      const [roles, periods, perfBatches, tenant, conf, sso, webhookSync] = await Promise.all([
+      const [roles, periods, perfBatches, tenant, conf, sso, webhookSync, ltiTool] = await Promise.all([
         jobRoleRows(req.tenantId), db.performanceByPeriod(req.tenantId), stores.imports.listCommitted(req.tenantId, ['tna_performance']),
         db.tenantInfo(req.tenantId), settings.get(req.tenantId),
         flags.isEnabled(req.tenantId, FLAGS.SSO_ELITEMENTOR), flags.isEnabled(req.tenantId, FLAGS.WEBHOOK_SYNC),
+        lti ? lti.available(req.tenantId) : null,
       ]);
       // PK-U3: panel Paket DACUM hanya tampil bila rutenya terbuka (flag paket + kamus per job function)
       const dacumPackage = (await flags.isEnabled(req.tenantId, FLAGS.DNA_DACUM_PACKAGE)) && (await flags.isEnabled(req.tenantId, FLAGS.DNA_DEVELOPMENT));
       const organizationMapped = Boolean(tenant && tenant.organizationMapped);
       // hanya boolean: URL, client id, secret, dan id organisasi tidak pernah dikirim ke klien
       const serverConfigured = Boolean(elitementor.baseUrl && elitementor.tokenUrl && elitementor.clientId && elitementor.clientSecret);
+      // RV-1.19: tersambung lewat API (server + organisasi dipetakan) atau lewat tool LTI yang aktif; salah satu cukup
+      const apiReady = serverConfigured && organizationMapped;
       res.json({
         data: {
           dacumPackage,
@@ -310,7 +313,12 @@ module.exports = {
             return { ...p, lastImport: info };
           }),
           integrations: {
-            elitementor: { status: serverConfigured && organizationMapped ? 'terkonfigurasi' : 'belum_dikonfigurasi', organizationMapped, sso, webhookSync },
+            elitementor: {
+              status: apiReady || ltiTool ? 'terkonfigurasi' : 'belum_dikonfigurasi', organizationMapped, lti: Boolean(ltiTool),
+              sso: sso && apiReady,
+              // rute webhook hanya terpasang bila server punya rahasianya, dan event dicocokkan lewat id organisasi (ld/sync.js)
+              webhookSync: webhookSync && organizationMapped && Boolean(elitementor.webhookSecret),
+            },
             lms: { targets: conf.lms.targets, gapExport: true },
           },
           steps: await importSteps(req),

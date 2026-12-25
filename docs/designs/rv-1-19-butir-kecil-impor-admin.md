@@ -178,7 +178,7 @@ E2E dengan API tiruan, minimal satu per butir:
 
 - [x] E1 `admin-tenant.spec.ts`: 4.1 sudah dan 3.1 belum → catatan di "Urutan impor" dan di lipatan 5.1, terbaca sebagai deskripsi "Pilih berkas"; lipatan 3.1 tanpa catatan; data karyawan sudah ada tanpa impor → tanpa catatan; tenant baru → tanpa catatan di "Urutan impor".
 - [x] E2 `admin-tenant.spec.ts`: kalimat pembuka kartu 5 baru, dan halaman tidak menyebut "hasil DNA".
-- [ ] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
+- [x] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [ ] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
 - [ ] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
 - [ ] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`.
@@ -189,7 +189,7 @@ API:
 
 - [x] A1 `integration/tenant-admin.test.js`: `dataReady` untuk keempat prasyarat, termasuk akun karyawan tanpa jabatan → salah; data tenant lain tidak dihitung.
 - [x] A2 `unit/imports.test.js`: label, deskripsi, dan nama lembar template `dna_results`; berkas dengan nama lembar lama tetap terbaca.
-- [ ] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
+- [x] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
 - [ ] A4 `integration/tinjauan-katalog-fallback.test.js`: `vendor.enabled` hanya benar bila flag baru dan Learning Intervention menyala.
 - [ ] A6 `unit/dashboard.test.js`: modul atau flag tertutup → kunci tidak dikirim dan store tidak dipanggil; atasan tidak menerima `ina_completed`. `integration/dashboard.test.js`: angkanya sama dengan `/ina/access/me` untuk HR dan atasan.
 - [ ] A7 `integration/b19-suara.test.js`: pindah ke teks saat pertanyaan habis → `done: true`; saat pertanyaan masih ada atau sudah di mode teks → `done: false`.
@@ -206,14 +206,14 @@ API (`apps/api/`):
 - [x] Ubah `src/modules/imports/kinds/dna-results.js`
 - [ ] Ubah `src/modules/ina/access.js`
 - [ ] Ubah `src/modules/interviews/index.js`
-- [ ] Ubah `src/modules/tenant-admin/index.js`
+- [x] Ubah `src/modules/tenant-admin/index.js`
 - [ ] Ubah `src/modules/tna/review-workspace.js`
 - [ ] Ubah `tests/unit/{dashboard,imports}.test.js`, `tests/integration/{b19-suara,dashboard,tenant-admin,tinjauan-katalog-fallback}.test.js`
 
 Web (`apps/web/`):
 
 - [ ] Ubah `src/api/dashboard.ts`, `src/api/tenantAdmin.ts`, `src/api/lna.ts` (komentar)
-- [ ] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `JobsView.vue`, `importSteps.ts`
+- [x] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `JobsView.vue`, `importSteps.ts`
 - [x] Ubah `src/ui/format.ts`, `src/ui/index.ts` (`formatList`)
 - [ ] Ubah `src/screens/b3-dashboard/DashboardView.vue`
 - [ ] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`

@@ -529,3 +529,21 @@ test('RV-1.19 E2: kartu 5 menyebut skor kompetensi, tidak lagi "DNA manual"', as
   await expect(kartu).toContainText('Bukan untuk data KPI atau OKR.')
   await expect(page.locator('body')).not.toContainText(/hasil DNA/i)
 })
+
+test('RV-1.19 E3: EliteMentor yang diluncurkan lewat LTI tidak lagi ditulis belum dikonfigurasi', async ({ page }) => {
+  let elitementor: Record<string, unknown> = { status: 'terkonfigurasi', lti: true }
+  await bukaImpor(page, () => ({ elitementor }))
+  const kartu = page.getByTestId('cfg-integrasi')
+  await expect(kartu).toContainText('EliteMentor: Terkonfigurasi (LTI)')
+  await expect(kartu).not.toContainText('belum disambungkan')
+
+  elitementor = { status: 'terkonfigurasi', organizationMapped: true, lti: true, sso: true, webhookSync: true }
+  await page.reload()
+  await expect(kartu).toContainText('EliteMentor: Terkonfigurasi (LTI · SSO · sync-back)')
+
+  // tidak ada jalur sama sekali: keadaan lama tetap
+  elitementor = {}
+  await page.reload()
+  await expect(kartu).toContainText('EliteMentor: Belum dikonfigurasi')
+  await expect(kartu).toContainText('Perusahaan Anda belum disambungkan ke EliteMentor.')
+})
