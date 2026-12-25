@@ -101,7 +101,7 @@ async function canSeePromotion(req, flags, settings) {
 module.exports = {
   key: 'dna',
   title: 'Development Need Analysis',
-  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring } = {}) {
+  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring, consentTexts } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -295,10 +295,10 @@ module.exports = {
     }));
 
     // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview)
-    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring }));
+    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring, consentTexts }));
 
     r.use('/sessions', requireFlag(flags, FLAGS.DNA_AI_INTERVIEW, 'Wawancara AI DNA belum diaktifkan; gunakan impor hasil wawancara manual'),
-      interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis }));
+      interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis, consentTexts }));
     return r;
   },
 };

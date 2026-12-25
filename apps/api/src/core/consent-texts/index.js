@@ -1,7 +1,7 @@
 'use strict';
 // RV-1.4: katalog teks persetujuan. Versi hanya bisa ditambah; yang berlaku adalah versi terbaru jenisnya, dengan kalimat
 // lokasi AI yang cocok dengan pengaturan server ini. Spek: docs/designs/rv-1-4-persetujuan.md (3.3 Aturan bisnis, 3.6 Modul).
-const { HttpError } = require('../errors');
+const { HttpError, badRequest } = require('../errors');
 const { KINDS, prepare, textsOf, versionOf, parseCode, locationWarnings, canonicalJson, sha256 } = require('./document');
 
 const refuse = (code, message) => new HttpError(409, code, message);
@@ -13,6 +13,8 @@ function createConsentTextCatalog({ store, platformLog, serverScopes, server }) 
   const scopeFor = (kind) => serverScopes[KINDS[kind].channel];
   /** Teks satu versi yang cocok dengan server ini, atau null. */
   const matching = (row) => (row && textsOf(row).find((t) => t.scopes.includes(scopeFor(row.kind)))) || null;
+  /** Bentuk yang sampai ke karyawan. */
+  const readable = ({ code, kind, blocks, statement, textHash }) => ({ code, kind, blocks, statement, textHash });
   const describe = ({ kind, sequence, legalStatus, legalReference, hash, publishedAt = null, ...row }) => ({
     version: versionOf({ kind, sequence }), kind, sequence, legalStatus, legalReference, hash, publishedAt,
     texts: textsOf({ kind, sequence, ...row }).map(({ code, scopes, textHash }) => ({ code, scopes, textHash })),
@@ -50,7 +52,26 @@ function createConsentTextCatalog({ store, platformLog, serverScopes, server }) 
     return { confirmation: confirmationFor(doc, newest, serverScope), result: answer(doc, { currentCode: next?.code ?? null, replaces: currentCode }) };
   }
 
+  /** Teks yang berlaku untuk jenis ini di server ini; null bila tidak ada, dan langkah persetujuannya tertutup. */
+  async function current(kind) {
+    const text = KINDS[kind] ? matching(await store.newest(kind)) : null;
+    return text && readable(text);
+  }
+
   return {
+    current,
+
+    /** Karyawan hanya bisa menyetujui teks yang berlaku. Mengembalikan bukti yang disimpan dan dicatat, atau menolak. */
+    async agree(kind, sent) {
+      const [name, field] = KINDS[kind]?.channel === 'voice' ? ['Teks persetujuan suara', 'voiceConsentVersion'] : ['Teks persetujuan', 'consentVersion'];
+      const text = await current(kind);
+      if (!text) throw refuse('CONSENT_TEXT_PENDING', `${name} untuk wawancara ini belum terbit`);
+      const code = String(sent ?? '').trim();
+      if (!code) throw badRequest(`${field} wajib diisi (versi berlaku: ${text.code})`);
+      if (code !== text.code) throw refuse('CONSENT_VERSION_OUTDATED', `${name} sudah berubah. Baca dan setujui versi ${text.code}. Bila teksnya belum berganti, muat ulang halaman.`);
+      return { code, textHash: text.textHash };
+    },
+
     /** Dua langkah: `dryRun` hanya memeriksa dan memberi kode konfirmasi; tanpa kode yang masih cocok, tidak ada yang tersimpan. */
     async publish(actor, input, { dryRun = false, confirm } = {}) {
       const doc = prepare(input);
@@ -80,9 +101,7 @@ function createConsentTextCatalog({ store, platformLog, serverScopes, server }) 
       const parsed = parseCode(code);
       const row = parsed && await store.find(parsed.kind, parsed.sequence);
       const found = row && textsOf(row)[parsed.n - 1];
-      if (!found) return null;
-      const { kind, blocks, statement, textHash } = found;
-      return { code, kind, blocks, statement, textHash };
+      return found ? readable(found) : null;
     },
 
     /** Isi katalog dan apa yang berlaku di server ini. */

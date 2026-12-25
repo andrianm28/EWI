@@ -5,7 +5,6 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createStubProvider } = require('../../src/ai/stub-provider');
-const { currentConsentVersion } = require('../../src/core/consent');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
@@ -55,7 +54,7 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
     restart: (who) => request(app).post(`/api/tna/sessions/${sid}/restart`).set(as(who)),
     turn: (who, text) => request(app).post(`/api/tna/sessions/${sid}/turns`).set(as(who)).send({ text }),
     complete: (who) => request(app).post(`/api/tna/sessions/${sid}/complete`).set(as(who)),
-    consent: (who) => request(app).post(`/api/tna/sessions/${sid}/consent`).set(as(who)).send({ consentVersion: currentConsentVersion('tna') }),
+    consent: (who) => request(app).post(`/api/tna/sessions/${sid}/consent`).set(as(who)).send({ consentVersion: 'tna-v1.1' }),
   });
   const reviewOf = async (app, sid) => (await request(app).get('/api/tna/review').set(as('hr'))).body.data.filter((f) => f.sessionId === sid);
   const turnCount = async (sid) => (await q('SELECT count(*)::int AS n FROM lna_interview_turns WHERE session_id = :sid', { sid }))[0].n;
