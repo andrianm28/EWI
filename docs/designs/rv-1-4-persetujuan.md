@@ -1,6 +1,6 @@
 # RV-1.4 · Persetujuan dari satu sumber dan sesuai kenyataan · PR 1: katalog teks persetujuan (data dan API)
 
-Status: spek final, sudah melewati dua putaran review egm (triase di bagian 10). Sumber: rencana perbaikan temuan review independen 24 Des 2026, paket RV-1.4 (dokumen internal, tidak disalin ke repo).
+Status: spek final dan sudah dibangun. Spek ini melewati dua putaran review egm (triase di bagian 10); perbedaan kecil antara rancangan dan kode sudah disamakan di sini dan dicatat di `docs/designs/egm/rv-1-4/`. Sumber: rencana perbaikan temuan review independen 24 Des 2026, paket RV-1.4 (dokumen internal, tidak disalin ke repo).
 
 Base: branch `claude/project-thread-e9ajwy` (PR #89, belum digabung). PR ini dibuka sebagai draf dengan base itu dan dipindah ke branch integrasi `claude/project-thread-scbrmb` setelah PR #90 dan #89 digabung.
 
@@ -235,11 +235,10 @@ Modul baru `apps/api/src/core/consent-texts/`.
 KINDS                      { uji: { channel: 'text' }, 'uji-suara': { channel: 'voice' } }
 prepare(input)             -> { kind, sequence, legalStatus, legalReference, text, document, hash }   // document = teks kanonik; legalReference null bila draf
 locationWarnings(text)     -> [teks]
-locationFor(text, scope)   -> n | null            // kalimat yang scopes-nya memuat scope; null bila tidak ada atau scope null
 versionOf(version)         -> 'uji-v2'            // version = { kind, sequence }
-codeOf(version, n)         -> 'uji-v2.1'
 parseCode(code)            -> { kind, sequence, n } | null
-resolveText(row, n)        -> { code, kind, blocks, statement, textHash } | null   // null bila n tidak ada
+textsOf(baris)             -> [{ code, scopes, aiLocation, kind, blocks, statement, textHash }]   // semua teks satu versi, urut kalimat lokasinya
+canonicalJson(nilai), sha256(teks)                // dipakai juga untuk confirm
 ```
 
 - `parseCode` memakai pola `^([a-z]+(?:-[a-z]+)*)-v([1-9]\d{0,5})\.([1-8])$` dan `Object.hasOwn(KINDS, kind)`. Selain itu `null`.
@@ -303,7 +302,7 @@ transaction(fn)                        -> db.transaction(fn)
 serverScopesOf(config)   -> { text: config.ai.processing, voice: provider 'none' ? null : config.voice.locations.join(',') }
 createConsentTextCatalog({ store, platformLog, serverScopes, server })     // server = config.appBaseUrl
   publish(actor, input, { dryRun, confirm })  -> hasil di bawah
-  get(code)                                   -> hasil resolveText | null
+  get(code)                                   -> { code, kind, blocks, statement, textHash } | null
   overview()                                  -> { server, serverScopes, kinds: [{ kind, channel, status, currentCode }], versions: [versi] }
 ```
 
@@ -328,7 +327,7 @@ createConsentTextCatalog({ store, platformLog, serverScopes, server })     // se
   | `aiLocation` | Kalimat lokasi AI versi ini yang cocok dengan `serverScope`, supaya keduanya bisa dibandingkan; `null` bila salurannya mati |
   | `currentCode` | Kode yang berlaku di server ini setelah pemasangan (saat memeriksa: seandainya dipasang) |
   | `replaces` | Kode yang berlaku sebelumnya dan digantikan versi ini, atau `null` |
-  | `warnings` | Hasil `locationWarnings`, ditambah `legalStatus: uji-v2 sudah final, sedangkan dokumen ini masih draf` dan `sequence: melompat dari uji-v2` bila keadaannya begitu |
+  | `warnings` | Hasil `locationWarnings`, ditambah `legalStatus: uji-v2 sudah final, sedangkan dokumen ini masih draf` dan `sequence: melompat dari 2 ke 5` bila keadaannya begitu. Jenis yang belum punya versi dihitung dari 0 |
 
 **`routes.js`**: `consentTextRoutes({ consentTexts })`, router baca (3.7).
 
@@ -454,16 +453,15 @@ Fixture di `apps/api/tests/fixtures/consent-texts/`: `uji-v1.json` (dokumen cont
 - Setiap baris tabel `details` di 3.6 punya satu kasus dengan pesan persis. Ditambah nilai batas: 60 dan 61 blok, 20 dan 21 butir, 8 dan 9 kalimat lokasi, 8 dan 9 `scopes`, teks 2000 dan 2001 karakter, `statement` 500 dan 501, `legalReference` 200 dan 201, `sequence` 0, 1, 999999, 1000000, dan 1,5.
 - Beberapa masalah sekaligus dikembalikan sekaligus.
 - Karakter tak terlihat: U+00A0, U+200B, U+202E, tab, baris baru, dan surrogate lepas ditolak; huruf beraksen, tanda pisah, dan emoji diterima.
-- `locationFor`: cakupan yang sama persis memilih kalimatnya; `asia-south1` tidak memilih kalimat untuk `asia-south1,us-central1`, dan sebaliknya; `null` → `null`.
-- `resolveText`: kalimat lokasi terisi di blok `ai_location`; dua kode dari versi yang sama punya `textHash` berbeda; `textHash` sama dengan hasil `jq -cjS '{kind, blocks, statement}'`; `n` di luar jumlah kalimat → `null`.
-- `parseCode(codeOf(v, n))` kembali ke asalnya; `uji-v1`, `uji-v0.1`, `uji-v01.1`, `uji-v1.0`, `uji-v1.9`, `uji-v99999999999.1`, dan jenis tak dikenal → `null`. Setiap kode di `CONSENT_VERSIONS` dan `VOICE_CONSENT_VERSIONS`, serta tiga kode yang pernah dicabut (`tna-consent-id-v1.0`, `tna-voice-consent-id-v0.1`, `tna-voice-consent-id-v0.2`), → `null`.
+- `textsOf`: satu teks per kalimat lokasi, berurutan, dengan kalimatnya terisi di blok `ai_location`; dua teks dari versi yang sama punya `textHash` berbeda; `textHash` sama dengan hasil `jq -cjS '{kind, blocks, statement}'`. Pemilihan kalimat menurut cakupan server diuji lewat API (6.2 butir 2 dan 3).
+- `parseCode` atas kode dari `textsOf` kembali ke asalnya; `uji-v1`, `uji-v0.1`, `uji-v01.1`, `uji-v1.0`, `uji-v1.9`, `uji-v99999999999.1`, dan jenis tak dikenal → `null`. Setiap kode di `CONSENT_VERSIONS` dan `VOICE_CONSENT_VERSIONS`, serta tiga kode yang pernah dicabut (`tna-consent-id-v1.0`, `tna-voice-consent-id-v0.1`, `tna-voice-consent-id-v0.2`), → `null`.
 - `locationWarnings`: kedua fixture tanpa peringatan, dan tiap bentuk peringatan di 3.6 punya satu kasus dengan pesan persis.
 
 ### 6.2 Integrasi (Postgres) · `apps/api/tests/integration/consent-texts.test.js`
 
 Persiapan mengikuti `platform.test.js`: aplikasi dirakit dengan `createStores` dan `createApp`, token dibuat `sessionSigner(config, stores.authSessions).sign(…)`, dan flag `platform.console` dinyalakan dengan baris `feature_flags` di organisasi akun Admin Platform. Server dengan pengaturan AI lain dirakit dengan `makeConfig` dan variabel lingkungan yang sebenarnya: `BEDROCK_MODEL_ID=global.…` untuk profil global, `VOICE_LOCATION` dan `VOICE_PROVIDER` untuk suara.
 
-Semua versi di test ini berjenis `uji` atau `uji-suara`, dengan nomor dimulai dari versi terbaru ditambah satu. Suite lain berjalan paralel di basis data yang sama dan tidak memakai kedua jenis ini.
+Semua versi di test ini berjenis `uji` atau `uji-suara`, dengan nomor dimulai dari versi terbaru ditambah satu. Suite lain berjalan paralel di basis data yang sama dan tidak memakai kedua jenis ini. Organisasi ujinya memakai stempel acak, bukan `Date.now()`: pembersihan `platform.test.js` menghapus semua organisasi yang slug-nya berakhir stempel waktunya, dan dua suite bisa mulai di milidetik yang sama.
 
 1. **Bukti temuan:** Admin Platform memeriksa dokumen (200, ada `confirm`, tidak ada yang ditulis), memasangnya (201), lalu karyawan organisasi lain membacanya lewat `GET /api/consent-texts/:code` dengan isi dan `textHash` yang sama, tanpa perubahan kode.
 2. **Kalimat lokasi mengikuti pengaturan server (P0-2 di tingkat katalog):** versi `uji` yang sama memberi `currentCode` `.1` di server Singapura dan `.2` di server profil global. Versi `uji-suara` yang sama memberi `.1` untuk `VOICE_LOCATION=asia-south1`, `.2` untuk `asia-south1,us-central1`, dan `channel_off` untuk `VOICE_PROVIDER=none`.
@@ -473,8 +471,8 @@ Semua versi di test ini berjenis `uji` atau `uji-suara`, dengan nomor dimulai da
 6. Pasang tanpa `confirm`, dengan `confirm` dokumen lain, dengan `sequence` atau `legalStatus` yang diubah setelah diperiksa, dengan `confirm` dari server lain, dan setelah versi lain terbit di antaranya → 409 `CONSENT_TEXT_NOT_CHECKED`, tidak ada yang ditulis. `dryRun=yes` → 400.
 7. Dokumen tidak sah → 400 dengan `details`.
 8. Draf menggantikan final dan nomor melompat → `warnings` menyebutnya, pemasangan tetap berhasil, dan peringatannya ada di `meta`.
-9. `UPDATE`, `DELETE`, dan `TRUNCATE` langsung ke tabel ditolak trigger. `INSERT` langsung dengan hash salah, `kind` berbeda dari dokumen, dokumen `{}` dengan hash yang benar, dan `final` tanpa rujukan ditolak batasan.
-10. Log gagal ditulis (aplikasi dirakit dengan `stores.platformLog.insert` yang melempar galat, pola `my-karyawan.test.js`) → 500 dan versinya tidak tersimpan.
+9. Di berkas sendiri, `consent-texts-table.test.js`: `UPDATE`, `DELETE`, dan `TRUNCATE` langsung ke tabel ditolak trigger. `INSERT` langsung dengan hash salah, `kind` berbeda dari dokumen, dokumen `{}` dengan hash yang benar, dan `final` tanpa rujukan ditolak batasan.
+10. Gagal saat mencatat (aplikasi dirakit dengan `stores.platformLog.insert` yang menulis lalu melempar galat, pola `my-karyawan.test.js`) → 500, dan versi maupun baris lognya tidak tersimpan.
 11. Dua `POST` bersamaan dengan dokumen dan `confirm` yang sama → satu 201 dan satu 200, satu baris katalog, satu baris log.
 12. HR, Admin Organisasi, dan karyawan → 403 di kedua rute platform. Tanpa login → 401 di rute baca. Kode tidak ada, salah bentuk, dan `%00` → 404.
 13. `GET /api/platform/consent-texts` memuat versi baru, cakupan server, dan status tiap jenis, dan tidak gagal bila ada baris berjenis tidak dikenal (`uji-lama-<stamp>`, ditulis langsung ke tabel).
@@ -498,37 +496,38 @@ Tiap fase ditutup dengan lint dan test hijau, kecuali test 6.2 butir 1 yang ditu
 
 **Fase 1, basis data**
 
-- [ ] baru · `apps/api/migrations/20261225010400-consent-texts.js` (3.5)
-- [ ] ubah · `apps/api/src/db/app-role.js`: `consent_texts` di `AUDIT_TABLES`, komentar daftarnya
-- [ ] ubah · `apps/api/tests/unit/db-roles.test.js`, `apps/api/tests/integration/db-app-role.test.js` (6.3)
+- [x] baru · `apps/api/migrations/20261225010400-consent-texts.js` (3.5)
+- [x] ubah · `apps/api/src/db/app-role.js`: `consent_texts` di `AUDIT_TABLES`, komentar daftarnya
+- [x] baru · `apps/api/tests/integration/consent-texts-table.test.js` (6.2 butir 9)
+- [x] ubah · `apps/api/tests/unit/db-roles.test.js`, `apps/api/tests/integration/db-app-role.test.js` (6.3)
 
 **Fase 2, dokumen versi**
 
-- [ ] baru · `apps/api/src/core/consent-texts/document.js`
-- [ ] baru · `apps/api/tests/fixtures/consent-texts/uji-v1.json`, `uji-suara-v1.json`
-- [ ] baru · `apps/api/tests/unit/consent-text-document.test.js` (6.1)
+- [x] baru · `apps/api/src/core/consent-texts/document.js`
+- [x] baru · `apps/api/tests/fixtures/consent-texts/uji-v1.json`, `uji-suara-v1.json`
+- [x] baru · `apps/api/tests/unit/consent-text-document.test.js` (6.1)
 
 **Fase 3, katalog dan API**
 
-- [ ] baru · `apps/api/src/core/consent-texts/store.js`, `index.js`, `routes.js`
-- [ ] ubah · `apps/api/src/db/stores.js`: `consentTexts: createConsentTextStore(sequelize)`
-- [ ] ubah · `apps/api/src/app.js`: perakitan (3.6)
-- [ ] ubah · `apps/api/src/modules/platform/routes.js`: dua rute `consent-texts`
-- [ ] baru · `apps/api/tests/integration/consent-texts.test.js` (6.2)
-- [ ] ubah · `apps/api/tests/integration/platform.test.js` (6.3)
+- [x] baru · `apps/api/src/core/consent-texts/store.js`, `index.js`, `routes.js`
+- [x] ubah · `apps/api/src/db/stores.js`: `consentTexts: createConsentTextStore(sequelize)`
+- [x] ubah · `apps/api/src/app.js`: perakitan (3.6)
+- [x] ubah · `apps/api/src/modules/platform/routes.js`: dua rute `consent-texts`
+- [x] baru · `apps/api/tests/integration/consent-texts.test.js` (6.2)
+- [x] ubah · `apps/api/tests/integration/platform.test.js` (6.3)
 
 **Fase 4, web**
 
-- [ ] ubah · `apps/web/src/screens/b12-super-admin/PlatformView.vue`: label dan rincian baris log `consent.text`
-- [ ] ubah · `apps/web/e2e/super-admin.spec.ts`: baris log contoh dan pemeriksaannya
+- [x] ubah · `apps/web/src/screens/b12-super-admin/PlatformView.vue`: label dan rincian baris log `consent.text`
+- [x] ubah · `apps/web/e2e/super-admin.spec.ts`: baris log contoh dan pemeriksaannya
 
 **Fase 5, dokumen**
 
-- [ ] baru · `docs/adr/0006-katalog-teks-persetujuan.md`: teks persetujuan sebagai data platform yang hanya bisa ditambah, kalimat lokasi dipilih server, dan pengecualian audit tenant (3.3 butir 10)
-- [ ] ubah · `CONTEXT.md`: enam istilah pertama di 3.1
-- [ ] baru · `docs/ewi/teks-persetujuan.md`: format dokumen dan prosedur 3.10
-- [ ] ubah · `docs/ewi/database-role-dan-migrasi.md`: `platform_audit_logs` dan `consent_texts` di daftar tabel yang hanya SELECT dan INSERT bagi role aplikasi; daftar pengaman turun merujuk `GUARDS`
-- [ ] baru · `docs/designs/rv-1-4-persetujuan.md` (spek ini), `docs/designs/egm/rv-1-4/` (ringkasan review dan keputusan tiap temuan, ditulis pembuat PR)
+- [x] baru · `docs/adr/0006-katalog-teks-persetujuan.md`: teks persetujuan sebagai data platform yang hanya bisa ditambah, kalimat lokasi dipilih server, dan pengecualian audit tenant (3.3 butir 10)
+- [x] ubah · `CONTEXT.md`: enam istilah pertama di 3.1
+- [x] baru · `docs/ewi/teks-persetujuan.md`: format dokumen dan prosedur 3.10
+- [x] ubah · `docs/ewi/database-role-dan-migrasi.md`: `platform_audit_logs` dan `consent_texts` di daftar tabel yang hanya SELECT dan INSERT bagi role aplikasi; daftar pengaman turun merujuk `GUARDS`
+- [x] baru · `docs/designs/rv-1-4-persetujuan.md` (spek ini), `docs/designs/egm/rv-1-4/` (ringkasan review dan keputusan tiap temuan, ditulis pembuat PR)
 
 ## 8. Risiko
 
