@@ -518,6 +518,8 @@ run('Admin Tenant B11 (Postgres)', () => {
     });
 
     it('organisasi baru: data keempat langkah prasyarat belum ada, walau organisasi lain sudah punya', async () => {
+      // organisasi A sudah punya jenjang dan kamus dari test impor di atas; katalognya diisi di sini
+      await db.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, active) VALUES (:a, 'elitementor', 'C-A', 'Course A', true)`, { replacements: { a: A.id } });
       expect(await ready()).toEqual({ dna_job_levels: false, dna_competencies: false, catalog_courses: false, employees: false });
     });
 

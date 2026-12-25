@@ -42,15 +42,18 @@ API menambah `dataReady` (boolean) di empat langkah yang menjadi prasyarat, dari
 | 2.1 `catalog_courses` | ada course aktif (`lna_catalog_items`) |
 | 3.1 `employees` | ada akun berperan `learner` yang tidak nonaktif, dan semuanya sudah punya jabatan |
 
-Web memakai `PREREQ[key].needs` yang sudah ada. `importSteps.ts` mendapat dua fungsi murni, dan nama langkah digabung `formatList()` di `ui/format.ts` (dipindah dari `JobsView.vue`, supaya tidak ada dua salinan):
+Web memakai `PREREQ[key].needs` yang sudah ada. `importSteps.ts` mendapat dua fungsi teks, dan nama langkah digabung `formatList()` di `ui/format.ts` (dipindah dari `JobsView.vue`, supaya tidak ada dua salinan):
 
-- `missingPrerequisites(key, steps)`: langkah prasyarat yang tampil dan belum siap.
-- `skippedOrder(steps)`: daftar `{ missing, imported }`, satu per langkah yang belum siap padahal ada langkah sesudahnya yang sudah diimpor.
+- `missingText(key, steps)`: peringatan untuk satu langkah, dari langkah prasyarat yang tampil dan belum siap.
+- `skippedText(steps)`: peringatan untuk seluruh urutan, satu kalimat per langkah yang belum siap padahal ada langkah sesudahnya yang sudah diimpor.
+
+Langkah tanpa `dataReady` tidak pernah diperingatkan. Jadi web baru dengan API lama, misalnya tab yang terbuka saat deploy, tidak menampilkan peringatan palsu.
 
 Tampilannya:
 
-- Di dalam lipatan "Impor berkas" tampil catatan kuning bila `missingPrerequisites` tidak kosong: "Belum diimpor: 3.1 Data karyawan & posisi. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil." Catatan ini ikut di `aria-describedby` tombol "Pilih berkas", sesudah teks prasyarat.
-- Di kartu "Urutan impor" tampil satu catatan kuning bila `skippedOrder` tidak kosong: "**Urutan terlewat.** 3.1 Data karyawan & posisi belum diimpor, padahal 4.1 Kinerja KPI/OKR/SLA dan 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor." Bila ada dua langkah yang terlewat, masing-masing mendapat satu kalimat.
+- Di dalam lipatan "Impor berkas" tampil catatan kuning bila `missingText` tidak kosong: "Belum diimpor: 3.1 Data karyawan & posisi. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil. Untuk 3.1, mengisi jabatan semua karyawan di Pengguna & peran juga cukup." Catatan ini ikut di `aria-describedby` tombol "Pilih berkas", sesudah teks prasyarat.
+- Di kartu "Urutan impor" tampil satu catatan kuning bila `skippedText` tidak kosong: "**Urutan terlewat.** 3.1 Data karyawan & posisi belum diimpor, padahal 4.1 Kinerja KPI/OKR/SLA dan 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor. Untuk 3.1, mengisi jabatan semua karyawan di Pengguna & peran juga cukup." Bila ada dua langkah yang terlewat, masing-masing mendapat satu kalimat.
+- Kalimat terakhir hanya tampil bila 3.1 termasuk yang belum siap. Tanpa kalimat itu, satu karyawan baru tanpa jabatan membuat layar menyuruh mengimpor ulang seluruh berkas karyawan. Berkas tanpa kolom jabatan malah mengosongkan jabatan yang sudah ada (perilaku lama, bagian RV-3.16).
 - Kalimat "berkas yang belum memenuhi prasyarat akan ditolak per baris saat diperiksa" tidak benar untuk kasus ini. Diganti: "baris yang merujuk data yang belum ada di ELGOS ditolak saat diperiksa."
 
 Impor tetap tidak diblokir (PK-U4 bagian 2.1). Batas yang disengaja:
@@ -59,6 +62,7 @@ Impor tetap tidak diblokir (PK-U4 bagian 2.1). Batas yang disengaja:
 - Langkah yang sudah pernah diimpor dianggap siap walaupun isinya kurang, misalnya 3.1 tanpa kolom jabatan. Itu bagian RV-3.16.
 - Waktu impor tidak dibandingkan. Impor ulang 3.1 sesudah 4.1 adalah pembaruan biasa.
 - Langkah yang tidak tampil bagi pengguna (Admin Platform, modul tertutup) tidak memicu catatan.
+- 1.3 selalu menunggu 1.1, juga bila yang diimpor hanya kompetensi inti untuk semua jabatan, yang sebenarnya tidak butuh jenjang. Prasyarat yang tertulis di layar memang begitu.
 
 ### 2. Nama impor skor kompetensi (API dan web)
 
@@ -78,7 +82,7 @@ Impor tetap tidak diblokir (PK-U4 bagian 2.1). Batas yang disengaja:
 
 - `status` = `terkonfigurasi` bila `apiReady` **atau** `ltiReady`. `lti` = `ltiReady`.
 - `sso` hanya benar bila flag-nya menyala **dan** `apiReady`.
-- `webhookSync` hanya benar bila flag-nya menyala, `organizationMapped`, **dan** rahasia webhook server terpasang. Rute webhook tidak dipasang tanpa rahasia itu, dan event-nya dicocokkan ke tenant lewat id organisasi (`ld/sync.js`). Sebelumnya kedua kata ini hanya mengikuti flag, dan tidak terlihat karena status masih "Belum dikonfigurasi".
+- `webhookSync` hanya benar bila flag-nya menyala, `organizationMapped`, rahasia webhook server terpasang, **dan** Learning Delivery terbuka (langganan dan `module.ld`). Rute webhook tidak dipasang tanpa rahasia itu. `ld/sync.js` mencocokkan event ke tenant lewat id organisasi, dan mengabaikannya bila Learning Delivery tertutup. Sebelumnya kedua kata ini hanya mengikuti flag, dan tidak terlihat karena status masih "Belum dikonfigurasi".
 - Jawabannya tetap hanya boolean. URL, client id, dan id organisasi tidak dikirim.
 
 Web menulis "EliteMentor: Terkonfigurasi (LTI)", atau "(LTI · SSO · sync-back)" bila beberapa jalur aktif. Paragraf "Perusahaan Anda belum disambungkan ke EliteMentor…" tidak tampil bila `lti` benar. Kata "Terkonfigurasi" dipertahankan (B11 bagian 7 dan 13), karena ini tetap bukan hasil uji panggil. Status ini berlaku untuk satu organisasi. Tombol EliteMentor di Rencana belajar masih mensyaratkan tautan per butir rencana.
@@ -175,13 +179,14 @@ Panduan ada di luar repo dan dikerjakan RV-1.25. Langkah yang teksnya berubah se
 ## Yang tidak diubah
 
 - `imports/kinds/employees.js` (RV-3.16), `imports/kinds/performance.js` (PR #91), konfirmasi kirim wawancara (RV-1.17, PR #97), tampilan ringkas (PR #85), dan panduan UAT (RV-1.25).
+- Kata "SSO" di status EliteMentor. Flag `em.sso` tidak dibaca kode lain, jadi kata itu hanya berarti flag-nya menyala dan jalur API siap.
 - "Perlu tindakan" belum memuat tindakan yang lewat tenggat (ada di mockup, B3 bagian 3.5) dan tindakan yang menunggu persetujuan HR. Pengingat juga tidak menyebutnya, jadi keduanya bukan bagian U8-18. Belum ada paket yang memuatnya.
 
 ## Test (ditulis lebih dulu)
 
 E2E dengan API tiruan, minimal satu per butir:
 
-- [x] E1 `admin-tenant.spec.ts`: 4.1 sudah dan 3.1 belum → catatan di "Urutan impor" dan di lipatan 5.1, terbaca sebagai deskripsi "Pilih berkas"; lipatan 3.1 tanpa catatan; data karyawan sudah ada tanpa impor → tanpa catatan; tenant baru → tanpa catatan di "Urutan impor".
+- [x] E1 `admin-tenant.spec.ts`: 4.1 sudah dan 3.1 belum → catatan di "Urutan impor" dan di lipatan 5.1, terbaca sebagai deskripsi "Pilih berkas"; lipatan 3.1 tanpa catatan; data karyawan sudah ada tanpa impor → tanpa catatan; tenant baru → tanpa catatan di "Urutan impor"; langkah yang tidak tampil atau tanpa `dataReady` → tidak diperingatkan.
 - [x] E2 `admin-tenant.spec.ts`: kalimat pembuka kartu 5 baru, dan halaman tidak menyebut "hasil DNA".
 - [x] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [x] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
@@ -194,7 +199,7 @@ API:
 
 - [x] A1 `integration/tenant-admin.test.js`: `dataReady` untuk keempat prasyarat, termasuk akun karyawan tanpa jabatan → salah; data tenant lain tidak dihitung.
 - [x] A2 `unit/imports.test.js`: label, deskripsi, dan nama lembar template `dna_results`; berkas dengan nama lembar lama tetap terbaca.
-- [x] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
+- [x] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila salah satu syaratnya tidak terpenuhi, termasuk Learning Delivery yang tertutup.
 - [x] A4 `integration/tinjauan-katalog-fallback.test.js`: `vendor.enabled` hanya benar bila flag baru dan Learning Intervention menyala.
 - [x] A6 `unit/dashboard.test.js`: modul atau flag tertutup → kunci tidak dikirim dan store tidak dipanggil; atasan tidak menerima `ina_completed`. `integration/dashboard.test.js`: angkanya sama dengan `/ina/access/me` untuk HR dan atasan.
 - [x] A7 `integration/b19-suara.test.js`: pindah ke teks saat pertanyaan habis → `done: true`; saat pertanyaan masih ada atau sudah di mode teks → `done: false`; AI gagal → 503, mode tetap suara, dan percobaan berikutnya mendapat pertanyaan.

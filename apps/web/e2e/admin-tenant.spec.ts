@@ -476,11 +476,11 @@ test('RV-1.19 E1: data karyawan terlewat, kinerja dan skor sudah diimpor → per
     langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', terimpor),
   ] }))
   const urutan = page.getByTestId('cfg-urutan')
-  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 3.1 Data karyawan & posisi belum diimpor, padahal 4.1 Kinerja KPI/OKR/SLA dan 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor.')
+  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 3.1 Data karyawan & posisi belum diimpor, padahal 4.1 Kinerja KPI/OKR/SLA dan 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor. Untuk 3.1, mengisi jabatan semua karyawan di Pengguna & peran juga cukup.')
   // sebelum memilih berkas, langkah yang prasyaratnya belum siap menulisnya; terbaca juga oleh pembaca layar di tombolnya
   await page.locator('#impor-dna_results summary').click()
   const skor = page.getByTestId('langkah-dna_results')
-  await expect(skor.getByRole('note')).toHaveText('Belum diimpor: 3.1 Data karyawan & posisi. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil.')
+  await expect(skor.getByRole('note')).toHaveText('Belum diimpor: 3.1 Data karyawan & posisi. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil. Untuk 3.1, mengisi jabatan semua karyawan di Pengguna & peran juga cukup.')
   await expect(skor.getByRole('button', { name: 'Pilih berkas' })).toHaveAccessibleDescription(/^Prasyarat: Langkah 1\.3 .* sudah diimpor\. Belum diimpor: 3\.1 Data karyawan & posisi\./)
   // langkah yang terlewat sendiri tidak diperingatkan
   await page.locator('#impor-employees summary').click()
@@ -502,9 +502,10 @@ test('RV-1.19 E1: data karyawan terlewat, kinerja dan skor sudah diimpor → per
 
 test('RV-1.19 E1: organisasi baru tidak dipenuhi peringatan; dua langkah terlewat mendapat satu kalimat masing-masing', async ({ page }) => {
   let sudah: Record<string, unknown> = {}
+  let karyawan = [langkah('3.1', 'employees', 'tna', 'Data karyawan & posisi', { dataReady: false })]
   await bukaImpor(page, () => ({ steps: [
     langkah('1.3', 'dna_competencies', 'dna', 'Kamus kompetensi', { dataReady: false }),
-    langkah('3.1', 'employees', 'tna', 'Data karyawan & posisi', { dataReady: false }),
+    ...karyawan,
     langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', sudah),
   ] }))
   const urutan = page.getByTestId('cfg-urutan')
@@ -515,7 +516,21 @@ test('RV-1.19 E1: organisasi baru tidak dipenuhi peringatan; dua langkah terlewa
 
   sudah = terimpor
   await page.reload()
-  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 1.3 Kamus kompetensi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. 3.1 Data karyawan & posisi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor.')
+  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 1.3 Kamus kompetensi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. 3.1 Data karyawan & posisi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor. Untuk 3.1, mengisi jabatan semua karyawan di Pengguna & peran juga cukup.')
+
+  // langkah yang tidak tampil bagi pengguna tidak diperingatkan, dan jabatan hanya disebut untuk langkah karyawan
+  karyawan = []
+  await page.reload()
+  await expect(urutan.getByRole('note')).toHaveText('Urutan terlewat. 1.3 Kamus kompetensi belum diimpor, padahal 5.1 Skor kompetensi karyawan sudah. Hasilnya bisa tidak tampil sampai langkah itu diimpor.')
+})
+
+test('RV-1.19 E1: tanpa keterangan dataReady dari API tidak ada peringatan', async ({ page }) => {
+  await bukaImpor(page, () => ({ steps: [
+    langkah('3.1', 'employees', 'tna', 'Data karyawan & posisi'),
+    langkah('4.1', 'tna_performance', 'tna', 'Kinerja KPI/OKR/SLA', terimpor),
+  ] }))
+  await expect(page.getByTestId('cfg-urutan').getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('note', { includeHidden: true })).toHaveCount(0)
 })
 
 test('RV-1.19 E2: kartu 5 menyebut skor kompetensi, tidak lagi "DNA manual"', async ({ page }) => {

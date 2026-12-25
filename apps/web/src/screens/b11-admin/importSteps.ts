@@ -1,7 +1,7 @@
 // PK-U4 (docs/designs/pk-u4-impor-di-admin.md bagian 2.1): kartu dan prasyarat langkah impor di Admin › Impor data &
 // integrasi. Nomor dan urutan langkah dari API (`summary.steps`); teks prasyarat dan pengelompokan kartu milik layar.
 import type { ImportStep } from '@/api/tenantAdmin'
-import { formatList } from '@/ui'
+import { formatList } from '@/ui/format'
 
 export interface ImportCard { id: string; title: string; lead: string; keys: string[] }
 
@@ -23,7 +23,10 @@ const DATA_NAME: Record<string, string> = {
   employees: 'data karyawan',
 }
 
-/** Prasyarat tiap langkah: langkah yang harus diimpor lebih dulu, plus catatan. */
+/**
+ * Prasyarat tiap langkah: langkah yang harus diimpor lebih dulu, plus catatan. Langkah yang disebut di `needs` harus punya
+ * `dataReady` dari API (prerequisiteData() di db/tenant-admin-stores.js); tanpa itu ia tidak pernah diperingatkan.
+ */
 const PREREQ: Record<string, { needs: string[]; note?: string }> = {
   dna_job_levels: { needs: [], note: 'Mulai dari sini. Langkah ini membuat jabatan beserta jenjangnya; jangan membuat jabatan manual tanpa jenjang.' },
   dna_job_functions: { needs: ['dna_job_levels'] },
@@ -46,21 +49,37 @@ export function prerequisiteText(key: string, steps: ImportStep[]): string {
     const s = steps.find((x) => x.key === k)
     return s ? `${s.no} ${s.label}` : DATA_NAME[k] ?? k
   })
-  const head = names.length ? `Langkah ${names.join(' dan ')} sudah diimpor.` : ''
+  const head = names.length ? `Langkah ${formatList(names)} sudah diimpor.` : ''
   return [head, p.note ?? ''].filter(Boolean).join(' ') || 'Tidak ada.'
 }
 
-/** RV-1.19: prasyarat yang belum siap, yaitu tampil, belum pernah diimpor, dan datanya belum ada dengan cara lain. */
-export const missingPrerequisites = (key: string, steps: ImportStep[]) =>
-  steps.filter((s) => PREREQ[key]?.needs.includes(s.key) && !s.lastImport && !s.dataReady)
+/** Nama langkah dalam kalimat, mis. "1.3 Kamus kompetensi dan 3.1 Data karyawan & posisi". */
+const stepNames = (steps: ImportStep[]) => formatList(steps.map((s) => `${s.no} ${s.label}`))
 
-/** RV-1.19: urutan yang terlewat, satu butir per langkah yang belum siap padahal langkah yang membutuhkannya sudah diimpor. */
-export function skippedOrder(steps: ImportStep[]): { missing: ImportStep; imported: ImportStep[] }[] {
-  const done = steps.filter((s) => s.lastImport)
-  return steps
-    .map((missing) => ({ missing, imported: done.filter((s) => missingPrerequisites(s.key, steps).includes(missing)) }))
-    .filter((x) => x.imported.length)
+/** Akun karyawan bisa dilengkapi tanpa impor, jadi satu orang tanpa jabatan tidak memaksa impor ulang seluruh berkas. */
+const byHand = (missing: ImportStep[]) => {
+  const s = missing.find((x) => x.key === 'employees')
+  return s ? ` Untuk ${s.no}, mengisi jabatan semua karyawan di Pengguna & peran juga cukup.` : ''
 }
 
-/** Nama langkah dalam kalimat, mis. "1.3 Kamus kompetensi dan 3.1 Data karyawan & posisi". */
-export const stepNames = (steps: ImportStep[]) => formatList(steps.map((s) => `${s.no} ${s.label}`))
+/** RV-1.19: prasyarat yang belum siap, yaitu tampil, belum pernah diimpor, dan datanya belum ada dengan cara lain. */
+const missingPrerequisites = (key: string, steps: ImportStep[]) =>
+  steps.filter((s) => PREREQ[key]?.needs.includes(s.key) && !s.lastImport && s.dataReady === false)
+
+/** RV-1.19: peringatan di lipatan sebuah langkah sebelum berkas dipilih; kosong bila semua prasyaratnya siap. */
+export function missingText(key: string, steps: ImportStep[]): string {
+  const missing = missingPrerequisites(key, steps)
+  if (!missing.length) return ''
+  return `Belum diimpor: ${stepNames(missing)}. Impor langkah itu dulu. Bila dilewati, baris bisa ditolak, atau diterima tetapi hasilnya tidak tampil.${byHand(missing)}`
+}
+
+/** RV-1.19: urutan yang terlewat, satu kalimat per langkah yang belum siap padahal langkah yang membutuhkannya sudah diimpor. */
+export function skippedText(steps: ImportStep[]): string {
+  const done = steps.filter((s) => s.lastImport)
+  const skipped = steps
+    .map((missing) => ({ missing, imported: done.filter((s) => missingPrerequisites(s.key, steps).includes(missing)) }))
+    .filter((x) => x.imported.length)
+  if (!skipped.length) return ''
+  const order = skipped.map((x) => `${stepNames([x.missing])} belum diimpor, padahal ${stepNames(x.imported)} sudah.`).join(' ')
+  return `${order} Hasilnya bisa tidak tampil sampai langkah itu diimpor.${byHand(skipped.map((x) => x.missing))}`
+}

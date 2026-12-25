@@ -60,7 +60,8 @@ Tiap langkah: judul `h3` "1.1 Jenjang & program", deskripsi jenis (dari API), ba
 (`dataReady` sejak RV-1.19, hanya di langkah prasyarat):
 
 - Urutan dan nomor dari konstanta `IMPORT_STEPS` di `modules/tenant-admin/import-steps.js` (key → no, kartu, daftar area
-  berurutan). Prasyarat dan kartu adalah urusan layar (teks statis di web), bukan kontrak API.
+  berurutan). Prasyarat dan kartu adalah urusan layar (teks statis di web), bukan kontrak API. Yang dikirim API hanya `dataReady`:
+  apakah data langkah itu sudah ada, lewat impor atau cara lain (RV-1.19 butir 1).
 - `area` = area pertama dari daftar langkah yang **terbuka** untuk tenant: entitlement aktif dan saklar darurat global modul
   tidak menyala (fungsi baru `submoduleOpenForAdmin()` di `core/entitlement/guard.js`, aturan yang sama dengan
   `requireSubmodule(..., { tenantFlag: false })`), dan jenisnya tidak tersembunyi flag (mis. `dna_job_functions` butuh

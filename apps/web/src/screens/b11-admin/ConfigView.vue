@@ -10,7 +10,7 @@ import { tenantAdmin, SOURCE_LABEL, type ImportChoices, type ImportStep, type Im
 import { UiButton, UiCard, UiChip, UiField, UiIcon, UiNote } from '@/ui'
 import AdminLinks from './AdminLinks.vue'
 import ImportStepBlock from './ImportStepBlock.vue'
-import { IMPORT_CARDS, missingPrerequisites, prerequisiteText, skippedOrder, stepNames } from './importSteps'
+import { IMPORT_CARDS, missingText, prerequisiteText, skippedText } from './importSteps'
 import DacumPackagePanel from '@/components/DacumPackagePanel.vue'
 
 
@@ -56,9 +56,8 @@ const steps = computed<ImportStep[]>(() => summary.value?.steps ?? [])
 const stepOf = (key: string) => steps.value.find((s) => s.key === key)
 const cards = computed(() => IMPORT_CARDS.map((c) => ({ ...c, steps: c.keys.map(stepOf).filter((s): s is ImportStep => !!s) })))
 const prereq = (key: string) => prerequisiteText(key, steps.value)
-const missing = (key: string) => stepNames(missingPrerequisites(key, steps.value))
-const skipped = computed(() => skippedOrder(steps.value)
-  .map((x) => `${stepNames([x.missing])} belum diimpor, padahal ${stepNames(x.imported)} sudah.`).join(' '))
+const missing = (key: string) => missingText(key, steps.value)
+const skipped = computed(() => skippedText(steps.value))
 
 /** Hash #impor-<jenis> atau #cfg-<kartu>: buka lipatan langkah, gulir, dan fokus judulnya (dari tautan HR atau daftar urutan). */
 function openFromHash(hash: string) {
@@ -122,7 +121,7 @@ async function invite() {
       <UiCard v-if="steps.length" class="adm__order" data-testid="cfg-urutan">
         <h2 class="el-h3">Urutan impor</h2>
         <p class="el-muted">Impor berurutan dari atas. Tiap langkah menulis prasyaratnya; baris yang merujuk data yang belum ada di ELGOS ditolak saat diperiksa.</p>
-        <UiNote v-if="skipped" tone="warning" class="adm__section"><b>Urutan terlewat.</b> {{ skipped }} Hasilnya bisa tidak tampil sampai langkah itu diimpor.</UiNote>
+        <UiNote v-if="skipped" tone="warning" class="adm__section"><b>Urutan terlewat.</b> {{ skipped }}</UiNote>
         <ol class="adm__steps" role="list">
           <li v-for="s in steps" :key="s.key">
             <a :href="`#impor-${s.key}`" @click.prevent="goTo(s.key)">{{ s.no }} {{ s.label }}</a>
