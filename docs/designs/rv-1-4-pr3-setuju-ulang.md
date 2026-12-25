@@ -84,7 +84,7 @@ locationAgreed(code)          -> boolean
 
 ### 3.2 Wawancara yang sedang berjalan
 
-Satu aturan untuk semua modul: permintaan yang mengirim jawaban karyawan ke AI atau ke HR memanggil `requireAgreed` lebih dulu, siapa pun yang meminta. Pemeriksaannya tepat setelah hak akses dan status sesi, sebelum ada yang disimpan atau dikirim.
+Satu aturan untuk semua modul: permintaan yang mengirim jawaban karyawan ke AI atau ke HR memanggil `requireAgreed` lebih dulu, siapa pun yang meminta. Pemeriksaannya tepat setelah hak akses dan status sesi, sebelum ada yang disimpan atau dikirim. Satu pengecualian: `…/turns` Training Needs lebih dulu mengenali kiriman ulang (RV-1.29), supaya jawaban yang sudah tersimpan tidak kembali ke kotak jawaban lalu terkirim dua kali.
 
 | Modul | Diperiksa |
 | --- | --- |

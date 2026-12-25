@@ -188,7 +188,6 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     const s = await loadVisible(req);
     mustBeInterviewee(req, s);
     if (s.status !== 'in_progress') throw new HttpError(409, 'INVALID_STATE', 'Sesi belum dimulai atau sudah selesai');
-    await consentTexts.requireAgreed(s.consentVersion);
     // B6 (A4): sesudah ringkasan dibuat, percakapan terkunci. Berdasarkan data, bukan flag.
     if (s.summaryAt) throw new HttpError(409, 'SUMMARY_PENDING', 'Ringkasan sudah dibuat. Kirim ke HR atau ulangi wawancara.');
     // B19: di mode suara giliran ditulis gateway; jalur teks dibuka lagi lewat /voice/switch
@@ -201,6 +200,9 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     const turns = await stores.interviews.turns(req.tenantId, s.id);
     // RV-1.29: kiriman ulang untuk pertanyaan yang sudah dijawab ditolak sebelum AI dipanggil
     if (afterTurnId !== undefined && lastTurnId(turns) !== afterTurnId) throw staleTurn(turns, afterTurnId, answer);
+    // RV-1.4: sesudah pemeriksaan kiriman ulang. Bila lebih dulu, jawaban yang sudah tersimpan kembali ke kotak teks, dan karyawan
+    // mengirimnya lagi sebagai jawaban pertanyaan berikutnya.
+    await consentTexts.requireAgreed(s.consentVersion);
     const q = await nextQuestion(req.tenantId, s, [...turns, { speaker: 'human', text: answer }]);
     // B8: giliran hanya tersimpan selama sesi masih berjalan (sesi bisa dihentikan saat AI menyusun pertanyaan).
     // Penjaga di store: bila ringkasan dibuat atau sesi diulang saat AI masih bekerja, giliran ini tidak tersimpan.
