@@ -21,7 +21,8 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
 - Sesi dengan topik `focus.kind = 'competency'` (gap kompetensi) dan `focus.kind = 'okr'` (target tim yang meleset,
   karyawan sendiri tidak meleset). Keduanya ditugaskan dari papan gap dan sama-sama kena bug ini.
 - Tidak termasuk: sesi ukur dampak (`focus.impact`). Sesi itu tetap mendapat kalimat lama di analisis, sesuai
-  catatan paket. Analisis untuk sesi ukur dampak dirancang di paket lain.
+  catatan paket. Pemilik sisa ini **belum ada** di rencana perbaikan (temuan review PR92-6); diusulkan masuk RV-3.28
+  atau paket baru, diputuskan koordinator.
 - Tidak termasuk: `assessCompetencies` (DNA), operasi AI lain, dan layar. Tidak ada perubahan web.
 
 ## Alur dan perubahan
@@ -31,6 +32,10 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
      sama dengan pewawancara (`triggerBlock(triggers, focus)`), dengan judul "Topik wawancara".
    - Judul blok "Target karyawan yang belum tercapai:" diganti "Konteks wawancara:" hanya untuk sesi bertopik,
      supaya kalimat "Topik wawancara: ..." dari `triggerBlock` tidak berulang.
+   - Kalimat topik kompetensi tidak mengklaim skor karyawan di bawah target, karena pilihan penugasan "Semua karyawan
+     di jabatan" (BT-19, BT-29) ikut mengundang karyawan yang skornya sudah cukup atau belum dinilai (temuan review
+     PR92-1). Kalimat ini ada di `triggerBlock`, jadi pewawancara (teks dan suara) ikut memakai kalimat yang benar.
+     Teks undangan di web (`apps/web/src/screens/b6-iv/topik.ts`) masih memuat klaim serupa; di luar PR ini.
    - Untuk topik kompetensi, prompt menyebut kode K kompetensi itu dan meminta temuan pada topik itu memakai kode
      tersebut. Kompetensi dicocokkan lewat `focus.competencyId` (kolom `focus_competency_id` sesi, diteruskan
      `aiContext`), dan lewat nama (tanpa beda huruf besar kecil) hanya bila ID tidak ada. Baris kode K ini hanya
@@ -38,8 +43,8 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
      melarang menyebut kode) tidak berubah sedikit pun.
    - Sesi dengan target meleset tidak berubah (topik diabaikan bila ada target, sama dengan pewawancara).
 2. `ANALYZE_TNA_PROMPT_VERSION`: `tna-` + 12 karakter awal SHA-256 dari prompt yang dirender dengan masukan tetap
-   (lima kasus tetap: ada target; topik kompetensi yang cocok dengan kompetensi di kamus; topik OKR; topik ukur
-   dampak; tanpa target dan tanpa topik). Isi templat berubah, versinya berubah. Komentar kode tidak memengaruhi versi.
+   (tujuh kasus tetap: target dua arah dengan dan tanpa satuan; kamus kompetensi kosong; topik kompetensi yang cocok
+   dengan kompetensi di kamus; topik OKR; topik ukur dampak; tanpa target dan tanpa topik). Isi templat berubah, versinya berubah. Komentar kode tidak memengaruhi versi.
    Versi ini hanya mencakup teks prompt. Perubahan pengurai jawaban (`parseTnaFindings`) atau batas token tidak
    mengubahnya; perubahan seperti itu dilacak lewat commit dan catatan rilis.
 3. `bedrock-provider.analyzeTna` meneruskan `focus` dan mengembalikan
@@ -66,7 +71,8 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
      ringkasan mendapat `pass1: null`. Ditulis di transaksi `saveTna`, sesudah `lockOwned`, di UPDATE yang sama
      dengan penandaan job selesai, jadi job yang diambil alih tidak menulis catatan yang berbeda dari temuannya.
    - Langkah mundur migrasi menolak berjalan bila sudah ada baris berisi catatan, supaya jejak tidak terhapus
-     diam-diam. Untuk tetap mundur, kosongkan dulu kolomnya secara sadar.
+     diam-diam. Untuk tetap mundur, kosongkan dulu kolomnya secara sadar. Pengaman yang sama didaftarkan di `GUARDS`
+     (`src/db/undo-guard.js`), sehingga `migrate-undo.js` menolak sebelum menurunkan migrasi apa pun (PR92-3).
    - Temuan (`lna_findings`) sudah menunjuk job lewat `analysis_job_id`, jadi tiap temuan bisa ditelusuri ke model
      dan versi promptnya tanpa kolom per temuan.
    - Catatan ini tidak memuat data karyawan, jadi tidak dienkripsi, dan `ai_meta` job tidak ikut dihapus saat data
@@ -105,6 +111,7 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
 - [x] `apps/api/src/db/lna-stores.js`: `interviews.get` (`focusCompetencyId`), `saveSummary`, `summaryForAnalysis` (`{ findings, meta }`), restart, hapus data, `analysis.finish`, `saveTna`.
 - [x] `apps/api/migrations/20261225010500-rv-1-5-versi-analisis.js` (dengan `down`).
 - [x] `apps/api/src/modules/interviews/ai-calls.js`: `focus.competencyId`.
+- [x] `apps/api/src/db/undo-guard.js`: pengaman turun migrasi RV-1.5.
 - [x] Test unit dan integrasi di atas.
 
 ## Triase review spek (egm, satu ronde)
@@ -124,3 +131,11 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
   `JSON.stringify` catatan di dua tempat, argumen opsional `finish`.
 - Spec: tidak ada pemblokir. Drift diperbaiki (daftar perubahan, bentuk `meta` stub, catatan DNA dan cakupan versi).
   Tetap terbuka di luar kode: verifikasi temperatur Sonnet 5.5 dan bukti model sungguhan, keduanya di RV-1.2.
+
+## Triase review independen PR #92 (25 Des)
+
+- PR92-1 (Sedang), diperbaiki: kalimat topik kompetensi netral soal skor; test unit untuk prompt analisis dan pewawancara.
+- PR92-3 (Rendah), diperbaiki: pengaman didaftarkan di `GUARDS`, test di `db-roles.test.js`.
+- PR92-4 (Rendah), diperbaiki: kasus kamus kosong dan target arah makin besar tanpa satuan masuk sidik versi.
+- PR92-6 (Rendah), diperbaiki di spek: pemilik analisis sesi ukur dampak belum ada.
+- Celah tes: topik OKR kini diuji dari sesi sampai kedua penilaian (integrasi).

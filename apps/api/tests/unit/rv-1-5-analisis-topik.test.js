@@ -25,6 +25,15 @@ describe('RV-1.5 analyzeTnaPrompt menerima topik sesi', () => {
     expect(system.match(/Topik wawancara/g)).toHaveLength(1);
   });
 
+  it('PR92-1: kalimat topik kompetensi tidak mengklaim skor karyawan di bawah target (pilihan "Semua karyawan di jabatan")', () => {
+    const focus = { kind: 'competency', label: 'Analisis insiden', competencyId: 'c-2' };
+    const { system } = P.analyzeTnaPrompt({ transcript, triggers: [], competencies, focus });
+    expect(system).not.toMatch(/di bawah target jabatan/);
+    expect(system).toContain('skor karyawan ini sendiri bisa saja sudah memenuhi target atau belum dinilai');
+    const interviewer = P.interviewSystemPrompt({ submodule: 'tna', askedCount: 0, maxQuestions: 5, context: { competencies, triggers: [], focus } });
+    expect(interviewer).not.toMatch(/di bawah target jabatan/);
+  });
+
   it('kompetensi dicocokkan lewat ID walau namanya sudah berubah sejak penugasan', () => {
     const { system } = P.analyzeTnaPrompt({ transcript, triggers: [], competencies, focus: { kind: 'competency', label: 'Analisa insiden (lama)', competencyId: 'c-2' } });
     expect(system).toMatch(/Kode kompetensi topik ini: K2/);
@@ -74,6 +83,17 @@ describe('RV-1.5 versi prompt analisis', () => {
   it('format tna- + 12 heksadesimal dan stabil', () => {
     expect(P.ANALYZE_TNA_PROMPT_VERSION).toMatch(/^tna-[0-9a-f]{12}$/);
     expect(P.analyzeTnaPromptVersion()).toBe(P.ANALYZE_TNA_PROMPT_VERSION);
+  });
+
+  it.each([
+    ['kamus kosong', '(Tidak ada kamus kompetensi untuk jabatan ini.)'],
+    ['target arah makin besar tanpa satuan', 'target 80, realisasi 60.'],
+  ])('PR92-4: kalimat untuk %s ikut dalam versi', (_name, text) => {
+    const changed = P.analyzeTnaPromptVersion((args) => {
+      const p = P.analyzeTnaPrompt(args);
+      return { ...p, system: p.system.replace(text, `${text} (ubah)`) };
+    });
+    expect(changed).not.toBe(P.ANALYZE_TNA_PROMPT_VERSION);
   });
 
   it('berubah bila isi templat berubah', () => {

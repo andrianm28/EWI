@@ -99,6 +99,7 @@ describe('PK-07 / R-3 pengaman turun migrasi enkripsi', () => {
       '20261113000008-tenant-keys.js', '20261117000400-ai-review.js', '20261117000501-consent-version.js',
       '20261119000200-user-roles.js', '20261119000800-permintaan-data-karyawan.js',
       '20261123001000-cca-wawancara.js', '20261123003000-lim-wawancara-ulang.js', '20261125001900-b19-wawancara-suara.js',
+      '20261225010500-rv-1-5-versi-analisis.js',
     ]);
   });
 });
@@ -118,6 +119,8 @@ describe('Audit 24 Nov: pengaman turun migrasi yang menghapus data hukum/akses',
     ['20261117000400-ai-review.js', { reviewed_by: 5 }, /keputusan review HR/],
     ['20261123001000-cca-wawancara.js', { 'cca_assignments WHERE consent_version': 2 }, /persetujuan wawancara Core Competencies/],
     ['20261123003000-lim-wawancara-ulang.js', { lim_reinterviews: 1 }, /wawancara ulang dampak belajar/],
+    ['20261225010500-rv-1-5-versi-analisis.js', { summary_ai_meta: 2 }, /catatan versi analisis/],
+    ['20261225010500-rv-1-5-versi-analisis.js', { 'ai_meta IS NOT NULL': 1 }, /catatan versi analisis/],
   ];
   it.each(cases)('%s ditolak bila ada data (%o)', async (migration, counts, reason) => {
     const [r] = await checkUndo(q(counts), [migration]);

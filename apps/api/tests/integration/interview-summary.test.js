@@ -546,6 +546,17 @@ run('B6 ringkasan wawancara akar masalah (Postgres)', () => {
       ]);
     });
 
+    it('topik target tim (OKR) sampai ke ringkasan dan penilaian kedua', async () => {
+      const seen = [];
+      const app = createApp({ config, stores, ai: metaAi(seen) });
+      const sid = await openSession('joko', { recordIds: [] });
+      await db.query(`UPDATE lna_interview_sessions SET focus_kind = 'okr', focus_label = 'Respons tiket' WHERE id = :id`, { replacements: { id: sid } });
+      await api(app, sid).summary('joko').expect(201);
+      await api(app, sid).confirm('joko', {}).expect(202);
+      await app.locals.analysis.drain();
+      expect(seen).toEqual([{ kind: 'okr', label: 'Respons tiket' }, { kind: 'okr', label: 'Respons tiket' }]);
+    });
+
     it('ulangi wawancara mengosongkan catatan ringkasan', async () => {
       const app = createApp({ config, stores, ai: metaAi() });
       const { sid } = await focusSession('cici');
