@@ -29,7 +29,7 @@ Keputusan yang berlaku: G2-A (promosi modul terpisah) sudah diganti "ya revisi" 
 
 **Bukan sasaran:** kenaikan jabatan otomatis (C8); rekomendasi AI (C15); riwayat siklus sebagai endpoint; departemen per karyawan (butuh kolom impor B11); B16 tidak menggantikan halaman POC DNA lama (C14).
 
-**Alur komponen.** `career-routes.js` (HTTP, peran, scope) → `store.promotion` (`lna-stores.js`: muat karyawan, jenjang, completion, OKR, keputusan; tulis keputusan + audit dalam satu transaksi) → fungsi murni `career.js` (`okrAchievement`, `careerState`, `findCycle`, `decisionView`, `promotionSettings`). Layar `screens/b16-cp` hanya memakai `actions` dan `blockedReason` dari API untuk tombol.
+**Alur komponen.** `career-routes.js` (HTTP, peran, scope) → `store.promotion` (`lna-stores.js`: muat karyawan, jenjang, completion, OKR, keputusan; tulis keputusan + audit dalam satu transaksi) → fungsi murni `career.js` (`okrAchievement`, `careerState`, `findCycle`, `decisionView`, `promotionSettings`). Layar `screens/b16-cp` memakai `actions` dan `blockedReason` dari API untuk tombol; satu-satunya aturan di layar adalah tombol keputusan atasan yang sudah tercatat (§11).
 
 ## 2. Layar mockup yang dicakup
 
@@ -221,13 +221,14 @@ Satu-satunya daftar status terbuka spek ini.
 - `apps/api/tests/integration/dna-career.test.js` (Postgres): flag mati → 403; `promotionVisibleTo` tanpa `supervisor` → atasan 403; peta + KPI + filter divisi; atasan tidak melihat dirinya; bukti; jalur; rekomendasi → persetujuan dengan audit; klik ganda; `hold` vs `approve`; `WAITING_SUPERVISOR`; `NOT_ELIGIBLE`; atasan lain 404; karyawan 403; peran salah 403; tenant lain dan nonaktif 404; jenjang tidak berubah setelah `approve`; `ALREADY_DECIDED`; siklus baru setelah `hold`; perubahan posisi (termasuk store menolak siklus usang); `next_no_requirement`; `no_supervisor`; catatan terenkripsi; endpoint lama khusus HR; setelan `promotionVisibleTo` rusak tidak 500.
 - `apps/api/tests/integration/alur-promosi.test.js` (B18 3.3, lewat `tests/alur/driver.js`): impor kelulusan program dan OKR, memenuhi syarat, penolakan per peran, rekomendasi atasan lalu persetujuan HR dengan nama, waktu, dan audit, jenjang tidak berubah, tenant tanpa flag 403.
 - `apps/api/tests/integration/poc-dna-tna.test.js`: atasan 403 di `/promotion-candidates` (C14, tidak berubah dari base).
-- `apps/web/e2e/b16-cp.spec.ts`: HR (peta per divisi, bukti, jalur, keputusan menunggu atasan); atasan merekomendasi dengan catatan; HR menyetujui rekomendasi atasan; HR yang mencatat rekomendasi sendiri tanpa tombol; menu dan rute tertutup bila flag mati.
+- `apps/web/e2e/b16-cp.spec.ts`: HR (peta per divisi, bukti, jalur, keputusan menunggu atasan); atasan merekomendasi dengan catatan; tombol keputusan yang sudah tercatat nonaktif sampai ada catatan baru; HR tetap bisa menunda walaupun atasan menunda; HR menyetujui rekomendasi atasan; HR yang mencatat rekomendasi sendiri tanpa tombol; menu dan rute tertutup bila flag mati.
 - Tidak dites: lihat §8.
 
 ## 11. Layar (di atas B0)
 
 - Rute `cp` (`/cp`, `meta.views` hr/atasan/super, `meta.roles` `hr_admin`/`supervisor`/`eta_admin`, flag `promotion.recommendation`, submodul `dna`). `meta.roles` menutup layar untuk peran tampilan `atasan` lain (pimpinan, `role_leader`) yang API-nya menolak.
 - Tiga tab mockup: Karyawan per divisi (KPI, filter divisi termasuk "Tanpa divisi", tabel, kartu bukti), Jalur jenjang (kartu per jenjang dengan kalimat aturan, "Cara kerja kenaikan jabatan" mengikuti teks mockup), Keputusan promosi (tabel, catatan opsional, tombol dari `actions`, alasan dari `blockedReason`, termasuk "Anda yang merekomendasi" untuk `self_recommended`).
+- Tombol yang sama dengan keputusan atasan yang tercatat nonaktif selama HR belum memutuskan dan kolom catatan kosong (RV-1.19), sama dengan mockup (`off: d.at === 'rec'`). Catatan baru membukanya lagi, dan tombol satunya tetap aktif (C6). Tombolnya memakai `aria-disabled` supaya fokus keyboard tidak hilang.
 - Persen OKR dibulatkan biasa untuk tampilan; bila pembulatan menyeberangi ambang dipakai pembulatan ke bawah (79,5 tampil 79%).
 - Teks cakupan atasan memakai "bawahan langsung" (§2).
 

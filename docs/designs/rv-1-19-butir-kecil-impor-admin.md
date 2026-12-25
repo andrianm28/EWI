@@ -124,7 +124,7 @@ Di tab Keputusan promosi, tombol yang sama dengan keputusan atasan yang tercatat
 - Tombol satunya tetap aktif, karena atasan boleh mengubah keputusan sampai HR memutuskan (B16 C6).
 - Bila atasan mengetik catatan baru, tombolnya aktif lagi. Dengan begitu catatan bisa diperbarui, dan atasan baru bisa mencatat ulang keputusan yang sama atas namanya.
 - Tahap HR tidak terpengaruh. Sesudah HR menunda (`row.hr` terisi), siklus baru dimulai dan tombol atasan aktif lagi.
-- Tombol memakai `aria-disabled="true"` dan klik diabaikan, juga selama permintaan berjalan. Dengan `disabled`, fokus keyboard hilang dari tombol yang baru ditekan. Keterangan khusus pembaca layar: "Sudah tercatat. Tulis catatan baru untuk memperbaruinya."
+- Tombol memakai `aria-disabled="true"` dan klik diabaikan, juga selama permintaan berjalan. Dengan `disabled`, fokus keyboard hilang dari tombol yang baru ditekan. Keterangan khusus pembaca layar (`aria-description`): "Sudah tercatat. Tulis catatan baru untuk memperbaruinya."
 - Sesudah berhasil, baris itu diganti dengan jawaban POST, yang memang berisi baris terbaru. Permintaan daftar kedua tidak dibutuhkan lagi, dan tidak ada jeda ketika tombol lama sempat aktif.
 
 ## Alternatif yang dipertimbangkan
@@ -184,7 +184,7 @@ E2E dengan API tiruan, minimal satu per butir:
 - [x] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
 - [x] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`; tombol baris yang difokus dengan keyboard tidak tertutup pengingat.
 - [x] E7 `iv.spec.ts`: sesudah jawaban pertama yang masih dilanjutkan AI, tombol ringkasan belum ada; sesudah AI selesai, ada. `iv-suara.spec.ts`: sambungan suara putus saat pertanyaan habis → tombol ringkasan ada; kotak jawaban, ajakan mengetik, dan "Kembali ke suara" tidak ada.
-- [ ] E8 `b16-cp.spec.ts`: sesudah direkomendasikan, "Rekomendasikan" nonaktif, fokus tetap di tombol, dan klik tidak mengirim apa pun; "Tunda" tetap aktif; catatan baru mengaktifkannya lagi; HR tetap bisa menunda walaupun atasan menunda.
+- [x] E8 `b16-cp.spec.ts`: sesudah direkomendasikan, "Rekomendasikan" nonaktif, fokus tetap di tombol, dan klik tidak mengirim apa pun; "Tunda" tetap aktif; catatan baru mengaktifkannya lagi; HR tetap bisa menunda walaupun atasan menunda.
 
 API:
 
@@ -209,7 +209,7 @@ API (`apps/api/`):
 - [x] Ubah `src/modules/interviews/index.js`
 - [x] Ubah `src/modules/tenant-admin/index.js`
 - [x] Ubah `src/modules/tna/review-workspace.js`
-- [ ] Ubah `tests/unit/{dashboard,imports}.test.js`, `tests/integration/{b19-suara,dashboard,tenant-admin,tinjauan-katalog-fallback}.test.js`
+- [x] Ubah `tests/unit/{dashboard,imports}.test.js`, `tests/integration/{b19-suara,dashboard,tenant-admin,tinjauan-katalog-fallback}.test.js`
 
 Web (`apps/web/`):
 
@@ -218,15 +218,15 @@ Web (`apps/web/`):
 - [x] Ubah `src/ui/format.ts`, `src/ui/index.ts` (`formatList`)
 - [x] Ubah `src/screens/b3-dashboard/DashboardView.vue`
 - [x] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`
-- [ ] Ubah `src/screens/b16-cp/CareerPromotionView.vue`
-- [ ] Ubah `e2e/{admin-tenant,b16-cp,b7-tinjauan,dashboard,iv,iv-suara}.spec.ts`
+- [x] Ubah `src/screens/b16-cp/CareerPromotionView.vue`
+- [x] Ubah `e2e/{admin-tenant,b16-cp,b7-tinjauan,dashboard,iv,iv-suara}.spec.ts`
 - [x] Ubah `e2e/__snapshots__/dashboard-hr-terang.png`, `e2e/__snapshots__/dashboard-hr-gelap.png`
 
 Regresi dan dokumen:
 
-- [ ] Ubah `tests/regresi/kasus.mjs`, `tests/regresi/kasus-uat-11des.mjs`
+- [x] Ubah `tests/regresi/kasus.mjs`, `tests/regresi/kasus-uat-11des.mjs`
 - [x] Ubah `CONTEXT.md`
-- [ ] Ubah `docs/designs/`: `b3-dashboard.md`, `b6-wawancara-akar-masalah.md`, `b11-admin-tenant.md`, `b16-career-promotion.md`, `b19-wawancara-suara.md`, `mom-uat-final-15des.md`, `pk-u1-katalog-rencana-belajar.md`, `pk-u4-impor-di-admin.md`
+- [x] Ubah `docs/designs/`: `b3-dashboard.md`, `b6-wawancara-akar-masalah.md`, `b11-admin-tenant.md`, `b16-career-promotion.md`, `b19-wawancara-suara.md`, `mom-uat-final-15des.md`, `pk-u1-katalog-rencana-belajar.md`, `pk-u4-impor-di-admin.md`
 
 ## Review
 

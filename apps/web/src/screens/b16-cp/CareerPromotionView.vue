@@ -93,7 +93,13 @@ async function loadTab() {
   else if (tab.value === 'dec') { const data = await guard(() => cpApi.decisions()); if (data) decisions.value = data }
   else await loadMap()
 }
+/** RV-1.19: keputusan atasan yang sama sudah tercatat dan HR belum memutuskan. Catatan baru membuka tombolnya lagi. */
+const recorded = (row: DecisionRow, action: Action) =>
+  role.value === 'supervisor' && !row.hr && row.supervisor?.decision === action && !notes.value[row.employee.id]?.trim()
+// Tombol memakai aria-disabled, bukan disabled, supaya fokus keyboard tidak hilang dari tombol yang baru ditekan
+const inactive = (row: DecisionRow, action: Action) => busy.value !== null || recorded(row, action)
 async function act(row: DecisionRow, action: Action) {
+  if (inactive(row, action)) return
   const stage = action === 'approve' || role.value === 'hr_admin' ? 'hr' : 'supervisor'
   busy.value = `${row.employee.id}:${action}`
   done.value = ''
@@ -102,8 +108,7 @@ async function act(row: DecisionRow, action: Action) {
   if (!res) return
   notes.value[row.employee.id] = ''
   done.value = `${ACTION_LABEL[action]}: ${row.employee.name ?? 'karyawan'} tercatat.`
-  const fresh = await guard(() => cpApi.decisions())
-  if (fresh) decisions.value = fresh
+  decisions.value = (decisions.value ?? []).map((d) => (d.employee.id === res.employee.id ? res : d))
 }
 
 onMounted(async () => { await loadMap(); loading.value = false })
@@ -259,8 +264,9 @@ function ruleFor(i: number): string {
             <template #cell-actions="{ row }">
               <div v-if="row.actions.length" class="cp-actions">
                 <span class="cp-row">
-                  <UiButton v-for="a in row.actions" :key="a" :variant="a === 'hold' ? 'outlined' : 'tonal'" size="sm" :disabled="busy !== null"
-                    :aria-label="`${ACTION_LABEL[a]} ${row.employee.name ?? ''}`" @click="act(row, a)">{{ ACTION_LABEL[a] }}</UiButton>
+                  <UiButton v-for="a in row.actions" :key="a" :variant="a === 'hold' ? 'outlined' : 'tonal'" size="sm"
+                    :aria-label="`${ACTION_LABEL[a]} ${row.employee.name ?? ''}`" :aria-disabled="inactive(row, a) ? 'true' : undefined"
+                    :aria-description="recorded(row, a) ? 'Sudah tercatat. Tulis catatan baru untuk memperbaruinya.' : undefined" @click="act(row, a)">{{ ACTION_LABEL[a] }}</UiButton>
                 </span>
                 <!-- CP-10: catatan audit dipertahankan di pola sekunder -->
                 <details class="cp-note">
