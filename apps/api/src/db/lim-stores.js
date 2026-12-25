@@ -302,10 +302,10 @@ function createLimStores(sequelize, { cipher } = {}) {
     },
     /**
      * P-C CP-7: wawancara ulang selesai terbaru karyawan (semua rencana aktif; rencana diarsipkan diabaikan) dengan skor post dan wawancara ulang per kompetensi
-     * dari lim_measurements. Ringkasan terenkripsi (alasan AI) tidak dibuka. null bila belum ada.
+     * dari lim_measurements, dan versi teks persetujuan sesi (RV-1.14). Ringkasan terenkripsi (alasan AI) tidak dibuka. null bila belum ada.
      */
     async latestReinterviewScores(tenantId, userId) {
-      const ri = await one(`SELECT r.id, r.completed_at AS "completedAt" FROM lim_reinterviews r
+      const ri = await one(`SELECT r.id, r.completed_at AS "completedAt", r.consent_version AS "consentVersion" FROM lim_reinterviews r
           JOIN lim_plans p ON p.id = r.plan_id AND p.tenant_id = r.tenant_id AND p.status = 'active'
          WHERE r.tenant_id = :tenantId AND r.user_id = :userId AND r.status = 'completed'
          ORDER BY r.completed_at DESC NULLS LAST LIMIT 1`, { tenantId, userId });
@@ -317,7 +317,7 @@ function createLimStores(sequelize, { cipher } = {}) {
           LEFT JOIN lim_measurements m ON m.tenant_id = r.tenant_id AND m.user_id = r.user_id
             AND m.competency_id = c.competency_id AND m.reinterview_session_id = r.id
          WHERE r.tenant_id = :tenantId AND r.user_id = :userId AND r.id = :id`, { tenantId, userId, id: ri.id });
-      return { completedAt: ri.completedAt, rows };
+      return { completedAt: ri.completedAt, consentVersion: ri.consentVersion, rows };
     },
     /** Wawancara selesai karyawan di satu rencana (atau semua rencana bila planId null), terbaru dulu, ringkasan dibuka. */
     async completedReinterviews(tenantId, userId, { planId = null } = {}) {

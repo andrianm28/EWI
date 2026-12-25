@@ -11,9 +11,11 @@
 // di apps/web/src/api/ina.ts), menunggu legal. Sebelumnya versi apa pun diterima tanpa dicek.
 // DN-1 (8 Des): wawancara AI DNA memakai dua kunci terpisah agar `dna` (sesi POC /dna/sessions) tetap tertutup:
 // dna_validasi (atasan memvalidasi kamus) dan dna_posisi (karyawan, posisi Basic/Intermediate/Advanced). Draf, menunggu legal.
+// Uji ulang UAT (15 Des, persetujuan user): TNA v1.1 = teks v1.0 yang menyebut topik sesuai jenis gap (kompetensi atau
+// target kerja OKR/KPI/SLA), bukan selalu KPI. v1.0 dicabut: karyawan setuju ulang dengan teks baru.
 // Setiap perubahan isi menaikkan versi; versi lama dihapus dari daftar bila karyawan wajib setuju ulang.
 const CONSENT_VERSIONS = Object.freeze({
-  tna: Object.freeze(['tna-consent-id-v1.0']),
+  tna: Object.freeze(['tna-consent-id-v1.1']),
   dna: Object.freeze([]),
   cca: Object.freeze(['cca-consent-id-v1.0']),
   lim: Object.freeze(['lim-consent-id-v1.0']),
@@ -21,6 +23,15 @@ const CONSENT_VERSIONS = Object.freeze({
   dna_validasi: Object.freeze(['dna-validasi-consent-id-v1.0']),
   dna_posisi: Object.freeze(['dna-posisi-consent-id-v1.0']),
 });
+
+// RV-1.14 (C-8, LEG-3, DK-15): versi teks persetujuan yang mengizinkan hasil wawancara dipakai untuk keputusan promosi.
+// lim-consent-id-v1.0 menulis hasil wawancara ulang "tidak dipakai untuk sanksi atau keputusan promosi", jadi daftarnya
+// kosong dan bukti promosi tidak memuat hasil itu. Teks final yang mengizinkan (RV-2.3, RV-3.21) cukup ditambah di sini.
+const PROMOTION_USE_CONSENT_VERSIONS = Object.freeze({
+  lim: Object.freeze([]),
+});
+/** true bila teks persetujuan versi ini mengizinkan hasil wawancara submodul dipakai untuk keputusan promosi. */
+const consentPermitsPromotionUse = (submodule, version) => (PROMOTION_USE_CONSENT_VERSIONS[submodule] || []).includes(version);
 
 // B19 (7.1): persetujuan suara terpisah dari persetujuan utama. teks draf hanya untuk demo dan tenant uji; flag voice.realtime
 // tetap mati untuk tenant sungguhan sampai teks v1.0 terbit dari legal (Fasha).
@@ -54,4 +65,4 @@ const currentConsentVersion = (submodule) => {
 
 const isAcceptedConsentVersion = (submodule, version) => (CONSENT_VERSIONS[submodule] || []).includes(version);
 
-module.exports = { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, hasValidVoiceConsent, VOICE_CONSENT_LOCATIONS };
+module.exports = { CONSENT_VERSIONS, PROMOTION_USE_CONSENT_VERSIONS, consentPermitsPromotionUse, VOICE_CONSENT_VERSIONS, currentConsentVersion, isAcceptedConsentVersion, currentVoiceConsentVersion, isAcceptedVoiceConsentVersion, voiceConsentCoversLocation, hasValidVoiceConsent, VOICE_CONSENT_LOCATIONS };

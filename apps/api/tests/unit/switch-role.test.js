@@ -83,7 +83,7 @@ describe('ganti tampilan', () => {
     const { app } = build({ accounts });
     const hr = await login(app);
     const admin = (await switchTo(app, hr, 'tenant_admin')).body.token;
-    expect((await access(app, admin)).menu.map((m) => m.key)).toEqual(['users', 'jobs', 'cfg']);
+    expect((await access(app, admin)).menu.map((m) => m.key)).toEqual(['users', 'jobs', 'lib', 'prog', 'cfg']); // MoM UAT final (b)
     accounts['u-hr'] = { primaryRole: 'hr_admin', roles: ['hr_admin'] };
     expect((await request(app).get('/api/auth/me').set(bearer(admin))).status).toBe(401);
   });

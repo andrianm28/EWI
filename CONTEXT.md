@@ -50,6 +50,10 @@ _Avoid_: approval, validasi, Beri akses (itu izin melihat tindakan tim)
 Pemilik tindakan (bawaan: atasan langsung karyawan asal temuan) memulai lalu menandai tindakan selesai dengan catatan dan tautan bukti.
 _Avoid_: solve, closing
 
+**Laporan penyelesaian**:
+Kabar ke HR setelah pemilik menandai tindakan perbaikan selesai: pengingat di aplikasi dan email tanpa isi temuan. HR membukanya sebagai ringkasan baca-saja (catatan, penyelesai, tanggal, tautan bukti); membuka ringkasan menandai laporan sudah dilihat untuk semua HR.
+_Avoid_: notifikasi selesai, closing report
+
 **Perlu ditinjau HR**:
 Keadaan gap yang sudah diwawancarai tetapi temuannya belum disetujui HR atau berisi Training Needs dan Improvement Needs sekaligus.
 _Avoid_: pending review
@@ -57,6 +61,14 @@ _Avoid_: pending review
 **Ditahan**:
 Keadaan satu temuan yang HR tandai "Perlu ditinjau HR" di layar tinjauan: temuan tetap belum disetujui dan belum terlihat di luar antrean. Berbeda dari keadaan gap **Perlu ditinjau HR**.
 _Avoid_: pending, hold (di teks bebas)
+
+**Tinjauan per karyawan**:
+Layar tinjauan satu gap yang dipecah per karyawan: HR memilih satu orang, memutus temuannya, lalu menjalankan solusi hanya untuk orang itu. Status orang: belum ditinjau (ada draf, termasuk yang ditahan), solusi belum jalan, atau selesai. Pilihan "Semua karyawan" adalah tinjauan gabungan lama.
+_Avoid_: review per user, tinjauan individu
+
+**Batas wawancara per gap**:
+Paling banyak 3 run wawancara AI untuk satu karyawan pada satu gap di satu proyek. Satu run = satu kali sesi dimulai atau satu kali "Ulangi wawancara". Pengaman biaya token, bukan pengaturan tenant.
+_Avoid_: kuota wawancara, batas ulang (itu batas 2 kali ulang dalam satu sesi)
 
 **Belum diwawancarai**:
 Keadaan gap yang belum punya wawancara selesai maupun temuan apa pun.
@@ -111,6 +123,18 @@ Satu perusahaan klien beserta seluruh datanya di ELGOS; data satu tenant tidak p
 _Avoid_: klien, org. Di teks layar tenant ditulis **organisasi** (keputusan user 13 Des 2026); di kode, rute, flag, dan DB tetap `tenant`.
 Jangan tertukar dengan **Organisasi** di bagian Divisi/Departemen (struktur organisasi di dalam satu tenant).
 
+**Profil flag**:
+Daftar tertulis nilai setiap flag fitur (menyala atau mati) untuk satu keperluan, lengkap dengan alasan dan pemilik tiap nilai. Tenant dinilai sesuai profil bila setiap fitur benar-benar menyala atau mati seperti profil itu (saklar darurat ikut dihitung) dan hak akses komersialnya membuka setiap modul yang menyala di profil.
+_Avoid_: preset, konfigurasi flag, daftar flag demo
+
+**Profil tahap ukur**:
+Profil flag untuk tahap ukur pilot: hanya fungsi 1 sampai 5 skrip UAT (impor, dashboard dan papan gap, penugasan, wawancara teks, tinjauan HR lewat antrean) yang menyala, tanpa keputusan tentang orang.
+_Avoid_: profil pilot, profil produksi
+
+**Profil uji ulang**:
+Profil tahap ukur ditambah flag yang dibutuhkan langkah fungsi 6 sampai 9 skrip UAT (Improvement Needs, belajar di EliteMentor, promosi, Asisten). Dipakai di stack uji, bukan di organisasi pilot.
+_Avoid_: profil UAT, profil lengkap
+
 **Admin Platform** (label layar sejak 13 Des 2026; dulu **Super Admin**, kode `eta_admin`):
 Orang tim ETA yang mengelola semua tenant dari konsol platform: membuat tenant, menyalakan modul, dan mengatur konfigurasi platform. Tidak melihat isi jawaban wawancara karyawan.
 _Avoid_: Super Admin (label lama, disangka admin tertinggi di sisi klien), Admin ETA, superuser
@@ -160,6 +184,10 @@ _Avoid_: cabut consent, hapus wawancara
 **Permintaan data**:
 Permintaan karyawan atas datanya sendiri yang harus ditindaklanjuti HR: tarik persetujuan atau hapus data.
 _Avoid_: tiket privasi, request DSR
+
+**Modul Pareto**:
+Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
+_Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul Library
 
 ### Integrasi EliteMentor (LTI)
 

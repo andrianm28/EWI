@@ -116,7 +116,7 @@ run('Aturan bisnis wajib live (Postgres)', () => {
   });
 
   it('PM-6: temuan non-training untuk HR; atasan hanya dengan akses dari HR (bisa dicabut, diaudit)', async () => {
-    await request(app).post(`/api/tna/sessions/${sessionId}/consent`).set(as('dimas')).send({ consentVersion: 'tna-consent-id-v1.0' }).expect(200);
+    await request(app).post(`/api/tna/sessions/${sessionId}/consent`).set(as('dimas')).send({ consentVersion: 'tna-consent-id-v1.1' }).expect(200);
     await request(app).post(`/api/tna/sessions/${sessionId}/turns`).set(as('dimas')).send({ text: 'Saya belum paham kontrak; SOP juga belum diperbarui dan tools lambat.' }).expect(200);
     await request(app).post(`/api/tna/sessions/${sessionId}/complete`).set(as('dimas')).expect(202);
     await app.locals.analysis.drain();
