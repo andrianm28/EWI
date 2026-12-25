@@ -95,7 +95,7 @@ Aturan tambahan:
   dari gap kompetensi tidak pernah membawa target kerja (`eligibleEmployees` di `tna/assignment.js` hanya mengisinya untuk
   gap OKR). Angka 25% = satu level di skala asesmen 0–4, sama dengan yang tampil di papan gap. Kebutuhan seperti itu tidak
   hilang (skor 0) dan tidak otomatis menang (100%). Karena nilainya tetap, skor satu kebutuhan hanya bergantung pada
-  temuannya sendiri. `[⏳ DITERIMA]` Akibat yang perlu diketahui sebelum menyetujuinya:
+  temuannya sendiri. `[⏳ DITERIMA]`, disetujui 25 Des 2026 lewat kartu keputusan di thread proyek. Akibatnya:
   - Kebutuhan yang semua temuannya berasal dari gap kompetensi dibedakan hanya oleh jumlah orang, kepentingan, dan pengali
     inti. Besar gap kompetensinya tidak ikut dihitung.
   - Dua orang tanpa target pada kepentingan 3 (skor 1,50) berada di atas empat orang yang meleset 5% pada kepentingan 5
@@ -186,7 +186,7 @@ dipakai layar mana pun.
 | Pilihan | Alasan |
 | --- | --- |
 | Temuan tanpa target memakai rata-rata meleset orang lain | Skornya jadi bergantung pada temuan mana yang ikut dihitung. Tiap layar menyaring temuan berbeda, jadi urutannya bisa berbeda dari data yang sama |
-| Temuan tanpa target memakai selisih skor asesmen ÷ Skor Minimal | Definisi bisnis baru yang belum diputuskan, dan butuh gabungan ke data asesmen di dua berkas store. Dijadikan pertanyaan di PR |
+| Temuan tanpa target memakai selisih skor asesmen ÷ Skor Minimal | Definisi bisnis baru yang belum diputuskan, dan butuh gabungan ke data asesmen di dua berkas store. Ditanyakan lewat kartu keputusan 25 Des 2026, dan yang disetujui angka 25% |
 | Rentang tenggat mengikuti periode datanya (sebulan atau sekuartal) | Selain kuartal, periode disimpan sebagai teks bebas ("2026-11", "Nov 2026"), jadi bobotnya akan bergantung pada cara menulisnya. Akibat yang diterima: laporan bulanan yang telat sebulan dihitung 33%. Ditinjau lagi bila ada klien yang memakai tenggat bulanan |
 | Membaca Skor Minimal dan Kepentingan dari form ETA mentah | Belum ada form yang memuatnya. Judul seperti "Prioritas" atau "Bobot" di form lain bisa berarti hal lain, dan satu nilai di luar 1–5 menggagalkan seluruh simpan. Ditambah bila ETA merevisi formnya |
 | Menolak simpan bila Kepentingan kosong | Form asli tidak punya kolomnya, jadi impor yang sekarang jalan akan macet |
@@ -195,13 +195,15 @@ dipakai layar mana pun.
 ## 7. Peluncuran dan risiko
 
 - **Pengecualian flag.** Aturan 3 `CLAUDE.md` dan aturan 10 meminta perilaku baru di balik flag baru yang bawaannya mati,
-  kecuali Andrian menyetujui pengecualiannya di PR. Persetujuan itu belum ada. PR memintanya untuk dua hal:
+  kecuali pengecualiannya disetujui. Untuk paket ini pengecualiannya disetujui 25 Des 2026 lewat kartu keputusan di thread
+  proyek. Cakupannya dua hal:
   - Rumus, termasuk pengali inti yang merupakan kemampuan baru. Flag yang mati berarti urutan yang salah menurut BT-30
-    tetap tampil di setiap organisasi, dan dua rumus harus dirawat. Yang ikut disetujui adalah lima pilihan sementara: 25%
-    untuk yang tidak terukur, 90 hari untuk tenggat, temuan terbesar per orang, baris pertama tetap ditandai saat semua
-    skor 0 (bagian 3), dan pengali inti tanpa layar (bagian 2). Bila ditolak, rumus dipindah ke balik flag baru;
-    pekerjaannya kecil karena rumusnya satu fungsi.
+    tetap tampil di setiap organisasi, dan dua rumus harus dirawat.
   - Impor DACUM. Ini perbaikan keutuhan data: angka karangan tidak lagi masuk kamus dan tidak lagi menimpa angka SME.
+
+  Angka 25% untuk yang tidak terukur disetujui di kartu yang sama. Empat pilihan sementara lain tidak ditanyakan di kartu
+  itu, jadi ditinjau bersama PR: 90 hari untuk tenggat, temuan terbesar per orang, baris pertama tetap ditandai saat semua
+  skor 0 (bagian 3), dan pengali inti tanpa layar (bagian 2).
 
   Fiturnya sendiri tetap di balik flag yang sudah ada: `module.tna`, `module.li`, `dna.dacum_package`, `dna.dacum_agent`.
 - **Mundur.** Rumus dan DACUM masing-masing dua commit (satu test, satu kode beserta dokumennya) dan tidak berbagi berkas,
@@ -329,10 +331,10 @@ goldfish egm: ketepatan terhadap kode (KT) dan kesiapan rilis (KR). Tidak ada Bl
 | Temuan | Tingkat | Putusan |
 | --- | --- | --- |
 | SP-1, KT-1, KR-2: membatalkan rumus butuh dua commit dan bentrok di `CONTEXT.md` | Major | Diperbaiki. Bagian rumus dan DACUM tidak lagi berbagi berkas, dan pembatalannya sudah dicoba. Langkahnya di bagian 7 |
-| ST-1, SP-4: tanpa flag baru melanggar aturan 3 `CLAUDE.md`; permintaan pengecualiannya tidak mencakup DACUM dan pengali inti | Major | Diperbaiki di bagian 7: kedua aturan disebut dan keduanya ikut diminta. Persetujuan Andrian masih ditunggu |
+| ST-1, SP-4: tanpa flag baru melanggar aturan 3 `CLAUDE.md`; permintaan pengecualiannya tidak mencakup DACUM dan pengali inti | Major | Diperbaiki di bagian 7: kedua aturan disebut dan keduanya ikut diminta. Disetujui 25 Des 2026 |
 | KR-1: arti KP-17 (g) yang belum dijawab bagi rilis, dan perbaikan yang ikut terbatalkan bila jawabannya B | Major | Diperbaiki di bagian 1 |
 | KR-3: kamus yang sudah diimpor tidak punya jalur pengisian yang tertulis | Major | Diperbaiki. Jalur paket kecil dijalankan lewat API dan Postgres, dijaga satu tes, dan ditulis di bagian 7 |
-| KR-4: akibat angka 25% tidak disebut | Major | Diperbaiki di bagian 3 dan ditanyakan ke Andrian di PR |
+| KR-4: akibat angka 25% tidak disebut | Major | Diperbaiki di bagian 3. Angka 25% disetujui 25 Des 2026 |
 | KR-5: tidak ada catatan rilis, pembanding sebelum dan sesudah, atau langkah UAT | Major | Diperbaiki di bagian 7. Drafnya di PR |
 | SP-5, KT-5: angka dari agen AI yang ditulis sebagai teks hilang | Minor | Diperbaiki, tes dulu |
 | SP-2, SP-3: urutan temuan kecil lalu besar, satu orang di dua baris kamus, dan `useImportance` yang dimatikan sendiri belum diuji | Minor | Diperbaiki, tiga kasus ditambah |
