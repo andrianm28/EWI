@@ -1,6 +1,6 @@
 # RV-1.4 · Persetujuan dari satu sumber · PR 3: setuju ulang dan tabel janji
 
-Status: draf, review spek selesai (bagian 10). Lanjutan dari [spek PR 1](rv-1-4-persetujuan.md) (katalog teks persetujuan) dan [spek PR 2](rv-1-4-pr2-layar-persetujuan.md) (empat layar menampilkan teks dari katalog). Istilah mengikuti [`CONTEXT.md`](../../CONTEXT.md), bagian "Privasi karyawan".
+Status: spek final, sesudah satu review spek dalam lima tahap (bagian 10), dan sudah dibangun. Lanjutan dari [spek PR 1](rv-1-4-persetujuan.md) (katalog teks persetujuan) dan [spek PR 2](rv-1-4-pr2-layar-persetujuan.md) (empat layar menampilkan teks dari katalog). Istilah mengikuti [`CONTEXT.md`](../../CONTEXT.md), bagian "Privasi karyawan".
 
 Base: branch `claude/project-thread-cpsnet-pr2` (PR 2, yaitu PR #105). PR ini dibuka sebagai draf di atasnya.
 
@@ -14,7 +14,7 @@ Rujukan dan istilah:
 - `RV-x.y`, `P0-2` dan sejenisnya, `[⚠️ BELUM TERVERIFIKASI]`, `[⏳ DITERIMA]`, dan **kode teks** berarti sama seperti di spek PR 2.
 - **Panduan operator** adalah [`docs/ewi/teks-persetujuan.md`](../ewi/teks-persetujuan.md), panduan untuk Admin Platform yang memasang teks.
 - **Lokasi AI server** adalah tempat server itu menyuruh AI memproses data, menurut pengaturannya, bukan tempat servernya berada. Misalnya `in-region:ap-southeast-1` (Singapura) atau `cross-region:global` (berbagai negara). "Server Singapura" di dokumen ini berarti server yang lokasi AI-nya Singapura.
-- **Tabel janji** disebut "tabel klaim" di spek PR 1 dan PR 2.
+- **Tabel janji** dulu disebut "tabel klaim" di spek PR 1 dan PR 2.
 
 ## 0. Ringkasan
 
@@ -176,7 +176,7 @@ Wawancara Training Needs bisa dijawab dengan suara ([spek B19](b19-wawancara-sua
 - **Teks utama** ikut diperiksa saat tiket diminta dan saat gateway menerima sambungan. Bila sudah berganti, galatnya sama dengan pemeriksaan kelayakan lain di sana (409 `INVALID_STATE`, kode tutup 4409), dengan pesan "Teks persetujuan wawancara ini sudah berubah. Setujui teks yang baru untuk melanjutkan."
 - **Percakapan yang sedang tersambung tidak diputus**, seperti di PR 2. Pemeriksaan tiap 30 detik tetap tidak melihat teksnya.
 - **`…/voice/switch`** memindahkan sesi antara suara dan mengetik. Pindah ke mengetik bisa meminta pertanyaan berikutnya ke AI, jadi rute ini ikut aturan di 3.2, sebelum mode sesinya diubah. Halaman sudah menutup sambungan suaranya sebelum memanggil rute ini.
-- **Pindah ke mengetik yang ditolak diulang halaman setelah karyawan setuju**, baik karena ia menekan "Ketik saja" maupun karena sambungannya berakhir sendiri. Urutannya: setuju, pindah ke mengetik, lalu muat ulang sesi, juga bila pindahnya gagal. Dengan begitu panel suara tidak tampil lagi dan mikrofon tidak diminta lagi. Bila sambungannya tadi hanya terputus, tombol "Kembali ke suara" tetap ditawarkan.
+- **Pindah ke mengetik yang ditolak diulang halaman setelah karyawan setuju**, baik karena ia menekan "Ketik saja" maupun karena sambungannya berakhir sendiri. Urutannya: setuju, pindah ke mengetik, lalu muat ulang sesi, juga bila pindahnya gagal. Dengan begitu panel suara tidak tampil lagi dan mikrofon tidak diminta lagi. Bila sambungannya tadi hanya terputus, tombol "Kembali ke suara" tetap ditawarkan. Bila yang ditolak tiket atau sambungannya sendiri, karena teks utamanya berganti sebelum suara tersambung, tidak ada pindah yang diulang: setelah karyawan setuju, panel suara tampil lagi.
 - **Mikrofon dilepas** setiap kali sesi dimuat dan langkahnya bukan percakapan. Tanpa itu, mikrofon tetap menyala di langkah persetujuan bila "Lihat ringkasan temuan" ditekan saat bersuara dan ditolak. Dalam keadaan itu wawancara kembali ke mode suara setelah karyawan setuju, dan ia menekan tombolnya sekali lagi.
 
 ### 3.6 Setelah wawancara selesai
@@ -242,7 +242,7 @@ Di Developmental Needs, HR melihat yang tertahan di daftar "Belum dinilai AI" ya
 **Yang diperiksa test** (`unit/janji-persetujuan.test.js`). "Berkas teks" di sini berarti semua JSON di dua folder: berkas versi 1 di folder migrasi, dan versi berikutnya di `docs/ewi/teks-persetujuan/`.
 
 - Tiap kalimat di berkas teks mana pun punya tepat satu baris, dan jenis di baris itu sama dengan semua jenis yang memuatnya. Baris yang kalimatnya tidak ada di berkas mana pun ditolak.
-- Tiap baris punya penjaga: `Test N`, `Prosedur N`, `Menunggu PR #N`, atau `Bukan janji: alasannya`. Tiap nomor test dan prosedur yang disebut ada, dan yang ada disebut.
+- Tiap baris punya penjaga: `Test N`, `Prosedur N`, `Menunggu PR #N`, atau `Bukan janji: alasannya`. Tiap nomor test dan prosedur yang disebut ada, dan yang ada disebut. Untuk tiap `Menunggu PR #N`, test-nya tahu cara mengenali kode PR itu; tanpa itu barisnya ditolak.
 - Tiap judul test ada di berkasnya.
 - Tiap kalimat fakta sesi ada di berkas e2e-nya. Berkas e2e menulis nilai contohnya, jadi `…` cocok dengan tulisan apa pun.
 
@@ -320,7 +320,7 @@ Test pertama membuktikan temuan dan merah di base PR ini: karyawan menyetujui te
 
 Store di memori dipakai karena versi 2 dari jenis yang dibaca karyawan tidak bisa dipasang di basis data uji: katalognya hanya bisa ditambah, dan suite lain membacanya.
 
-`janji-persetujuan.test.js` (baru): isi tabel sekarang tidak punya masalah, dan pemeriksanya menemukan masalah pada salinan yang sengaja dirusak (kalimat diubah, baris hilang, jenis salah, penjaga tidak dikenal, judul test salah, kalimat fakta sesi berubah).
+`janji-persetujuan.test.js` (baru): isi tabel sekarang tidak punya masalah, dan pemeriksanya (`tests/pemeriksa-janji.js`) menemukan masalah pada contoh yang sengaja salah: kalimat tanpa baris atau dengan dua baris, baris tanpa kalimat, jenis yang tidak sama, penjaga yang tidak dikenal, nomor test atau prosedur yang tidak ada atau tidak disebut, judul test yang tidak ada di berkasnya atau yang dilewati (`skip`), kalimat fakta sesi yang tidak ada di berkas e2e-nya, dan baris yang masih menunggu PR yang kodenya sudah ada.
 
 ### 6.2 Integrasi · `persetujuan-ulang.test.js` (baru)
 
@@ -333,10 +333,10 @@ Server dengan lokasi AI berbeda dirakit dari variabel lingkungan, seperti di `pe
 5. **Tanpa teks yang berlaku** (`BEDROCK_REGION=eu-west-1`): `consentText` `null`, dan setiap rute di tabel 3.2 ditolak.
 6. **HR menutup wawancara yang berjalan**: ditolak dengan pesan untuk HR selama teksnya belum disetujui ulang, dan diterima sesudahnya.
 7. **Setelah selesai**, untuk analisis Training Needs dan usulan skor Developmental Needs: AI tidak dipanggil, pekerjaannya tertahan, HR mendapat 409 saat mengulang, dan karyawannya menerima `reconsent` dengan `step` `done`. Setelah ia setuju, pekerjaannya berjalan sendiri dan hasilnya tersimpan. Hal yang sama berlaku untuk pekerjaan yang gagal karena AI-nya terganggu, baru sesudah itu lokasinya berganti. Pekerjaan yang tertahan tidak kehilangan jatah percobaannya, baru diperiksa lagi setelah satu jam, dan langsung berhasil bila lokasinya sudah cocok. Wawancara yang persetujuannya ditarik tidak diminta setuju ulang.
-8. **Suara** (di `b19-suara.test.js`, yang sudah punya sambungan WebSocket-nya): tiket dan sambungan ditolak bila teks utamanya berganti, percakapan yang tersambung tetap jalan pada pemeriksaan tiap 30 detik, dan `…/voice/switch` yang ditolak tidak mengubah mode sesinya.
+8. **Suara** (di `b19-suara.test.js`, yang sudah punya sambungan WebSocket-nya): tiket dan sambungan ditolak bila teks utamanya berganti, dan percakapan yang tersambung tetap jalan pada pemeriksaan tiap 30 detik. `…/voice/switch` yang ditolak tidak mengubah mode sesinya; ini diuji di `persetujuan-ulang.test.js` bersama rute lain di tabel 3.2.
 9. **Wawancara lama di `/api/dna/sessions`** ditolak untuk karyawan dan HR (`poc-dna-tna.test.js`).
 
-`scripts/run-analysis.js` mengekspor perakitannya, seperti `scripts/run-job.js`, dan test memakainya untuk satu pekerjaan yang lokasinya tidak cocok. Test yang menjalankan penyapu memakai server Singapura dan memberi wawancaranya kode untuk lokasi lain. Penyapu di server lain akan ikut menahan pekerjaan milik suite lain di basis data yang sama.
+`scripts/run-analysis.js` mengekspor perakitannya, seperti `scripts/run-job.js`, dan test memakainya untuk satu pekerjaan yang lokasinya tidak cocok. Test yang menjalankan penyapu membatasinya ke organisasinya sendiri. Tanpa itu, penyapu di server yang lokasi AI-nya lain ikut menahan pekerjaan milik suite lain di basis data yang sama.
 
 Tiga test yang sudah ada membuat wawancara berjalan tanpa kode yang berlaku: `ai-review`, `interview-summary`, dan `poc-dna-tna`. Dua yang pertama memakai kode yang berlaku. Yang ketiga menguji wawancara lama, jadi bagian percakapannya diganti dengan penolakan di nomor 9.
 
@@ -353,6 +353,15 @@ Enam kalimat belum punya test yang memeriksanya:
 | "Atasan langsung: status selesai atau belum." (Developmental Needs) | `dna-wawancara`: setelah selesai, respons untuk atasan hanya memuat status |
 | "Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda." (teks `tna-dampak`) | `ina-wawancara-dampak`: sesi ukur dampak dibuat tanpa catatan target kinerja, jadi AI tidak menerimanya |
 
+Satu kalimat fakta sesi juga belum punya test: jumlah modul yang dibahas bila kamus jabatannya lebih besar dari batas (Developmental Needs). Test-nya di `dna-wawancara`.
+
+Lima test yang sudah ada ditunjuk tabel janji tetapi belum memeriksa seluruh kalimatnya, jadi pemeriksaannya ditambah:
+
+- `dna-wawancara`, dua test: alasan singkat tampil bersama usulannya, tanpa percakapannya.
+- `lim-wawancara-ulang`: karyawan membaca percakapannya selama wawancara berlangsung.
+- `lim`: skor wawancara ulang dihitung ke rata-rata tim.
+- `poc-dna-tna`: atasan melihat rencana belajar anggota timnya.
+
 ### 6.4 Layar, e2e
 
 1. Keempat layar: catatan, teks yang berlaku, percakapan yang utuh setelah setuju ulang, kode yang dikirim, dan label tombolnya.
@@ -368,31 +377,31 @@ Kode API ada di `apps/api/src`, test API di `apps/api/tests`, layar di `apps/web
 
 **Fase 1, API**
 
-- [ ] ubah · `core/consent-texts/index.js` (3.1); baru · `core/consent-texts/reconsent.js` (3.4)
-- [ ] baru · `db/renew-consent.js`; ubah · `db/lna-stores.js`, `db/cca-stores.js`, `db/dna-interview-stores.js`, `db/lim-stores.js` (3.4, 3.6)
-- [ ] ubah · `modules/interviews/index.js`, `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js`, `modules/voice/eligibility.js` (3.2–3.5)
-- [ ] ubah · `modules/interviews/analysis.js`, `modules/dna/interview.js`, `app.js`, `apps/api/scripts/run-analysis.js` (3.6)
-- [ ] baru · `unit/consent-text-catalog.test.js`, `integration/persetujuan-ulang.test.js`
-- [ ] ubah · `integration/b19-suara.test.js` (6.2 nomor 8), dan tiga test yang wawancaranya tanpa kode yang berlaku: `ai-review`, `interview-summary`, `poc-dna-tna`
+- [x] ubah · `core/consent-texts/index.js` (3.1); baru · `core/consent-texts/reconsent.js` (3.4)
+- [x] baru · `db/renew-consent.js`; ubah · `db/lna-stores.js`, `db/cca-stores.js`, `db/dna-interview-stores.js`, `db/lim-stores.js` (3.4, 3.6)
+- [x] ubah · `modules/interviews/index.js`, `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js`, `modules/voice/eligibility.js` (3.2–3.5)
+- [x] ubah · `modules/interviews/analysis.js`, `modules/dna/interview.js`, `app.js`, `apps/api/scripts/run-analysis.js` (3.6)
+- [x] baru · `unit/consent-text-catalog.test.js`, `integration/persetujuan-ulang.test.js`
+- [x] ubah · `integration/b19-suara.test.js` (6.2 nomor 8), dan tiga test yang wawancaranya tanpa kode yang berlaku: `ai-review`, `interview-summary`, `poc-dna-tna`
 
 **Fase 2, layar**, dengan `modern-web-guidance`. Yang bertambah di tampilan hanya catatan di atas teks, label tombol, dan blok persetujuan di layar hasil.
 
-- [ ] ubah · `TeksPersetujuan.vue` (komponen); `b6-iv/PersetujuanTna.vue`, `b6-iv/IvSessionView.vue`, `b6-iv/PercakapanWawancara.vue`, `b10-core-competencies/InterviewSession.vue`, `b4-dna/DnaInterviewSession.vue`, `b15-lim/ReinterviewSession.vue`
-- [ ] ubah · tipe respons sesinya: `b6-iv/api.ts`, `b15-lim/api.ts`, `apps/web/src/api/cca.ts`, `apps/web/src/api/dna-interview.ts`
-- [ ] ubah · API tiruan `support/wawancara.ts` dan `support/teks-persetujuan.ts`; e2e `iv`, `iv-suara`, `cca-wawancara`, `dn1-wawancara`, `lim-wawancara-ulang`
+- [x] ubah · `TeksPersetujuan.vue` (komponen); `b6-iv/PersetujuanTna.vue`, `b6-iv/IvSessionView.vue`, `b6-iv/PercakapanWawancara.vue`, `b10-core-competencies/InterviewSession.vue`, `b4-dna/DnaInterviewSession.vue`, `b15-lim/ReinterviewSession.vue`
+- [x] ubah · tipe respons sesinya: `apps/web/src/api/consent-texts.ts` (yang dipakai bersama), `apps/web/src/api/cca.ts`, `apps/web/src/api/dna-interview.ts`, `b6-iv/api.ts`, `b15-lim/api.ts`
+- [x] ubah · API tiruan `support/wawancara.ts` dan `support/teks-persetujuan.ts`; e2e `iv`, `iv-suara`, `cca-wawancara`, `dn1-wawancara`, `lim-wawancara-ulang`
 
 **Fase 3, tabel janji**
 
-- [ ] baru · `docs/ewi/janji-persetujuan.md`, `docs/ewi/prosedur-janji-persetujuan.md`, `docs/ewi/teks-persetujuan/README.md`
-- [ ] baru · `unit/janji-persetujuan.test.js` dan pemeriksanya, `apps/api/tests/pemeriksa-janji.js`
-- [ ] ubah · test di 6.3: `dna-career`, `b19-suara`, `cca-wawancara`, `dna-wawancara`, `lim-wawancara-ulang`, `ina-wawancara-dampak`
+- [x] baru · `docs/ewi/janji-persetujuan.md`, `docs/ewi/prosedur-janji-persetujuan.md`, `docs/ewi/teks-persetujuan/README.md`
+- [x] baru · `unit/janji-persetujuan.test.js` dan pemeriksanya, `apps/api/tests/pemeriksa-janji.js`
+- [x] ubah · test di 6.3: `dna-career`, `b19-suara`, `cca-wawancara`, `dna-wawancara`, `lim-wawancara-ulang`, `ina-wawancara-dampak`, `lim`, `poc-dna-tna`
 
 **Fase 4, dokumen**
 
-- [ ] ubah · panduan operator (`docs/ewi/teks-persetujuan.md`): yang dialami karyawan setelah versi baru; baris tabel janji dan berkas di repo sebelum memasang; tabel "Mengganti pengaturan AI server", yang tidak lagi menutup wawancara bila hanya lokasinya berganti; kuerinya, yang menghitung analisis yang belum selesai dan yang tertahan; dan yang dikerjakan HR untuk yang tertahan
-- [ ] ubah · `CONTEXT.md` (setuju ulang, analisis tertahan, tabel janji, prosedur janji, kalimat lokasi AI), `docs/adr/0006-katalog-teks-persetujuan.md`
-- [ ] ubah · `docs/ewi/privasi-audit-pk15.md` (baris Persetujuan) dan `docs/ewi/poc-dna-tna.md` (analisis sebagai job): pemeriksaan ulang dan analisis tertahan
-- [ ] ubah · `docs/designs/rv-1-4-persetujuan.md` dan `rv-1-4-pr2-layar-persetujuan.md`: "tabel klaim" menjadi "tabel janji", rujukan ke spek ini, dan kalimat tentang `…/voice/switch` di spek PR 2 bagian 3.5. Rute itu tetap menerima kode suara menurut spek B19 7.1, tetapi setuju ulang tidak memakainya
+- [x] ubah · panduan operator (`docs/ewi/teks-persetujuan.md`): yang dialami karyawan setelah versi baru; baris tabel janji dan berkas di repo sebelum memasang; tabel "Mengganti pengaturan AI server", yang tidak lagi menutup wawancara bila hanya lokasinya berganti; kuerinya, yang menghitung analisis yang belum selesai dan yang tertahan; dan yang dikerjakan HR untuk yang tertahan
+- [x] ubah · `CONTEXT.md` (setuju ulang, analisis tertahan, tabel janji, prosedur janji, kalimat lokasi AI), `docs/adr/0006-katalog-teks-persetujuan.md`
+- [x] ubah · `docs/ewi/privasi-audit-pk15.md` (baris Persetujuan) dan `docs/ewi/poc-dna-tna.md` (analisis sebagai job): pemeriksaan ulang dan analisis tertahan
+- [x] ubah · `docs/designs/rv-1-4-persetujuan.md` dan `rv-1-4-pr2-layar-persetujuan.md`: "tabel klaim" menjadi "tabel janji", rujukan ke spek ini, dan kalimat tentang `…/voice/switch` di spek PR 2 bagian 3.5. Rute itu tetap menerima kode suara menurut spek B19 7.1, tetapi setuju ulang tidak memakainya
 
 ## 8. Risiko dan urutan gabung
 

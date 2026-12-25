@@ -48,7 +48,7 @@ Tujuan:
 - Persetujuan suara memakai katalog yang sama. Mengganti lokasi suara tidak lagi butuh mengubah kode sumber.
 - Wawancara tetap bisa dibuka segera setelah deploy, tanpa langkah pasang.
 
-Bukan tujuan: meminta setuju ulang untuk sesi yang sudah berjalan, dan tabel klaim yang memasangkan tiap kalimat fakta dengan mekanisme atau prosedurnya (PR 3); verifikasi tindakan Improvement Needs dan Asisten ELGOS (RV-3.26); hash di baris persetujuan dan pemeriksaan boot yang lengkap (RV-3.12); teks final (RV-2.3); layar untuk memasang teks.
+Bukan tujuan: meminta setuju ulang untuk sesi yang sudah berjalan, dan [tabel janji](../ewi/janji-persetujuan.md) yang memasangkan tiap kalimat fakta dengan test atau prosedurnya ([PR 3](rv-1-4-pr3-setuju-ulang.md)); verifikasi tindakan Improvement Needs dan Asisten ELGOS (RV-3.26); hash di baris persetujuan dan pemeriksaan boot yang lengkap (RV-3.12); teks final (RV-2.3); layar untuk memasang teks.
 
 ## 3. Rancangan
 
@@ -158,7 +158,7 @@ Yang berubah:
   | Pernah diberikan, kodenya tidak lagi berlaku | Ada | `agree`. Bila diterima, kode baru disimpan dan masuk log audit beserta `textHash` |
   | Belum pernah diberikan | Ada atau tidak | `agree`, seperti baris di atas |
 
-  Setelah 409 halaman memuat ulang sesi, dan tombol "Kembali ke suara" hilang. Baris ketiga belum dipakai layar mana pun. Perilakunya sudah ada sekarang, dan setuju ulang di PR 3 memakainya.
+  Setelah 409 halaman memuat ulang sesi, dan tombol "Kembali ke suara" hilang. Baris ketiga tidak dipakai layar mana pun. Rute ini tetap menerimanya menurut spek B19 bagian 7.1, dan setuju ulang di [PR 3](rv-1-4-pr3-setuju-ulang.md) tidak memakainya.
 - **Syarat menyalakan suara untuk tenant sungguhan tidak berubah artinya.** ADR 0004 dan spek B19 menulis "sampai teks v1.0 terbit". Sekarang itu berarti: versi terbaru `tna-suara` di katalog berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke AS (ADR 0005). `tna-suara-v1` berstatus `draft`, jadi `voice.realtime` tetap mati untuk tenant sungguhan. Aplikasi tidak memaksakan aturan ini, seperti sebelumnya.
 - Sesi suara dengan kode lama `tna-voice-consent-id-v0.3` tidak bisa menyambung suara lagi dan dilanjutkan dengan mengetik, seperti saat v0.2 dicabut. Setuju ulang untuk sesi yang berjalan ada di PR 3.
 - Pemeriksaan saat boot di `config/env.js` yang membandingkan `VOICE_LOCATION` dengan konstanta dihapus bersama konstantanya. Lokasi tanpa kalimat di katalog membuat suara tidak ditawarkan, bukan aplikasi gagal menyala (ADR 0006). Aturan lain untuk `VOICE_LOCATION` tetap.
@@ -193,7 +193,7 @@ Migrasi `20261225010410-consent-text-drafts.js` memasang versi 1 untuk kedelapan
 Teks lengkapnya ada di delapan berkas JSON di atas, semuanya berstatus `draft`: disusun tim produk, menunggu legal. Aturan penulisannya:
 
 - **Satu teks berlaku untuk semua organisasi, apa pun flag-nya.** Yang dijanjikan ke karyawan harus selalu tersedia. Yang ditulis untuk HR, atasan, dan pihak lain adalah batas paling banyak.
-- **Kalimat fakta dicocokkan dengan kode sumber saat ditulis.** Pengecualiannya kalimat promosi di `lim`, yang baru benar setelah PR #96, dan empat janji organisasi di bagian 5. Tabel klaim lengkap, termasuk kalimat fakta sesi di 3.2, ada di PR 3.
+- **Kalimat fakta dicocokkan dengan kode sumber saat ditulis.** Pengecualiannya kalimat promosi di `lim`, yang baru benar setelah PR #96, dan empat janji organisasi di bagian 5. [Tabel janji](../ewi/janji-persetujuan.md) lengkap, termasuk kalimat fakta sesi di 3.2, ada di PR 3.
 - Pernyataan di samping kotak centang tidak berubah.
 
 Yang berbeda dari teks di layar sekarang:
@@ -302,7 +302,7 @@ Suara yang sengaja dimatikan (`channel_off`) tidak dicatat. Aplikasi tetap menya
 - `[⚠️ BELUM TERVERIFIKASI]` Pengaturan AI tiap server (RV-0.7). Aplikasi membacanya dari konfigurasi. Staging dan produksi yang memakai cakupan di 3.7 langsung punya teks yang berlaku setelah migrasi.
 - Sesi yang sudah disetujui dengan kode lama berjalan terus dengan mengetik sampai PR 3. Diterima atau tidaknya jeda itu diputuskan Andrian (syarat gabung 4).
 - Catatan untuk legal (RV-2.3): course di rencana belajar yang ditugaskan HR dikirim ke EliteMentor beserta ID karyawan dan emailnya. Teks awal tidak menyebutnya, karena pengiriman itu terjadi setelah HR menyusun rencana belajar dan tidak memuat isi wawancara. Legal memutuskan apakah teks final perlu menyebutnya.
-- `[⏳ DITERIMA]` Empat kalimat adalah janji organisasi, bukan perilaku aplikasi: "tidak berdampak pada penilaian atau status kerja Anda", "tidak dipakai untuk sanksi", "hanya untuk memperbaiki masalah teknis", dan "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus dengan menghubungi HR". PR 3 memasangkannya dengan prosedur tertulis yang ditandatangani di tabel klaim. Untuk kalimat terakhir, layar HR yang melayani permintaan itu ada di RV-3.29.
+- `[⏳ DITERIMA]` Empat kalimat adalah janji organisasi, bukan perilaku aplikasi: "tidak berdampak pada penilaian atau status kerja Anda", "tidak dipakai untuk sanksi", "hanya untuk memperbaiki masalah teknis", dan "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus dengan menghubungi HR". PR 3 memasangkannya dengan [prosedur tertulis](../ewi/prosedur-janji-persetujuan.md) yang ditandatangani. Untuk kalimat terakhir, layar HR yang melayani permintaan itu ada di RV-3.29.
 
 ## 6. Test
 
@@ -442,7 +442,7 @@ Kode lama tidak ada di katalog dan tidak punya `textHash`. Sesi berjalan dengan 
 
 Isi tabel ini dicocokkan dengan riwayat git: setiap kode menyebut lokasi itu sejak teksnya pertama kali ditampilkan. Spek PD-2b bagian 3 menulis bahwa teks persetujuan "tidak menyebut lokasi sama sekali". Yang dimaksud di sana adalah dua berkas yang hanya menyimpan kodenya, bukan teks di layar. Kode suara v0.1 dan v0.2 sudah dicabut sebelum rilis ini.
 
-*Tabel klaim.* Tiap kalimat di teks versi 1 mendapat satu baris: mekanisme beserta test-nya, prosedur manual bertanda tangan, atau tanda bahwa kalimat itu bukan klaim. Kalimat fakta sesi yang ditampilkan aplikasi (3.2) ikut. Kuncinya versi teks ditambah kutipan kalimatnya. Satu test memeriksa dua arah: tiap kutipan ada di teksnya, dan tiap kalimat di teks punya baris, supaya kalimat yang diubah atau ditambah tanpa memperbarui tabelnya ketahuan. Spek PR 3 perlu memutuskan letak tabelnya, pemilik tiap prosedur manual, dan cara memeriksa versi 2 dan seterusnya, yang dipasang lewat API dan tidak ada di repo.
+*Tabel janji* (di spek ini dulu disebut tabel klaim). Tiap kalimat di teks versi 1 mendapat satu baris: mekanisme beserta test-nya, prosedur manual bertanda tangan, atau tanda bahwa kalimat itu bukan klaim. Kalimat fakta sesi yang ditampilkan aplikasi (3.2) ikut. Kuncinya versi teks ditambah kutipan kalimatnya. Satu test memeriksa dua arah: tiap kutipan ada di teksnya, dan tiap kalimat di teks punya baris, supaya kalimat yang diubah atau ditambah tanpa memperbarui tabelnya ketahuan. Spek PR 3 perlu memutuskan letak tabelnya, pemilik tiap prosedur manual, dan cara memeriksa versi 2 dan seterusnya, yang dipasang lewat API dan tidak ada di repo.
 
 **Paket lain:** RV-3.26 (verifikasi tindakan dan Asisten ELGOS), RV-3.12 (hash di baris persetujuan), RV-2.3 (teks final, letak dan pemegang arsipnya), RV-2.8 (pencatatan akses).
 
