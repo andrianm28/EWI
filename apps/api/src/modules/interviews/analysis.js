@@ -6,6 +6,7 @@
 // - Model dinilai dua kali. Kesepakatan kedua penilaian menjadi dasar angka keyakinan.
 // - Temuan TNA disimpan sebagai draf dan baru terlihat setelah direview HR (PD-14 ★A, PM-5 ★A).
 const { buildContext, aiContext, callAi } = require('./ai-calls');
+const { aiFailureLine } = require('../../core/errors');
 
 const DEFAULT_CONFIDENCE = 0.5;
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -101,8 +102,11 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
     } catch (e) {
       // Hanya kode galat yang disimpan; pesan bisa memuat potongan data.
       const code = String(e.code || 'ANALYSIS_FAILED').slice(0, 64);
+      // RV-1.12: dicatat sebelum fail(), supaya baris log tetap ada bila menandai gagal juga gagal. Galat AI menjadi satu
+      // baris ai_failure (kode, rincian operator, nama galat asal; tanpa transkrip).
+      if (e.isAiError) logger.error(aiFailureLine(e, { jobId: job.id, attempt: job.attempts }));
+      else logger.error(`Analisis wawancara gagal (job ${job.id}, percobaan ${job.attempts}): ${code}`);
       await stores.analysis.fail(tenantId, job, { code, retryInSeconds: 60 * job.attempts, final: job.attempts >= maxAttempts });
-      logger.error(`Analisis wawancara gagal (job ${job.id}, percobaan ${job.attempts}): ${code}`);
       return { failed: true, code };
     }
   }
@@ -122,6 +126,18 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
 
   /** Ambil job yang masih antre, lease-nya habis, atau gagal dan masih boleh diulang, lalu jalankan. */
   async function sweep({ limit = 20 } = {}) {
+    // RV-1.12: dijalankan di setiap sapuan (termasuk sapuan pertama saat server mulai), karena lease job yang
+    // terputus baru habis beberapa menit sesudah proses dimulai ulang.
+    // Gagal memulihkan tidak boleh menghentikan pengulangan job biasa di bawah.
+    if (stores.analysis.recoverInterrupted) {
+      try {
+        for (const j of await stores.analysis.recoverInterrupted({ maxAttempts })) {
+          logger.error(`Analisis wawancara terputus di percobaan terakhir (job ${j.id}): INTERRUPTED, tunggu analisis ulang oleh HR`);
+        }
+      } catch (e) {
+        logger.error(`Pemulihan job analisis terputus gagal: ${e.code || e.name}`);
+      }
+    }
     const jobs = await stores.analysis.pending({ maxAttempts, limit });
     let ran = 0;
     for (const j of jobs) {

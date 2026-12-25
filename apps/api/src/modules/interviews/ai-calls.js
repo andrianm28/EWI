@@ -2,8 +2,7 @@
 // Konteks dan pencatatan pemakaian AI yang dipakai bersama oleh pertanyaan wawancara (index.js)
 // dan job analisis (analysis.js). Setiap panggilan model dicatat di ai_usage_logs (R3-6).
 const { estimateCost } = require('../../ai');
-const { AiError } = require('../../ai/errors');
-const { HttpError } = require('../../core/errors');
+const { AiError, PESAN_TIDAK_TERHUBUNG } = require('../../ai/errors');
 const { isImpactLabel, baseLabel } = require('./focus-impact');
 
 /** Konteks pertanyaan & analisis: kompetensi posisi karyawan (DNA/TNA) + target merah pemicu (TNA). */
@@ -49,7 +48,8 @@ async function recordUsage({ stores, aiConfig, tenantId, session }, usage) {
         latencyMs: u.latencyMs, costUsd: estimateCost(u, aiConfig),
       });
     } catch (e) {
-      console.error('Gagal mencatat pemakaian AI:', e.message);
+      // RV-1.12: hanya kode/nama galat; pesan galat database bisa memuat SQL dan nilainya
+      console.error(`Gagal mencatat pemakaian AI: ${e.code || e.name}`);
     }
   }
 }
@@ -67,16 +67,18 @@ async function callAi(env, fn) {
 }
 
 /**
- * callAi untuk wawancara di luar mesin B6 (B10 CCA, B15 LIM): galat penyedia menjadi 502 AI_UNAVAILABLE dengan pesan
- * umum (detail teknis hanya di log); galat lain diteruskan apa adanya.
+ * callAi untuk wawancara di luar mesin B6 (B10 CCA, B15 LIM, DN-1 DNA): galat penyedia menjadi 502 AI_UNAVAILABLE dengan
+ * pesan umum. Kode asal dan rincian operator ikut di galat (sourceCode, hint) dan dicatat errorHandler (RV-1.12);
+ * galat lain diteruskan apa adanya.
  */
 async function callAiOr502(env, fn, label) {
   try {
     return await callAi(env, fn);
   } catch (e) {
     if (!(e instanceof AiError)) throw e;
-    console.error(`AI ${label} gagal:`, e.code, e.message);
-    throw new HttpError(502, 'AI_UNAVAILABLE', 'Asisten AI sedang tidak bisa dihubungi. Coba lagi beberapa saat lagi.');
+    throw new AiError('AI_UNAVAILABLE', PESAN_TIDAK_TERHUBUNG, {
+      status: 502, cause: e.cause, sourceCode: e.code, hint: [label, e.hint].filter(Boolean).join(': ') || undefined,
+    });
   }
 }
 

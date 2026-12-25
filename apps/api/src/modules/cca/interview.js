@@ -2,7 +2,7 @@
 // B10 tahap 2: percakapan wawancara Core Competencies, ringkasan, konfirmasi, dan sintesis HR.
 // Spek: docs/designs/b10-core-competencies.md bagian 11. Sesi = penugasan (D-1); transkrip hanya untuk peserta (R-1).
 const { ROLES, requireRole } = require('../../core/rbac');
-const { badRequest, notFound, HttpError } = require('../../core/errors');
+const { badRequest, notFound, HttpError, logAiFailure } = require('../../core/errors');
 const { currentConsentVersion, isAcceptedConsentVersion } = require('../../core/consent');
 const { CCA_THEMES, ccaDefaultQuestion } = require('../../ai/prompts');
 const { callAiOr502 } = require('../interviews/ai-calls');
@@ -98,7 +98,10 @@ function mountInterview(r, { stores, ai, aiConfig = {}, audit, interview }) {
     await audit.record(req, 'create', 'cca.interview_consent', { assignmentId: a.id, consentVersion: version });
     // Persetujuan sudah tersimpan; AI gagal atau kalah balapan -> layar meminta pertanyaan lagi lewat POST /turns tanpa text
     let question = null;
-    try { question = await askNext(req, started, []); } catch (e) { if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e; }
+    try { question = await askNext(req, started, []); } catch (e) {
+      if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e;
+      if (e.isAiError) logAiFailure(console, req, e); // RV-1.12: galat AI yang ditelan tetap tercatat
+    }
     res.json({ data: { question } });
   }));
 

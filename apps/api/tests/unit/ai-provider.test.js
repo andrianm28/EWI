@@ -105,7 +105,7 @@ describe('penyedia Bedrock (respons rekaman)', () => {
   it('verify gagal jelas bila kredensial tidak ada', async () => {
     const client = fakeClient();
     client.config.credentials = async () => { throw Object.assign(new Error('Could not load credentials from any providers'), { name: 'CredentialsProviderError' }); };
-    await expect(createBedrockProvider(cfg, { client }).verify()).rejects.toMatchObject({ code: 'AI_CREDENTIALS_MISSING', message: expect.stringMatching(/AWS_ACCESS_KEY_ID/) });
+    await expect(createBedrockProvider(cfg, { client }).verify()).rejects.toMatchObject({ code: 'AI_CREDENTIALS_MISSING', hint: expect.stringMatching(/AWS_ACCESS_KEY_ID/) });
     await expect(createBedrockProvider(cfg, { client: fakeClient() }).verify()).resolves.toBe(true);
   });
 
