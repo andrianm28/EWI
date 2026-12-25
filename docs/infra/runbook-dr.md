@@ -36,6 +36,8 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 
 Backup yang dibuat sebelum replikasi aktif tetap hanya di Singapura.
 
+Object Lock memakai mode GOVERNANCE, bukan COMPLIANCE: salinan tidak bisa dihapus oleh user ops atau role apply, tetapi admin akun dengan `s3:BypassGovernanceRetention` masih bisa menghapusnya bila benar-benar perlu (misalnya data harus dihapus atas permintaan subjek data). Jangan berikan izin bypass ke user atau role lain.
+
 ## Uji pemulihan (wajib tiap bulan dan setelah perubahan skrip backup)
 
 Di etavm2 dengan kredensial baca `elgos-restore` (access key dibuat pemilik akun saat uji, diberikan lewat variabel lingkungan, lalu dihapus):
@@ -72,4 +74,4 @@ ECR dan AMI ada di Singapura. Runbook ini menutup kehilangan host, bukan kehilan
 
 ## Produksi (belum dipasang)
 
-Saat produksi ada: tambah `prod/hourly/` ke `dr_freshness_prefixes`, pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`; dimatikan 25 Des karena prod belum dideploy).
+Saat produksi ada: tambah `prod/hourly/` ke `dr_freshness_prefixes`, pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.

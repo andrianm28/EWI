@@ -16,7 +16,7 @@ env_compose() {
   if [ "$ISI" = baik ]; then
     echo "; Archive created at 2026-12-25"
     echo "123; 1259 16400 TABLE ewi users elgos"
-    for i in $(seq 20000); do echo "$i; 0 0 TABLE DATA ewi t$i elgos"; done
+    awk 'BEGIN { for (i = 1; i <= 20000; i++) print i "; 0 0 TABLE DATA ewi t" i " elgos" }'
   else
     for i in $(seq 200); do echo "$i; 0 0 SEQUENCE public s$i elgos"; done
   fi

@@ -40,8 +40,10 @@ UP_DIR="${UPLOAD_DIR:-$DIR/uploads}"
 UP_OUT="${OUT%.dump}-uploads.tar.gz"
 if [ -d "$UP_DIR" ]; then
   rc=0
+  umask 077
   docker run --rm --network none -v "$UP_DIR:/d:ro" "${BACKUP_TOOL_IMAGE:-pgvector/pgvector:pg16}" \
     tar --warning=no-file-changed -czf - -C /d . > "$UP_OUT.tmp" || rc=$?
+  umask 022
   [ "$rc" -le 1 ] || fail "arsip unggahan gagal (tar exit $rc)"
   tar -tzf "$UP_OUT.tmp" >/dev/null || fail "arsip unggahan tidak terbaca"
   chmod 600 "$UP_OUT.tmp"

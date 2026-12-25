@@ -233,14 +233,17 @@ data "archive_file" "backup_freshness" {
           for bucket, region in buckets:
               s3 = boto3.client("s3", region_name=region)
               for prefix in os.environ["PREFIXES"].split(","):
-                  newest = None
+                  # Dump database dan arsip unggahan dicek terpisah.
+                  newest = {".dump": None, "-uploads.tar.gz": None}
                   for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
                       for o in page.get("Contents", []):
-                          if o["Key"].endswith(".dump") and (newest is None or o["LastModified"] > newest):
-                              newest = o["LastModified"]
-                  umur = None if newest is None else (now - newest).total_seconds() / 3600
-                  if umur is None or umur > max_h:
-                      basi.append(f"{bucket}/{prefix}: {'tidak ada backup' if umur is None else f'terakhir {umur:.0f} jam lalu'}")
+                          for suf in newest:
+                              if o["Key"].endswith(suf) and (newest[suf] is None or o["LastModified"] > newest[suf]):
+                                  newest[suf] = o["LastModified"]
+                  for suf, t in newest.items():
+                      umur = None if t is None else (now - t).total_seconds() / 3600
+                      if umur is None or umur > max_h:
+                          basi.append(f"{bucket}/{prefix}*{suf}: {'tidak ada' if umur is None else f'terakhir {umur:.0f} jam lalu'}")
           if basi:
               sns.publish(TopicArn=os.environ["TOPIC_ARN"], Subject="[ELGOS kritis] backup basi di S3",
                           Message="Backup ELGOS di S3 tidak segar (batas %s jam):\n%s" % (max_h, "\n".join(basi)))

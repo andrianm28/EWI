@@ -231,9 +231,22 @@ resource "aws_iam_role_policy" "tf_apply" {
         Condition = { StringLike = { "iam:AWSServiceName" = ["imagebuilder.amazonaws.com"] } }
       },
       {
-        Sid      = "DrLayananElgos"
+        Sid    = "DrLayananElgos"
+        Effect = "Allow"
+        Action = ["lambda:*", "events:*", "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:TagLogGroup", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "ecr:*", "imagebuilder:*"]
+        Resource = [
+          "${local.arn_prefix}:lambda:*:${local.account}:function:elgos-*",
+          "${local.arn_prefix}:events:*:${local.account}:rule/elgos-*",
+          "${local.arn_prefix}:logs:*:${local.account}:log-group:/aws/lambda/elgos-*",
+          "${local.arn_prefix}:ecr:*:${local.account}:repository/elgos-*",
+          "${local.arn_prefix}:imagebuilder:*:${local.account}:*/elgos-*",
+        ]
+      },
+      {
+        # Aksi yang tidak bisa dibatasi per ARN (daftar/baca dan token ECR).
+        Sid      = "DrBacaGlobal"
         Effect   = "Allow"
-        Action   = ["lambda:*", "events:*", "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:TagLogGroup", "logs:DescribeLogGroups", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "ecr:*", "imagebuilder:*", "ssm:GetParameter", "ec2:Describe*"]
+        Action   = ["logs:DescribeLogGroups", "ecr:GetAuthorizationToken", "imagebuilder:List*", "imagebuilder:Get*", "lambda:List*", "lambda:GetAccountSettings", "ssm:GetParameter", "ec2:Describe*"]
         Resource = "*"
       },
       {
