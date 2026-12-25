@@ -1,6 +1,6 @@
 # RV-1.4 · Persetujuan dari satu sumber · PR 2: empat layar membaca teks dari katalog
 
-Status: draf, review egm sedang berjalan (triase di bagian 10). Lanjutan dari [spek PR 1](rv-1-4-persetujuan.md), yang membangun katalog teks persetujuan. Istilah mengikuti [`CONTEXT.md`](../../CONTEXT.md), bagian "Privasi karyawan", dan spek PR 1 bagian 3.1.
+Status: draf, sudah direview egm (triase di bagian 10). Lanjutan dari [spek PR 1](rv-1-4-persetujuan.md), yang membangun katalog teks persetujuan. Istilah mengikuti [`CONTEXT.md`](../../CONTEXT.md), bagian "Privasi karyawan", dan spek PR 1 bagian 3.1.
 
 Base: branch `claude/project-thread-cpsnet` (PR 1, yaitu PR #102). PR ini dibuka sebagai draf di atasnya.
 
@@ -116,12 +116,12 @@ Untuk jenis bersaluran `voice`, pesannya memakai "Teks persetujuan suara" dan `v
 
 ### 3.4 Perubahan di empat modul
 
-Selama langkah persetujuan, jawaban sesi untuk karyawan yang diwawancarai memuat `consentText`, hasil `current(kind)`. Di langkah lain field itu tidak dikirim.
+Selama langkah persetujuan (`step` `consent`), jawaban sesi untuk karyawan yang diwawancarai memuat `consentText`, hasil `current(kind)`. Di langkah lain, termasuk undangan yang sudah berakhir (`step` `expired`), field itu tidak dikirim.
 
-| Modul | Langkah persetujuan | `POST …/consent` |
+| Modul | Jawaban sesi | `POST …/consent` |
 | --- | --- | --- |
-| `modules/interviews` (Training Needs) | `status` `scheduled`; ditambah `voiceConsentText` (3.5) | `agree`, lalu simpan |
-| `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js` | `step` `consent` | `agree`, lalu simpan (sebelumnya 400 `CONSENT_VERSION_INVALID`) |
+| `modules/interviews` (Training Needs) | `consentText` dan `voiceConsentText` (3.5) | `agree`, lalu simpan |
+| `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js` | `consentText` | `agree`, lalu simpan (sebelumnya 400 `CONSENT_VERSION_INVALID`) |
 
 - **Field lama dihapus:** `consentVersionRequired` dan `voiceConsentVersionRequired`. Halaman Training Needs versi lama mengirim ulang kode apa pun yang disebut server di field itu. Bila field itu tetap ada, tab yang terbuka sejak sebelum deploy bisa menyetujui kode baru sambil menampilkan teks lama. Tanpa field itu, halaman lama mengirim kode lama dari konstantanya dan ditolak sampai dimuat ulang.
 - Badan permintaan (`consentVersion`, `voiceConsentVersion`) dan kolom basis datanya tidak berubah. Kode baru paling panjang 22 karakter, kolomnya `varchar(64)`.
@@ -142,9 +142,18 @@ Alurnya sudah ada ([spek B19](b19-wawancara-suara.md), [ADR 0004](../adr/0004-ga
 Yang berubah:
 
 - Suara ditawarkan (`voiceAvailable`) hanya bila penyedianya ada, flag `voice.realtime` menyala, dan `tna-suara` punya teks yang berlaku. Bila tidak, `voiceConsentText` `null` dan hanya "Ketik" yang tersedia.
-- Persetujuan suara sebuah sesi sah (`hasVoiceConsent`) bila kode teksnya sama dengan kode `tna-suara` yang berlaku. Ini diperiksa di langkah 2, saat meminta tiket dan saat gateway menerima sambungan, dan saat kembali ke suara di langkah 4.
-- **Percakapan yang sedang berlangsung tidak terputus oleh versi baru.** Pemeriksaan di langkah 3 tidak memeriksa kode teks. Versi baru berlaku pada sambungan berikutnya.
-- Saat kembali ke suara (langkah 4), halaman tidak mengirim kode teks, jadi yang diperiksa adalah persetujuan suara yang sudah tersimpan. Bila teksnya sudah berganti, jawabannya 409 `CONSENT_VERSION_OUTDATED` "Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik.", bukan 400 seperti sekarang. Halaman lalu memuat ulang sesi, dan tombol "Kembali ke suara" hilang.
+- Persetujuan suara sebuah sesi sah (`hasVoiceConsent`) bila kode teksnya sama dengan kode `tna-suara` yang berlaku. Ini diperiksa di langkah 2, saat meminta tiket dan saat gateway menerima sambungan, dan saat kembali ke suara di langkah 4. Aturannya ada di satu tempat, `modules/voice/eligibility.js`, yang menerima katalog. `modules/interviews` memakai fungsi yang sama, tidak lagi `core/consent`. Galatnya tetap: 409 `INVALID_STATE` untuk tiket, kode tutup 4409 untuk sambungan.
+- **Percakapan yang sedang berlangsung tidak terputus oleh versi baru.** Pemeriksaan di langkah 3 memanggil `assertVoiceEligible` dengan `checkConsentText: false`. Versi baru berlaku pada sambungan berikutnya.
+- Kembali ke suara (langkah 4) lewat `POST …/voice/switch`:
+
+  | Persetujuan suara di sesi | Kode di permintaan | Jawaban |
+  | --- | --- | --- |
+  | Sah | Tidak dibaca | Pindah ke suara |
+  | Pernah diberikan, kodenya tidak lagi berlaku | Tidak ada, seperti halaman sekarang | 409 `CONSENT_VERSION_OUTDATED` "Teks persetujuan suara sudah berubah. Lanjutkan dengan mengetik." (sebelumnya 400) |
+  | Pernah diberikan, kodenya tidak lagi berlaku | Ada | `agree`. Bila diterima, kode baru disimpan dan masuk log audit beserta `textHash` |
+  | Belum pernah diberikan | Ada atau tidak | `agree`, seperti baris di atas |
+
+  Setelah 409 halaman memuat ulang sesi, dan tombol "Kembali ke suara" hilang. Baris ketiga belum dipakai layar mana pun. Perilakunya sudah ada sekarang, dan setuju ulang di PR 3 memakainya.
 - **Syarat menyalakan suara untuk tenant sungguhan tidak berubah artinya.** ADR 0004 dan spek B19 menulis "sampai teks v1.0 terbit". Sekarang itu berarti: versi terbaru `tna-suara` di katalog berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke AS (ADR 0005). `tna-suara-v1` berstatus `draft`, jadi `voice.realtime` tetap mati untuk tenant sungguhan. Aplikasi tidak memaksakan aturan ini, seperti sebelumnya.
 - Sesi suara dengan kode lama `tna-voice-consent-id-v0.3` tidak bisa menyambung suara lagi dan dilanjutkan dengan mengetik, seperti saat v0.2 dicabut. Setuju ulang untuk sesi yang berjalan ada di PR 3.
 - Pemeriksaan saat boot di `config/env.js` yang membandingkan `VOICE_LOCATION` dengan konstanta dihapus bersama konstantanya. Lokasi tanpa kalimat di katalog membuat suara tidak ditawarkan, bukan aplikasi gagal menyala (ADR 0006). Aturan lain untuk `VOICE_LOCATION` tetap.
@@ -154,9 +163,9 @@ Yang berubah:
 Migrasi `20261225010410-consent-text-drafts.js` memasang versi 1 untuk kedelapan jenis, supaya wawancara tidak tertutup setelah deploy.
 
 - Dokumennya delapan berkas JSON di [`apps/api/migrations/20261225010410-consent-text-drafts/`](../../apps/api/migrations/20261225010410-consent-text-drafts/), dalam bentuk yang sama dengan yang diterima API (spek PR 1 bagian 3.2). Berkas ini juga menjadi contoh untuk versi berikutnya. `sequelize-cli` hanya menjalankan berkas `.js` di tingkat teratas folder migrasi, dan image API memuat seluruh foldernya.
-- `up` mengubah tiap dokumen ke bentuk kanonik, mencocokkan hash-nya dengan nilai tetap di migrasi, lalu `INSERT` biasa ke `consent_texts (kind, sequence, document, hash, legal_status)`. Hash yang berbeda menggagalkan migrasi, sehingga berkas yang diubah setelah rilis ketahuan. Baris yang sudah ada juga menggagalkannya, dan tidak ada yang tertimpa. Fungsi kanoniknya salinan beku di migrasi, supaya migrasi tidak bergantung pada kode aplikasi yang bisa berubah.
+- `up` mengubah kedelapan dokumen ke bentuk kanonik dan mencocokkan hash-nya dengan nilai tetap di migrasi. Setelah semuanya cocok, kedelapan baris dipasang dengan `INSERT` biasa ke `consent_texts (kind, sequence, document, hash, legal_status)` dalam satu transaksi, jadi migrasi yang gagal tidak meninggalkan sebagian baris. Hash yang berbeda menggagalkan migrasi, sehingga berkas yang diubah setelah rilis ketahuan. Baris yang sudah ada juga menggagalkannya, dan tidak ada yang tertimpa. Fungsi kanoniknya salinan beku di migrasi, supaya migrasi tidak bergantung pada kode aplikasi yang bisa berubah.
 - `down` menghapus tepat kedelapan baris itu dalam satu transaksi. Tabelnya hanya bisa ditambah, jadi transaksi itu memakai mode pemeliharaan dari PR 1 (`SET LOCAL ewi.audit_maintenance = 'on'`), yang hanya berlaku untuk pemilik tabel.
-- **Pengaman turun** (`db/undo-guard.js`, dijalankan `npm run migrate:undo` sebelum `down`) untuk migrasi ini dan migrasi katalog dari PR 1 menolak bila ada versi jenis sungguhan selain kedelapan teks awal, atau ada persetujuan yang kode teksnya menunjuk versi di katalog: `consent_version` dan `voice_consent_version` di `lna_interview_sessions`, serta `consent_version` di `cca_assignments`, `dna_assignments`, dan `lim_reinterviews`. Teks awal dikenali dari nomor urut 1 dan hash-nya. Versi 2 dengan isi yang sama dihitung sebagai versi lain. Kedua hitungannya, lewat `rowsCheck` yang sudah ada:
+- **Pengaman turun** (`db/undo-guard.js`, dijalankan `npm run migrate:undo` sebelum `down`) untuk migrasi ini dan migrasi katalog dari PR 1 menolak bila ada versi jenis sungguhan selain kedelapan teks awal, atau ada persetujuan yang kode teksnya menunjuk versi di katalog: `consent_version` dan `voice_consent_version` di `lna_interview_sessions`, serta `consent_version` di `cca_assignments`, `dna_assignments`, dan `lim_reinterviews`. Teks awal dikenali dari nomor urut 1 dan hash-nya. Versi 2 dengan isi yang sama dihitung sebagai versi lain. Di basis data yang baru dimigrasi, kedua hitungannya nol, jadi langkah naik, turun, naik di CI tetap jalan. Keduanya lewat `rowsCheck` yang sudah ada, dengan label "versi teks persetujuan selain teks awal" dan "persetujuan yang menunjuk katalog":
 
   ```sql
   -- versi selain teks awal; delapan hash dibaca dari migrasinya (DRAFT_HASHES)
@@ -179,7 +188,7 @@ Migrasi `20261225010410-consent-text-drafts.js` memasang versi 1 untuk kedelapan
 Teks lengkapnya ada di delapan berkas JSON di atas, semuanya berstatus `draft`: disusun tim produk, menunggu legal. Aturan penulisannya:
 
 - **Satu teks berlaku untuk semua organisasi, apa pun flag-nya.** Yang dijanjikan ke karyawan harus selalu tersedia. Yang ditulis untuk HR, atasan, dan pihak lain adalah batas paling banyak.
-- **Kalimat fakta dicocokkan dengan kode sumber saat ditulis.** Pengecualiannya kalimat promosi di `lim`, yang baru benar setelah PR #96, dan tiga janji organisasi di bagian 5. Tabel klaim lengkap, termasuk kalimat fakta sesi di 3.2, ada di PR 3.
+- **Kalimat fakta dicocokkan dengan kode sumber saat ditulis.** Pengecualiannya kalimat promosi di `lim`, yang baru benar setelah PR #96, dan empat janji organisasi di bagian 5. Tabel klaim lengkap, termasuk kalimat fakta sesi di 3.2, ada di PR 3.
 - Pernyataan di samping kotak centang tidak berubah.
 
 Yang berbeda dari teks di layar sekarang:
@@ -188,15 +197,18 @@ Yang berbeda dari teks di layar sekarang:
 | --- | --- | --- | --- |
 | Semua, kecuali suara | "…di Singapura" | Kalimat lokasi AI menurut cakupan server, di bawah | P0-2, B-1, C-1, F-01, H-01, LEG-2, DK-6 |
 | `tna`, `tna-dampak`, `dna-*` | Tujuan menyebut nama kompetensi, target, atau jabatan | Tujuan umum | 3.2 |
-| `tna` | Target dan realisasi hanya disebut di kalimat topik | "Asisten AI memakai daftar kompetensi jabatan Anda dan, bila wawancara membahas target kerja, target beserta realisasinya." | Data itu memang dikirim ke AI, jadi ikut disetujui |
-| `tna-dampak` | (tidak ada) | "Asisten AI memakai daftar kompetensi jabatan Anda." | Sama. Angka target tidak dikirim pada sesi ukur dampak |
-| `tna-suara` | (tidak ada) | "Google Gemini Live juga menerima daftar kompetensi jabatan Anda dan, bila wawancara membahas target kerja, target beserta realisasinya." | Sama, dan penerimanya berbeda dari wawancara ketik |
+| `tna` | Target dan realisasi hanya disebut di kalimat topik | "Asisten AI memakai daftar kompetensi jabatan Anda dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Data itu memang dikirim ke AI (`ai/prompts.js`), jadi ikut disetujui. Dari skor kompetensi, yang dikirim hanya keterangan bahwa skornya di bawah target, bukan angkanya |
+| `tna-dampak` | (tidak ada) | "Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda." | Sama. Angka target dan skor tidak dikirim pada sesi ukur dampak |
+| `tna-suara` | (tidak ada) | "Google Gemini Live juga menerima topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja yang belum tercapai beserta angkanya atau kompetensi yang skornya di bawah target jabatan." | Sama, dan penerimanya berbeda dari wawancara ketik |
 | `tna`, `tna-dampak` | "Anda bercakap lewat teks" | "Anda bercakap" | Teks yang sama dibaca karyawan yang memilih suara |
 | `tna`, `tna-dampak` | "AI menyusun ringkasan, temuan, dan rekomendasi" | "AI menyusun temuan dari jawaban Anda. Temuan bisa memuat kutipan singkat dari jawaban Anda." | Hasil wawancara adalah temuan, dan AI diminta menyertakan buktinya. Ringkasan yang diperiksa karyawan berisi temuan yang sama, dan rekomendasi course dibuat di langkah lain |
-| `tna`, `tna-dampak` | "Anda: seluruh percakapan, ringkasan, dan rekomendasi untuk Anda" | "Anda: seluruh percakapan, dan temuan pelatihan setelah ditinjau HR" | Dua hal ini terlihat pada semua susunan flag |
+| `tna`, `tna-dampak` | "Anda: seluruh percakapan, ringkasan, dan rekomendasi untuk Anda" | "Anda: seluruh percakapan, dan temuan pelatihan setelah ditinjau HR" | Dua hal ini terlihat pada semua susunan flag: transkripnya di halaman sesi, dan temuannya di kartu "Hasil TNA Anda" halaman Training Needs (`/tna`) |
 | `tna`, `tna-dampak` | "Atasan langsung dan HR: ringkasan dan temuan" | HR: temuan dan catatan untuk HR. Atasan langsung: status wawancara dan temuan yang sudah ditinjau HR | Yang dilihat keduanya berbeda |
-| `tna`, `tna-dampak` | (tidak ada) | "Penanggung jawab tindakan perbaikan: tindakan yang dibuat HR dari temuan itu" | Penanggung jawabnya bisa orang lain di organisasi |
+| `tna`, `tna-dampak` | (tidak ada) | "Penanggung jawab tindakan perbaikan dan atasannya: tindakan yang dibuat HR dari temuan itu, termasuk judul temuannya" | Penanggung jawabnya bisa orang lain di organisasi, HR bisa memberi akses baca ke atasannya, dan judul tindakannya berasal dari judul temuan |
 | `tna`, `tna-dampak` | "Tim teknis ETA: …, dan setiap akses tercatat" | "Tim teknis ETA (Elite Academy): hanya untuk memperbaiki masalah teknis" | Kalimat tentang pencatatan masuk bersama RV-2.8 |
+| `cca-*`, `dna-*` | "Anda: seluruh percakapan dan ringkasan" | "Anda: percakapan selama wawancara berlangsung, dan ringkasannya" | Setelah ringkasan dibuat, layarnya hanya menampilkan ringkasan |
+| `lim` | "Anda: seluruh percakapan" | "Anda: percakapan selama wawancara berlangsung" | Setelah selesai, layarnya hanya menampilkan ucapan terima kasih |
+| `cca-pimpinan` | "HR: ringkasan per tema" | "HR: ringkasan per tema dan angka kesepakatan para pimpinan" | HR juga melihat angka itu di kartu Sintesis AI |
 | `lim` | "Atasan Anda: hanya angka gabungan tim" | "Atasan Anda: angka rata-rata tim, bukan percakapan atau alasan skor Anda. Bila baru Anda yang diwawancara di tim itu, angkanya sama dengan skor Anda." | Disamakan dengan yang tampil di layar atasan ([spek B15](b15-impact-measurement.md) bagian 6.5) |
 | `tna-suara` | "…bukan oleh Claude di Singapura seperti wawancara ketik" | Dihapus | Teks suara tidak menyebut lokasi wawancara ketik (spek PR 1 bagian 3.3 butir 7) |
 
@@ -211,7 +223,7 @@ Kalimat lokasi AI jenis `text`, dengan awalan "Percakapan Anda diproses oleh mod
 | `cross-region:apac` | ". Pemrosesannya bisa terjadi di pusat data AWS di negara lain di Asia Pasifik." |
 | `cross-region:global` | ". Pemrosesannya bisa terjadi di pusat data AWS di negara lain, termasuk Amerika Serikat dan Eropa." |
 
-Server dengan AI Bedrock hanya menyala dengan salah satu dari empat cakupan ini, kecuali `AI_ALLOWED_REGIONS` diisi region lain atau `AI_ALLOW_CROSS_REGION=true` membuka profil lain, misalnya `eu`. Kalimat untuk profil global berasal dari draf legal. Bagian "Permintaan dikirim lewat Singapura" di draf itu tidak dibawa, karena cakupan `cross-region:global` tidak memuat region asal, sehingga kalimatnya bisa salah di server yang memakai Jakarta.
+Server dengan AI Bedrock hanya menyala dengan salah satu dari empat cakupan ini, kecuali `AI_ALLOWED_REGIONS` diisi region lain atau `AI_ALLOW_CROSS_REGION=true` membuka profil lain (misalnya `eu`) dan region lain. Kalimat untuk profil global berasal dari draf legal. Bagian "Permintaan dikirim lewat Singapura" di draf itu tidak dibawa, karena cakupan `cross-region:global` tidak memuat region asal, sehingga kalimatnya bisa salah di server yang memakai Jakarta.
 
 Kalimat ini juga menyebut Claude, sedangkan cakupan hanya memuat lokasi. Mengganti ke model selain Claude karena itu butuh versi teks baru lebih dulu. Aturan ini ditulis di `docs/ewi/teks-persetujuan.md`.
 
@@ -230,24 +242,33 @@ Itu semua susunan yang diterima pemeriksaan boot sekarang.
 
 Komponen baru `apps/web/src/components/TeksPersetujuan.vue` menampilkan satu teks katalog beserta kotak centangnya. Keempat layar memakainya, dan `PersetujuanTna.vue` memakainya dua kali (teks utama dan teks suara).
 
-- **Props:** `text` (isi `consentText`, atau `null`), `id` kotak centang, `titleClass` untuk judul. `v-model` adalah centangnya. Atribut lain, misalnya `data-testid`, diteruskan ke kotak centang.
+- **Props:** `text` (isi `consentText`, atau `null`), `id` kotak centang, `titleClass` untuk judul. Atribut lain, misalnya `data-testid`, diteruskan ke kotak centang.
+- **`v-model` komponen berisi kode teks yang dicentang,** atau teks kosong bila tidak dicentang. Layar mengirim nilai itu, jadi kode yang dikirim selalu kode teks yang dicentang. Kotak centangnya memakai `:checked="model === text.code"`, sehingga centangnya hilang sendiri saat kode teks berganti. (`v-model` dengan `:true-value` di kotak centang tidak dipakai: Vue 3.5 tidak memperbarui centang bila hanya `true-value` yang berganti.)
 - **Id isi teks:** `<id>-text`, misalnya `iv-voice-consent-text` seperti sekarang. Kotak centang suara menunjuknya lewat `aria-describedby`, yang ikut diteruskan. Kotak centang utama tidak, karena teksnya panjang dan sudah dibaca sebagai bagian halaman.
 - **Urutan tampil:** judul (`h2`), isi teks (subjudul `h3`, paragraf, daftar), kotak centang dengan pernyataannya, slot untuk "Cara menjawab" dan tombol, lalu kode teks dengan ukuran huruf kecil. Sama dengan susunan sekarang. Paragraf fakta sesi (3.2) ditulis layarnya sendiri di atas komponen.
 - **Isi teks dirender sebagai teks biasa**, tanpa `v-html`. `**tebal**` menjadi `<strong>`.
 - **Bila `text` `null`:** hanya "Teks persetujuan untuk wawancara ini belum terbit. Hubungi HR." Tanpa kotak centang dan tanpa isi slot, jadi tidak ada tombol mulai.
-- **Bila kode teksnya berganti,** centang dihapus. Itu terjadi saat server menjawab 409: keempat layar sudah memuat ulang sesi sesudahnya, dan teks baru datang bersama sesi itu.
+- **Teks berganti di tengah jalan** terlihat saat server menjawab 409: keempat layar sudah memuat ulang sesi sesudahnya, dan teks baru datang bersama sesi itu. Yang dibandingkan saat "Mulai" ditekan adalah kode yang dicentang dengan kode teks yang tampil.
+- **Pilihan "Suara" hanya dihitung selama `voiceConsentText` ada.** Bila teks suaranya hilang setelah sesi dimuat ulang, pilihannya kembali ke "Ketik" dan izin mikrofon tidak diminta.
 
 Id dan `data-testid` yang dipakai test dan panduan UAT tidak berubah: `iv-consent`, `iv-voice-consent`, `cc-consent`, `dn-consent`, `wu-consent`, `consent-check`, `voice-consent-check`.
 
 ### 3.9 Log galat saat boot
 
-Setelah aplikasi dirakit, `server.js` memanggil `checkConsentTexts(app.locals.consentTexts)` tanpa menunggunya. Fungsi itu ada di `server.js` seperti `checkDbRole`, membaca `overview()` dari PR 1, dan mencatat dengan `console.error` satu baris untuk tiap jenis selain latihan yang `status`-nya `no_version` atau `no_matching_location`:
+Setelah aplikasi dirakit, `server.js` memanggil `checkConsentTexts(app.locals.consentTexts)` tanpa menunggunya. Fungsi itu ada di `server.js` seperti `checkDbRole`, membaca `overview()` dari PR 1, dan mencatat dengan `console.error` satu baris untuk tiap jenis selain latihan (dibaca dari `KINDS`) yang `status`-nya `no_version` atau `no_matching_location`:
 
 ```
-Teks persetujuan tna: tidak ada kalimat lokasi untuk pengaturan AI server ini (cross-region:eu). Wawancaranya tertutup sampai teksnya dipasang (docs/ewi/teks-persetujuan.md).
+Teks persetujuan <jenis>: <sebab>. <akibat> sampai teksnya dipasang (docs/ewi/teks-persetujuan.md).
 ```
 
-Suara yang sengaja dimatikan (`channel_off`) tidak dicatat. Aplikasi tetap menyala, karena memasang teksnya butuh API yang hidup. Pemeriksaan boot yang lengkap, termasuk hash di baris persetujuan, tetap di RV-3.12.
+| Bagian | Isi |
+| --- | --- |
+| Sebab, `no_version` | `belum ada versi` |
+| Sebab, `no_matching_location` | `tidak ada kalimat lokasi untuk pengaturan AI server ini (cross-region:eu)`, dengan cakupan server untuk saluran jenis itu |
+| Akibat, saluran `text` | `Wawancaranya tertutup` |
+| Akibat, saluran `voice` | `Pilihan Suara tidak ditawarkan` |
+
+Suara yang sengaja dimatikan (`channel_off`) tidak dicatat. Aplikasi tetap menyala, karena memasang teksnya butuh API yang hidup. Bila `overview()` sendiri gagal, galatnya dicatat dan aplikasi tetap jalan. Pemeriksaan boot yang lengkap, termasuk hash di baris persetujuan, tetap di RV-3.12.
 
 ### 3.10 Flag
 
@@ -255,7 +276,7 @@ Suara yang sengaja dimatikan (`channel_off`) tidak dicatat. Aplikasi tetap menya
 
 ## 4. Alternatif yang ditimbang
 
-1. **Isian di dalam teks** (`{kompetensi}`, garis besar di spek PR 1 bagian 9). Kalimat tujuan bisa menyebut nama kompetensi. Ditolak karena satu kode teks lalu mewakili banyak teks: nilai isian harus ikut disimpan sebagai bukti, daftar isian per jenis harus dijaga di kode sumber dan di dokumen legal, dan nama dari data tenant masuk ke tengah kalimat yang disahkan legal. Pesan "kurung kurawal belum didukung" di PR 1 menjadi larangan biasa.
+1. **Isian di dalam teks** (`{kompetensi}`, garis besar di spek PR 1 bagian 9). Kalimat tujuan bisa menyebut nama kompetensi. Ditolak karena satu kode teks lalu mewakili banyak teks: nilai isian harus ikut disimpan sebagai bukti, daftar isian per jenis harus dijaga di kode sumber dan di dokumen legal, dan nama dari data tenant masuk ke tengah kalimat yang disahkan legal. Pesan "kurung kurawal belum didukung" di PR 1 menjadi larangan biasa: "kurung kurawal tidak boleh dipakai".
 2. **Jenis per topik** (`tna-kompetensi`, `tna-target`). Tanpa isian, isinya sama persis dengan `tna`. Ditolak.
 3. **Sesi hanya menyebut kode teks, layar mengambil isinya lewat `GET /api/consent-texts/:code`** (garis besar di spek PR 1 bagian 3.7 dan 9). Ditolak karena menambah permintaan kedua di tiap layar, keadaan memuat dan gagal memuat, dan jawaban terlambat setelah teks berganti, tanpa keuntungan: modul sudah memegang teks lengkapnya saat menghitung kode yang berlaku. Sumbernya tetap katalog yang sama. Rute itu tetap ada untuk membaca teks yang pernah disetujui menurut kodenya.
 4. **Versi 1 dipasang lewat API setelah deploy.** Tidak ada migrasi data. Ditolak karena wawancara tertutup di antara deploy dan pemasangan, juga di tiap stack uji dan CI.
@@ -268,7 +289,7 @@ Suara yang sengaja dimatikan (`channel_off`) tidak dicatat. Aplikasi tetap menya
 - AWS Bedrock tidak memakai masukan dan keluaran untuk melatih model ([AWS re:Post](https://repost.aws/knowledge-center/amazon-bedrock-model-data-use)), dan Google Cloud tidak memakai data pelanggan untuk melatih model tanpa izin ([Google Cloud](https://cloud.google.com/security/compliance/ai-trust-and-transparency)). AWS bisa menyimpan masukan dan keluaran sampai 30 hari untuk deteksi penyalahgunaan ([dokumentasi Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/data-retention.html)), jadi teks awal tidak menulis bahwa AWS tidak menyimpannya. Catatan ini diteruskan ke legal di RV-2.3.
 - `[⚠️ BELUM TERVERIFIKASI]` Pengaturan AI tiap server (RV-0.7). Aplikasi membacanya dari konfigurasi. Staging dan produksi yang memakai cakupan di 3.7 langsung punya teks yang berlaku setelah migrasi.
 - `[⏳ DITERIMA]` Sesi yang sudah disetujui dengan kode lama berjalan terus dengan mengetik sampai PR 3.
-- `[⏳ DITERIMA]` Kalimat "tidak berdampak pada penilaian atau status kerja Anda", "tidak dipakai untuk sanksi", dan "hanya untuk memperbaiki masalah teknis" adalah janji organisasi, bukan perilaku aplikasi. PR 3 memasangkannya dengan prosedur tertulis di tabel klaim.
+- `[⏳ DITERIMA]` Empat kalimat adalah janji organisasi, bukan perilaku aplikasi: "tidak berdampak pada penilaian atau status kerja Anda", "tidak dipakai untuk sanksi", "hanya untuk memperbaiki masalah teknis", dan "Anda bisa menarik persetujuan, meminta salinan, atau meminta data Anda dikoreksi atau dihapus dengan menghubungi HR". PR 3 memasangkannya dengan prosedur tertulis yang ditandatangani di tabel klaim. Untuk kalimat terakhir, layar HR yang melayani permintaan itu ada di RV-3.29.
 
 ## 6. Test
 
@@ -280,6 +301,7 @@ Test pertama membuktikan temuan dan merah di base PR ini: jawaban sesi tidak mem
 
 - `consent-text-drafts.test.js` (baru): untuk tiap berkas teks awal, `prepare()` menghasilkan hash yang sama dengan nilai tetap di migrasi dan `locationWarnings` kosong. Tiap jenis selain latihan punya tepat satu teks awal. Tiap berkas `text` memuat keempat cakupan di 3.7, dan `tna-suara` memuat keempat cakupan suaranya.
 - `consent-text-document.test.js`: daftar jenis dan pesan kurung kurawal; kode lama tetap `null` di `parseCode`, ditulis sebagai nilai tetap.
+- `db-roles.test.js`: kedua migrasi katalog punya pengaman turun, dan menolak atau tidak menolak sesuai hitungannya (kueri palsu, pola yang sudah ada di berkas itu).
 - `voice-config.test.js`: `gemini-vertex` dengan lokasi di luar katalog tidak lagi gagal boot; aturan lain tetap.
 - `consent-versi.test.js` dan bagian persetujuan di `voice-prompt.test.js` dihapus bersama konstantanya.
 
@@ -295,7 +317,11 @@ Server dengan pengaturan berbeda dirakit dari variabel lingkungan yang sebenarny
 6. Setelah persetujuan, jawaban sesi tidak lagi memuat `consentText`.
 7. `checkConsentTexts` mencatat jenis yang tertutup di server itu, dan diam di server yang lengkap. Jenis latihan tidak pernah dicatat.
 
-Test modul yang sudah ada diperluas di berkasnya masing-masing: `cca-wawancara`, `dna-wawancara`, dan `lim-wawancara-ulang` (teks per `tier`, penolakan 409, `textHash` di log audit), `b19-suara` (kode suara lama ditolak saat meminta tiket, saat menyambung, dan 409 saat kembali ke suara; percakapan yang sedang berlangsung tetap jalan pada pemeriksaan berkala walau kodenya sudah bukan yang berlaku), `db-app-role` (pengaman turun menolak karena versi dari API, termasuk versi 2 dengan isi yang sama, dan karena persetujuan), `my-karyawan`, dan test lain yang menulis kode lama.
+Test modul yang sudah ada diperluas di berkasnya masing-masing: `cca-wawancara`, `dna-wawancara`, dan `lim-wawancara-ulang` (teks per `tier`, penolakan 409, `textHash` di log audit), `b19-suara` (kode suara lama ditolak saat meminta tiket, saat menyambung, dan 409 saat kembali ke suara; percakapan yang sedang berlangsung tetap jalan pada pemeriksaan berkala walau kodenya sudah bukan yang berlaku), `my-karyawan`, dan test lain yang menulis kode lama.
+
+SQL pengaman turun diuji di `db-app-role` pada Postgres. Suite lain memakai basis data yang sama, jadi hitungannya dibaca dalam satu transaksi `REPEATABLE READ` yang dibatalkan di akhir: angka sebelum dan sesudah menambah satu baris dibandingkan. Versi 2 `tna` dengan isi yang sama menambah satu versi, sesi dengan kode `tna-v1.1` menambah satu persetujuan, dan sesi dengan kode lama tidak menambah apa pun.
+
+Pemeriksaan berkala suara berjalan tiap 30 detik. `createApp` menerima `voiceLimits` untuk test, supaya selangnya bisa dipendekkan.
 
 ### 6.3 Web, e2e
 
@@ -304,28 +330,31 @@ API tiruan mengisi `consentText` dari berkas teks awal yang sebenarnya, sehingga
 1. Training Needs: topik di atas teks, isi teks, dan kode tampil dari jawaban API, dan kode yang dikirim sama. Dua sesi dengan kalimat lokasi berbeda menampilkan kalimatnya masing-masing. Sesi tanpa target yang meleset tidak menyebut target dan realisasi.
 2. Teks berganti di tengah jalan: setuju ditolak 409, layar menampilkan teks dan kode baru, centang terhapus, galatnya dibacakan, dan setuju berikutnya mengirim kode baru.
 3. Tanpa teks yang berlaku: pesan "belum terbit", tanpa kotak centang dan tombol mulai.
-4. Suara: teks suara dari katalog menjadi deskripsi kotak centangnya, dan tidak menyebut Singapura.
+4. Suara: teks suara dari katalog menjadi deskripsi kotak centangnya, dan tidak menyebut Singapura. Bila teks suaranya hilang setelah 409, pilihan kembali ke "Ketik" dan setuju berikutnya mengirim mode teks.
 5. Core Competencies, Developmental Needs (dua `tier`), dan wawancara ulang: fakta sesi, teks dari katalog, dan kode yang dikirim.
 
 ## 7. Daftar perubahan file
 
-Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar sampai fase 3, jadi tidak dirilis terpisah.
+Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar sampai fase 3, jadi tidak dirilis terpisah. Folder test API adalah `apps/api/tests`, folder e2e adalah `apps/web/e2e`.
 
 **Fase 1, katalog dan teks awal**
 
 - [ ] ubah · `apps/api/src/core/consent-texts/document.js` (jenis, pesan kurung kurawal), `index.js` (`current`, `agree`)
 - [ ] baru · `apps/api/migrations/20261225010410-consent-text-drafts.js` dan delapan berkas JSON di folder bernama sama
 - [ ] ubah · `apps/api/src/db/undo-guard.js`
-- [ ] baru · `apps/api/tests/unit/consent-text-drafts.test.js`; ubah · `tests/unit/consent-text-document.test.js`, `tests/integration/consent-texts.test.js` (pesan), `tests/integration/db-app-role.test.js`
+- [ ] baru · `unit/consent-text-drafts.test.js`
+- [ ] ubah · `unit/consent-text-document.test.js`, `unit/db-roles.test.js`, `integration/consent-texts.test.js` (daftar jenis dan pesan), `integration/db-app-role.test.js`
 
 **Fase 2, API**
 
-- [ ] baru · `apps/api/tests/integration/persetujuan-dari-katalog.test.js`
-- [ ] ubah · `apps/api/src/app.js`, `modules/tna/index.js`, `modules/dna/index.js`, `modules/cca/index.js`, `modules/lim/index.js` (meneruskan `consentTexts`)
+- [ ] baru · `integration/persetujuan-dari-katalog.test.js`
+- [ ] ubah · `apps/api/src/app.js`, `modules/tna/index.js`, `modules/dna/index.js`, `modules/cca/index.js`, `modules/lim/index.js` (meneruskan `consentTexts`; `voiceLimits` di `app.js`)
 - [ ] ubah · `modules/interviews/index.js`, `modules/cca/interview.js`, `modules/dna/interview.js`, `modules/lim/reinterview.js`, `modules/my/index.js` (3.4)
 - [ ] ubah · `modules/voice/index.js`, `modules/voice/eligibility.js`, `apps/api/src/config/env.js` (3.5), `apps/api/src/server.js` (3.9)
 - [ ] ubah · `apps/api/src/core/consent/index.js`
-- [ ] ubah · `tests/unit/voice-config.test.js`, `tests/unit/voice-prompt.test.js`, test lain yang menulis kode lama (6.2), dan `tests/alur/driver.js` (membaca kode dari sesi seperti klien sungguhan); hapus · `tests/unit/consent-versi.test.js`
+- [ ] ubah · `unit/voice-config.test.js`, `unit/voice-prompt.test.js`; hapus · `unit/consent-versi.test.js`
+- [ ] ubah · test yang menulis kode lama: `alur/driver.js` (membaca kode dari sesi seperti klien sungguhan), dan di `integration/`: `alur-impact-measurement`, `b19-suara`, `business-rules-live`, `cca-wawancara`, `dna-wawancara`, `interview-summary`, `lim-wawancara-ulang`, `my-karyawan`, `poc-dna-tna`, `privacy-audit`
+- Tidak berubah · `integration/b19-suara-store.test.js`, yang menguji penyimpanan tanpa memeriksa kode
 
 **Fase 3, web**
 
@@ -333,15 +362,19 @@ Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar s
 - [ ] ubah · `PersetujuanTna.vue`, `IvSessionView.vue` (meneruskan teks dan mengirim kodenya), `b6-iv/topik.ts`, `InterviewSession.vue`, `DnaInterviewSession.vue`, `ReinterviewSession.vue`
 - [ ] ubah · tipe jawaban sesi di `b6-iv/api.ts`, `api/cca.ts`, `api/dna-interview.ts`, `api/lna.ts`, `b15-lim/api.ts`
 - [ ] hapus · `apps/web/src/content/consent.ts`
-- [ ] baru · `apps/web/e2e/support/teks-persetujuan.ts`; ubah · spek e2e dan API tiruan yang menulis kode lama
+- [ ] baru · `support/teks-persetujuan.ts`
+- [ ] ubah · API tiruan: `support/wawancara.ts`, `support/demo-modul.ts`, `support/hasil-saya.ts`
+- [ ] ubah · spek e2e: `alur/jalur-utama`, `b8-karyawan`, `cca-wawancara`, `dn1-wawancara`, `iv`, `iv-suara`, `lim-wawancara-ulang`, `poc-dna-tna`
 
 **Fase 4, dokumen**
 
 - [ ] ubah · `docs/ewi/teks-persetujuan.md`: jenis sungguhan, teks awal, fakta sesi di luar teks, aturan "benar untuk semua organisasi", lokasi suara tanpa mengubah kode sumber, aturan sebelum mengganti pengaturan AI atau model, dan syarat menyalakan suara
 - [ ] ubah · `docs/adr/0006-katalog-teks-persetujuan.md`: teks tanpa isian, katalog sudah dipakai; `docs/adr/0005-lokasi-cadangan-gemini-live.md`: pemeriksaan lokasi pindah ke katalog
-- [ ] ubah · `docs/adr/0004-gateway-suara-gemini-live.md` dan `docs/designs/b19-wawancara-suara.md`: "teks v1.0" menjadi "versi terbaru `tna-suara` berstatus `final`"
-- [ ] ubah · `docs/ewi/database-role-dan-migrasi.md` (pengaman turun), `.env.example` (catatan di samping pengaturan AI dan suara), `docs/ewi/privasi-audit-pk15.md` (rujukan ke katalog)
+- [ ] ubah · `docs/adr/0004-gateway-suara-gemini-live.md`: "teks v1.0" menjadi "versi terbaru `tna-suara` berstatus `final`"
+- [ ] ubah · `docs/designs/b19-wawancara-suara.md` dan `docs/designs/b19b-lokasi-suara-cadangan.md`: catatan di awal dokumen yang menyebut bagian persetujuan suara dan pemeriksaan boot yang digantikan spek ini
+- [ ] ubah · `docs/ewi/database-role-dan-migrasi.md` (pengaman turun), `.env.example` di root (catatan di samping pengaturan AI), `docs/ewi/privasi-audit-pk15.md` (rujukan ke katalog)
 - [ ] ubah · `docs/designs/rv-1-4-persetujuan.md`: bagian 0, 3.2, 3.7, dan 9 merujuk ke spek ini
+- Tidak berubah · spek modul lama yang menyebut kode persetujuan sebelumnya (`b6`, `b8`, `b10`, `b15`, `dn1`, `pd-2b`). Itu riwayat rancangan saat modulnya dibuat
 
 ## 8. Risiko dan urutan gabung
 
@@ -362,4 +395,12 @@ Keempat fase berada di satu PR. Fase 2 menghapus field yang masih dibaca layar s
 
 ## 10. Triase review
 
-Laporan: [`docs/designs/egm/rv-1-4/pr2-goldfish_review_report.md`](egm/rv-1-4/pr2-goldfish_review_report.md). Tahap 1 sampai 3 (zoom out, pemahaman, desain) sudah ditriase dan diperbaiki di naskah ini. Tahap 4 (kesiapan implementasi dan kecocokan dengan kode) sedang berjalan.
+Review spek egm dengan lima reviewer goldfish, 53 temuan (2 Blocker, 29 Major, 22 Nit). Tiap tahap dikerjakan atas naskah yang sudah memperbaiki temuan tahap sebelumnya. Keputusan tiap temuan: [`docs/designs/egm/rv-1-4/pr2-goldfish_review_report.md`](egm/rv-1-4/pr2-goldfish_review_report.md).
+
+| Tahap | Reviewer | Temuan | Hasil |
+| --- | --- | --- | --- |
+| 1 | `egm:egm-zoom-out` | 3 Major, 4 Nit | Semua diperbaiki. Dua mengubah rancangan: fakta sesi pindah ke luar teks (3.2), dan jawaban sesi membawa teksnya (3.4) |
+| 2 | `egm:egm-comprehension` | 11 Major, 4 Nit | Semua diperbaiki |
+| 3 | `egm:egm-design` | 5 Major, 6 Nit | Semua diperbaiki. Dua saran di dalamnya diserahkan ke PR 3 |
+| 4 | `egm:egm-implementation-readiness` | 5 Major, 3 Nit | Semua diperbaiki |
+| 4 | `egm:egm-codebase-details` | 2 Blocker, 5 Major, 5 Nit | Semua diperbaiki. Kedua Blocker adalah kalimat teks awal yang tidak cocok dengan aplikasi |

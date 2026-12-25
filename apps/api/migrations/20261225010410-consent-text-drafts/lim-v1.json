@@ -13,7 +13,7 @@
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
-        "**Anda:** seluruh percakapan.",
+        "**Anda:** percakapan selama wawancara berlangsung.",
         "**HR:** skor dan alasan singkat per kompetensi, bukan percakapan Anda.",
         "**Atasan Anda:** angka rata-rata tim, bukan percakapan atau alasan skor Anda. Bila baru Anda yang diwawancara di tim itu, angkanya sama dengan skor Anda."
       ] },

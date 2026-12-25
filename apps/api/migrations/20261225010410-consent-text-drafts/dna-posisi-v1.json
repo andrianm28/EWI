@@ -13,7 +13,7 @@
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
-        "**Anda:** seluruh percakapan dan ringkasan.",
+        "**Anda:** percakapan selama wawancara berlangsung, dan ringkasannya.",
         "**HR:** usulan skor per kompetensi dan alasan singkatnya, bukan percakapan lengkap.",
         "**Atasan langsung:** status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung."
       ] },

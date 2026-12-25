@@ -35,3 +35,37 @@ Semua PROPOSE FIX di spek: hubungan dokumen, versi, kode teks, `hash`, dan `text
 | 9 | Dua kalimat fakta sesi tidak benar untuk sesi tanpa target yang meleset | PROPOSE FIX: dua kalimat baru, dipilih dari data sesi |
 | 10 | Id isi teks untuk `aria-describedby` belum disebut | PROPOSE FIX |
 | 11 | Pengaman turun mengenali versi dari API hanya lewat nomor urut | PROPOSE FIX: nomor urut dan hash, untuk kedua migrasi katalog |
+
+## Tahap 4a · `egm:egm-implementation-readiness` (5 Major, 3 Nit)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| 1 | Major. Keadaan basis data bila `up` gagal di tengah tidak ditentukan | PROPOSE FIX: kedelapan hash diperiksa dulu, lalu kedelapan baris dipasang dalam satu transaksi |
+| 2 | Major. Nasib kode yang dikirim ke `/voice/switch` tidak disebut | PROPOSE FIX: tabel empat keadaan di 3.5 |
+| 3 | Major. Cara menguji pengaman turun di basis data yang dipakai bersama tidak disebut | PROPOSE FIX: dua lapis di bagian 6, kueri palsu dan hitungan dalam satu transaksi yang dibatalkan |
+| 4 | Major. Cara pemeriksaan suara menerima katalog, dan cara menguji selang 30 detik, tidak disebut | PROPOSE FIX: satu fungsi di `modules/voice/eligibility.js`, opsi `checkConsentText`, dan `voiceLimits` di `createApp` |
+| 5 | Major. Daftar test yang harus berubah belum lengkap | PROPOSE FIX: daftar per berkas di bagian 7 |
+| 6 | Cara menghapus centang saat teks berganti belum tegas | PROPOSE FIX: nilai komponen adalah kode teks yang dicentang, jadi tidak perlu dihapus terpisah |
+| 7 | Bentuk baris log boot hanya dicontohkan untuk satu keadaan | PROPOSE FIX: tabel sebab dan akibat di 3.9 |
+| 8 | Pesan pengganti "belum didukung" tidak ditulis | PROPOSE FIX |
+
+## Tahap 4b · `egm:egm-codebase-details` (2 Blocker, 5 Major, 5 Nit)
+
+| # | Temuan | Keputusan |
+| --- | --- | --- |
+| 1 | Blocker. "Anda: seluruh percakapan" di Core Competencies, Developmental Needs, dan wawancara ulang tidak cocok dengan layarnya, yang hanya menampilkan percakapan selama wawancara | PROPOSE FIX: teksnya menyebut batas itu. Layarnya tidak diubah, karena isi layar di luar paket ini |
+| 2 | Blocker. "Menghubungi HR" untuk menarik persetujuan belum punya layar di sisi HR | PROPOSE FIX: dicatat sebagai janji organisasi yang butuh prosedur tertulis (bagian 5, PR 3). Layarnya pekerjaan RV-3.29 |
+| 3 | Major. Untuk gap kompetensi, AI juga diberi tahu bahwa skor karyawan di bawah target | PROPOSE FIX: ditulis di `tna` dan `tna-suara` |
+| 4 | Major. Pembaca tindakan perbaikan belum lengkap | PROPOSE FIX: teksnya menyebut atasan penanggung jawab dan judul temuan |
+| 5 | Major. Sama dengan 4a nomor 2 | PROPOSE FIX |
+| 6 | Major. Sama dengan 4a nomor 5 | PROPOSE FIX |
+| 7 | Major. Spek suara cadangan dan beberapa bagian spek B19 ikut usang | PROPOSE FIX: catatan di awal kedua spek itu. Spek modul lain tetap sebagai riwayat |
+| 8 | Alasan "temuan pelatihan setelah ditinjau HR" tidak menyebut di mana karyawan melihatnya | PROPOSE FIX |
+| 9 | HR juga melihat angka kesepakatan pimpinan | PROPOSE FIX: ditulis di `cca-pimpinan` |
+| 10 | `.env.example` di root tidak memuat pengaturan suara | PROPOSE FIX: butir itu hanya untuk pengaturan AI |
+| 11 | `AI_ALLOW_CROSS_REGION` juga membuka region lain | PROPOSE FIX |
+| 12 | Langkah persetujuan Training Needs lebih tepat dibaca dari `step` | PROPOSE FIX |
+
+## Verifikasi
+
+Setelah perbaikan, kedelapan teks awal lolos `prepare()`, hash-nya sama dengan perintah `jq` di spek PR 1, dan `locationWarnings` kosong.

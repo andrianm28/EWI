@@ -9,7 +9,7 @@
       { "type": "subheading", "text": "Yang akan terjadi" },
       { "type": "list", "items": [
         "Anda bercakap dengan asisten AI. Anda bisa berhenti dan melanjutkan nanti.",
-        "Asisten AI memakai daftar kompetensi jabatan Anda.",
+        "Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda.",
         "Setelah selesai, AI menyusun temuan dari jawaban Anda. Temuan bisa memuat kutipan singkat dari jawaban Anda. **Tim HR meninjau temuan itu** sebelum dipakai."
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
@@ -17,7 +17,7 @@
         "**Anda:** seluruh percakapan, dan temuan pelatihan setelah ditinjau HR.",
         "**HR:** temuan dari wawancara dan catatan yang Anda tulis untuk HR, bukan percakapan lengkap Anda.",
         "**Atasan langsung:** status wawancara dan temuan yang sudah ditinjau HR, bukan percakapan lengkap Anda.",
-        "**Penanggung jawab tindakan perbaikan:** tindakan yang dibuat HR dari temuan itu.",
+        "**Penanggung jawab tindakan perbaikan dan atasannya:** tindakan yang dibuat HR dari temuan itu, termasuk judul temuannya.",
         "**Tim teknis ETA (Elite Academy):** hanya untuk memperbaiki masalah teknis."
       ] },
       { "type": "ai_location" },

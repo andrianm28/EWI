@@ -13,7 +13,7 @@
       ] },
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
-        "**Anda:** seluruh percakapan dan ringkasan.",
+        "**Anda:** percakapan selama wawancara berlangsung, dan ringkasannya.",
         "**HR:** usulan perubahan kamus beserta alasan singkat yang diringkas AI dari jawaban Anda, bukan percakapan lengkap."
       ] },
       { "type": "ai_location" },
