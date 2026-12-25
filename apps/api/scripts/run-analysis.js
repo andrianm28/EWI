@@ -26,4 +26,5 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+// RV-1.12: galat AI membawa rincian operator di hint (pesan untuk pengguna sengaja umum)
+main().catch((e) => { console.error(e.hint ? `${e.code}: ${e.hint}` : e.message); process.exit(1); });

@@ -23,7 +23,7 @@ const { createVoiceModule } = require('./modules/voice');
 const { createAuditService, memoryAuditStore } = require('./core/audit');
 const { createEntitlementService } = require('./core/entitlement');
 const { requireSubmodule } = require('./core/entitlement/guard');
-const { errorHandler, notFound } = require('./core/errors');
+const { errorHandler, notFound, requestId } = require('./core/errors');
 const { createReadiness, readyHandler } = require('./core/health');
 const projects = require('./modules/projects');
 const { employeeRouter } = require('./modules/employees');
@@ -127,8 +127,10 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   app.locals.voice = deps.voice;
 
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);
+  // RV-1.12: request-id paling awal, supaya setiap respons (termasuk webhook dan login) membawa X-Request-Id
+  app.use(requestId({ trustIncoming: Boolean(config.trustProxy) }));
   app.use(helmet());
-  app.use(cors({ origin: config.corsOrigin.length ? config.corsOrigin : false }));
+  app.use(cors({ origin: config.corsOrigin.length ? config.corsOrigin : false, exposedHeaders: ['X-Request-Id'] }));
   // Webhook EliteMentor butuh raw body untuk verifikasi HMAC, jadi dipasang sebelum express.json().
   if (config.elitementor && config.elitementor.webhookSecret) {
     // B14: event progres/skor diteruskan ke Learning Delivery (cek entitlement + flag em.webhook_sync ada di sana).

@@ -76,4 +76,4 @@ async function main() {
   console.log('\nUJI ASAP LULUS');
 }
 
-main().catch((e) => { console.error(`UJI ASAP GAGAL: ${e.code ? `${e.code}: ` : ''}${e.message}`); process.exit(1); });
+main().catch((e) => { console.error(`UJI ASAP GAGAL: ${e.code ? `${e.code}: ` : ''}${e.hint || e.message}`); process.exit(1); });
