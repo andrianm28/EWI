@@ -99,7 +99,7 @@ run('RV-1.12 galat AI di wawancara (Postgres)', () => {
     await runner.sweep();
     const after = await stores.analysis.forSession(tenant.id, sid);
     expect([after.status, after.lastError]).toEqual(['failed', 'INTERRUPTED']);
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('INTERRUPTED'));
+    expect(logger.error.mock.calls.map((c) => JSON.parse(c[0])).filter((l) => l.event === 'analysis_interrupted').map((l) => l.code)).toContain('INTERRUPTED');
     expect((await stores.analysis.forSession(tenant.id, jalan)).status).toBe('running');
     expect((await stores.analysis.forSession(tenant.id, sisa)).lastError).not.toBe('INTERRUPTED');
 

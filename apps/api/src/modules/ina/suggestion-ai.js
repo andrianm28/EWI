@@ -12,9 +12,9 @@ const clip = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
 function createSuggestionAi(ai) {
   const hasProvider = Boolean(ai && typeof ai.suggestImprovement === 'function');
   return {
-    /** -> { category, subLabel, action, reason, source: 'ai'|'aturan', usage? } */
+    /** -> { category, subLabel, action, reason, source: 'ai'|'aturan', usage?, aiError? } (aiError: untuk dicatat pemanggil, RV-1.12) */
     async suggest({ title, competencyName = null }) {
-      let usage;
+      let usage; let aiError;
       if (hasProvider) {
         try {
           const out = await ai.suggestImprovement({ title, competencyName });
@@ -26,9 +26,9 @@ function createSuggestionAi(ai) {
           if (CATEGORIES.includes(category) && action && reason && (category !== 'lainnya' || subLabel)) {
             return { category, subLabel: subLabel || null, action, reason, source: 'ai', usage };
           }
-        } catch (e) { usage = e && e.usage; }
+        } catch (e) { usage = e && e.usage; aiError = e; }
       }
-      return { ...ruleSuggestion(title), ...(usage ? { usage } : {}) };
+      return { ...ruleSuggestion(title), ...(usage ? { usage } : {}), ...(aiError ? { aiError } : {}) };
     },
   };
 }
