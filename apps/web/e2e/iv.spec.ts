@@ -272,6 +272,8 @@ test('triase P7: penghitung pertanyaan tidak melewati batas walau AI mengirim pe
   await page.goto('/iv/s1')
   await expect(page.getByText('Pertanyaan ke-5', { exact: true })).toBeVisible()
   await expect(page.getByText('Pertanyaan ke-6', { exact: true })).toHaveCount(0)
+  // RV-1.17: penutup AI sesudah kuota (giliran AI melewati batas) berarti AI selesai; kotak jawaban tidak tampil
+  await expect(page.getByLabel('Jawaban')).toHaveCount(0)
 })
 
 // Paritas P8 (docs/designs/paritas-mockup/p8-keputusan-r1-r22.md)
@@ -425,4 +427,68 @@ test('RV-1.17 S1: jawaban untuk pertanyaan terakhir saat kuota habis menampilkan
   await page.getByRole('button', { name: 'Kirim' }).click()
   await expect(page.getByTestId('iv-ai-selesai')).toContainText('AI sudah selesai bertanya')
   await expect(page.getByLabel('Jawaban')).toHaveCount(0)
+})
+
+// Tinjauan independen PR #97 (review-draft-pr-25des/pr-97.md)
+const SESI_BERJALAN = { status: 'in_progress', turns: [{ speaker: 'ai' as const, text: 'Q1', at: '', id: '1' }, { speaker: 'human' as const, text: 'A1', at: '', id: '2' }, { speaker: 'ai' as const, text: 'Q2', at: '', id: '3' }] }
+
+test('PR97-1: lihat ringkasan saat AI belum selesai minta konfirmasi; Batal mempertahankan jawaban yang sedang diketik', async ({ page }) => {
+  const sent = await setup(page, { flags: SUMMARY_ON, state: SESI_BERJALAN })
+  await page.goto('/iv/s1')
+  await page.getByLabel('Jawaban').fill('Jawaban yang belum dikirim')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Akhiri wawancara dan lihat ringkasan?' })
+  await expect(dialog).toHaveAccessibleDescription(/tidak bisa menambah jawaban/)
+  await dialog.getByRole('button', { name: 'Batal' }).click()
+  expect(sent.some((x) => x.path === 'summary')).toBe(false)
+  await expect(page.getByLabel('Jawaban')).toHaveValue('Jawaban yang belum dikirim')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Akhiri dan lihat ringkasan' }).click()
+  await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
+  expect(sent.some((x) => x.path === 'summary')).toBe(true)
+})
+
+test('PR97-2: konfirmasi yang ditolak server membiarkan fokus di ringkasan galat; pesan sukses diumumkan', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: SESI_RINGKASAN, tolakKonfirmasi: true })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Sesuai, kirim ke HR' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
+  await expect(page.getByRole('alert')).toContainText('Sesi sudah berubah')
+  await expect(page.getByRole('alert')).toBeFocused()
+})
+
+test('PR97-2: pesan sukses kirim ke HR berada di wilayah status', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: SESI_RINGKASAN })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Sesuai, kirim ke HR' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Ringkasan sudah dikirim ke HR untuk ditinjau.' })).toBeVisible()
+})
+
+test('PR97-3: peringatan dialog ulangi menjadi deskripsi dialog', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: SESI_RINGKASAN })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: /Ulangi wawancara/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Ulangi wawancara?' })).toHaveAccessibleDescription(/akan dihapus/)
+})
+
+test('PR97-5/7: flag ringkasan mati di langkah ringkasan: kirim minta konfirmasi dengan teks tanpa kata ringkasan', async ({ page }) => {
+  const sent = await setup(page, { state: SESI_RINGKASAN })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Selesai dan kirim' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Kirim hasil wawancara ke HR?' })
+  await expect(dialog).toHaveAccessibleDescription('Sesudah dikirim, Anda tidak bisa mengubah jawaban. HR melihat temuan, bukan percakapan Anda.')
+  expect(sent.some((x) => x.path === 'complete')).toBe(false)
+  await dialog.getByRole('button', { name: 'Kirim ke HR' }).click()
+  await expect.poll(() => sent.some((x) => x.path === 'complete')).toBe(true)
+})
+
+test('PR97-7: chip tidak tampil sebelum ada pertanyaan; kalimat batas hilang sesudah AI selesai', async ({ page }) => {
+  await setup(page, { state: { status: 'in_progress', turns: [] } })
+  await page.goto('/iv/s1')
+  await expect(page.getByText(/^Pertanyaan ke-/)).toHaveCount(0)
+  await page.getByLabel('Jawaban').fill('Jawaban pertama')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByTestId('iv-ai-selesai')).toBeVisible()
+  await expect(page.getByText(/AI bertanya paling banyak/)).toHaveCount(0)
 })

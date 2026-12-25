@@ -193,8 +193,17 @@ const askSend = (title: string, run: () => unknown) => {
 }
 const askConfirm = () => askSend('Kirim ringkasan ke HR?', confirm)
 const askNote = (t: string) => askSend('Kirim ringkasan dengan catatan?', () => sendNote(t))
+// Tanpa ringkasan (flag mati): HR melihat temuan dari analisis, bukan percakapan (teks persetujuan "Siapa melihat apa")
+const askSendNoSummary = () => {
+  ask.value = { title: 'Kirim hasil wawancara ke HR?', body: 'Sesudah dikirim, Anda tidak bisa mengubah jawaban. HR melihat temuan, bukan percakapan Anda.', action: 'Kirim ke HR', run: complete }
+}
+// PR97-1: membuat ringkasan mengunci percakapan; sebelum AI selesai, minta konfirmasi lebih dulu
+const askSummary = () => {
+  if (aiDone.value) return makeSummary()
+  ask.value = { title: 'Akhiri wawancara dan lihat ringkasan?', body: 'Sesudah ini Anda tidak bisa menambah jawaban, kecuali mengulang dari awal.', action: 'Akhiri dan lihat ringkasan', run: makeSummary }
+}
 const askComplete = () => {
-  if (aiDone.value) return askSend('Kirim wawancara ke HR?', complete)
+  if (aiDone.value) return askSendNoSummary()
   ask.value = { title: 'Akhiri wawancara sekarang?', body: 'AI belum selesai bertanya. Sesudah dikirim, Anda tidak bisa menjawab lagi.', action: 'Akhiri dan kirim', run: complete }
 }
 // Sisa ulangi tidak disebut: server juga bisa menolak karena batas wawancara per gap atau undangan yang lewat
@@ -202,13 +211,15 @@ const askRestart = () => {
   ask.value = { title: 'Ulangi wawancara?', action: 'Hapus dan ulangi', run: restart, body: 'Semua jawaban dan ringkasan di wawancara ini akan dihapus, lalu Anda mulai lagi dari persetujuan.' }
 }
 // Tombol pembuka nonaktif atau hilang selama aksi berjalan, jadi fokus yang dikembalikan <dialog> jatuh ke body.
-// Sesudah aksi selesai, fokus dipindah ke judul halaman supaya pembaca layar mulai dari langkah yang baru.
+// Sesudah aksi berhasil, fokus dipindah ke judul halaman supaya pembaca layar mulai dari langkah yang baru. Bila server
+// menolak, ringkasan galat yang memegang fokus (PR97-2).
 const heading = ref<HTMLElement | null>(null)
+const askDescId = 'iv-konfirmasi-isi'
 async function doAsk() {
   const a = ask.value
   ask.value = null
   await a?.run()
-  heading.value?.focus()
+  if (!error.value) heading.value?.focus()
 }
 const complete = () => run(async () => {
   await iv.complete(id.value)
@@ -273,7 +284,7 @@ const audit = computed(() => {
                berikutnya. Wilayah status selalu ada agar pesan diumumkan saat muncul (live region polite, bukan alert). -->
           <div role="status" class="iv-mt">
             <UiNote v-if="aiDone && hasAnswer" tone="info" data-testid="iv-ai-selesai">
-              AI sudah selesai bertanya. Klik {{ summaryOn ? 'Lihat ringkasan temuan' : 'Selesai dan kirim' }} untuk memeriksa jawaban Anda, lalu kirim ke HR.
+              AI sudah selesai bertanya. <template v-if="summaryOn">Klik Lihat ringkasan temuan untuk memeriksa jawaban Anda, lalu kirim ke HR.</template><template v-else>Klik Selesai dan kirim untuk mengirim hasil wawancara ke HR.</template>
             </UiNote>
           </div>
           <div v-if="mode === 'text' && !aiDone && s.voiceAvailable && s.hasVoiceConsent && canReturnToVoice" class="iv-actions iv-mt">
@@ -281,7 +292,7 @@ const audit = computed(() => {
           </div>
           <div class="iv-actions iv-mt">
             <template v-if="summaryOn">
-              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
+              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="askSummary">Lihat ringkasan temuan</UiButton>
             </template>
             <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="askComplete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
           </div>
@@ -290,7 +301,7 @@ const audit = computed(() => {
 
         <template v-else-if="step === 'summary' && !summaryOn">
           <UiNote tone="warning">Langkah ringkasan sedang dinonaktifkan. Kirim wawancara ke HR tanpa ringkasan.</UiNote>
-          <div class="iv-actions iv-mt"><UiButton :disabled="busy" @click="askSend('Kirim wawancara ke HR?', complete)">Selesai dan kirim</UiButton></div>
+          <div class="iv-actions iv-mt"><UiButton :disabled="busy" @click="askSendNoSummary">Selesai dan kirim</UiButton></div>
         </template>
 
         <template v-else-if="step === 'summary'">
@@ -325,7 +336,10 @@ const audit = computed(() => {
 
         <p v-else-if="s.consentWithdrawnAt && (step === 'done' || step === 'closed')">Persetujuan Anda untuk wawancara ini sudah ditarik.</p>
         <template v-else-if="step === 'done'">
-          <UiNote v-if="s.summaryState === 'confirmed' || s.summaryState === 'disputed'" tone="success"><b>Terima kasih.</b> Ringkasan sudah dikirim ke HR untuk ditinjau. Anda akan menerima rencana belajar atau kabar tindak lanjut.</UiNote>
+          <!-- PR97-2: pesan sukses diumumkan pembaca layar -->
+          <div v-if="s.summaryState === 'confirmed' || s.summaryState === 'disputed'" role="status">
+            <UiNote tone="success"><b>Terima kasih.</b> Ringkasan sudah dikirim ke HR untuk ditinjau. Anda akan menerima rencana belajar atau kabar tindak lanjut.</UiNote>
+          </div>
           <p v-else>Wawancara ini sudah selesai.</p>
         </template>
         <p v-else>Sesi ini dibatalkan.</p>
@@ -338,9 +352,9 @@ const audit = computed(() => {
       </UiCard>
     </div>
     <!-- RV-1.17: fokus awal di Batal (aksi aman); <dialog> mengembalikan fokus ke tombol pembuka saat ditutup -->
-    <UiDialog :open="!!ask" :title="ask?.title ?? ''" @close="ask = null">
+    <UiDialog :open="!!ask" :title="ask?.title ?? ''" :describedby="askDescId" @close="ask = null">
       <template v-if="ask">
-        <p>{{ ask.body }}</p>
+        <p :id="askDescId">{{ ask.body }}</p>
         <div class="iv-actions iv-mt">
           <UiButton variant="outlined" autofocus @click="ask = null">Batal</UiButton>
           <UiButton @click="doAsk">{{ ask.action }}</UiButton>

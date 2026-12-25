@@ -31,11 +31,23 @@ Risiko yang diketahui dan tidak ditangani di paket ini:
 - Bila AI gagal saat `/voice/switch` membuat pertanyaan pertama di mode teks, giliran terakhir tetap jawaban karyawan dan layar menganggap AI selesai sesudah muat ulang. Ini perilaku lama. Perbaikannya butuh tanda selesai dari server untuk mode teks, dan masuk RV-3.23 (aturan selesai wawancara).
 - Di mode suara, judul dialog "Akhiri wawancara" dipilih saat dialog dibuka. Bila AI selesai selama dialog terbuka, judulnya tidak berubah; aksinya tetap sama (`/complete`).
 
-Yang tidak diubah: layar INA dan LIM yang memakai penanda serupa (bukan layar wawancara TNA ini), dan tampilan lain yang sudah sama dengan mockup.
+Yang tidak diubah: layar Core Competencies, Developmental Needs, dan LIM yang memakai penanda serupa (bukan layar wawancara TNA ini), dan tampilan lain yang sudah sama dengan mockup. Aksi satu klik yang tersisa di layar itu menjadi milik RV-3.37.
 
 ## Review
 
 Review spek `egm-design` dan code review dua sumbu (`mattpocock-skills:code-review`). Diperbaiki: sisa ulangi dihapus dari dialog, fokus sesudah aksi dipindah ke judul halaman, pembuka dialog kirim disatukan (`askSend`), klaim tentang contoh HR dan kasus P7 dikoreksi, risiko mode suara dicatat. Tidak diubah: test klik ganda tombol dialog (dialog ditutup sinkron sebelum aksi berjalan).
+
+Review independen PR #97 (25 Des, head 2cd4ca2), triase:
+
+- PR97-1 diperbaiki: saat AI belum selesai, "Lihat ringkasan temuan" membuka dialog "Akhiri wawancara dan lihat ringkasan?" (isi: tidak bisa menambah jawaban kecuali mengulang dari awal). Batal menyimpan jawaban yang sedang diketik. Sesudah AI selesai tetap satu klik, karena tidak ada lagi yang terkunci.
+- PR97-2 diperbaiki: fokus pindah ke judul hanya bila aksi berhasil; bila server menolak, ringkasan galat tetap memegang fokus. Pesan sukses berada di `role="status"`.
+- PR97-3 diperbaiki: `UiDialog` menerima `describedby`; isi dialog konfirmasi jadi deskripsi dialog.
+- PR97-5 diperbaiki: jalur flag ringkasan mati memakai "Kirim hasil wawancara ke HR?" dengan isi "Sesudah dikirim, Anda tidak bisa mengubah jawaban. HR melihat temuan, bukan percakapan Anda." Pesan "AI sudah selesai bertanya" tidak lagi menyebut "memeriksa jawaban" bila flag mati.
+- PR97-6: push perbaikan ini menjalankan job `regresi` (label sudah terpasang).
+- PR97-7 diperbaiki: test P7 memeriksa kotak jawaban, test baru untuk langkah ringkasan dengan flag mati dan chip/kalimat batas.
+- PR97-8 diperbaiki: kalimat batas hanya tampil di mode ketik.
+- PR97-9 diperbaiki: daftar layar lain di atas.
+- PR97-4 tidak diubah: perilaku lama (batas 3 wawancara per gap vs tombol catatan), dicatat untuk paket batas wawancara.
 
 ## Test (e2e, API tiruan, `apps/web/e2e/iv.spec.ts`)
 
@@ -45,11 +57,17 @@ Review spek `egm-design` dan code review dua sumbu (`mattpocock-skills:code-revi
 - [x] P1 chip "Pertanyaan ke-1" dan kalimat batas "paling banyak 5 pertanyaan"; teks "dari 5" tidak ada lagi.
 - [x] S1 sesi dibuka saat pertanyaan ke-batas: kotak jawaban masih ada; sesudah jawaban terakhir kotak hilang dan pesan "AI sudah selesai bertanya" tampil. Merah di kode lama.
 
+- [x] PR97-1 dialog ringkasan sebelum AI selesai; Batal menyimpan teks dan tidak meminta ringkasan.
+- [x] PR97-2 fokus tetap di galat saat 409; pesan sukses di `role="status"`.
+- [x] PR97-3 deskripsi dialog ulangi menyebut jawaban akan dihapus.
+- [x] PR97-5/7 flag mati: dialog "Kirim hasil wawancara ke HR?" dengan teks baru; chip dan kalimat batas disembunyikan pada saatnya.
+
 Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi disesuaikan.
 
 ## Berkas
 
 - [x] `apps/web/src/screens/b6-iv/IvSessionView.vue`
+- [x] `apps/web/src/ui/UiDialog.vue` (prop `describedby`)
 - [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas)
 - [x] `apps/web/e2e/iv.spec.ts`, `iv-suara.spec.ts`, `alur/jalur-utama.spec.ts`, `poc-dna-tna.spec.ts`
 - [x] `tests/regresi/kasus-uat-11des.mjs` (UAT-4 menekan Kirim ke HR di dialog)
