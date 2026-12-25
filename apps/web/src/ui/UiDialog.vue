@@ -4,7 +4,8 @@
 import { nextTick, onMounted, ref, useId, watch } from 'vue'
 import UiButton from './UiButton.vue'
 
-const props = defineProps<{ open: boolean; title: string }>()
+// describedby: id isi dialog yang dibacakan bersama judul (mis. akibat aksi pada dialog konfirmasi)
+const props = defineProps<{ open: boolean; title: string; describedby?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const el = ref<HTMLDialogElement | null>(null)
 const titleId = useId()
@@ -37,7 +38,7 @@ onMounted(sync)
 </script>
 
 <template>
-  <dialog ref="el" class="el-dialog" :aria-labelledby="titleId" @cancel.prevent="emit('close')" @keydown="trapTab" @close="open && emit('close')">
+  <dialog ref="el" class="el-dialog" :aria-labelledby="titleId" :aria-describedby="describedby" @cancel.prevent="emit('close')" @keydown="trapTab" @close="open && emit('close')">
     <template v-if="open">
       <div class="el-dialog__head">
         <h2 :id="titleId" class="el-dialog__title">{{ title }}</h2>

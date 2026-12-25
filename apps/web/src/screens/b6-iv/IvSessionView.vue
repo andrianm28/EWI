@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
-import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiField, UiNote, UiStatus, UiStepper } from '@/ui'
+import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDialog, UiErrorSummary, UiField, UiNote, UiStatus, UiStepper } from '@/ui'
 import { useSessionStore } from '@/stores/session'
 import PercakapanWawancara from './PercakapanWawancara.vue'
 import PersetujuanTna from './PersetujuanTna.vue'
@@ -60,9 +60,10 @@ async function load({ keepSummary = false } = {}) {
   s.value = r
   const t = r.turns ?? []
   // Setelah muat ulang: mode suara memakai tanda server (ai_done_at); mode teks: AI selesai bila giliran terakhir milik
-  // karyawan atau batas pertanyaan tercapai
+  // karyawan atau giliran AI melewati batas (penutup sesudah kuota). RV-1.17: pertanyaan ke-batas masih menunggu jawaban,
+  // jadi kotak jawaban tetap ada dan pesan selesai baru tampil sesudah jawaban terakhir (server: index.js nextQuestion).
   aiDone.value = r.aiDone === true || (r.mode !== 'voice' && t.length > 0
-    && (t[t.length - 1]!.speaker === 'human' || (!!r.questionLimit && t.filter((x) => x.speaker === 'ai' && !x.interrupted).length >= r.questionLimit)))
+    && (t[t.length - 1]!.speaker === 'human' || (!!r.questionLimit && t.filter((x) => x.speaker === 'ai' && !x.interrupted).length > r.questionLimit)))
   if (!keepSummary) summary.value = null
   // Ringkasan gagal dimuat tidak boleh mengosongkan layar: langkah sesi tetap tampil bersama galatnya
   if (!summary.value && stepOf(r) === 'summary' && summaryOn.value && r.transcriptVisible !== false) summary.value = (await iv.getSummary(id.value)).data
@@ -175,13 +176,51 @@ const confirm = () => run(async () => { await iv.confirm(id.value, {}); await lo
 const confirmWithNote = () => {
   const t = note.value.trim()
   noteError.value = t.length < 10 || t.length > 1000 ? 'Tulis catatan 10-1000 karakter untuk HR' : ''
-  if (!noteError.value) return sendNote(t)
+  if (!noteError.value) askNote(t)
 }
 const sendNote = (t: string) => run(async () => {
   await iv.confirm(id.value, { accurate: false, note: t })
   await load()
 }, 'Ringkasan gagal dikirim')
 const restart = () => run(async () => { await iv.restart(id.value); noteOpen.value = false; await load() }, 'Wawancara gagal diulang')
+
+// RV-1.17: aksi yang mengirim wawancara ke HR atau menghapus percakapan baru berjalan sesudah dikonfirmasi di dialog
+interface Ask { title: string; body: string; action: string; run: () => unknown }
+const ask = ref<Ask | null>(null)
+/** Kirim final ke HR: isi dan tombol dialog sama, hanya judul dan aksinya yang beda. */
+const askSend = (title: string, run: () => unknown) => {
+  ask.value = { title, body: 'Sesudah dikirim, jawaban dan ringkasan tidak bisa diubah lagi.', action: 'Kirim ke HR', run }
+}
+const askConfirm = () => askSend('Kirim ringkasan ke HR?', confirm)
+const askNote = (t: string) => askSend('Kirim ringkasan dengan catatan?', () => sendNote(t))
+// Tanpa ringkasan (flag mati): HR melihat temuan dari analisis, bukan percakapan (teks persetujuan "Siapa melihat apa")
+const askSendNoSummary = () => {
+  ask.value = { title: 'Kirim hasil wawancara ke HR?', body: 'Sesudah dikirim, Anda tidak bisa mengubah jawaban. HR melihat temuan, bukan percakapan Anda.', action: 'Kirim ke HR', run: complete }
+}
+// PR97-1: membuat ringkasan mengunci percakapan; sebelum AI selesai, minta konfirmasi lebih dulu
+const askSummary = () => {
+  if (aiDone.value) return makeSummary()
+  ask.value = { title: 'Akhiri wawancara dan lihat ringkasan?', body: 'Sesudah ini Anda tidak bisa menambah jawaban, kecuali mengulang dari awal.', action: 'Akhiri dan lihat ringkasan', run: makeSummary }
+}
+const askComplete = () => {
+  if (aiDone.value) return askSendNoSummary()
+  ask.value = { title: 'Akhiri wawancara sekarang?', body: 'AI belum selesai bertanya. Sesudah dikirim, Anda tidak bisa menjawab lagi.', action: 'Akhiri dan kirim', run: complete }
+}
+// Sisa ulangi tidak disebut: server juga bisa menolak karena batas wawancara per gap atau undangan yang lewat
+const askRestart = () => {
+  ask.value = { title: 'Ulangi wawancara?', action: 'Hapus dan ulangi', run: restart, body: 'Semua jawaban dan ringkasan di wawancara ini akan dihapus, lalu Anda mulai lagi dari persetujuan.' }
+}
+// Tombol pembuka nonaktif atau hilang selama aksi berjalan, jadi fokus yang dikembalikan <dialog> jatuh ke body.
+// Sesudah aksi berhasil, fokus dipindah ke judul halaman supaya pembaca layar mulai dari langkah yang baru. Bila server
+// menolak, ringkasan galat yang memegang fokus (PR97-2).
+const heading = ref<HTMLElement | null>(null)
+const askDescId = 'iv-konfirmasi-isi'
+async function doAsk() {
+  const a = ask.value
+  ask.value = null
+  await a?.run()
+  if (!error.value) heading.value?.focus()
+}
 const complete = () => run(async () => {
   await iv.complete(id.value)
   await router.push({ name: 'iv' })
@@ -203,7 +242,7 @@ const audit = computed(() => {
 <template>
   <AppShell>
     <UiBreadcrumb :items="crumbs" />
-    <h1 class="tna-h1">Wawancara akar masalah</h1>
+    <h1 ref="heading" class="tna-h1" tabindex="-1">Wawancara akar masalah</h1>
     <p v-if="s?.focusLabel" class="el-muted iv-sub">Topik: {{ s.focusLabel }}</p>
     <UiErrorSummary :errors="errors" />
 
@@ -245,7 +284,7 @@ const audit = computed(() => {
                berikutnya. Wilayah status selalu ada agar pesan diumumkan saat muncul (live region polite, bukan alert). -->
           <div role="status" class="iv-mt">
             <UiNote v-if="aiDone && hasAnswer" tone="info" data-testid="iv-ai-selesai">
-              AI sudah selesai bertanya. Klik {{ summaryOn ? 'Lihat ringkasan temuan' : 'Selesai dan kirim' }} untuk memeriksa jawaban Anda, lalu kirim ke HR.
+              AI sudah selesai bertanya. <template v-if="summaryOn">Klik Lihat ringkasan temuan untuk memeriksa jawaban Anda, lalu kirim ke HR.</template><template v-else>Klik Selesai dan kirim untuk mengirim hasil wawancara ke HR.</template>
             </UiNote>
           </div>
           <div v-if="mode === 'text' && !aiDone && s.voiceAvailable && s.hasVoiceConsent && canReturnToVoice" class="iv-actions iv-mt">
@@ -253,16 +292,16 @@ const audit = computed(() => {
           </div>
           <div class="iv-actions iv-mt">
             <template v-if="summaryOn">
-              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
+              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="askSummary">Lihat ringkasan temuan</UiButton>
             </template>
-            <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="complete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
+            <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="askComplete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
           </div>
           <UiStatus v-if="working" tone="info" role="status" class="iv-mt">{{ working }}</UiStatus>
         </template>
 
         <template v-else-if="step === 'summary' && !summaryOn">
           <UiNote tone="warning">Langkah ringkasan sedang dinonaktifkan. Kirim wawancara ke HR tanpa ringkasan.</UiNote>
-          <div class="iv-actions iv-mt"><UiButton :disabled="busy" @click="complete">Selesai dan kirim</UiButton></div>
+          <div class="iv-actions iv-mt"><UiButton :disabled="busy" @click="askSendNoSummary">Selesai dan kirim</UiButton></div>
         </template>
 
         <template v-else-if="step === 'summary'">
@@ -283,8 +322,8 @@ const audit = computed(() => {
             </li>
           </ul>
           <div class="iv-actions iv-mt">
-            <UiButton :disabled="busy" @click="confirm">Sesuai, kirim ke HR</UiButton>
-            <UiButton variant="outlined" :disabled="busy || !restartsLeft" @click="restart">Ulangi wawancara<template v-if="restartsLeft"> ({{ restartsLeft }} kali lagi)</template></UiButton>
+            <UiButton :disabled="busy" @click="askConfirm">Sesuai, kirim ke HR</UiButton>
+            <UiButton variant="outlined" :disabled="busy || !restartsLeft" @click="askRestart">Ulangi wawancara<template v-if="restartsLeft"> ({{ restartsLeft }} kali lagi)</template></UiButton>
             <UiButton v-if="!restartsLeft && !noteOpen" variant="text" @click="noteOpen = true">Kirim dengan catatan</UiButton>
           </div>
           <form v-if="noteOpen" class="iv-note iv-mt" novalidate @submit.prevent="confirmWithNote">
@@ -297,7 +336,10 @@ const audit = computed(() => {
 
         <p v-else-if="s.consentWithdrawnAt && (step === 'done' || step === 'closed')">Persetujuan Anda untuk wawancara ini sudah ditarik.</p>
         <template v-else-if="step === 'done'">
-          <UiNote v-if="s.summaryState === 'confirmed' || s.summaryState === 'disputed'" tone="success"><b>Terima kasih.</b> Ringkasan sudah dikirim ke HR untuk ditinjau. Anda akan menerima rencana belajar atau kabar tindak lanjut.</UiNote>
+          <!-- PR97-2: pesan sukses diumumkan pembaca layar -->
+          <div v-if="s.summaryState === 'confirmed' || s.summaryState === 'disputed'" role="status">
+            <UiNote tone="success"><b>Terima kasih.</b> Ringkasan sudah dikirim ke HR untuk ditinjau. Anda akan menerima rencana belajar atau kabar tindak lanjut.</UiNote>
+          </div>
           <p v-else>Wawancara ini sudah selesai.</p>
         </template>
         <p v-else>Sesi ini dibatalkan.</p>
@@ -309,5 +351,15 @@ const audit = computed(() => {
         <UiAuditLine v-if="audit.length" :items="audit" />
       </UiCard>
     </div>
+    <!-- RV-1.17: fokus awal di Batal (aksi aman); <dialog> mengembalikan fokus ke tombol pembuka saat ditutup -->
+    <UiDialog :open="!!ask" :title="ask?.title ?? ''" :describedby="askDescId" @close="ask = null">
+      <template v-if="ask">
+        <p :id="askDescId">{{ ask.body }}</p>
+        <div class="iv-actions iv-mt">
+          <UiButton variant="outlined" autofocus @click="ask = null">Batal</UiButton>
+          <UiButton @click="doAsk">{{ ask.action }}</UiButton>
+        </div>
+      </template>
+    </UiDialog>
   </AppShell>
 </template>

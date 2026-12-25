@@ -257,6 +257,8 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
     }
     await U.klik('Lihat ringkasan temuan')
     await U.klik('Sesuai, kirim ke HR')
+    // RV-1.17: kirim final minta konfirmasi di dialog
+    await U.klik(p.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }))
     await U.ada(/Ringkasan sudah dikirim ke HR/, 'ringkasan dikirim ke HR')
   } }
 
