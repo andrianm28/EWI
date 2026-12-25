@@ -285,3 +285,41 @@ describe('temuan code review (PK-U3)', () => {
     expect(planPackage(pkg, snap).errors).toEqual([]);
   });
 });
+
+describe('angka SME yang belum diisi (RV-3.19)', () => {
+  const kamus = (rows) => paketDasar({ kamus: [['Kode', 'Kompetensi', 'Level Program', 'Skor Minimal', 'Kepentingan'], ...rows], modul: [['Kode Modul', 'Tipe Butir', 'Butir']] });
+  const belumDiisi = (rows, snap) => {
+    const r = planPackage(read(kamus(rows)).pkg, snap);
+    expect(r.errors).toEqual([]);
+    return r.warnings.filter((w) => /Belum diisi/.test(w.message));
+  };
+
+  it('pratinjau menghitung sel kosong per kolom, untuk kompetensi baru dan yang sudah ada', () => {
+    const rows = [['ST-B1', 'Fondasi layanan', 'basic', '', 4], ['ST-B2', 'Penanganan insiden', 'basic', '', ''], ['ST-B3', 'Laporan', 'basic', 0, 1]];
+    expect(belumDiisi(rows, snapshotAda())).toEqual([{
+      sheet: 'Kamus', row: null,
+      message: 'Belum diisi: Skor Minimal di 2 kompetensi, Kepentingan di 1 kompetensi. Kompetensi baru sementara memakai 3, angka kompetensi yang sudah ada tidak berubah. Lengkapi di lembar Kamus, lalu unggah lagi.',
+    }]);
+  });
+
+  it('kolom yang lengkap tidak disebut; keduanya lengkap = tanpa peringatan', () => {
+    expect(belumDiisi([['ST-B2', 'Penanganan insiden', 'basic', 3, '']], emptySnapshot()).map((w) => w.message)).toEqual([expect.stringMatching(/^Belum diisi: Kepentingan di 1 kompetensi\. /)]);
+    expect(belumDiisi([['ST-B2', 'Penanganan insiden', 'basic', 3, 4]], emptySnapshot())).toEqual([]);
+  });
+
+  it('kamus yang sudah diimpor bisa diisi lewat paket tiga lembar: hanya angka yang ditulis yang berubah', () => {
+    const { pkg, errors } = read([
+      sheet('Jabatan', [['Job Role'], ['Engineer Layanan']]),
+      sheet('Jenjang', [['Jenjang'], ['Junior'], ['Senior']]),
+      sheet('Kamus', [['Kode', 'Kompetensi', 'Skor Minimal', 'Kepentingan'], ['ST-B1', 'Fondasi layanan', '', 5]]),
+    ]);
+    expect(errors).toEqual([]);
+    const lain = { ...snapshotAda().competencies[0], id: 'c2', code: 'ST-I1', name: 'Penanganan insiden', careerLevelId: 'l2' };
+    const { plan, errors: galat } = planPackage(pkg, snapshotAda({ competencies: [...snapshotAda().competencies, lain] }));
+    expect(galat).toEqual([]);
+    expect(plan).toEqual({
+      jobRole: { id: 'jr1' }, levels: { add: [], tier: [] }, jobFunctions: { create: [], rename: [] },
+      competencies: { create: [], update: [{ id: 'c1', patch: { importance: 5 }, jobFunctions: null }] }, modules: [],
+    });
+  });
+});
