@@ -165,6 +165,30 @@ _Avoid_: log percobaan, log login
 
 ### Privasi karyawan
 
+**Teks persetujuan**:
+Keterangan yang dibaca dan disetujui karyawan sebelum wawancara AI.
+_Avoid_: consent, form persetujuan
+
+**Jenis persetujuan**:
+Wawancara atau cara menjawab yang dimintai persetujuan sendiri, misalnya wawancara Training Needs atau menjawab dengan suara.
+_Avoid_: tipe consent, modul
+
+**Versi teks persetujuan**:
+Satu teks persetujuan bernomor urut untuk satu jenis, yang sudah terbit dan tidak bisa diubah lagi. Ditulis `uji-v2`.
+_Avoid_: revisi, edisi
+
+**Kalimat lokasi AI**:
+Bagian teks persetujuan yang menyebut di mana jawaban karyawan diproses AI. Satu versi bisa memuat beberapa, satu untuk tiap pengaturan AI.
+_Avoid_: klausul region, disclaimer
+
+**Kode teks persetujuan**:
+Penanda tepat satu teks yang dibaca karyawan: versi ditambah nomor kalimat lokasi AI-nya. Ditulis `uji-v2.1`.
+_Avoid_: ID consent
+
+**Katalog teks persetujuan**:
+Kumpulan semua versi teks persetujuan yang pernah terbit, sama untuk semua tenant. Hanya bisa ditambah.
+_Avoid_: tabel consent, CMS
+
 **Tarik persetujuan**:
 Permintaan karyawan untuk menghentikan wawancara akar masalah yang sudah atau akan ia setujui; datanya tetap tersimpan sampai HR menghapusnya.
 _Avoid_: cabut consent, hapus wawancara

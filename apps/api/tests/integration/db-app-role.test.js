@@ -37,6 +37,7 @@ run('role aplikasi non-superuser (Postgres)', () => {
       await owner.query("SET LOCAL ewi.audit_maintenance = 'on'", { transaction });
       await owner.query('DELETE FROM tenant_keys WHERE tenant_id = :t', { replacements: { t: tenantId }, transaction });
       await owner.query(`DELETE FROM platform_audit_logs WHERE meta->>'uji' = :r`, { replacements: { r: role }, transaction });
+      await owner.query('DELETE FROM consent_texts WHERE kind = :r', { replacements: { r: role }, transaction });
       await owner.query('DELETE FROM tenants WHERE id = :t', { replacements: { t: tenantId }, transaction });
     });
     await applyAppRole({ query: (sql) => owner.query(sql, { type: sql.trim().startsWith('SELECT') ? QueryTypes.SELECT : QueryTypes.RAW }), schema, role, mode: 'revoke' });
@@ -70,6 +71,41 @@ run('role aplikasi non-superuser (Postgres)', () => {
     await expect(app.query(`UPDATE platform_audit_logs SET resource = 'tenant' WHERE meta->>'uji' = :r`, { replacements: { r: role } })).rejects.toThrow(/permission denied/);
     await expect(app.query(`DELETE FROM platform_audit_logs WHERE meta->>'uji' = :r`, { replacements: { r: role } })).rejects.toThrow(/permission denied/);
     await expect(app.query('TRUNCATE platform_audit_logs')).rejects.toThrow(/permission denied/);
+  });
+
+  describe('consent_texts (RV-1.4)', () => {
+    const UBAH = [
+      ['UPDATE', `UPDATE consent_texts SET legal_status = 'final', legal_reference = 'x' WHERE kind = :r`],
+      ['DELETE', 'DELETE FROM consent_texts WHERE kind = :r'],
+      ['TRUNCATE', 'TRUNCATE consent_texts'],
+    ];
+    const jalankan = (sql, options = {}) => app.query(sql, { replacements: { r: role }, ...options });
+
+    beforeAll(() => app.query(
+      `INSERT INTO consent_texts (kind, sequence, document, hash, legal_status)
+       VALUES (:r, 1, :d, encode(sha256(convert_to(:d, 'UTF8')), 'hex'), 'draft')`,
+      { replacements: { r: role, d: JSON.stringify({ kind: role, text: { aiLocations: [], blocks: [], statement: 'uji' } }) } }));
+
+    it('boleh INSERT dan SELECT', async () => {
+      expect(await sel(app, 'SELECT sequence FROM consent_texts WHERE kind = :r', { r: role })).toEqual([{ sequence: 1 }]);
+    });
+
+    it.each(UBAH)('%s ditolak oleh hak', async (_nama, sql) => {
+      await expect(jalankan(sql)).rejects.toThrow(/permission denied/);
+    });
+
+    describe('bila haknya diberikan', () => {
+      beforeAll(() => owner.query(`GRANT UPDATE, DELETE, TRUNCATE ON consent_texts TO "${role}"`));
+      afterAll(() => owner.query(`REVOKE UPDATE, DELETE, TRUNCATE ON consent_texts FROM "${role}"`));
+
+      it.each(UBAH)('%s tetap ditolak trigger, juga dalam mode pemeliharaan', async (_nama, sql) => {
+        await expect(jalankan(sql)).rejects.toThrow(/append-only/);
+        await expect(app.transaction(async (transaction) => {
+          await app.query("SET LOCAL ewi.audit_maintenance = 'on'", { transaction });
+          await jalankan(sql, { transaction });
+        })).rejects.toThrow(/append-only/);
+      });
+    });
   });
 
   it('saklar pemeliharaan audit tidak menolong role aplikasi', async () => {
