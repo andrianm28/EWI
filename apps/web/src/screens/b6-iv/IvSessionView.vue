@@ -187,25 +187,28 @@ const restart = () => run(async () => { await iv.restart(id.value); noteOpen.val
 // RV-1.17: aksi yang mengirim wawancara ke HR atau menghapus percakapan baru berjalan sesudah dikonfirmasi di dialog
 interface Ask { title: string; body: string; action: string; run: () => unknown }
 const ask = ref<Ask | null>(null)
-const FINAL = 'Sesudah dikirim, jawaban dan ringkasan tidak bisa diubah lagi.'
-const askConfirm = () => { ask.value = { title: 'Kirim ringkasan ke HR?', body: FINAL, action: 'Kirim ke HR', run: confirm } }
-const askNote = (t: string) => { ask.value = { title: 'Kirim ringkasan dengan catatan?', body: FINAL, action: 'Kirim ke HR', run: () => sendNote(t) } }
+/** Kirim final ke HR: isi dan tombol dialog sama, hanya judul dan aksinya yang beda. */
+const askSend = (title: string, run: () => unknown) => {
+  ask.value = { title, body: 'Sesudah dikirim, jawaban dan ringkasan tidak bisa diubah lagi.', action: 'Kirim ke HR', run }
+}
+const askConfirm = () => askSend('Kirim ringkasan ke HR?', confirm)
+const askNote = (t: string) => askSend('Kirim ringkasan dengan catatan?', () => sendNote(t))
 const askComplete = () => {
-  ask.value = aiDone.value
-    ? { title: 'Kirim wawancara ke HR?', body: FINAL, action: 'Kirim ke HR', run: complete }
-    : { title: 'Akhiri wawancara sekarang?', body: 'AI belum selesai bertanya. Sesudah dikirim, Anda tidak bisa menjawab lagi.', action: 'Akhiri dan kirim', run: complete }
+  if (aiDone.value) return askSend('Kirim wawancara ke HR?', complete)
+  ask.value = { title: 'Akhiri wawancara sekarang?', body: 'AI belum selesai bertanya. Sesudah dikirim, Anda tidak bisa menjawab lagi.', action: 'Akhiri dan kirim', run: complete }
 }
+// Sisa ulangi tidak disebut: server juga bisa menolak karena batas wawancara per gap atau undangan yang lewat
 const askRestart = () => {
-  const left = Math.max(restartsLeft.value - 1, 0)
-  ask.value = {
-    title: 'Ulangi wawancara?', action: 'Hapus dan ulangi', run: restart,
-    body: `Semua jawaban dan ringkasan di wawancara ini akan dihapus, lalu Anda mulai lagi dari persetujuan. Sisa ulangi sesudah ini: ${left} kali.`,
-  }
+  ask.value = { title: 'Ulangi wawancara?', action: 'Hapus dan ulangi', run: restart, body: 'Semua jawaban dan ringkasan di wawancara ini akan dihapus, lalu Anda mulai lagi dari persetujuan.' }
 }
-function doAsk() {
+// Tombol pembuka nonaktif atau hilang selama aksi berjalan, jadi fokus yang dikembalikan <dialog> jatuh ke body.
+// Sesudah aksi selesai, fokus dipindah ke judul halaman supaya pembaca layar mulai dari langkah yang baru.
+const heading = ref<HTMLElement | null>(null)
+async function doAsk() {
   const a = ask.value
   ask.value = null
-  a?.run()
+  await a?.run()
+  heading.value?.focus()
 }
 const complete = () => run(async () => {
   await iv.complete(id.value)
@@ -228,7 +231,7 @@ const audit = computed(() => {
 <template>
   <AppShell>
     <UiBreadcrumb :items="crumbs" />
-    <h1 class="tna-h1">Wawancara akar masalah</h1>
+    <h1 ref="heading" class="tna-h1" tabindex="-1">Wawancara akar masalah</h1>
     <p v-if="s?.focusLabel" class="el-muted iv-sub">Topik: {{ s.focusLabel }}</p>
     <UiErrorSummary :errors="errors" />
 
@@ -287,7 +290,7 @@ const audit = computed(() => {
 
         <template v-else-if="step === 'summary' && !summaryOn">
           <UiNote tone="warning">Langkah ringkasan sedang dinonaktifkan. Kirim wawancara ke HR tanpa ringkasan.</UiNote>
-          <div class="iv-actions iv-mt"><UiButton :disabled="busy" @click="ask = { title: 'Kirim wawancara ke HR?', body: FINAL, action: 'Kirim ke HR', run: complete }">Selesai dan kirim</UiButton></div>
+          <div class="iv-actions iv-mt"><UiButton :disabled="busy" @click="askSend('Kirim wawancara ke HR?', complete)">Selesai dan kirim</UiButton></div>
         </template>
 
         <template v-else-if="step === 'summary'">
@@ -340,7 +343,7 @@ const audit = computed(() => {
         <p>{{ ask.body }}</p>
         <div class="iv-actions iv-mt">
           <UiButton variant="outlined" autofocus @click="ask = null">Batal</UiButton>
-          <UiButton :disabled="busy" @click="doAsk">{{ ask.action }}</UiButton>
+          <UiButton @click="doAsk">{{ ask.action }}</UiButton>
         </div>
       </template>
     </UiDialog>

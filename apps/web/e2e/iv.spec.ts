@@ -364,6 +364,8 @@ test('RV-1.17 K1: kirim ringkasan ke HR minta konfirmasi; Batal tidak mengirim d
   await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
   await expect(page.getByText('Ringkasan sudah dikirim ke HR untuk ditinjau.')).toBeVisible()
   expect(sent.find((x) => x.path === 'confirm')?.body).toEqual({})
+  // Tombol pembuka hilang sesudah terkirim: fokus pindah ke judul halaman, bukan ke body
+  await expect(page.getByRole('heading', { level: 1, name: 'Wawancara akar masalah' })).toBeFocused()
 })
 
 test('RV-1.17 K2: ulangi wawancara minta konfirmasi yang menyebut jawaban dihapus; Esc membatalkan', async ({ page }) => {
@@ -372,7 +374,6 @@ test('RV-1.17 K2: ulangi wawancara minta konfirmasi yang menyebut jawaban dihapu
   await page.getByRole('button', { name: /Ulangi wawancara/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Ulangi wawancara?' })
   await expect(dialog).toContainText('Semua jawaban dan ringkasan di wawancara ini akan dihapus')
-  await expect(dialog).toContainText('Sisa ulangi sesudah ini: 1 kali')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   expect(sent.some((x) => x.path === 'restart')).toBe(false)

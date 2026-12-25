@@ -10,7 +10,7 @@ Paket S (jalur ringan `egm-lite`) dari rencana perbaikan review 24 Des. Ditumpuk
 
 ## Perubahan
 
-1. **Konfirmasi.** Keempat aksi kirim dan "Ulangi wawancara" membuka `UiDialog` lebih dulu. Aksi baru berjalan sesudah tombol utama di dialog ditekan. "Batal" atau Esc menutup dialog tanpa aksi. Fokus awal ada di "Batal" (aksi aman), sesuai modern-web-guidance `dialog`: "put `autofocus` on the safe action (such as Cancel or Keep) in a destructive confirmation". Fokus kembali ke tombol pembuka saat dialog ditutup, karena `<dialog>` bawaan melakukannya.
+1. **Konfirmasi.** Keempat aksi kirim dan "Ulangi wawancara" membuka `UiDialog` lebih dulu. Aksi baru berjalan sesudah tombol utama di dialog ditekan. "Batal" atau Esc menutup dialog tanpa aksi. Fokus awal ada di "Batal" (aksi aman), sesuai modern-web-guidance `dialog`: "put `autofocus` on the safe action (such as Cancel or Keep) in a destructive confirmation". Batal atau Esc mengembalikan fokus ke tombol pembuka, karena `<dialog>` bawaan melakukannya. Sesudah tombol utama, tombol pembuka nonaktif lalu hilang (langkah berganti), jadi fokus dipindah ke judul halaman (`h1` dengan `tabindex="-1"`) setelah aksi selesai. Fokus awal di Batal hanya berlaku selama dialog ini tanpa field, karena `UiDialog` memfokuskan field pertama bila ada.
 
    | Aksi | Judul dialog | Isi | Tombol utama |
    | --- | --- | --- | --- |
@@ -18,19 +18,28 @@ Paket S (jalur ringan `egm-lite`) dari rencana perbaikan review 24 Des. Ditumpuk
    | Kirim ringkasan dengan catatan (catatan valid) | Kirim ringkasan dengan catatan? | sama | Kirim ke HR |
    | Selesai dan kirim (flag ringkasan mati, AI selesai) | Kirim wawancara ke HR? | sama | Kirim ke HR |
    | Akhiri wawancara (flag ringkasan mati, AI belum selesai) | Akhiri wawancara sekarang? | AI belum selesai bertanya. Sesudah dikirim, Anda tidak bisa menjawab lagi. | Akhiri dan kirim |
-   | Ulangi wawancara | Ulangi wawancara? | Semua jawaban dan ringkasan di wawancara ini akan dihapus, lalu Anda mulai lagi dari persetujuan. Sisa ulangi sesudah ini: n kali. | Hapus dan ulangi |
+   | Ulangi wawancara | Ulangi wawancara? | Semua jawaban dan ringkasan di wawancara ini akan dihapus, lalu Anda mulai lagi dari persetujuan. (Sisa ulangi tidak disebut, karena server juga bisa menolak karena batas wawancara per gap atau undangan yang lewat.) | Hapus dan ulangi |
 
    Catatan yang tidak valid tetap ditolak di form sebelum dialog terbuka.
 
-2. **Penanda pertanyaan.** Chip menjadi "Pertanyaan ke-n", dan di bawah judul Percakapan ada kalimat "AI bertanya paling banyak M pertanyaan dan bisa selesai lebih cepat." Batas n tetap `min(n, M)`. Komponen `PercakapanWawancara` juga dipakai contoh HR (`IvContohView`), jadi perubahan ini ikut tampil di sana.
+2. **Penanda pertanyaan.** Chip menjadi "Pertanyaan ke-n", dan di bawah judul Percakapan ada kalimat "AI bertanya paling banyak M pertanyaan dan bisa selesai lebih cepat." Batas n tetap `min(n, M)`. Chip tidak tampil sebelum ada pertanyaan, dan kalimat batas hanya tampil selama karyawan masih bisa menjawab. Contoh HR (`IvContohView`) dan transkrip read-only tidak mengirim batas, jadi keduanya tidak menampilkan penanda.
 
-3. **Pesan selesai sesudah jawaban terakhir.** Test S1 menemukan bug. Sesudah halaman dimuat ulang saat pertanyaan terakhir (pertanyaan ke-batas) masih menunggu jawaban, layar menganggap AI sudah selesai. Akibatnya kotak jawaban hilang dan pesan "AI sudah selesai bertanya" tampil sebelum jawaban terakhir. Penyebabnya, `load()` menandai selesai bila jumlah giliran AI **mencapai** batas, padahal server (`nextQuestion` di `apps/api/src/modules/interviews/index.js`) mengajukan pertanyaan ke-batas lalu menunggu jawabannya. Sekarang tanda selesai di mode teks dipasang bila giliran terakhir milik karyawan, atau bila giliran AI **melewati** batas (penutup AI sesudah kuota, kasus triase P7). Pesan selesai baru tampil sesudah jawaban terakhir.
+3. **Pesan selesai sesudah jawaban terakhir.** Test S1 menemukan bug. Sesudah halaman dimuat ulang saat pertanyaan terakhir (pertanyaan ke-batas) masih menunggu jawaban, layar menganggap AI sudah selesai. Akibatnya kotak jawaban hilang dan pesan "AI sudah selesai bertanya" tampil sebelum jawaban terakhir. Penyebabnya, `load()` menandai selesai bila jumlah giliran AI **mencapai** batas, padahal server (`nextQuestion` di `apps/api/src/modules/interviews/index.js`) mengajukan pertanyaan ke-batas lalu menunggu jawabannya. Sekarang tanda selesai di mode teks dipasang bila giliran terakhir milik karyawan, atau bila giliran AI yang tidak disela **melewati** batas. Kasus kedua hanya penjaga untuk data lama (test triase P7); jalur teks yang sekarang tidak menghasilkannya. Pesan selesai baru tampil sesudah jawaban terakhir.
+
+Risiko yang diketahui dan tidak ditangani di paket ini:
+
+- Bila AI gagal saat `/voice/switch` membuat pertanyaan pertama di mode teks, giliran terakhir tetap jawaban karyawan dan layar menganggap AI selesai sesudah muat ulang. Ini perilaku lama. Perbaikannya butuh tanda selesai dari server untuk mode teks, dan masuk RV-3.23 (aturan selesai wawancara).
+- Di mode suara, judul dialog "Akhiri wawancara" dipilih saat dialog dibuka. Bila AI selesai selama dialog terbuka, judulnya tidak berubah; aksinya tetap sama (`/complete`).
 
 Yang tidak diubah: layar INA dan LIM yang memakai penanda serupa (bukan layar wawancara TNA ini), dan tampilan lain yang sudah sama dengan mockup.
 
+## Review
+
+Review spek `egm-design` dan code review dua sumbu (`mattpocock-skills:code-review`). Diperbaiki: sisa ulangi dihapus dari dialog, fokus sesudah aksi dipindah ke judul halaman, pembuka dialog kirim disatukan (`askSend`), klaim tentang contoh HR dan kasus P7 dikoreksi, risiko mode suara dicatat. Tidak diubah: test klik ganda tombol dialog (dialog ditutup sinkron sebelum aksi berjalan).
+
 ## Test (e2e, API tiruan, `apps/web/e2e/iv.spec.ts`)
 
-- [x] K1 "Sesuai, kirim ke HR" membuka dialog; Batal tidak mengirim apa pun; fokus awal di Batal; "Kirim ke HR" mengirim.
+- [x] K1 "Sesuai, kirim ke HR" membuka dialog; Batal tidak mengirim apa pun; fokus awal di Batal; "Kirim ke HR" mengirim; fokus pindah ke judul.
 - [x] K2 "Ulangi wawancara" membuka dialog yang menyebut jawaban akan dihapus; Esc menutup tanpa permintaan; "Hapus dan ulangi" mengulang.
 - [x] K3 "Kirim ringkasan dengan catatan" dan "Selesai dan kirim" (flag mati) baru mengirim sesudah dikonfirmasi.
 - [x] P1 chip "Pertanyaan ke-1" dan kalimat batas "paling banyak 5 pertanyaan"; teks "dari 5" tidak ada lagi.
@@ -41,7 +50,7 @@ Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi dis
 ## Berkas
 
 - [x] `apps/web/src/screens/b6-iv/IvSessionView.vue`
-- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`
+- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas)
 - [x] `apps/web/e2e/iv.spec.ts`, `iv-suara.spec.ts`, `alur/jalur-utama.spec.ts`, `poc-dna-tna.spec.ts`
 - [x] `tests/regresi/kasus-uat-11des.mjs` (UAT-4 menekan Kirim ke HR di dialog)
 
