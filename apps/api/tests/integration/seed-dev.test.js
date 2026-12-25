@@ -118,7 +118,7 @@ run('seed-dev: tenant demo untuk demo langsung (Postgres)', () => {
     expect(dna.stageDistribution.find((s) => s.stage === 'basic')?.count).toBeGreaterThan(0);
   });
 
-  // RV-1.20: penugasan ke EliteMentor menolak kode course yang tidak ada di katalog organisasi
+  // RV-1.20: penugasan ke EliteMentor menolak kode course yang tidak ada di katalog tenant
   test('rencana demo hanya memakai course yang ada di katalog demo, jadi tetap bisa ditugaskan', async () => {
     const plans = (await get('hr', '/tna/plan-items').expect(200)).body.data.filter((p) => p.catalogItemRef);
     const known = (await get('hr', '/tna/catalog').expect(200)).body.data.filter((x) => x.active).map((x) => `${x.source} ${x.ref}`);
