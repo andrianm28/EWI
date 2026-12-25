@@ -10,7 +10,7 @@ const { runJob } = require('../../src/jobs');
 const { makeConfig, TEST_PASSWORD, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
-const CONSENT = 'tna-consent-id-v1.0';
+const CONSENT = 'tna-consent-id-v1.1';
 // Role uji tanpa superuser dan tanpa UPDATE/DELETE/TRUNCATE di audit_logs, meniru role aplikasi dari B2 (PD-8 A).
 const APP_ROLE = 'elgos_app_pk15_test';
 

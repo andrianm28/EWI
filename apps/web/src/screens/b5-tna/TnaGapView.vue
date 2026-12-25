@@ -9,7 +9,7 @@ import { formatWib } from '@/api/lna'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiDialog, UiErrorSummary, UiField, UiIcon, UiKpiCard, UiStatus, formatScore, type UiColumn } from '@/ui'
 import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
-import { HR_ROLES, gaps, gapRefFromQuery, type DetailEmployee, type GapDetail, type Project } from './api'
+import { HR_ROLES, gaps, gapRefFromQuery, type AssignResult, type DetailEmployee, type GapDetail, type Project } from './api'
 import { CLASSIFICATION_LABEL, CLASSIFICATION_TONE, gapScore, num } from './labels'
 import './tna.css'
 
@@ -27,9 +27,11 @@ const crumbs = computed(() => [
 ])
 const assignOn = computed(() => session.hasFlag('tna.interview_assignment'))
 // Paritas B7 web: tinjauan per gap bila rutenya terbuka (flag tna.review_workspace), selain itu antrean lama
-const reviewTo = computed(() => (routeOpen('review', session.activeView)
-  ? { name: 'review', query: { ...(ref_.value as unknown as Record<string, string>), tab: backTab.value } }
-  : { name: 'tna-review' }))
+const reviewQuery = computed(() => ({ ...(ref_.value as unknown as Record<string, string>), tab: backTab.value }))
+const reviewTo = computed(() => (routeOpen('review', session.activeView) ? { name: 'review', query: reviewQuery.value } : { name: 'tna-review' }))
+// PK-U6: tautan "Tinjau" per karyawan (wawancara selesai) bila tinjauan per gap terbuka dan flag per karyawan menyala
+const perEmployeeOn = computed(() => routeOpen('review', session.activeView) && session.hasFlag('tna.review_per_employee'))
+const reviewPersonTo = (e: DetailEmployee) => ({ name: 'review', query: { ...reviewQuery.value, userId: e.id } })
 
 const d = ref<GapDetail | null>(null)
 const error = ref('')
@@ -107,6 +109,14 @@ function checkForm() {
   return !errs.length
 }
 
+// MoM UAT final (c): alasan dilewati per jenis; 'limit' = batas wawancara per gap per proyek sudah tercapai
+function assignNotice(r: AssignResult) {
+  const limited = r.skipped.filter((x) => x.reason === 'limit').length
+  const open = r.skipped.length - limited
+  return `${r.assigned.length} wawancara ditugaskan${open ? `, ${open} dilewati (sudah punya sesi terbuka)` : ''}`
+    + `${limited ? `, ${limited} dilewati (batas ${r.limit} wawancara per gap)` : ''}.`
+}
+
 async function assign() {
   if (!ref_.value || !d.value) return
   error.value = ''; notice.value = ''
@@ -119,7 +129,7 @@ async function assign() {
       ...(mode.value === 'affected' && picked.value.length ? { employeeIds: picked.value } : {}),
     }
     const r = (await gaps.assign(body)).data
-    notice.value = `${r.assigned.length} wawancara ditugaskan${r.skipped.length ? `, ${r.skipped.length} dilewati (sudah punya sesi terbuka)` : ''}.`
+    notice.value = assignNotice(r)
     picked.value = []
     assignOpen.value = false
     await load()
@@ -203,6 +213,7 @@ const cols: UiColumn[] = [
         <template #cell-value="{ row }">{{ valueText(row) }}</template>
         <template #cell-session="{ row }">{{ sessionText(row) }}</template>
         <template #cell-aksi="{ row }">
+          <RouterLink v-if="isHr && perEmployeeOn && row.session?.status === 'completed'" :to="reviewPersonTo(row)" class="tna-link" :aria-label="`Tinjau ${row.name ?? 'Tanpa nama'}`">Tinjau</RouterLink>
           <UiButton v-if="assignOn && canCancel(row)" variant="text" size="sm" :disabled="busy" :aria-label="`Batalkan penugasan ${row.name ?? ''}`" @click="cancel(row)">Batalkan</UiButton>
         </template>
       </UiDataTable>
