@@ -77,19 +77,26 @@ const paretoNote = computed(() => {
 })
 
 // Urutan, teks, dan tujuan butir "Perlu tindakan" (spek bagian 3.5). Tombol hanya muncul bila layarnya bisa dibuka.
-const ACTIONS: { key: ActionKey; text: (n: number) => string; desc: string; cta: string; routes: string[] }[] = [
+const ACTIONS: { key: ActionKey; text: (n: number) => string; desc: string; cta: string; routes: string[]; query?: Record<string, string> }[] = [
   { key: 'review_pending', text: (n) => `${n} temuan menunggu tinjauan HR`, desc: 'Temuan belum terlihat atasan dan karyawan sebelum ditinjau.', cta: 'Tinjau', routes: ['tna-review'] }, // antrean seluruh tenant; layar `review` per gap butuh rujukan gap (paritas B7 web)
   { key: 'interviews_open', text: (n) => `${n} wawancara akar masalah belum selesai`, desc: 'Terjadwal atau sedang berjalan.', cta: 'Lihat', routes: ['tna'] },
   { key: 'plan_needs_module', text: (n) => `${n} rencana belajar butuh modul baru`, desc: 'Belum ada materi di katalog yang cocok.', cta: 'Lihat', routes: ['tna'] },
   { key: 'non_training_findings', text: (n) => `${n} temuan Improvement Needs (di luar pelatihan)`, desc: 'Untuk diketahui: ditindaklanjuti di luar program belajar.', cta: 'Lihat', routes: ['ina'] },
   { key: 'competencies_unapproved', text: (n) => `${n} kompetensi di kamus belum disetujui`, desc: 'Kamus kompetensi menunggu persetujuan HR.', cta: 'Lihat', routes: ['dna'] },
+  // RV-1.19: teks, angka, dan tujuan sama dengan pengingat Improvement Needs (screens/b9-ina/ShellExtra.vue)
+  { key: 'ina_assigned', text: (n) => `${n} tindakan perbaikan baru untuk Anda`, desc: 'Disetujui HR dan ditugaskan kepada Anda.', cta: 'Buka tindakan', routes: ['ina'] },
+  { key: 'ina_completed', text: (n) => `${n} tindakan perbaikan diselesaikan atasan`, desc: 'Laporan penyelesaiannya belum dibuka HR.', cta: 'Lihat', routes: ['ina'], query: { selesai: '1' } },
+  { key: 'ina_verifications', text: (n) => `${n} verifikasi tindakan perbaikan menunggu jawaban Anda`, desc: 'Wawancara singkat AI tentang status tindakan Anda.', cta: 'Buka', routes: ['ina-verifikasi'] },
 ]
 // Urutan butir mengikuti API (spek 3.5); kunci yang belum dikenal layar dilewati
 const actions = computed(() => (data.value?.actions ?? []).flatMap((item) => {
   const a = ACTIONS.find((x) => x.key === item.key)
   if (!a) return []
-  return [{ key: a.key, text: a.text(item.count), desc: a.desc, cta: a.cta, to: a.routes.find((r) => routeOpen(r, session.activeView, session)) }]
+  const name = a.routes.find((r) => routeOpen(r, session.activeView, session))
+  return [{ key: a.key, text: a.text(item.count), desc: a.desc, cta: a.cta, to: name && { name, query: a.query } }]
 }))
+// Tiap baris Improvement Needs punya pengingat melayang di kanan bawah, tepat di atas kartu ini: beri ruang gulir sebanyak itu
+const reminders = computed(() => actions.value.filter((a) => a.key.startsWith('ina_')).length)
 
 // D1 paritas: baris kompetensi membuka Detail gap bila layarnya bisa dibuka; temuan tanpa kompetensi tetap teks
 const gapOpen = computed(() => routeOpen('tna-gap', session.activeView, session))
@@ -157,7 +164,7 @@ const modules = computed(() => {
         </UiCard>
       </div>
 
-      <div class="el-grid el-grid-2 dash-section dash-top">
+      <div :class="['el-grid el-grid-2 dash-section dash-top', { 'dash-reminded': reminders }]" :style="{ '--dash-reminders': reminders }">
         <UiCard data-testid="pareto">
           <h2 class="el-h2">Pareto 20/80: gap yang perlu diprioritaskan</h2>
           <p v-if="!data.pareto" class="el-muted">Modul Training Needs belum aktif.</p>
@@ -186,7 +193,7 @@ const modules = computed(() => {
               <div class="dash-strong">{{ a.text }}</div>
               <div class="el-muted dash-small">{{ a.desc }}</div>
             </div>
-            <UiButton v-if="a.to" variant="tonal" size="sm" :to="{ name: a.to }">{{ a.cta }}</UiButton>
+            <UiButton v-if="a.to" variant="tonal" size="sm" :to="a.to">{{ a.cta }}</UiButton>
           </div>
         </UiCard>
       </div>
@@ -207,6 +214,9 @@ const modules = computed(() => {
 .dash-num { white-space: nowrap; text-align: right; }
 .dash-flat { margin: 0; }
 .dash-top { align-items: start; }
+/* tombol asisten beserta jaraknya dan cincin fokus (88px) serta tiap pengingat (78px), lihat .el-app__extras di AppShell.vue */
+.dash-reminded { --dash-clear: calc(88px + var(--dash-reminders) * 78px); padding-bottom: var(--dash-clear); }
+.dash-reminded .el-btn { scroll-margin-bottom: var(--dash-clear); }
 .dash-note { margin: -4px 0 12px; }
 .dash-pareto { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
 .dash-pareto--link { color: inherit; text-decoration: none; border-radius: 8px; margin-left: -8px; margin-right: -8px; padding: 0 8px; }

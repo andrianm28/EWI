@@ -109,6 +109,7 @@ Aturannya: setiap pengingat Improvement Needs yang tampil punya baris dengan ang
 - Hitungannya ada di satu fungsi, `inaReminders()` di `modules/ina/access.js`, dengan syarat yang sama dengan `GET /ina/access/me`. `modules/ina/index.js` tidak diubah di paket ini karena termasuk berkas panas (aturan kerja 16). Test integrasi membandingkan angka kedua endpoint, supaya selisih di kemudian hari ketahuan. Memindahkan `/ina/access/me` ke fungsi ini bisa menjadi PR kecil berikutnya.
 - Ketiga kunci ditaruh di akhir urutan B3 bagian 3.5. Bila modul atau flag tertutup, store tidak dipanggil.
 - Aturan K1 (atasan melihat Improvement Needs tim hanya bila HR memberinya akses) tetap berlaku. `ina_assigned` dan `ina_verifications` hanya menghitung milik pengguna sendiri, yang memang boleh ia lihat tanpa izin itu (PK-U5 bagian 6). `ina_completed` hanya untuk HR.
+- Pengingatnya tetap tampil di kanan bawah, juga di dashboard, karena langkah panduan UAT 6b dan 6c memakainya. Letaknya tepat di atas kartu "Perlu tindakan". Karena itu dashboard menambah ruang gulir setinggi pengingat yang tampil, supaya tombol di baris terakhir tidak tertutup, termasuk saat berpindah dengan keyboard. Tanpa pengingat, tata letaknya tidak berubah.
 
 ### 7. Tombol ringkasan muncul setelah AI selesai (web dan API)
 
@@ -181,7 +182,7 @@ E2E dengan API tiruan, minimal satu per butir:
 - [x] E3 `admin-tenant.spec.ts`: hanya LTI aktif → "EliteMentor: Terkonfigurasi (LTI)", dan paragraf "belum disambungkan" tidak ada.
 - [x] E4 `b7-tinjauan.spec.ts`: pilihan modul baru mati → tidak ada "Pesan ke vendor" maupun "Buat modul dengan ELGOS"; dua pilihan lain tetap ada. Test ini lulus sejak awal karena web tidak berubah; bukti merahnya ada di A4.
 - [x] E5 `dashboard.spec.ts`: label dan catatan baru; label lama tidak ada; atasan tidak melihat keduanya. Baseline snapshot dibuat ulang.
-- [ ] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`.
+- [x] E6 `dashboard.spec.ts`: atasan melihat baris dan pengingat dengan angka yang sama, dan tombolnya membuka Improvement Needs; HR melihat "diselesaikan atasan" yang menuju `/ina?selesai=1`; tombol baris yang difokus dengan keyboard tidak tertutup pengingat.
 - [ ] E7 `iv.spec.ts`: sesudah jawaban pertama yang masih dilanjutkan AI, tombol ringkasan belum ada; sesudah AI selesai, ada. `iv-suara.spec.ts`: pindah ke mengetik saat pertanyaan habis → tombol ringkasan ada, kotak jawaban tidak.
 - [ ] E8 `b16-cp.spec.ts`: sesudah direkomendasikan, "Rekomendasikan" nonaktif, fokus tetap di tombol, dan klik tidak mengirim apa pun; "Tunda" tetap aktif; catatan baru mengaktifkannya lagi; HR tetap bisa menunda walaupun atasan menunda.
 
@@ -191,7 +192,7 @@ API:
 - [x] A2 `unit/imports.test.js`: label, deskripsi, dan nama lembar template `dna_results`; berkas dengan nama lembar lama tetap terbaca.
 - [x] A3 `integration/tenant-admin.test.js`: tool LTI aktif tanpa pemetaan organisasi → `terkonfigurasi`, `lti: true`; flag `em.lti` mati → `belum_dikonfigurasi`; `sso` dan `webhookSync` salah bila jalurnya tidak siap.
 - [x] A4 `integration/tinjauan-katalog-fallback.test.js`: `vendor.enabled` hanya benar bila flag baru dan Learning Intervention menyala.
-- [ ] A6 `unit/dashboard.test.js`: modul atau flag tertutup → kunci tidak dikirim dan store tidak dipanggil; atasan tidak menerima `ina_completed`. `integration/dashboard.test.js`: angkanya sama dengan `/ina/access/me` untuk HR dan atasan.
+- [x] A6 `unit/dashboard.test.js`: modul atau flag tertutup → kunci tidak dikirim dan store tidak dipanggil; atasan tidak menerima `ina_completed`. `integration/dashboard.test.js`: angkanya sama dengan `/ina/access/me` untuk HR dan atasan.
 - [ ] A7 `integration/b19-suara.test.js`: pindah ke teks saat pertanyaan habis → `done: true`; saat pertanyaan masih ada atau sudah di mode teks → `done: false`.
 
 Regresi (`tests/regresi`): AT-08 menekan "Rekomendasikan" di baris Budi, bukan tombol pertama di tabel. Kasus itu tetap hijau di stack baru, tetapi gagal bila dijalankan dua kali di stack yang sama, karena tombolnya sudah nonaktif. Teks langkah UAT-1c mengikuti nama baru.
@@ -202,9 +203,9 @@ API (`apps/api/`):
 
 - [x] Ubah `src/core/flags/index.js`
 - [x] Ubah `src/db/tenant-admin-stores.js`
-- [ ] Ubah `src/modules/dashboard/index.js`
+- [x] Ubah `src/modules/dashboard/index.js`
 - [x] Ubah `src/modules/imports/kinds/dna-results.js`
-- [ ] Ubah `src/modules/ina/access.js`
+- [x] Ubah `src/modules/ina/access.js`
 - [ ] Ubah `src/modules/interviews/index.js`
 - [x] Ubah `src/modules/tenant-admin/index.js`
 - [x] Ubah `src/modules/tna/review-workspace.js`
@@ -212,10 +213,10 @@ API (`apps/api/`):
 
 Web (`apps/web/`):
 
-- [ ] Ubah `src/api/dashboard.ts`, `src/api/tenantAdmin.ts`, `src/api/lna.ts` (komentar)
+- [x] Ubah `src/api/dashboard.ts`, `src/api/tenantAdmin.ts`, `src/api/lna.ts` (komentar)
 - [x] Ubah `src/screens/b11-admin/ConfigView.vue`, `ImportStepBlock.vue`, `JobsView.vue`, `importSteps.ts`
 - [x] Ubah `src/ui/format.ts`, `src/ui/index.ts` (`formatList`)
-- [ ] Ubah `src/screens/b3-dashboard/DashboardView.vue` (butir 5 selesai, butir 6 belum)
+- [x] Ubah `src/screens/b3-dashboard/DashboardView.vue`
 - [ ] Ubah `src/screens/b6-iv/IvSessionView.vue`, `src/screens/b6-iv/api.ts`
 - [ ] Ubah `src/screens/b16-cp/CareerPromotionView.vue`
 - [ ] Ubah `e2e/{admin-tenant,b16-cp,b7-tinjauan,dashboard,iv,iv-suara}.spec.ts`

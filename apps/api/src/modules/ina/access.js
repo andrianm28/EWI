@@ -43,4 +43,19 @@ async function requireLevel(req, stores, levels, opts) {
   return access;
 }
 
-module.exports = { LEVELS, inaAccess, requireLevel };
+/**
+ * RV-1.19: hitungan pengingat Improvement Needs pengguna ini untuk "Perlu tindakan" di dashboard. Syaratnya sama dengan
+ * GET /ina/access/me (tests/integration/dashboard.test.js membandingkan keduanya).
+ * on = flag yang menyala: { dashboard: ina.dashboard, workflow: ina.workflow, aiVerification: ina.ai_verification }.
+ */
+async function inaReminders(req, stores, on) {
+  const { level } = on.dashboard && on.workflow ? await inaAccess(req, stores, { workflow: true }) : { level: null };
+  const [assigned, completed, verifications] = await Promise.all([
+    level ? stores.ina.countAssigned(req.tenantId, req.user.id) : 0,
+    level === LEVELS.MANAGE ? stores.ina.countUnseenDone(req.tenantId) : 0,
+    on.dashboard && on.aiVerification ? stores.ina.countPending(req.tenantId, req.user.id) : 0,
+  ]);
+  return { assigned, completed, verifications };
+}
+
+module.exports = { LEVELS, inaAccess, requireLevel, inaReminders };

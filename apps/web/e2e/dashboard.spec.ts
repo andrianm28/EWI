@@ -261,6 +261,56 @@ test('Perlu tindakan kosong', async ({ page }) => {
   await expect(page.getByTestId('tindakan')).toContainText('Tidak ada yang menunggu tindakan.')
 })
 
+// RV-1.19 E6: pengingat menyebut ada tindakan baru, sedangkan "Perlu tindakan" menulis tidak ada (UAT 23 Des, U8-18)
+const INA_ON = { 'module.ina': true, 'ina.dashboard': true, 'ina.workflow': true, 'ina.ai_verification': true }
+const inaMe = (page: Page, me: Record<string, unknown>) => page.route('**/api/ina/**', (r) => r.fulfill({ json: { data: r.request().url().endsWith('/access/me') ? me : [] } }))
+
+test('Perlu tindakan atasan: tindakan dan verifikasi Improvement Needs miliknya sama dengan pengingat', async ({ page }) => {
+  await inaMe(page, { level: 'owner', assignedActions: 2, pendingVerifications: 1 })
+  await loginAs(page, { role: 'supervisor', flags: INA_ON, dashboard: { ...TEAM_DATA, actions: [...TEAM_DATA.actions, { key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }] } })
+  const rows = page.getByTestId('tindakan').getByTestId('tindakan-baris')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toContainText('2 tindakan perbaikan baru untuk Anda')
+  await expect(rows.nth(1)).toContainText('Disetujui HR dan ditugaskan kepada Anda.')
+  await expect(page.getByTestId('ina-tugas')).toContainText('2 tindakan perbaikan baru untuk Anda.')
+  await expect(rows.nth(2)).toContainText('1 verifikasi tindakan perbaikan menunggu jawaban Anda')
+  await expect(rows.nth(2).getByRole('link', { name: 'Buka' })).toHaveAttribute('href', '/ina/verifikasi')
+  await expect(page.getByTestId('ina-pengingat')).toContainText('1 verifikasi tindakan perbaikan menunggu jawaban Anda.')
+  await rows.nth(1).getByRole('link', { name: 'Buka tindakan' }).click()
+  await expect(page).toHaveURL(/\/ina$/)
+})
+
+test('Perlu tindakan: tombol baris yang difokus tidak tertutup pengingat melayang', async ({ page }) => {
+  // tinggi layar yang membuat kartu "Perlu tindakan" tepat di bawah pengingat
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await inaMe(page, { level: 'owner', assignedActions: 2, pendingVerifications: 1 })
+  await loginAs(page, { role: 'supervisor', flags: { ...INA_ON, assistant: true }, dashboard: { ...TEAM_DATA, actions: [...TEAM_DATA.actions, { key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }] } })
+  await expect(page.getByTestId('ina-pengingat')).toBeVisible()
+  const tombol = page.getByTestId('tindakan-baris').getByRole('link')
+  await expect(tombol).toHaveCount(3)
+  await tombol.first().focus()
+  for (let i = 0; i < 3; i += 1) {
+    await expect(tombol.nth(i)).toBeFocused()
+    // elemen teratas di tengah tombol adalah tombol itu sendiri, bukan pengingat atau tombol asisten
+    expect(await tombol.nth(i).evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })).toBe(true)
+    await page.keyboard.press('Tab')
+  }
+})
+
+test('Perlu tindakan HR: laporan penyelesaian atasan membuka daftar tindakan yang selesai', async ({ page }) => {
+  await inaMe(page, { level: 'manage', assignedActions: 0, completedForHr: 3, pendingVerifications: 0 })
+  await loginAs(page, { flags: INA_ON, dashboard: { ...HR_DATA, actions: [...HR_DATA.actions, { key: 'ina_completed', count: 3 }] } })
+  const baris = page.getByTestId('tindakan').getByTestId('tindakan-baris').last()
+  await expect(baris).toContainText('3 tindakan perbaikan diselesaikan atasan')
+  await expect(baris).toContainText('Laporan penyelesaiannya belum dibuka HR.')
+  await expect(page.getByTestId('ina-laporan')).toContainText('3 tindakan perbaikan diselesaikan atasan.')
+  await baris.getByRole('link', { name: 'Lihat' }).click()
+  await expect(page).toHaveURL(/\/ina\?selesai=1$/)
+})
+
 test('galat API tampil di halaman dengan pesannya', async ({ page }) => {
   await loginAs(page, { status: 503 })
   await expect(page.getByTestId('dash-galat')).toContainText('Dashboard tidak bisa dimuat. Layanan sedang gangguan')
