@@ -187,6 +187,77 @@ test('RV-1.4: wawancara lain dibuka: jawaban yang belum terkirim tidak terbawa',
   await expect(page.getByLabel('Jawaban')).toHaveValue('')
 })
 
+test('RV-1.17: wawancara lain dibuka saat dialog konfirmasi terbuka: dialognya tertutup dan tidak ada yang terkirim', async ({ page }) => {
+  const sent = await setup(page, { state: BERJALAN })
+  await bukaDuaWawancara(page)
+  await page.getByRole('button', { name: 'Akhiri wawancara' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Pertanyaan di wawancara kedua.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(sent).toEqual([])
+})
+
+test('RV-1.4: jawaban terakhir dibalas setelah wawancara lain dibuka: wawancara itu masih bisa dijawab', async ({ page }) => {
+  await setup(page, { state: BERJALAN })
+  let jawab = () => {}
+  const tahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => { if (cocok(req, 'POST /tna/sessions/s1/turns')) await tahan; return undefined })
+  await bukaDuaWawancara(page)
+  await page.getByLabel('Jawaban').fill('Jawaban terakhir untuk wawancara pertama.')
+  const dibalas = page.waitForResponse('**/api/tna/sessions/s1/turns')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Pertanyaan di wawancara kedua.')).toBeVisible()
+  jawab()
+  expect((await (await dibalas).json()).data.done).toBe(true)
+  await page.evaluate('new Promise((lanjut) => { setTimeout(lanjut, 200) })') // layar selesai mengolah balasannya
+  await expect(page.getByLabel('Jawaban')).toBeVisible()
+})
+
+test('RV-1.4: wawancara selesai dikirim setelah wawancara lain dibuka: karyawan tetap di sana dan tulisannya tidak hilang', async ({ page }) => {
+  await setup(page, { state: BERJALAN })
+  let jawab = () => {}
+  const tahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => { if (cocok(req, 'POST /tna/sessions/s1/complete')) await tahan; return undefined })
+  await bukaDuaWawancara(page)
+  const terkirim = page.waitForResponse('**/api/tna/sessions/s1/complete')
+  await page.getByRole('button', { name: 'Akhiri wawancara' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Akhiri dan kirim' }).click()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Pertanyaan di wawancara kedua.')).toBeVisible()
+  await page.getByLabel('Jawaban').fill('Sedang saya tulis.')
+  jawab()
+  await (await terkirim).finished()
+  await page.evaluate('new Promise((lanjut) => { setTimeout(lanjut, 200) })') // layar selesai mengolah balasannya
+  await expect(page).toHaveURL(/\/iv\/s2$/)
+  await expect(page.getByLabel('Jawaban')).toHaveValue('Sedang saya tulis.')
+})
+
+test('RV-1.4: ringkasan selesai disusun setelah wawancara lain dibuka: temuannya tidak muncul di sana', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { ...BERJALAN, turns: BERJALAN?.turns?.slice(0, 2) } })
+  let jawab = () => {}
+  const tahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => {
+    if (cocok(req, 'POST /tna/sessions/s1/summary')) await tahan
+    if (cocok(req, 'GET /tna/sessions/s2')) return responsData({ id: 's2', status: 'in_progress', step: 'summary', turns: [], transcriptVisible: true })
+    if (cocok(req, 'GET /tna/sessions/s2/summary')) return responsData({ findings: [{ title: 'Temuan di wawancara kedua', detail: '', category: 'training', confidence: 0.8 }], state: 'pending' })
+    return undefined
+  })
+  await page.goto('/iv/s2')
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByTestId('iv-open').getByRole('link', { name: /Analisis insiden/ }).click()
+  const disusun = page.waitForResponse('**/api/tna/sessions/s1/summary')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Temuan di wawancara kedua')).toBeVisible()
+  jawab()
+  await (await disusun).finished()
+  await page.evaluate('new Promise((lanjut) => { setTimeout(lanjut, 200) })') // layar selesai mengolah ringkasannya
+  await expect(page.getByText('Temuan di wawancara kedua')).toBeVisible()
+  await expect(page.getByText('Belum paham langkah eskalasi insiden')).toHaveCount(0)
+})
+
 test('RV-1.4: jawaban ditolak setelah wawancara lain dibuka: jawaban dan galatnya tidak muncul di sana', async ({ page }) => {
   let teks = teksPersetujuan('tna')
   const sent = await setup(page, { state: BERJALAN, teks: () => teks })
