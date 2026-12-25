@@ -146,7 +146,9 @@ hanya dengan `GCP_KEY_PROD=1` sampai ada project GCP produksi. Dev per worktree 
 ini (elgos-dev tidak bisa membaca `/etc/elgos`).
 
 Uji asap staging 24 Nov: `.env` staging `VOICE_PROVIDER=gemini-vertex` (bawaan `fake`), `VOICE_MODEL`,
-`VOICE_LOCATION=asia-southeast1`. WebSocket `/api/voice/sessions/:id/stream` diteruskan Caddy apa
+`VOICE_LOCATION=asia-southeast1` (catatan 25 Des: lokasi itu tidak didukung; staging kini `asia-south1`).
+Lokasi atau profil yang tidak punya kalimat di katalog menutup wawancara atau menyembunyikan pilihan Suara. Pasang teksnya dulu (docs/ewi/teks-persetujuan.md).
+`BEDROCK_REGION` dikunci di `docker-compose.yml`, jadi mengubah `.env` saja tidak mengganti lokasi AI teks. WebSocket `/api/voice/sessions/:id/stream` diteruskan Caddy apa
 adanya dan nginx web (`location /api/voice/`, timeout 1 jam). Keluar ke
 `asia-southeast1-aiplatform.googleapis.com:443` diizinkan (ufw hanya membatasi masuk).
 

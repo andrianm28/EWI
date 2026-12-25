@@ -57,6 +57,8 @@ Deploy prod yang gagal sesudah migrasi hanya memasang image lama; skema `ewi` te
    sejak backup akan hilang. Catat jamnya, lalu:
    `KONFIRMASI=prod /srv/elgos-prod/ops/restore.sh pulihkan prod /srv/elgos-prod/backups/<...-before-<sha>.dump>`
    (restore.sh membuat backup pengaman dulu; ekspor tulisan baru dari backup itu bila perlu).
+   Sebelum aplikasi dibuka lagi untuk pengguna: hubungi Admin Platform dan ikuti bagian "Memulihkan basis data
+   dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi).
 3. Deploy ulang SHA di `previous.env` agar role dan container sesuai.
 - Container berhenti tanpa deploy: `env_compose prod up -d --wait`. Cek OOM: `dmesg | grep -i oom`.
 - KMS/SES gagal (log menyebut AccessDenied): cek kunci IAM aplikasi (kedaluwarsa, salah IP sumber
@@ -80,6 +82,8 @@ Deploy prod yang gagal sesudah migrasi hanya memasang image lama; skema `ewi` te
 2. Deploy SHA terakhir (`ELGOS_SHA`) ke prod lewat workflow (DB kosong).
 3. Buat access key sementara `elgos-restore` (lihat bawah), lalu:
    `KONFIRMASI=prod /srv/elgos-prod/ops/restore.sh pulihkan prod s3://<bucket>/prod/hourly/<terbaru>.dump`
+   Sebelum aplikasi dibuka lagi untuk pengguna: hubungi Admin Platform dan ikuti bagian "Memulihkan basis data
+   dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi).
 4. Arahkan DNS ke IP baru, perbarui `ETAVM2_IP` di variabel repo dan apply Terraform (IP sumber IAM).
 5. Hapus access key `elgos-restore`. Target: pulih ≤ 4 jam (RTO), kehilangan data ≤ 1 jam (PD-20 A).
 
