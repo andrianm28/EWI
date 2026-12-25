@@ -118,6 +118,8 @@ run('Alur Learning Delivery (B14)', () => {
     it('assessment.result mengisi skor pelatihan offline lewat kode asesmen; event ulang tidak berefek', async () => {
       const kelas = await a.ld.buatPelatihan(orang.hr, { title: 'Kelas Eskalasi', startsOn: tanggalWib(-1), venue: 'Aula' });
       await a.ld.tambahPeserta(orang.hr, kelas.id, { userIds: [orang.rina.id, orang.bayu.id] });
+      // RV-1.20: kode asesmen dipilih dari katalog course EliteMentor
+      await a.dna.impor(orang.hr, 'catalog_courses', ['Kode Course,Judul Course,LMS', 'ASM-ALUR,Asesmen Eskalasi,elitementor']);
       expect((await a.ld.asesmen(orang.hr, kelas.id, { mode: 'elitementor', assessmentRef: 'ASM-ALUR' })).assessmentStatus).toBe('awaiting');
       const hasil = event({ type: 'assessment.result', course: { ref: 'ASM-ALUR' }, user: { email: orang.bayu.email }, score: 73 });
       expect((await a.webhookEm(RAHASIA, hasil)).status).toBe(202);

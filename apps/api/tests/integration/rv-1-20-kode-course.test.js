@@ -149,4 +149,28 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
       expect(res.body.error.code).toBe('ALREADY_ASSIGNED');
     });
   });
+
+  describe('Asesmen pelatihan offline', () => {
+    const ld = (method, path) => request(app)[method](`/api/ld${path}`).set(as('hr'));
+    const setAssessment = (id, assessmentRef) => ld('put', `/trainings/${id}/assessment`).send({ mode: 'elitementor', assessmentRef });
+
+    it('kode yang tidak ada di katalog ditolak dan pilihan lama tetap; kode yang dikenal tersimpan', async () => {
+      const { id } = (await ld('post', '/trainings').send({ title: 'Workshop SLA', startsOn: '2030-01-15' })).body.data;
+      expect((await setAssessment(id, 'SD-BASIC')).body.data).toMatchObject({ assessmentMode: 'elitementor', assessmentRef: 'SD-BASIC' });
+      const res = await setAssessment(id, 'SD-BASlC');
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatchObject({ code: 'COURSE_NOT_FOUND', message: expect.stringContaining('"SD-BASlC"') });
+      expect((await ld('get', `/trainings/${id}`)).body.data).toMatchObject({ assessmentMode: 'elitementor', assessmentRef: 'SD-BASIC' });
+    });
+
+    it('pilihan di layar hanya course EliteMentor yang aktif di organisasi ini, urut judul', async () => {
+      await course('PIL-B', { title: 'Zona pilihan' });
+      await course('PIL-A', { title: 'Awal pilihan' });
+      await course('PIL-MATI', { active: false });
+      await course('PIL-MOODLE', { source: 'moodle' });
+      await course('PIL-LAIN', { t: other.id });
+      const { emCourses } = (await ld('get', '/options')).body.data;
+      expect(emCourses.filter((c) => c.ref.startsWith('PIL-'))).toEqual([{ ref: 'PIL-A', title: 'Awal pilihan' }, { ref: 'PIL-B', title: 'Zona pilihan' }]);
+    });
+  });
 });
