@@ -59,7 +59,10 @@ const voiceHere = () => { voiceElsewhere.value = false; panelKey.value += 1 }
 const releaseMic = () => { voiceStream.value?.getTracks().forEach((t) => t.stop()); voiceStream.value = null }
 
 async function load({ keepSummary = false } = {}) {
-  const r = (await iv.session(id.value)).data
+  const loadFor = id.value
+  const r = (await iv.session(loadFor)).data
+  // Selagi server belum menjawab, karyawan sudah membuka wawancara lain
+  if (id.value !== loadFor) return
   s.value = r
   // Mikrofon hanya dipakai di langkah Wawancara
   if (stepOf(r) !== 'chat') releaseMic()
@@ -162,7 +165,7 @@ function onVoiceEnded(reason: string, message?: string) {
   if (reason === 'provider') return toText(`${withoutTypeHint(message || '') || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
   if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
   // Modenya tetap suara: setelah karyawan setuju ulang, panelnya tampil dan membuka suara itu lagi
-  if (reason === 'outdated') return run(async () => { await load(); error.value = message || '' }, 'Sesi wawancara tidak bisa dimuat')
+  if (reason === 'outdated') return run(async () => { error.value = message || ''; await load() }, 'Sesi wawancara tidak bisa dimuat')
   // Tab lain yang sekarang memegang sesi suara: jangan pindah mode (akan menghentikan tab itu); tawarkan lanjut di sini
   if (reason === 'superseded') { voiceElsewhere.value = true; return undefined }
   if (reason === 'session_changed' || reason === 'withdrawn') return run(load, 'Sesi wawancara tidak bisa dimuat')

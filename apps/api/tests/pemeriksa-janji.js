@@ -33,8 +33,14 @@ function penjagaSel(isi) {
 const pola = (teks) => teks.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Isi di antara `it` dan judulnya pada bentuk it.each(…)('…', …). Berhenti di `.each(` milik test berikutnya. */
 const CONTOH = '(?:\\.each\\((?:(?!\\.each\\()[\\s\\S])*?\\))?';
-/** Test dengan judul itu dijalankan di sumbernya: it('…', …), test('…', …), atau it.each(…)('…', …). Baris komentar dan `.skip` tidak dihitung. */
-const adaTest = (sumber, judul) => new RegExp(`(?<![\\w.])(?:it|test)${CONTOH}\\((['"\`])${pola(judul)}\\1,`).test(sumber.replace(/^\s*\/\/.*/gm, ''));
+const KOMENTAR = /^\s*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gm;
+const KELOMPOK_DILEWATI = /describe\.(?:skip|fixme)\(/;
+/**
+ * Test dengan judul itu dijalankan di sumbernya: it('…', …), test('…', …), atau it.each(…)('…', …). Komentar dan `.skip`
+ * tidak dihitung, dan berkas yang memuat kelompok test yang dilewati dianggap tidak menjalankan apa pun.
+ */
+const adaTest = (sumber, judul) => !KELOMPOK_DILEWATI.test(sumber)
+  && new RegExp(`(?<![\\w.])(?:it|test)${CONTOH}\\((['"\`])${pola(judul)}\\1,`).test(sumber.replace(KOMENTAR, ''));
 /** Kalimat yang ditulis di test layar. `…` di tabel cocok dengan tulisan apa pun di baris yang sama. */
 const adaKalimat = (sumber, kalimat) => new RegExp(kalimat.split('…').map(pola).join('.+?')).test(sumber);
 

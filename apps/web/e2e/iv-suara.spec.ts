@@ -308,6 +308,28 @@ test('RV-1.4: pindah ke wawancara lain selagi persetujuan suara dikirim: jawaban
   expect(await jalurMikrofon(page)()).toEqual(['ended'])
 })
 
+test('RV-1.4: suara ditolak karena teksnya berganti, lalu wawancara lain dibuka: isi dan galatnya tidak muncul di sana', async ({ page }) => {
+  const { gw } = await setup(page, 'boleh', { mulai: '/iv/s0' })
+  await page.getByRole('link', { name: 'Wawancara akar masalah' }).click()
+  await page.getByRole('link', { name: /Analisis insiden/ }).click()
+  await setujuSuara(page)
+  await expect(page.getByTestId('panel-suara').getByRole('status')).toHaveText('Mendengarkan')
+  let jawab = () => {}
+  const ditahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => { if (cocok(req, 'GET /tna/sessions/s1')) await ditahan; return undefined })
+  const dimuatUlang = page.waitForRequest('**/api/tna/sessions/s1')
+  const dijawab = page.waitForResponse('**/api/tna/sessions/s1')
+  gw.kirim({ type: 'error', code: 'CONSENT_VERSION_OUTDATED', message: SUARA_DITOLAK })
+  await dimuatUlang
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+  jawab()
+  await (await dijawab).finished()
+  await page.waitForTimeout(300)
+  await expect(page.getByText('Terima kasih.')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('RV-1.4: "Ketik saja" selagi panel suara meminta izin mikrofon: mikrofonnya dimatikan dan sambungan tidak dibuka', async ({ page }) => {
   const { terkirim } = await setup(page, 'tunggu')
   await setujuSuara(page)
