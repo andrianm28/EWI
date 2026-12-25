@@ -1,6 +1,7 @@
 # Disaster recovery ELGOS (rancangan 25 Des 2026, pilihan A, pola DR etavm1 disesuaikan ELGOS):
-#   1. Salinan kedua backup di Jakarta (ap-southeast-3): replikasi S3 dari bucket backup Singapura,
-#      versioning, Object Lock GOVERNANCE 14 hari (tahan salah hapus/ransomware dari host).
+#   1. Backup utama di Jakarta (ap-southeast-3, keputusan pemilik 25 Des): etavm2 hanya menulis ke sini.
+#      Salinan kedua di bucket Singapura (main.tf) lewat replikasi S3, versioning, Object Lock GOVERNANCE
+#      14 hari (tahan salah hapus/ransomware dari host; host tidak punya izin ke salinan).
 #   2. Cek harian kesegaran backup di S3 (Lambda) -> peringatan SNS. Server mati tetap ketahuan
 #      lewat health check Route 53 di main.tf.
 #   3. Image ECR untuk api/web, supaya pemulihan tidak bergantung pada image lokal etavm2.
@@ -13,7 +14,7 @@
 #   - Region Jakarta (ap-southeast-3) adalah opt-in: aktifkan dulu
 #     `aws account enable-region --region-name ap-southeast-3`, tunggu status ENABLED.
 #   - Role elgos-terraform-apply perlu izin tambahan di infra/bootstrap (blok "Dr*"): apply bootstrap dulu.
-#   - Replikasi S3 hanya menyalin objek baru. Backup lama tetap hanya di Singapura (tidak disalin ulang).
+#   - Replikasi S3 hanya menyalin objek baru. Isi lama bucket Singapura (sebelum 25 Des) tidak terkunci.
 
 provider "aws" {
   alias  = "jkt"
@@ -45,105 +46,117 @@ variable "dr_ami_schedule" {
   description = "Jadwal build AMI DR (EC2 Image Builder, UTC)."
 }
 
-# ---------------------------------------------------------------- 1. Salinan Jakarta
-resource "aws_kms_key" "backup_dr" {
+# ---------------------------------------------------------------- 1. Backup utama Jakarta
+resource "aws_kms_key" "backup_jkt" {
   provider                = aws.jkt
-  description             = "ELGOS backup (salinan DR Jakarta)"
+  description             = "ELGOS: enkripsi backup database (bucket utama Jakarta)"
   enable_key_rotation     = true
   deletion_window_in_days = 30
   lifecycle { prevent_destroy = true }
 }
 
-resource "aws_kms_alias" "backup_dr" {
+resource "aws_kms_alias" "backup_jkt" {
   provider      = aws.jkt
-  name          = "alias/elgos-backup-dr"
-  target_key_id = aws_kms_key.backup_dr.key_id
+  name          = "alias/elgos-backup-jkt"
+  target_key_id = aws_kms_key.backup_jkt.key_id
 }
 
-resource "aws_s3_bucket" "backup_dr" {
-  provider            = aws.jkt
-  bucket              = "elgos-backup-dr-${local.account}"
-  object_lock_enabled = true
+resource "aws_s3_bucket" "backup_jkt" {
+  provider = aws.jkt
+  bucket   = "elgos-backup-jkt-${local.account}"
   lifecycle { prevent_destroy = true }
 }
 
-resource "aws_s3_bucket_versioning" "backup_dr" {
+resource "aws_s3_bucket_versioning" "backup_jkt" {
   provider = aws.jkt
-  bucket   = aws_s3_bucket.backup_dr.id
+  bucket   = aws_s3_bucket.backup_jkt.id
   versioning_configuration { status = "Enabled" }
 }
 
-resource "aws_s3_bucket_object_lock_configuration" "backup_dr" {
+resource "aws_s3_bucket_server_side_encryption_configuration" "backup_jkt" {
   provider = aws.jkt
-  bucket   = aws_s3_bucket.backup_dr.id
-  rule {
-    default_retention {
-      mode = "GOVERNANCE"
-      days = var.dr_lock_days
-    }
-  }
-}
-
-resource "aws_s3_bucket_server_side_encryption_configuration" "backup_dr" {
-  provider = aws.jkt
-  bucket   = aws_s3_bucket.backup_dr.id
+  bucket   = aws_s3_bucket.backup_jkt.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm     = "aws:kms"
-      kms_master_key_id = aws_kms_key.backup_dr.arn
+      kms_master_key_id = aws_kms_key.backup_jkt.arn
     }
     bucket_key_enabled = true
   }
 }
 
-resource "aws_s3_bucket_public_access_block" "backup_dr" {
+resource "aws_s3_bucket_public_access_block" "backup_jkt" {
   provider                = aws.jkt
-  bucket                  = aws_s3_bucket.backup_dr.id
+  bucket                  = aws_s3_bucket.backup_jkt.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_ownership_controls" "backup_dr" {
+resource "aws_s3_bucket_ownership_controls" "backup_jkt" {
   provider = aws.jkt
-  bucket   = aws_s3_bucket.backup_dr.id
+  bucket   = aws_s3_bucket.backup_jkt.id
   rule { object_ownership = "BucketOwnerEnforced" }
 }
 
-# Salinan hanya perlu menutup masa kunci: harian/manual/per jam dibuang setelah 16 hari (versi lama
-# dihapus 15 hari kemudian, total <= 31 hari, sesuai janji simpan 30 hari); mingguan ikut sumbernya.
-resource "aws_s3_bucket_lifecycle_configuration" "backup_dr" {
+# Retensi utama (masukan PK-17): per jam 7 hari, malam dan manual 30 hari, mingguan 12 minggu.
+# Versi lama (tertimpa/terhapus) dibuang 7 hari kemudian.
+resource "aws_s3_bucket_lifecycle_configuration" "backup_jkt" {
   provider   = aws.jkt
-  bucket     = aws_s3_bucket.backup_dr.id
-  depends_on = [aws_s3_bucket_versioning.backup_dr]
+  bucket     = aws_s3_bucket.backup_jkt.id
+  depends_on = [aws_s3_bucket_versioning.backup_jkt]
   dynamic "rule" {
     for_each = { for p in setproduct(["prod", "staging"], ["hourly", "nightly", "weekly", "manual"]) : "${p[0]}-${p[1]}" => p }
     content {
-      id     = "simpan-${rule.key}"
+      id     = rule.key
       status = "Enabled"
       filter { prefix = "${rule.value[0]}/${rule.value[1]}/" }
-      expiration { days = rule.value[1] == "weekly" ? 84 : var.dr_lock_days + 2 }
-      noncurrent_version_expiration { noncurrent_days = var.dr_lock_days + 1 }
+      expiration { days = lookup({ hourly = 7, weekly = 84 }, rule.value[1], 30) }
+      noncurrent_version_expiration { noncurrent_days = 7 }
       abort_incomplete_multipart_upload { days_after_initiation = 1 }
     }
   }
 }
 
-resource "aws_s3_bucket_policy" "backup_dr" {
+resource "aws_s3_bucket_policy" "backup_jkt" {
   provider = aws.jkt
-  bucket   = aws_s3_bucket.backup_dr.id
+  bucket   = aws_s3_bucket.backup_jkt.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid       = "WajibTLS"
-      Effect    = "Deny"
-      Principal = "*"
-      Action    = "s3:*"
-      Resource  = [aws_s3_bucket.backup_dr.arn, "${aws_s3_bucket.backup_dr.arn}/*"]
-      Condition = { Bool = { "aws:SecureTransport" = "false" } }
-    }]
+    Statement = [
+      {
+        Sid       = "WajibTLS"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource  = [aws_s3_bucket.backup_jkt.arn, "${aws_s3_bucket.backup_jkt.arn}/*"]
+        Condition = { Bool = { "aws:SecureTransport" = "false" } }
+      },
+      {
+        Sid       = "WajibKunciBackup"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.backup_jkt.arn}/*"
+        Condition = { StringNotEqualsIfExists = { "s3:x-amz-server-side-encryption-aws-kms-key-id" = aws_kms_key.backup_jkt.arn } }
+      },
+    ]
   })
+}
+
+# ---------------------------------------------------------------- 1b. Salinan terkunci Singapura
+# Bucket Singapura (main.tf) sudah ada sejak November dan menjadi salinan. Object Lock bisa dinyalakan
+# pada bucket lama yang sudah versioning; berlaku untuk objek baru.
+resource "aws_s3_bucket_object_lock_configuration" "backup" {
+  bucket     = aws_s3_bucket.backup.id
+  depends_on = [aws_s3_bucket_versioning.backup]
+  rule {
+    default_retention {
+      mode = "GOVERNANCE"
+      days = var.dr_lock_days
+    }
+  }
 }
 
 data "aws_iam_policy_document" "replication_assume" {
@@ -170,40 +183,41 @@ resource "aws_iam_role_policy" "backup_replication" {
       {
         Effect   = "Allow"
         Action   = ["s3:GetReplicationConfiguration", "s3:ListBucket"]
-        Resource = aws_s3_bucket.backup.arn
+        Resource = aws_s3_bucket.backup_jkt.arn
       },
       {
         Effect   = "Allow"
         Action   = ["s3:GetObjectVersionForReplication", "s3:GetObjectVersionAcl", "s3:GetObjectVersionTagging", "s3:GetObjectRetention", "s3:GetObjectLegalHold"]
-        Resource = "${aws_s3_bucket.backup.arn}/*"
+        Resource = "${aws_s3_bucket.backup_jkt.arn}/*"
       },
       {
         Effect   = "Allow"
         Action   = ["s3:ReplicateObject", "s3:ReplicateDelete", "s3:ReplicateTags"]
-        Resource = "${aws_s3_bucket.backup_dr.arn}/*"
+        Resource = "${aws_s3_bucket.backup.arn}/*"
       },
       {
         Effect    = "Allow"
         Action    = ["kms:Decrypt"]
-        Resource  = aws_kms_key.backup.arn
-        Condition = { StringLike = { "kms:ViaService" = "s3.ap-southeast-1.amazonaws.com" } }
+        Resource  = aws_kms_key.backup_jkt.arn
+        Condition = { StringLike = { "kms:ViaService" = "s3.ap-southeast-3.amazonaws.com" } }
       },
       {
         Effect    = "Allow"
         Action    = ["kms:Encrypt", "kms:GenerateDataKey"]
-        Resource  = aws_kms_key.backup_dr.arn
-        Condition = { StringLike = { "kms:ViaService" = "s3.ap-southeast-3.amazonaws.com" } }
+        Resource  = aws_kms_key.backup.arn
+        Condition = { StringLike = { "kms:ViaService" = "s3.ap-southeast-1.amazonaws.com" } }
       },
     ]
   })
 }
 
-resource "aws_s3_bucket_replication_configuration" "backup" {
-  bucket     = aws_s3_bucket.backup.id
+resource "aws_s3_bucket_replication_configuration" "backup_jkt" {
+  provider   = aws.jkt
+  bucket     = aws_s3_bucket.backup_jkt.id
   role       = aws_iam_role.backup_replication.arn
-  depends_on = [aws_s3_bucket_versioning.backup, aws_s3_bucket_versioning.backup_dr]
+  depends_on = [aws_s3_bucket_versioning.backup, aws_s3_bucket_versioning.backup_jkt, aws_s3_bucket_object_lock_configuration.backup]
   rule {
-    id     = "salinan-jakarta"
+    id     = "salinan-singapura"
     status = "Enabled"
     filter {}
     delete_marker_replication { status = "Disabled" } # hapus di sumber tidak menghapus salinan
@@ -211,9 +225,9 @@ resource "aws_s3_bucket_replication_configuration" "backup" {
       sse_kms_encrypted_objects { status = "Enabled" }
     }
     destination {
-      bucket        = aws_s3_bucket.backup_dr.arn
+      bucket        = aws_s3_bucket.backup.arn
       storage_class = "STANDARD"
-      encryption_configuration { replica_kms_key_id = aws_kms_key.backup_dr.arn }
+      encryption_configuration { replica_kms_key_id = aws_kms_key.backup.arn }
     }
   }
 }
@@ -229,8 +243,8 @@ data "archive_file" "backup_freshness" {
       import os, datetime, boto3
       sns = boto3.client("sns")
       def handler(event, context):
-          # Bucket utama (Singapura) dan salinan Jakarta: salinan basi = replikasi rusak.
-          buckets = [(os.environ["BUCKET"], "ap-southeast-1"), (os.environ["DR_BUCKET"], "ap-southeast-3")]
+          # Bucket utama (Jakarta) dan salinan Singapura: salinan basi = replikasi rusak.
+          buckets = [(os.environ["BUCKET"], "ap-southeast-3"), (os.environ["DR_BUCKET"], "ap-southeast-1")]
           max_h = float(os.environ["MAX_HOURS"])
           now = datetime.datetime.now(datetime.timezone.utc)
           basi = []
@@ -277,7 +291,7 @@ resource "aws_iam_role_policy" "backup_freshness" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["s3:ListBucket"], Resource = [aws_s3_bucket.backup.arn, aws_s3_bucket.backup_dr.arn] },
+      { Effect = "Allow", Action = ["s3:ListBucket"], Resource = [aws_s3_bucket.backup.arn, aws_s3_bucket.backup_jkt.arn] },
       { Effect = "Allow", Action = ["sns:Publish"], Resource = aws_sns_topic.alerts.arn },
       { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.backup_freshness.arn}:*" },
     ]
@@ -300,8 +314,8 @@ resource "aws_lambda_function" "backup_freshness" {
   memory_size      = 128
   environment {
     variables = {
-      BUCKET    = aws_s3_bucket.backup.bucket
-      DR_BUCKET = aws_s3_bucket.backup_dr.bucket
+      BUCKET    = aws_s3_bucket.backup_jkt.bucket
+      DR_BUCKET = aws_s3_bucket.backup.bucket
       PREFIXES  = join(",", var.dr_freshness_prefixes)
       MAX_HOURS = tostring(var.dr_freshness_max_hours)
       TOPIC_ARN = aws_sns_topic.alerts.arn
@@ -541,12 +555,11 @@ resource "aws_imagebuilder_lifecycle_policy" "elgos_host" {
   }
 }
 
-output "backup_dr_bucket" { value = aws_s3_bucket.backup_dr.bucket }
 output "ecr_repositories" { value = { for k, r in aws_ecr_repository.app : k => r.repository_url } }
 output "dr_ami_pipeline" { value = aws_imagebuilder_image_pipeline.elgos_host.arn }
 
 # ---------------------------------------------------------------- 5. Akses pemulihan
-# elgos-restore (main.tf) juga harus bisa membaca salinan Jakarta (saat Singapura tak tersedia)
+# elgos-restore (main.tf) membaca salinan Singapura; di sini ditambah baca bucket utama Jakarta
 # dan menarik image dari ECR di host DR.
 resource "aws_iam_user_policy" "restore_dr" {
   name = "elgos-restore-dr"
@@ -557,9 +570,9 @@ resource "aws_iam_user_policy" "restore_dr" {
       {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:GetObjectVersion", "s3:ListBucket", "s3:ListBucketVersions"]
-        Resource = [aws_s3_bucket.backup_dr.arn, "${aws_s3_bucket.backup_dr.arn}/*"]
+        Resource = [aws_s3_bucket.backup_jkt.arn, "${aws_s3_bucket.backup_jkt.arn}/*"]
       },
-      { Effect = "Allow", Action = ["kms:Decrypt"], Resource = aws_kms_key.backup_dr.arn },
+      { Effect = "Allow", Action = ["kms:Decrypt"], Resource = aws_kms_key.backup_jkt.arn },
       { Effect = "Allow", Action = ["ecr:GetAuthorizationToken"], Resource = "*" },
       {
         Effect   = "Allow"

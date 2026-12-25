@@ -6,8 +6,8 @@ Rancangan 25 Des 2026, pilihan A: backup ke S3 dengan salinan terkunci, plus AMI
 
 | Data | Jadwal | Tempat | Simpan |
 |---|---|---|---|
-| Dump skema `ewi` (pg_dump -Fc) + arsip folder unggahan | tiap malam 02.45 WIB, tiap Minggu 03.15 WIB | etavm2 `/srv/elgos-staging/backups/<jenis>/` dan bucket `elgos-backup-<akun>` (Singapura, SSE-KMS) | lokal dan S3: malam 30 hari, mingguan 84 hari |
-| Salinan kedua | otomatis (replikasi S3) | bucket `elgos-backup-dr-<akun>` (Jakarta), Object Lock GOVERNANCE 14 hari | 90 hari |
+| Dump skema `ewi` (pg_dump -Fc) + arsip folder unggahan | tiap malam 02.45 WIB, tiap Minggu 03.15 WIB | etavm2 `/srv/elgos-staging/backups/<jenis>/` dan bucket utama `elgos-backup-jkt-<akun>` (Jakarta, SSE-KMS) | lokal dan S3: malam 30 hari, mingguan 84 hari |
+| Salinan kedua | otomatis (replikasi S3) | bucket `elgos-backup-<akun>` (Singapura), Object Lock GOVERNANCE 14 hari; host tidak punya izin ke bucket ini | harian ≤ 31 hari, mingguan 84 hari |
 | Image api/web | tiap deploy (`deploy.sh` -> `ops/push-ecr.sh`, aktif bila `ECR_REGISTRY` diisi di `/etc/elgos/ops.env`) | ECR `elgos-api`, `elgos-web` (Singapura) | 10 image terakhir |
 | Server siap pakai | tiap Minggu 03.00 WIB | AMI `elgos-dr-host-*` (Singapura) | 2 versi terakhir |
 
@@ -20,7 +20,7 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 
 ## Peringatan
 
-- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru di `staging/nightly/` lebih tua dari 26 jam, di bucket Singapura atau salinan Jakarta (replikasi rusak) -> email lewat topik `elgos-alerts`.
+- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru di `staging/nightly/` lebih tua dari 26 jam, di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
 - `elgos-staging-down` (Route 53, us-east-1): `/api/ready` tidak menjawab dari luar.
 - `monitor.sh` di etavm2: disk, kontainer, umur backup lokal.
 
@@ -29,12 +29,12 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 1. Aktifkan region Jakarta: `aws account enable-region --region-name ap-southeast-3`, tunggu `aws account get-region-opt-status --region-name ap-southeast-3` = `ENABLED`.
 2. Apply `infra/bootstrap` dengan profil admin (izin tambahan role apply untuk DR).
 3. Apply `infra/live/shared`. Lewat pipeline: teruskan juga variabel QA malam (`TF_VAR_qa_bedrock_*`), kalau tidak role `elgos-qa-malam` ikut terhapus; periksa plan sebelum menyetujui.
-4. Isi `/etc/elgos/ops.env` di etavm2 dari output Terraform: `BACKUP_BUCKET`, `BACKUP_KMS_KEY_ARN` (wajib: kebijakan bucket menolak unggahan tanpa kunci ini), `ALERT_TOPIC_ARN`, `ECR_REGISTRY` (output `ecr_repositories`), kunci user `elgos-ops-etavm2`.
+4. Isi `/etc/elgos/ops.env` di etavm2 dari output Terraform: `BACKUP_BUCKET`, `BACKUP_KMS_KEY_ARN` (wajib: kebijakan bucket menolak unggahan tanpa kunci ini), `BACKUP_REGION=ap-southeast-3`, `ALERT_TOPIC_ARN`, `ECR_REGISTRY` (output `ecr_repositories`), kunci user `elgos-ops-etavm2`.
 5. Di etavm2 (tanpa menjalankan ulang `setup-etavm2.sh`, karena skrip itu menimpa Caddyfile): pasang timer `elgos-backup@staging-weekly` dengan unit yang sama seperti di `setup-etavm2.sh`.
 6. Deploy staging berikutnya menyalin skrip `ops/` baru dan mendorong image ke ECR.
 7. Jalankan `ELGOS_ENV=staging /srv/elgos-staging/ops/backup.sh manual` sebagai `elgos-deploy`, cek dump dan arsip unggahan ada di kedua bucket, lalu uji pemulihan di bawah.
 
-Backup yang dibuat sebelum replikasi aktif tetap hanya di Singapura.
+Replikasi hanya menyalin objek baru. Isi lama bucket Singapura (sebelum penerapan) tidak terkunci.
 
 Object Lock memakai mode GOVERNANCE, bukan COMPLIANCE: salinan tidak bisa dihapus oleh user ops atau role apply, tetapi admin akun dengan `s3:BypassGovernanceRetention` masih bisa menghapusnya bila benar-benar perlu (misalnya data harus dihapus atas permintaan subjek data). Jangan berikan izin bypass ke user atau role lain.
 
@@ -43,11 +43,11 @@ Object Lock memakai mode GOVERNANCE, bukan COMPLIANCE: salinan tidak bisa dihapu
 Di etavm2 dengan kredensial baca `elgos-restore` (access key dibuat pemilik akun saat uji, diberikan lewat variabel lingkungan, lalu dihapus):
 
 ```
-AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_REGION=ap-southeast-1 \
-  /srv/elgos-staging/ops/restore.sh uji s3://elgos-backup-<akun>/staging/nightly/<berkas>.dump
+AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... AWS_REGION=ap-southeast-3 \
+  /srv/elgos-staging/ops/restore.sh uji s3://elgos-backup-jkt-<akun>/staging/nightly/<berkas>.dump
 ```
 
-Untuk salinan Jakarta pakai `AWS_REGION=ap-southeast-3` dan `s3://elgos-backup-dr-<akun>/...`.
+Untuk salinan Singapura pakai `AWS_REGION=ap-southeast-1` dan `s3://elgos-backup-<akun>/...`.
 
 Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-restore-uji.log`.
 
@@ -61,7 +61,7 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
    aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin <akun>.dkr.ecr.ap-southeast-1.amazonaws.com
    IMAGE_PREFIX=<akun>.dkr.ecr.ap-southeast-1.amazonaws.com/elgos SKIP_PUBLIC_CHECK=1 ELGOS_ENV=staging deploy/vps/deploy.sh <sha terakhir di ECR>
    ```
-5. Pulihkan data dari bucket Singapura (atau Jakarta bila Singapura tidak tersedia, lihat uji pemulihan untuk kredensial):
+5. Pulihkan data dari bucket utama Jakarta (atau salinan Singapura bila Jakarta tidak tersedia, lihat uji pemulihan untuk kredensial):
    ```
    /srv/elgos-staging/ops/restore.sh pulihkan staging s3://<bucket>/staging/nightly/<berkas>.dump
    aws s3 cp s3://<bucket>/staging/nightly/<berkas>-uploads.tar.gz /tmp/
@@ -70,11 +70,11 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
 6. Arahkan DNS `stg-elgos` (Cloudflare) ke Elastic IP baru, lalu cek `/api/ready` dari luar.
 7. Catat waktu tiap langkah di `deploy.log` sebagai bukti RTO.
 
-ECR, AMI, dan kunci KMS per tenant ada di Singapura. Runbook ini menutup kehilangan host, bukan kehilangan seluruh region Singapura. Bila Singapura hilang, dump di Jakarta bisa dipulihkan tetapi kolom terenkripsi (transkrip, jawaban, hasil individu) tidak bisa dibaca, karena kunci tenant bukan kunci multi-region. Menutup celah ini butuh keputusan terpisah: kunci multi-region baru lalu bungkus ulang `tenant_keys`.
+ECR, AMI, dan kunci KMS per tenant ada di Singapura. Runbook ini menutup kehilangan host, bukan kehilangan seluruh region Singapura. Bila Singapura hilang, dump di bucket Jakarta bisa dipulihkan tetapi kolom terenkripsi (transkrip, jawaban, hasil individu) tidak bisa dibaca, karena kunci tenant bukan kunci multi-region. Menutup celah ini butuh keputusan terpisah: kunci multi-region baru lalu bungkus ulang `tenant_keys`.
 
 ## Catatan letak bucket
 
-Rancangan 25 Des menaruh backup utama di Jakarta dan salinan di Singapura. Implementasi membalik: bucket utama Singapura sudah ada sejak November (dipakai KMS, SES, dan Bedrock di region yang sama), dan salinan terkunci di Jakarta. Kedua region tetap memegang salinan data. Lama simpan: utama harian 30 hari dan mingguan 84 hari; salinan Jakarta harian paling lama 31 hari (16 hari + 15 hari versi lama), mingguan 84 + 15 hari.
+Keputusan pemilik proyek 25 Des: backup utama di Jakarta, salinan terkunci di Singapura (sesuai rancangan). Bucket Singapura yang sudah ada sejak November menjadi salinan, dan Object Lock dinyalakan padanya. Lama simpan: utama harian 30 hari dan mingguan 84 hari; salinan Singapura harian paling lama 31 hari (16 hari + 15 hari versi lama), mingguan 84 + 15 hari.
 
 ## Produksi (belum dipasang)
 

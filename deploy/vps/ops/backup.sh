@@ -61,7 +61,8 @@ put() {   # put <berkas>
   [ -n "${BACKUP_KMS_KEY_ARN:-}" ] || fail "BACKUP_KMS_KEY_ARN kosong di ops.env: unggah S3 pasti ditolak"
   local f="$1" sha
   sha="$(sha256sum "$f" | cut -d' ' -f1)"
-  aws s3api put-object --bucket "$BACKUP_BUCKET" --key "$ENV/$KIND/$(basename "$f")" --body "$f" \
+  # Bucket utama di Jakarta (ap-southeast-3), sedangkan AWS_REGION ops.env untuk SNS di Singapura.
+  aws s3api put-object --region "${BACKUP_REGION:-ap-southeast-3}" --bucket "$BACKUP_BUCKET" --key "$ENV/$KIND/$(basename "$f")" --body "$f" \
     --server-side-encryption aws:kms --ssekms-key-id "$BACKUP_KMS_KEY_ARN" --checksum-algorithm SHA256 \
     --metadata "sha256=$sha,host=$(hostname -s)" >/dev/null || fail "unggah S3 gagal: $(basename "$f")"
 }

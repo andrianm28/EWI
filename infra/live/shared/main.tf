@@ -1,7 +1,7 @@
 # Sumber daya AWS bersama ELGOS (akun ELGOS, ap-southeast-1):
 #   - identitas domain SES (email dari staging + prod di etavm2)
-#   - PK-12 / PD-20 opsi A: bucket backup terenkripsi (kunci KMS sendiri, versioning, lifecycle
-#     per jam 7 hari, malam 30 hari), user ops etavm2 (hanya unggah backup + kirim peringatan),
+#   - PK-12 / PD-20 opsi A: bucket backup terenkripsi Singapura (sejak 25 Des menjadi salinan terkunci;
+#     bucket utama di Jakarta, dr.tf), user ops etavm2 (hanya unggah backup + kirim peringatan),
 #     user restore (baca backup; access key hanya dibuat saat pemulihan)
 #   - PK-21: topik peringatan SNS + email, uptime dari luar (Route 53 health check /api/ready),
 #     alarm anggaran AWS (PO-10 opsi A: US$150 per bulan)
@@ -123,8 +123,9 @@ resource "aws_s3_bucket_ownership_controls" "backup" {
   rule { object_ownership = "BucketOwnerEnforced" }
 }
 
-# Retensi (masukan PK-17): per jam 7 hari, malam dan manual 30 hari, mingguan 12 minggu (84 hari,
-# rancangan DR 25 Des). Versi lama (tertimpa/terhapus) dibuang 7 hari kemudian.
+# Sejak 25 Des bucket ini SALINAN terkunci (utama di Jakarta, dr.tf). Salinan hanya perlu menutup masa
+# kunci: per jam/malam/manual dibuang setelah 16 hari, versi lama 15 hari kemudian (total <= 31 hari,
+# sesuai janji simpan 30 hari); mingguan 84 hari. Awalan lain (mis. tmp/) tidak disentuh.
 resource "aws_s3_bucket_lifecycle_configuration" "backup" {
   bucket     = aws_s3_bucket.backup.id
   depends_on = [aws_s3_bucket_versioning.backup]
@@ -134,8 +135,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "backup" {
       id     = rule.key
       status = "Enabled"
       filter { prefix = "${rule.value[0]}/${rule.value[1]}/" }
-      expiration { days = lookup({ hourly = 7, weekly = 84 }, rule.value[1], 30) }
-      noncurrent_version_expiration { noncurrent_days = 7 }
+      expiration { days = rule.value[1] == "weekly" ? 84 : var.dr_lock_days + 2 }
+      noncurrent_version_expiration { noncurrent_days = var.dr_lock_days + 1 }
       abort_incomplete_multipart_upload { days_after_initiation = 1 }
     }
   }
@@ -178,20 +179,21 @@ resource "aws_iam_user_policy" "ops" {
     Version = "2012-10-17"
     Statement = [
       {
+        # Host hanya menulis ke bucket utama Jakarta (dr.tf); salinan Singapura tidak bisa disentuh host.
         Sid       = "UnggahBackup"
         Effect    = "Allow"
         Action    = ["s3:PutObject"]
-        Resource  = ["${aws_s3_bucket.backup.arn}/prod/*", "${aws_s3_bucket.backup.arn}/staging/*"]
+        Resource  = ["${aws_s3_bucket.backup_jkt.arn}/prod/*", "${aws_s3_bucket.backup_jkt.arn}/staging/*"]
         Condition = local.dari_etavm2
       },
       {
         # KMS dipanggil oleh S3 atas nama user, jadi aws:SourceIp di sini adalah alamat layanan AWS.
-        # Batas IP tetap ada di s3:PutObject; KMS hanya boleh lewat S3 Singapura.
+        # Batas IP tetap ada di s3:PutObject; KMS hanya boleh lewat S3 Jakarta.
         Sid       = "EnkripsiBackup"
         Effect    = "Allow"
         Action    = ["kms:GenerateDataKey"]
-        Resource  = aws_kms_key.backup.arn
-        Condition = { StringEquals = { "kms:ViaService" = "s3.ap-southeast-1.amazonaws.com" } }
+        Resource  = aws_kms_key.backup_jkt.arn
+        Condition = { StringEquals = { "kms:ViaService" = "s3.ap-southeast-3.amazonaws.com" } }
       },
       {
         Sid       = "KirimPeringatan"
@@ -327,8 +329,11 @@ output "dkim_cname_records" {
   }]
 }
 
-output "backup_bucket" { value = aws_s3_bucket.backup.bucket }
-output "backup_kms_key_arn" { value = aws_kms_key.backup.arn } # BACKUP_KMS_KEY_ARN di /etc/elgos/ops.env
+# Nilai untuk /etc/elgos/ops.env: BACKUP_BUCKET, BACKUP_KMS_KEY_ARN, BACKUP_REGION.
+output "backup_bucket" { value = aws_s3_bucket.backup_jkt.bucket }
+output "backup_kms_key_arn" { value = aws_kms_key.backup_jkt.arn }
+output "backup_region" { value = "ap-southeast-3" }
+output "backup_replica_bucket" { value = aws_s3_bucket.backup.bucket }
 output "alert_topic_arn" { value = aws_sns_topic.alerts.arn }
 output "ops_user_name" { value = aws_iam_user.ops.name }
 output "restore_user_name" { value = aws_iam_user.restore.name }
