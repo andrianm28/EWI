@@ -1,7 +1,10 @@
 'use strict';
 // RV-1.4: katalog teks persetujuan. Versi hanya bisa ditambah; yang berlaku adalah versi terbaru jenisnya, dengan kalimat
 // lokasi AI yang cocok dengan pengaturan server ini. Spek: docs/designs/rv-1-4-persetujuan.md (3.3 Aturan bisnis, 3.6 Modul).
-const { KINDS, prepare, textsOf, versionOf, parseCode } = require('./document');
+const { HttpError } = require('../errors');
+const { KINDS, prepare, textsOf, versionOf, parseCode, locationWarnings, canonicalJson, sha256 } = require('./document');
+
+const refuse = (code, message) => new HttpError(409, code, message);
 
 /** Di mana tiap saluran memproses AI di server ini; null = salurannya mati. Bentuknya sama dengan `scopes` di dokumen. */
 const serverScopesOf = ({ ai, voice }) => ({ text: ai.processing, voice: voice.provider === 'none' ? null : voice.locations.join(',') });
@@ -15,11 +18,53 @@ function createConsentTextCatalog({ store, serverScopes, server }) {
     texts: textsOf({ kind, sequence, ...row }).map(({ code, scopes, textHash }) => ({ code, scopes, textHash })),
   });
 
+  /** Kode singkat untuk apa yang diperiksa: isi, nomor, keterangan legal, keadaan katalog, dan server tempat memeriksanya. */
+  const confirmationFor = ({ hash, sequence, legalStatus, legalReference }, newest, serverScope) => sha256(canonicalJson({
+    hash, sequence, legalStatus, legalReference, newest: newest && versionOf(newest), serverScope, server,
+  })).slice(0, 12);
+
+  /** Menilai dokumen terhadap isi katalog sekarang: jawaban untuk pemasang, dan kode konfirmasinya (null = versinya sudah terbit). */
+  async function assess(doc, options) {
+    const serverScope = scopeFor(doc.kind);
+    const newest = await store.newest(doc.kind, options);
+    const currentCode = matching(newest)?.code ?? null;
+    const answer = (row, effect) => ({
+      ...describe(row), created: false, server, serverScope, aiLocation: matching(row)?.aiLocation ?? null, ...effect, warnings: locationWarnings(doc.text),
+    });
+
+    const published = await store.find(doc.kind, doc.sequence, options);
+    if (published && ['hash', 'legalStatus', 'legalReference'].every((k) => published[k] === doc[k])) {
+      return { confirmation: null, result: answer(published, { currentCode, replaces: null }) };
+    }
+    if (newest && doc.sequence <= newest.sequence) {
+      throw refuse('CONSENT_TEXT_NOT_NEWER', `Nomor urut ${doc.sequence} sudah dipakai atau terlewati. Versi terbaru jenis ${doc.kind} adalah ${versionOf(newest)}; pakai nomor yang lebih besar.`);
+    }
+    const next = matching(doc);
+    if (serverScope && !next) {
+      throw refuse('CONSENT_TEXT_SCOPE_MISSING', `Dokumen ini tidak punya kalimat lokasi untuk pengaturan AI server ini (${serverScope}). Bila dipasang, tidak ada teks yang berlaku untuk jenis ${doc.kind}.`);
+    }
+    return { confirmation: confirmationFor(doc, newest, serverScope), result: answer(doc, { currentCode: next?.code ?? null, replaces: currentCode }) };
+  }
+
   return {
-    async publish(_actor, input, { dryRun = false } = {}) {
+    /** Dua langkah: `dryRun` hanya memeriksa dan memberi kode konfirmasi; tanpa kode yang masih cocok, tidak ada yang tersimpan. */
+    async publish(_actor, input, { dryRun = false, confirm } = {}) {
       const doc = prepare(input);
-      const row = dryRun ? doc : await store.insert(doc);
-      return { ...describe(row), created: !dryRun, currentCode: matching(doc)?.code ?? null, ...(dryRun && { dryRun }) };
+      if (dryRun) {
+        const { result, confirmation } = await assess(doc);
+        return { ...result, dryRun, ...(confirmation && { confirm: confirmation }) };
+      }
+      return store.transaction(async (transaction) => {
+        // Pemasangan jenis yang sama berurutan, supaya yang dinilai di sini masih benar saat disimpan
+        await store.lock(doc.kind, { transaction });
+        const { result, confirmation } = await assess(doc, { transaction });
+        if (!confirmation) return result;
+        if (confirm !== confirmation) {
+          throw refuse('CONSENT_TEXT_NOT_CHECKED', 'Periksa dokumen ini dulu dengan ?dryRun=1, lalu pasang dengan ?confirm= dari hasil periksa. Bila sudah diperiksa: dokumen, versi terbaru, atau pengaturan server berubah sejak itu, jadi periksa ulang.');
+        }
+        const { publishedAt } = await store.insert(doc, { transaction });
+        return { ...result, publishedAt, created: true };
+      });
     },
 
     /** Teks yang dibaca karyawan, lewat kodenya; null bila kodenya tidak dikenal. */

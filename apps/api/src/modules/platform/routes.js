@@ -87,7 +87,9 @@ function platformRouter({ service, settings, platformLog, consentTexts, limits =
   if (consentTexts) {
     r.get('/consent-texts', wrap(async (_req, res) => res.json({ data: await consentTexts.overview() })));
     r.post('/consent-texts', wrap(async (req, res) => {
-      const out = await consentTexts.publish(actorOf(req), req.body, { dryRun: req.query.dryRun === '1' });
+      const { dryRun, confirm } = req.query;
+      if (dryRun !== undefined && dryRun !== '1' && dryRun !== 'true') throw badRequest('dryRun harus 1 atau true');
+      const out = await consentTexts.publish(actorOf(req), req.body, { dryRun: dryRun !== undefined, confirm });
       res.status(out.created ? 201 : 200).json({ data: out });
     }));
   }

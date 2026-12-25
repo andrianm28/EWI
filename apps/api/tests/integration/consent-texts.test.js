@@ -9,6 +9,9 @@ const UJI = require('../fixtures/consent-texts/uji-v1.json');
 const SUARA = require('../fixtures/consent-texts/uji-suara-v1.json');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
+// Hash dihitung dengan jq atas berkas contoh (spek 3.2), bukan dengan kode yang diuji
+const HASH_UJI = '58d4ce19df366811107153d21bd8c30f347553a6f6214794e0fc7fe56b2957fe';
+const TEKS_UJI = ['e50de73b31a98f1f25348721b4359e19d4d784d1bb1a1d399ca12d5f424381f8', 'a1609ba6608c1a02b751a1afb326fad573555fd55b6c60434d0c007b4106af38'];
 const PLATFORM = '/api/platform/consent-texts';
 
 run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
@@ -16,7 +19,7 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
   const tok = {}; const id = {}; const tenants = []; const awal = {};
   let db; let stores;
   // Server dengan pengaturan AI berbeda di atas katalog yang sama. app: Singapura, dan suara di Mumbai dengan cadangan AS.
-  let app; let global; let suaraMumbai; let tanpaSuara;
+  let app; let global; let suaraMumbai; let tanpaSuara; let lingkunganLain;
 
   const sel = (sql, replacements = {}) => db.query(sql, { replacements, type: 'SELECT' });
   const cfg = (env = {}) => makeConfig({
@@ -33,6 +36,7 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
   const dokumen = async (over = {}, dasar = UJI) => ({ ...dasar, sequence: (await nomorTerbesar(dasar.kind)) + 1, ...over });
   /** Prosedur lengkap: periksa, lalu pasang dengan kode konfirmasinya. */
   const terbitkan = async (doc, opsi) => pasang(doc, (await periksa(doc, opsi)).body.data?.confirm, opsi);
+  const galat = (res) => [res.status, res.body.error?.code, res.body.error?.message];
   const ringkasan = async (server = app) => (await request(server).get(PLATFORM).set(as('super'))).body.data;
   const jenis = async (kind, server) => (await ringkasan(server)).kinds.find((k) => k.kind === kind);
 
@@ -58,6 +62,7 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
     global = createApp({ config: cfg({ BEDROCK_MODEL_ID: 'global.anthropic.claude-uji', AI_ALLOW_GLOBAL_PROFILE: 'true' }), stores });
     suaraMumbai = createApp({ config: cfg({ VOICE_LOCATION: 'asia-south1' }), stores });
     tanpaSuara = createApp({ config: cfg({ VOICE_PROVIDER: 'none' }), stores });
+    lingkunganLain = createApp({ config: cfg({ APP_BASE_URL: 'https://staging.elgos.test' }), stores });
   });
 
   afterAll(async () => {
@@ -74,20 +79,26 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
   it('teks baru terpasang lewat API tanpa ubah kode, lalu dibaca karyawan organisasi lain lewat kodenya', async () => {
     const doc = await dokumen();
     const version = `uji-v${doc.sequence}`;
+    const sebelumnya = (await jenis('uji')).currentCode;
+    const versi = {
+      version, kind: 'uji', sequence: doc.sequence, legalStatus: 'draft', legalReference: null, hash: HASH_UJI,
+      texts: UJI.text.aiLocations.map(({ scopes }, i) => ({ code: `${version}.${i + 1}`, scopes, textHash: TEKS_UJI[i] })),
+      server: 'https://elgos.test', serverScope: 'in-region:ap-southeast-1', aiLocation: UJI.text.aiLocations[0].text,
+      currentCode: `${version}.1`, replaces: sebelumnya, warnings: [],
+    };
 
     const cek = await periksa(doc);
-    expect([cek.status, cek.body.data]).toEqual([200, expect.objectContaining({ version, created: false, dryRun: true, publishedAt: null })]);
+    expect([cek.status, cek.body.data]).toEqual([200, { ...versi, publishedAt: null, created: false, dryRun: true, confirm: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
     expect((await baca(`${version}.1`)).status).toBe(404);
 
     const res = await pasang(doc, cek.body.data.confirm);
-    expect([res.status, res.body.data]).toEqual([201, expect.objectContaining({ version, created: true, currentCode: `${version}.1` })]);
+    expect([res.status, res.body.data]).toEqual([201, { ...versi, publishedAt: expect.any(String), created: true }]);
 
     const teks = await baca(`${version}.1`);
     expect([teks.status, teks.body.data]).toEqual([200, {
       code: `${version}.1`, kind: 'uji', statement: UJI.text.statement,
       blocks: [...UJI.text.blocks.slice(0, 4), { type: 'ai_location', text: UJI.text.aiLocations[0].text }],
-      // jq -cjS '{kind, statement, blocks}' atas teks yang sama (spek 3.2), bukan hitungan kode ini
-      textHash: 'e50de73b31a98f1f25348721b4359e19d4d784d1bb1a1d399ca12d5f424381f8',
+      textHash: TEKS_UJI[0],
     }]);
   });
 
@@ -110,6 +121,107 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
       expect(await jenis('uji-suara', tanpaSuara)).toEqual({ kind: 'uji-suara', channel: 'voice', status: 'channel_off', currentCode: null });
       expect([(await ringkasan(suaraMumbai)).serverScopes.voice, (await ringkasan()).serverScopes.voice, (await ringkasan(tanpaSuara)).serverScopes.voice])
         .toEqual(['asia-south1', 'asia-south1,us-central1', null]);
+    });
+  });
+
+  describe('versi mana yang boleh dipasang', () => {
+    it('tanpa kalimat untuk server ini: ditolak saat memeriksa dan memasang', async () => {
+      const doc = await dokumen({ text: { ...UJI.text, aiLocations: [UJI.text.aiLocations[1]] } });
+      const tolak = [409, 'CONSENT_TEXT_SCOPE_MISSING', 'Dokumen ini tidak punya kalimat lokasi untuk pengaturan AI server ini (in-region:ap-southeast-1). Bila dipasang, tidak ada teks yang berlaku untuk jenis uji.'];
+      expect(galat(await periksa(doc))).toEqual(tolak);
+      expect(galat(await pasang(doc))).toEqual(tolak);
+    });
+
+    it('versi lama tidak berlaku lagi, walau kalimatnya cocok dan versi terbaru tidak', async () => {
+      expect((await terbitkan(await dokumen())).status).toBe(201);
+      const hanyaGlobal = await dokumen({ text: { ...UJI.text, aiLocations: [UJI.text.aiLocations[1]] } });
+      expect((await terbitkan(hanyaGlobal, { server: global })).status).toBe(201);
+      expect(await jenis('uji')).toMatchObject({ status: 'no_matching_location', currentCode: null });
+      expect(await jenis('uji', global)).toMatchObject({ status: 'active', currentCode: `uji-v${hanyaGlobal.sequence}.1` });
+    });
+
+    it('saluran suara mati: teksnya tetap bisa disiapkan, tanpa ada yang berlaku', async () => {
+      const res = await terbitkan(await dokumen({}, SUARA), { server: tanpaSuara });
+      expect([res.status, res.body.data]).toEqual([201, expect.objectContaining({ created: true, serverScope: null, aiLocation: null, currentCode: null, replaces: null })]);
+    });
+
+    it('dokumen yang sama persis dijawab dengan versi yang sudah terbit', async () => {
+      const doc = await dokumen();
+      const { body: { data: terbit } } = await terbitkan(doc);
+      const ulang = await pasang(doc);
+      expect([ulang.status, ulang.body.data]).toEqual([200, { ...terbit, created: false, replaces: null }]);
+      const cek = await periksa(doc);
+      expect([cek.status, cek.body.data]).toEqual([200, { ...terbit, created: false, replaces: null, dryRun: true }]);
+    });
+
+    describe('nomor urut', () => {
+      let terbaru;
+      beforeAll(async () => {
+        terbaru = await dokumen();
+        terbaru.sequence += 1; // satu nomor dilewati
+        expect((await terbitkan(terbaru)).status).toBe(201);
+      });
+      it.each([
+        ['yang sama untuk isi yang berbeda', (d) => ({ ...d, text: { ...d.text, statement: 'Saya setuju.' } })],
+        ['yang sama untuk status legal yang berbeda', (d) => ({ ...d, legalStatus: 'final', legalReference: 'LEGAL-1' })],
+        ['yang sudah terlewati', (d) => ({ ...d, sequence: d.sequence - 1 })],
+      ])('%s ditolak, versi yang terbit tetap', async (_nama, ubah) => {
+        const doc = ubah(terbaru);
+        const tolak = [409, 'CONSENT_TEXT_NOT_NEWER', `Nomor urut ${doc.sequence} sudah dipakai atau terlewati. Versi terbaru jenis uji adalah uji-v${terbaru.sequence}; pakai nomor yang lebih besar.`];
+        expect(galat(await periksa(doc))).toEqual(tolak);
+        expect(galat(await pasang(doc))).toEqual(tolak);
+        expect((await ringkasan()).versions.find((v) => v.version === `uji-v${terbaru.sequence}`)).toMatchObject({ legalStatus: 'draft', hash: HASH_UJI });
+        expect((await baca(`uji-v${terbaru.sequence - 1}.1`)).status).toBe(404);
+      });
+    });
+  });
+
+  describe('pasang dua langkah', () => {
+    const kode = async (doc, opsi) => (await periksa(doc, opsi)).body.data.confirm;
+    const BELUM_DIPERIKSA = [409, 'CONSENT_TEXT_NOT_CHECKED', 'Periksa dokumen ini dulu dengan ?dryRun=1, lalu pasang dengan ?confirm= dari hasil periksa. Bila sudah diperiksa: dokumen, versi terbaru, atau pengaturan server berubah sejak itu, jadi periksa ulang.'];
+
+    it.each([
+      ['tanpa kode konfirmasi', () => undefined],
+      ['dengan kode untuk isi lain', (doc) => kode({ ...doc, text: { ...doc.text, statement: 'Saya setuju.' } })],
+      ['dengan kode untuk nomor lain', (doc) => kode({ ...doc, sequence: doc.sequence + 1 })],
+      ['dengan kode untuk status legal lain', (doc) => kode({ ...doc, legalStatus: 'final', legalReference: 'LEGAL-1' })],
+      ['dengan kode dari server yang pengaturan AI-nya lain', (doc) => kode(doc, { server: global })],
+      ['dengan kode dari lingkungan lain', (doc) => kode(doc, { server: lingkunganLain })],
+    ])('%s ditolak, tidak ada yang tersimpan', async (_nama, ambil) => {
+      const doc = await dokumen();
+      expect(galat(await pasang(doc, await ambil(doc)))).toEqual(BELUM_DIPERIKSA);
+      expect((await baca(`uji-v${doc.sequence}.1`)).status).toBe(404);
+    });
+
+    it('kode tidak berlaku lagi setelah versi lain terbit; periksa ulang membukanya', async () => {
+      const lain = await dokumen();
+      const doc = { ...lain, sequence: lain.sequence + 1 };
+      const confirm = await kode(doc);
+      expect((await terbitkan(lain)).status).toBe(201);
+      expect(galat(await pasang(doc, confirm))).toEqual(BELUM_DIPERIKSA);
+      expect((await terbitkan(doc)).status).toBe(201);
+    });
+
+    it('dokumen yang sama dipasang dua kali bersamaan: satu tersimpan, satu dijawab dengan versi itu', async () => {
+      const doc = await dokumen();
+      const confirm = await kode(doc);
+      const hasil = await Promise.all([pasang(doc, confirm), pasang(doc, confirm)]);
+      expect(hasil.map((r) => [r.status, r.body.data?.created]).sort()).toEqual([[200, false], [201, true]]);
+    });
+
+    it('dua versi dipasang bersamaan: hanya satu yang lolos, yang lain harus diperiksa ulang', async () => {
+      const a = await dokumen();
+      const b = { ...a, sequence: a.sequence + 1 };
+      const [kodeA, kodeB] = [await kode(a), await kode(b)];
+      const hasil = await Promise.all([pasang(a, kodeA), pasang(b, kodeB)]);
+      expect(hasil.map((r) => r.status).sort()).toEqual([201, 409]);
+    });
+
+    it('dryRun selain 1 atau true ditolak, supaya salah ketik tidak dianggap memasang', async () => {
+      const coba = (dryRun) => request(app).post(PLATFORM).query({ dryRun }).set(as('super')).send({});
+      expect(galat(await coba('yes'))).toEqual([400, 'BAD_REQUEST', 'dryRun harus 1 atau true']);
+      expect(galat(await coba(''))).toEqual([400, 'BAD_REQUEST', 'dryRun harus 1 atau true']);
+      expect((await request(app).post(PLATFORM).query({ dryRun: 'true' }).set(as('super')).send(await dokumen())).body.data).toMatchObject({ dryRun: true, created: false });
     });
   });
 });
