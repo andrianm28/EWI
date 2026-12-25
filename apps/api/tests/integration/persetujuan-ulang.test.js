@@ -370,6 +370,12 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(await buka(server.global, w)).toMatchObject({ step: 'consent', reconsent: true, turns: tersimpan });
     });
 
+    it('tna · jawaban baru yang menyebut giliran terakhir, seperti dari layar, tetap ditolak sebelum karyawannya setuju ulang', async () => {
+      const w = await mulai('tna');
+      const { turns } = await buka(server.singapura, w);
+      await hanyaDiSingapura(w, 'turns', { ...JAWABAN, afterTurnId: String(turns.at(-1).id) });
+    });
+
     it('lim · turns, jawaban terakhir yang memberi skor', async () => {
       const w = await mulai('lim', jawab(2));
       await hanyaDiSingapura(w, 'turns', JAWABAN);

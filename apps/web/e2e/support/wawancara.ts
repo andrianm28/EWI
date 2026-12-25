@@ -94,14 +94,15 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
     if (cocok(req, 'POST /tna/sessions/s1/turns')) {
       const body = req.body as { text: string; afterTurnId?: string | null }
       terkirim.push({ path: 'turns', body })
-      const ditolak = persetujuan.tolakLangkah()
-      if (ditolak) return ditolak
       if (s.summaryAt) return { status: 409, json: { error: { code: 'SUMMARY_PENDING', message: 'Ringkasan sudah dibuat. Kirim ke HR atau ulangi wawancara.' } } }
       if (o.tolakJawaban && terkirim.filter((x) => x.path === 'turns').length === 1) {
         if (o.tolakJawaban === 'TURN_DUPLICATE') s.turns.push({ speaker: 'human', text: body.text, at: '', id: '102' }, { speaker: 'ai', text: 'Pertanyaan berikutnya dari AI.', at: '', id: '103' })
         else s.turns.push({ speaker: 'ai', text: 'Pertanyaan baru setelah pindah mode.', at: '', id: '103' })
         return { status: 409, json: { error: { code: o.tolakJawaban, message: o.tolakJawaban === 'TURN_DUPLICATE' ? 'Jawaban ini sudah tersimpan.' : 'Pertanyaan sudah berganti sebelum jawaban ini terkirim.' } } }
       }
+      // Urutannya seperti di API: kiriman ulang dikenali lebih dulu, baru persetujuannya diperiksa
+      const ditolak = persetujuan.tolakLangkah()
+      if (ditolak) return ditolak
       s.turns.push({ speaker: 'human', text: body.text, at: '' })
       const dijawab = s.turns.filter((t) => t.speaker === 'human').length
       if (dijawab >= (o.pertanyaan ?? 1)) return data({ question: null, done: true })
