@@ -86,11 +86,11 @@ const REVIEW_COLS = `f.id, f.project_id AS "projectId", f.session_id AS "session
 const NOT_WITHDRAWN_DRAFT = `NOT (f.review_status = 'draft' AND s.consent_withdrawn_at IS NOT NULL)`;
 const { isFrozen, notFrozen, planFrozen } = require('./frozen-sql');
 
-// MoM UAT final (c): run wawancara AI satu sesi = setiap mulai (started_at) + setiap "Ulangi wawancara" (restart_count)
 /** Batalkan penugasan wawancara TNA yang belum dimulai (dipakai pembatalan HR dan tindakan perbaikan yang dibuka lagi). */
 const CANCEL_ASSIGNED_SQL = `UPDATE lna_interview_sessions SET status = 'abandoned', ended_at = now()
                               WHERE tenant_id = :tenantId AND id = :id AND submodule = 'tna' AND status = 'scheduled' AND assigned_by IS NOT NULL
                               RETURNING id, status`;
+// MoM UAT final (c): run wawancara AI satu sesi = setiap mulai (started_at) + setiap "Ulangi wawancara" (restart_count)
 const RUNS_SQL = 'COALESCE(SUM(x.restart_count + (x.started_at IS NOT NULL)::int), 0)::int';
 // Gap yang sama dengan nilai fokus di replacements (identitas papan gap: kompetensi, atau jenis+kunci+periode metrik)
 const SAME_FOCUS_SQL = `x.focus_kind = :kind AND x.focus_competency_id IS NOT DISTINCT FROM CAST(:competencyId AS uuid)
@@ -1187,8 +1187,12 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                          (p.catalog_item_ref IS NULL AND p.origin <> 'learner_request') AS "needsModule",
                                          p.catalog_source AS "catalogSource", p.catalog_item_ref AS "catalogItemRef",
                                          p.catalog_item_title AS "catalogItemTitle", p.assignment_status AS "assignmentStatus",
-                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt"
+                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt",
+                                         -- tingkat course di kartu; kosong di katalog = tingkat modulnya, bila semua modul yang menautkannya setingkat
+                                         COALESCE(ci.program_tier, (SELECT min(lm.level) FROM li_modules lm
+                                           WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id HAVING count(DISTINCT lm.level) = 1)) AS "catalogItemTier"
                                     FROM lna_training_plan_items p
+                                    LEFT JOIN lna_catalog_items ci ON ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
                                    WHERE p.tenant_id = :tenantId AND p.finding_id IN (:ids) AND p.status <> 'rejected'
                                    ORDER BY p.finding_id, p.created_at DESC`, { tenantId, ids: findings.map((x) => x.findingId) });
       const byFinding = new Map(plans.map(({ findingId, ...plan }) => [findingId, plan]));

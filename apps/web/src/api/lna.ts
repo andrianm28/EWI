@@ -48,6 +48,8 @@ export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {
   id: string; status: string; needsModule: boolean; catalogSource: string | null; catalogItemRef: string | null; catalogItemTitle: string | null
   assignmentStatus: 'sending' | 'sent' | 'failed' | null; assignmentTarget: 'elitementor' | null; assignedAt: string | null
+  /** Tingkat course terpasang di katalog; kosong bila katalog tidak mencatatnya. */
+  catalogItemTier?: string | null
 }
 export interface TrainingSolution {
   findingId: string; userId: string; userName: string | null; title: string; competencyName: string | null

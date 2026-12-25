@@ -2,7 +2,7 @@
 // Fungsi murni tanpa Vue. Kartu dan penugasan memakai hasil yang sama, jadi course yang ditugaskan = course yang tampil.
 import type { ReviewCatalogItem, TrainingSolution } from '@/api/lna'
 
-export interface ShownCourse { source: string | null; code: string; name: string; tier: string | null; catalogItemId?: string; picked?: boolean }
+export interface ShownCourse { source: string | null; code: string; name: string; tier: string | null; catalogItemId?: string; picked?: boolean; borrowed?: boolean }
 /** Pilihan HR di dialog "Ambil dari modul Pareto", per kompetensi (`competencyKey`). */
 export type Picks = ReadonlyMap<string, ReviewCatalogItem>
 
@@ -13,7 +13,7 @@ export const courseKey = (c: Pick<ShownCourse, 'source' | 'code'>) => `${c.sourc
 /** Course di rencana temuan itu, selain itu rekomendasi server untuk temuan itu. */
 function ownCourse(t: TrainingSolution): ShownCourse | null {
   const p = t.planItem
-  if (p?.catalogItemRef) return { source: p.catalogSource, code: p.catalogItemRef, name: p.catalogItemTitle ?? '', tier: null }
+  if (p?.catalogItemRef) return { source: p.catalogSource, code: p.catalogItemRef, name: p.catalogItemTitle ?? '', tier: p.catalogItemTier ?? null }
   const r = t.recommendation
   return r ? { source: r.source, code: r.ref, name: r.title, tier: r.programTier, ...(r.catalogItemId ? { catalogItemId: r.catalogItemId } : {}) } : null
 }
@@ -31,8 +31,12 @@ function onlyCourse(list: TrainingSolution[]): ShownCourse | null {
  * orang itu, selain itu satu-satunya course di gap (UAT E-02). Temuan berkompetensi tidak pernah meminjam course lain.
  */
 export function coursesFor(gap: TrainingSolution[], picks: Picks, canPick: boolean): Map<string, ShownCourse | null> {
-  const borrowed = (t: TrainingSolution) => (canPick || competencyKey(t.competencyName) ? null
-    : onlyCourse(gap.filter((x) => x.userId === t.userId)) ?? (gap.some((x) => x.userId === t.userId && ownCourse(x)) ? null : onlyCourse(gap)))
+  const borrowed = (t: TrainingSolution): ShownCourse | null => {
+    if (canPick || competencyKey(t.competencyName)) return null
+    const mine = gap.filter((x) => x.userId === t.userId)
+    const c = onlyCourse(mine.some(ownCourse) ? mine : gap)
+    return c && { ...c, borrowed: true }
+  }
   const picked = (t: TrainingSolution): ShownCourse | null => {
     const c = picks.get(competencyKey(t.competencyName))
     return c ? { source: c.source, code: c.ref, name: c.title, tier: null, catalogItemId: c.id, picked: true } : null
@@ -57,16 +61,14 @@ export function groupCourses(list: TrainingSolution[], courses: Map<string, Show
   return [...groups.values()]
 }
 
-export interface Uncovered { key: string; label: string; count: number }
+export interface Uncovered { key: string; label: string }
 /** Kompetensi yang temuannya belum punya course. */
 export function uncoveredOf(list: TrainingSolution[], courses: Map<string, ShownCourse | null>): Uncovered[] {
   const out = new Map<string, Uncovered>()
   for (const t of list) {
     if (courses.get(t.findingId)) continue
     const key = competencyKey(t.competencyName)
-    const u = out.get(key) ?? { key, label: t.competencyName?.trim() || 'temuan tanpa kompetensi', count: 0 }
-    u.count += 1
-    out.set(key, u)
+    if (!out.has(key)) out.set(key, { key, label: t.competencyName?.trim() || 'temuan tanpa kompetensi' })
   }
   return [...out.values()]
 }

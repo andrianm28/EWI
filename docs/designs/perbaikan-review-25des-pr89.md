@@ -25,11 +25,9 @@ ke akun nonaktif.
 
 ## 2. Urutan course di server (PR87-1)
 
-`stores.catalog.findForCompetency` mengurutkan:
-
-Dua jalur, sumber demi sumber: **pemetaan katalog langsung** (course dipetakan ke kompetensi saat impor), dan bila kosong **modul Library**
+`stores.catalog.findForCompetency` punya dua jalur, sumber demi sumber: **pemetaan katalog langsung** (course dipetakan ke kompetensi saat impor), dan bila kosong **modul Library**
 (PK-U1 4.1, hanya saat `tna.catalog_fallback` menyala). Hasil keduanya tidak digabung. `tier` hanya dikirim pemanggil API
-`POST /findings/:id/plan` lewat `programTier`; layar tidak mengirimnya.
+`POST /findings/:id/plan` lewat `programTier`; layar tidak mengirimnya. Urutannya:
 
 1. (hanya jalur modul Library) modul tertaut ke kompetensi temuan itu sendiri, sebelum kompetensi jabatan lain yang bernama sama;
 2. tingkat sama dengan yang diminta (`tier`), bila pemanggil mengirimnya; `tier` kosong tidak mencocokkan course tanpa tingkat;
@@ -39,6 +37,9 @@ Dua jalur, sumber demi sumber: **pemetaan katalog langsung** (course dipetakan k
 Tingkat course di jalur modul = `lna_catalog_items.program_tier`, bila kosong `li_modules.level`. Course yang tertaut ke beberapa modul
 dihitung sekali dengan modul terbaik menurut urutan yang sama. Urutan 2–4 juga berlaku di pemetaan katalog langsung, karena layar tidak
 pernah mengirim tingkat dan jalur itu sebelumnya mendahulukan course tanpa tingkat, lalu abjad judul. Dasar: RG-1 (belajar Basic, lalu Intermediate, lalu Advanced).
+
+Course yang sudah terpasang di rencana juga membawa tingkatnya (`planItem.catalogItemTier`: katalog, atau tingkat modulnya bila semua modul yang
+menautkannya setingkat), jadi HR tetap melihat tingkat sebelum menugaskan course yang dipasang saat rencana dibuat atau saat impor.
 
 Pencocokan ulang setelah impor katalog (`rematchNeedsModule`) memakai urutan yang sama: tingkat rencana, lalu tingkat terendah, lalu judul, lalu id.
 
@@ -79,7 +80,8 @@ Kartu dan tombol solusi memakai hasil yang sama:
 Tombol utama saat `fallback` menyala: tidak tampil bila tidak ada satu course pun (seperti sekarang). Bila semua course yang ada sudah diproses dan tinggal
 temuan tanpa course, catatan "Course yang tersedia sudah ditugaskan ke EliteMentor." (LMS sendiri: "Rencana untuk course yang tersedia sudah dibuat.")
 menggantikan tombol. Status pemilih karyawan tetap "Solusi belum jalan", karena pilihan melengkapi modul masih menunggu HR. "Unduh daftar gap" membuat
-rencana hanya untuk temuan yang belum punya course.
+rencana untuk temuan yang belum punya course dari server, termasuk yang course-nya baru dipilih HR di layar; pilihan itu tetap tampil dan dipasang oleh
+tombol utama. Rencana tanpa course yang kini punya course di kartu selalu bisa dipasangi lewat tombol utama, juga saat `fallback` mati.
 
 **Course yang belum dilihat HR tidak ditugaskan** (penugasan tidak bisa ditarik). Sebuah temuan dilewati di putaran itu, dengan pesan
 "{judul}: course "{nama}" belum Anda lihat. Periksa, lalu tekan tombol sekali lagi.", bila:
@@ -87,16 +89,18 @@ rencana hanya untuk temuan yang belum punya course.
 - course-nya berubah sejak kartu tampil, atau `POST /findings/:id/plan` mencocokkan course lain;
 - saran AI-nya baru dikonfirmasi oleh klik itu dan course-nya tidak termasuk course yang tampil di kartu.
 
-Pengecualian: bila kartu belum menampilkan course apa pun (semua temuan masih saran AI), satu klik tetap mengonfirmasi lalu menugaskan rekomendasi temuan
-itu sendiri. `[⏳ DITERIMA]` Ini alur mockup "Satu klik" (keputusan user 24 Nov); course-nya kini selalu untuk kompetensi temuan itu.
+Pengecualian: bila kartu belum menampilkan satu temuan pelatihan pun (semua masih saran AI), satu klik tetap mengonfirmasi lalu menugaskan rekomendasi
+temuan itu sendiri. Course pinjaman (butir 4) tidak termasuk pengecualian ini. Di LMS sendiri tidak ada penugasan, jadi bila server mencocokkan course lain
+pesannya "rencana dibuat dengan course …, bukan course yang tadi tampil". Rencana yang ternyata sudah diisi HR lain (`COURSE_ALREADY_SET`) dilewati tanpa
+pesan seperti di PK-U1; kartu menampilkan course yang baru dan tombolnya tetap ada. `[⏳ DITERIMA]` Ini alur mockup "Satu klik" (keputusan user 24 Nov); course-nya kini selalu untuk kompetensi temuan itu.
 
 ## 4. Pindah halaman di tengah proses (PR86-1, PR86-8)
 
 Satu klik solusi mencatat rujukan gap, nomor muat (`loadSeq`), orang terpilih, dan **id temuan yang tampil**. Hanya temuan itu yang diproses; temuan yang
 disetujui HR lain sesudah layar dimuat, dan temuan yang konfirmasinya gagal, menunggu klik berikutnya.
 
-- Semua panggilan di dalam proses memakai rujukan gap yang dicatat, bukan alamat halaman saat itu.
-- `loadSeq` naik saat gap berganti atau layar ditutup. Bila nomornya berubah, proses berhenti sebelum temuan berikutnya tanpa pesan dan tanpa menulis
+- Semua panggilan di dalam proses memakai rujukan gap yang dicatat, bukan alamat halaman saat itu. Keadaan `fallback` juga dicatat sekali saat proses jalan.
+- `loadSeq` naik saat gap berganti atau layar ditutup. Bila nomornya berubah, proses berhenti sebelum panggilan tulis berikutnya tanpa pesan dan tanpa menulis
   apa pun ke layar. Panggilan yang sudah terkirim tidak ditarik; sisanya tetap "Solusi belum jalan".
 - Saat gap berganti, kartu gap lama langsung dikosongkan ("Memuat…") dan kunci tombol dilepas, jadi gap baru tidak terkunci dan data lama tidak bisa diklik.
 - `lna.reviewSolutions`, `reviewCatalog`, dan `downloadGapCsv` mewajibkan rujukan gap di tipe TypeScript.
@@ -128,7 +132,7 @@ sekali; karyawan menekan tombol lagi.
 tidak diubah, hanya tautannya yang dilepas; hasilnya tetap di Tinjauan HR. Sesudah Selesai lagi, HR bisa meminta wawancara baru (`OPEN_SESSION` tetap
 berlaku bila yang lama masih berjalan). Audit `ina.action` mencatat `impactReleased: { sessionId, cancelled }`.
 
-**PR89-3.** Akun karyawan asal temuan `disabled` → `409 EMPLOYEE_INACTIVE` "Akun karyawan ini sudah tidak aktif, jadi tidak bisa diundang wawancara" (dicek setelah
+**PR89-3.** Akun karyawan asal temuan `disabled` → `409 EMPLOYEE_INACTIVE` "Akun karyawan ini sudah tidak aktif, jadi wawancara tidak bisa ditugaskan" (dicek setelah
 `NO_INTERVIEW`, sebelum tenggat dan proyek), dan `impactAvailable` false sehingga tombolnya hilang. Status wawancara yang sudah ada tetap tampil.
 
 ## 7. Flag
@@ -181,3 +185,14 @@ Ditolak: memecah menjadi tiga PR (diminta satu PR; commit dipisah per kelompok t
 - Course rencana bisa diganti HR lain di antara kartu tampil dan `POST /plan-items/:id/assign`, karena permintaan itu tidak membawa course yang dilihat HR.
 - Saat `tna.catalog_fallback` mati, pemasangan course lama (`catalogItemRef`) menimpa course yang baru saja diisi orang lain.
 - Course Moodle yang dipetakan langsung tetap direkomendasikan saat belajar di EliteMentor dan ditolak saat ditugaskan (`COURSE_NOT_IN_TARGET`), seperti sekarang.
+
+## 11. Triase code review (25 Des)
+
+Dua sumbu (`mattpocock-skills:code-review`) terhadap diff penuh. Spek: dua temuan berat, satu sedang, empat ringan. Standar: dua keras, sisanya pertimbangan.
+
+Diperbaiki, test lebih dulu: course pinjaman yang belum tampil ikut ditugaskan; proses lama beralih ke jalur tanpa pilihan katalog saat gap berganti;
+"Unduh daftar gap" membuang pilihan HR; tingkat course hilang setelah terpasang di rencana. Test yang ditulis sesudah perbaikan: rencana lama di LMS sendiri
+tanpa tombol pemasangan. Tanpa test baru: pesan LMS sendiri yang menunjuk tombol yang sudah tidak ada, istilah "diundang", letak komentar, field tak terpakai.
+
+Tidak diubah: `COURSE_ALREADY_SET` tetap tanpa pesan (perilaku PK-U1); nama branch ditentukan sesi; pemecahan `TinjauanView.vue` dan penggabungan aturan kecil
+yang berulang (kunci kompetensi, akun aktif, atribut cookie) ditunda karena tidak mengubah perilaku.

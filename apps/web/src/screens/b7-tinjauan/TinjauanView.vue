@@ -13,7 +13,7 @@ import { gapRefFromQuery } from '@/screens/b5-tna/api'
 import { li } from '@/screens/b13-li/api'
 import { CLASSIFICATION_LABEL } from '@/screens/b5-tna/labels'
 import { ALL, cardState, initialPerson, nextPerson, people, scope, statusLabel, statusOf, unconfirmedOf, type PersonStatus } from './per-karyawan'
-import { competencyKey, courseKey, coursesFor, groupCourses, uncoveredOf, type CourseGroup } from './course-per-temuan'
+import { competencyKey, courseKey, coursesFor, groupCourses, uncoveredOf, type CourseGroup, type ShownCourse } from './course-per-temuan'
 import CourseChooser from './CourseChooser.vue'
 import './b7.css'
 
@@ -252,7 +252,7 @@ const showOptions = computed(() => !!fallback.value && uncovered.value.length > 
 const noModule = computed(() => showOptions.value && !groups.value.length)
 const uncoveredPlanned = computed(() => !unconfirmed('training').length && training.value.every((t) => courses.value.get(t.findingId) || t.planItem))
 /** PK-U1: course tampil (pilihan HR atau rekomendasi) tetapi rencananya belum memuat course itu: tombol utama tetap ditawarkan untuk memasangnya. */
-const needsAttach = computed(() => !!fallback.value && training.value.some((t) => courses.value.get(t.findingId) && t.planItem && !t.planItem.catalogItemRef && t.planItem.assignmentStatus !== 'sending' && t.planItem.assignmentStatus !== 'sent'))
+const needsAttach = computed(() => training.value.some((t) => courses.value.get(t.findingId) && t.planItem && !t.planItem.catalogItemRef && t.planItem.assignmentStatus !== 'sending' && t.planItem.assignmentStatus !== 'sent'))
 /** Course yang ada sudah diproses semua dan tinggal temuan tanpa course: tombol utama tidak punya pekerjaan. */
 const onlyUncoveredLeft = computed(() => showOptions.value && groups.value.length > 0 && !unconfirmed('training').length && !needsAttach.value
   && training.value.every((t) => !courses.value.get(t.findingId) || (delivery.value?.assignAvailable ? t.planItem?.assignmentStatus === 'sent' : t.planItem)))
@@ -298,9 +298,9 @@ async function useCourse(c: ReviewCatalogItem) {
   await nextTick()
   requestAnimationFrame(() => document.getElementById(changeId(key))?.focus())
 }
-/** Pasang course yang tampil ke rencana tanpa course. true = rencana kini punya course itu. */
-async function attachCourse(planId: string, shown: CourseGroup['course']) {
-  if (shown.catalogItemId && fallback.value) {
+/** Pasang course yang tampil ke rencana tanpa course (`canPick` = nilai fallback saat klik). true = rencana kini punya course itu. */
+async function attachCourse(planId: string, shown: ShownCourse, canPick: boolean) {
+  if (shown.catalogItemId && canPick) {
     try { await lna.setPlanCourseById(planId, shown.catalogItemId) } catch (e) {
       // diisi orang lain atau impor katalog sementara itu: bukan galat. Course itu belum dilihat HR, jadi rencana ini
       // tidak ditugaskan di putaran ini; nilai server tampil setelah muat ulang
@@ -315,11 +315,23 @@ async function attachCourse(planId: string, shown: CourseGroup['course']) {
 }
 const unseen = (title: string, course: string) => ({ message: `${title}: course "${course}" belum Anda lihat. Periksa, lalu tekan tombol sekali lagi.` })
 
+/**
+ * Course temuan `id` yang belum dilihat HR saat klik. `before` = course per temuan yang tampil saat itu (null = tampil tanpa course).
+ * Temuan yang baru dikonfirmasi oleh klik itu lolos bila course-nya sudah ada di kartu, atau bila kartu belum menampilkan satu
+ * temuan pun ("Satu klik") dan course itu rekomendasi temuan itu sendiri, bukan pinjaman dari temuan atau karyawan lain.
+ */
+function unseenCourse(id: string, now: ShownCourse | null, before: Map<string, ShownCourse | null>) {
+  if (!now) return false
+  const then = before.get(id)
+  if (then !== undefined) return !then || courseKey(then) !== courseKey(now)
+  if (!before.size) return !!now.borrowed
+  return ![...before.values()].some((c) => c && courseKey(c) === courseKey(now))
+}
+
 async function runTraining() {
   if (!delivery.value) return
   // yang tampil di kartu saat klik; penugasan tidak bisa ditarik, jadi course lain menunggu klik berikutnya
   const before = new Map(training.value.map((t) => [t.findingId, courses.value.get(t.findingId) ?? null]))
-  const seen = new Set(groups.value.map((g) => courseKey(g.course)))
   const run = startRun('training')
   if (!run) return
   const confirmed = await confirmSuggestions('training', run)
@@ -330,35 +342,39 @@ async function runTraining() {
   let wrote = false
   const { assignAvailable } = delivery.value
   const shownCourses = courses.value
+  // dicatat sekali: saat gap berganti `solutions` dikosongkan dan proses lama tidak boleh beralih ke jalur tanpa pilihan katalog
+  const canPick = !!fallback.value
   for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId))) {
     if (stale(run)) return
     const shown = shownCourses.get(t.findingId) ?? null
-    const wasShown = before.has(t.findingId) ? before.get(t.findingId) : undefined
-    // temuan yang baru dikonfirmasi: course-nya harus sudah tampil di kartu, kecuali kartu belum menampilkan course apa pun ("Satu klik")
-    const changed = wasShown === undefined ? seen.size > 0 && !!shown && !seen.has(courseKey(shown)) : !!shown && (!wasShown || courseKey(wasShown) !== courseKey(shown))
-    if (changed && shown) { failed.push(unseen(t.title, shown.name)); continue }
+    if (shown && unseenCourse(t.findingId, shown, before)) { failed.push(unseen(t.title, shown.name)); continue }
     try {
       const plan = t.planItem ?? (await lna.planFinding(t.findingId)).data
+      if (stale(run)) return
       const planId = plan.id
       if (!t.planItem) wrote = true
       let hasCourse = !!plan.catalogItemRef
       // server mencocokkan ulang saat rencana dibuat: course yang berubah sejak tampil tidak ditugaskan
       if (!t.planItem && plan.catalogItemRef && (!shown || courseKey({ source: plan.catalogSource ?? null, code: plan.catalogItemRef }) !== courseKey(shown))) {
-        failed.push(unseen(t.title, plan.catalogItemTitle ?? plan.catalogItemRef)); continue
+        const course = plan.catalogItemTitle ?? plan.catalogItemRef
+        // LMS sendiri: tidak ada penugasan yang menunggu klik kedua, jadi pesannya tidak menyuruh menekan tombol
+        failed.push(assignAvailable ? unseen(t.title, course) : { message: `${t.title}: rencana dibuat dengan course "${course}", bukan course yang tadi tampil.` })
+        continue
       }
       if (!hasCourse && shown && plan.assignmentStatus !== 'sent' && plan.assignmentStatus !== 'sending') {
-        hasCourse = await attachCourse(planId, shown)
+        hasCourse = await attachCourse(planId, shown, canPick)
+        if (stale(run)) return
         wrote = wrote || hasCourse
       }
       // PK-U1: dengan pilihan katalog, rencana tanpa course tidak ditugaskan (pasti 409 NEEDS_MODULE)
-      const assignable = !fallback.value || hasCourse
+      const assignable = !canPick || hasCourse
       if (assignAvailable && assignable && t.planItem?.assignmentStatus !== 'sent') { await lna.assignPlanItem(planId); wrote = true }
     } catch (e) { failed.push({ message: `${t.title}: ${message(e, 'gagal diproses')}` }) }
   }
   await finishTraining(run, failed, wrote)
 }
 /** Muat ulang solusi setelah rencana dibuat, tampilkan galat per temuan, lalu lepaskan kunci. */
-async function finishTraining(run: Run, failed: { message: string }[], wrote: boolean) {
+async function finishTraining(run: Run, failed: { message: string }[], wrote: boolean, keepPicks = false) {
   if (stale(run)) return
   errors.value = failed
   try {
@@ -368,13 +384,13 @@ async function finishTraining(run: Run, failed: { message: string }[], wrote: bo
     errors.value.push(wrote ? savedButStale('Rencana tersimpan') : { message: message(e, 'Solusi tidak bisa dimuat ulang') })
   }
   if (stale(run)) return
-  picks.value = new Map()
+  if (!keepPicks) picks.value = new Map()
   busy.value = false
   await afterSolution(run.uid)
 }
 /**
- * PK-U1 "Unduh daftar gap" (spek 3.2): konfirmasi saran AI, buat rencana tanpa course untuk temuan tanpa modul yang belum
- * punya, lalu unduh CSV gap walau sebagian gagal; galat per temuan ditampilkan setelah solusi dimuat ulang.
+ * PK-U1 "Unduh daftar gap" (spek 3.2): konfirmasi saran AI, buat rencana untuk temuan tanpa modul yang belum punya
+ * (termasuk yang course-nya baru dipilih HR di layar; pilihannya tetap tampil dan dipasang oleh tombol utama), lalu unduh CSV gap walau sebagian gagal; galat per temuan ditampilkan setelah solusi dimuat ulang.
  */
 async function planAndDownload() {
   const run = startRun('training')
@@ -385,13 +401,13 @@ async function planAndDownload() {
   if (!confirmed.ok) { errors.value = failed; busy.value = false; return }
   let wrote = false
   const shownCourses = courses.value
-  for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId) && !x.planItem && !shownCourses.get(x.findingId))) {
+  for (const t of trainingOf(run.uid).filter((x) => run.ids.has(x.findingId) && !x.planItem && (shownCourses.get(x.findingId)?.picked ?? true))) {
     if (stale(run)) return
     try { await lna.planFinding(t.findingId); wrote = true } catch (e) { failed.push({ message: `${t.title}: ${message(e, 'gagal diproses')}` }) }
   }
   if (stale(run)) return
   try { await lna.downloadGapCsv(run.query) } catch (e) { failed.push({ message: message(e, 'Daftar gap tidak bisa diunduh') }) }
-  await finishTraining(run, failed, wrote)
+  await finishTraining(run, failed, wrote, true)
 }
 async function downloadCsv() {
   if (!gapQuery.value) return

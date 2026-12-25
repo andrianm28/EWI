@@ -194,6 +194,16 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       expect(await rec('bertingkat')).toMatchObject({ ref: 'INS-BSC', title: 'Insiden - Basic', programTier: 'basic' });
     });
 
+    it('tingkat course tetap dikirim setelah course terpasang di rencana; tanpa tingkat katalog dipakai tingkat modul', async () => {
+      const terpasang = async (key, programTier) => {
+        const id = await finding(key);
+        await request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({ programTier });
+        return (await solutions(key)).body.data.training.find((t) => t.findingId === id).planItem;
+      };
+      expect(await terpasang('bertingkat', 'intermediate')).toMatchObject({ catalogItemRef: 'INS-MID', catalogItemTier: 'intermediate' });
+      expect(await terpasang('bertingkat')).toMatchObject({ catalogItemRef: 'INS-BSC', catalogItemTier: 'basic' });
+    });
+
     it('programTier yang diminta saat membuat rencana menang atas tingkat terendah', async () => {
       const plan = (programTier) => finding('bertingkat').then((id) => request(app()).post(`/api/tna/findings/${id}/plan`).set(as('hr')).send({ programTier }));
       expect((await plan('advanced')).body.data.catalogItemRef).toBe('INS-ADV');

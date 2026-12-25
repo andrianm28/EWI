@@ -451,7 +451,7 @@ module.exports = {
       if (action.impactSessionId && action.impactStatus !== 'abandoned') throw conflict('IMPACT_EXISTS', 'Wawancara ukur dampak untuk tindakan ini sudah diminta');
       const src = await db.impactSource(req.tenantId, action.id);
       if (!src) throw conflict('NO_INTERVIEW', 'Temuan tindakan ini tidak berasal dari wawancara gap, jadi tidak bisa diwawancarai ulang');
-      if (!src.employeeActive) throw conflict('EMPLOYEE_INACTIVE', 'Akun karyawan ini sudah tidak aktif, jadi tidak bisa diundang wawancara');
+      if (!src.employeeActive) throw conflict('EMPLOYEE_INACTIVE', 'Akun karyawan ini sudah tidak aktif, jadi wawancara tidak bisa ditugaskan');
       const body = req.body || {};
       const now = new Date();
       // Tenggat sama dengan penugasan gap: besok sampai 30 hari (WIB); bawaan 7 hari
