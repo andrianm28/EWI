@@ -1,7 +1,7 @@
 # RV-3.17 Koreksi data: hasil asesmen, kompetensi pensiun, dan proyek
 
 - **Penulis:** Claude, thread "Buka jalur koreksi data asesmen"
-- **Status:** Draf, menunggu review Andrian
+- **Status:** Dibangun di draft PR #104, menunggu review Andrian. Triase review ada di `docs/designs/egm-review/rv-3-17/`.
 - **Tanggal:** 2026-12-25
 - **Paket:** RV-3.17 dari rencana perbaikan review independen 24 Des (berkas proyek, di luar repo). Menutup P1-17, D-07, dan D-20, serta sebagian D-10 (kompetensi pensiun). Isi temuannya dirangkum di bagian 2.
 - **Dasar kode:** `claude/project-thread-e9ajwy` (PR #89) untuk sementara, karena paket RV-1.1 yang menggabungkannya ke `scbrmb` belum selesai.
