@@ -322,6 +322,8 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
 
   it('sesi karyawan: ringkasan tanpa usulan dan skor; konfirmasi menilai di latar menjadi usulan skor, belum asesmen', async () => {
     const before = (await db.query('SELECT count(*)::int AS n FROM lna_assessments WHERE tenant_id = :t AND user_id = :u', { replacements: { t: tenant.id, u: u.ani } }))[0][0].n;
+    const awal = (await get(iv(`/assignments/${empAni}/session`), 'ani')).body.data;
+    expect(awal).toMatchObject({ step: 'consent', consentText: { kind: 'dna-posisi', code: EMPLOYEE_CONSENT } });
     const s = await wawancara('ani', empAni, EMPLOYEE_CONSENT, ['Analisis log sudah rutin', 'Penanganan insiden kadang', 'belum', 'pendampingan'], { confirm: false });
     expect(s.proposals).toBeUndefined();
     const ok = await send('post', iv(`/assignments/${empAni}/summary/confirm`), {}, 'ani');

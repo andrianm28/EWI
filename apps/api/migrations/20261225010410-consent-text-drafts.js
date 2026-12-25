@@ -10,14 +10,14 @@ const FOLDER = path.join(__dirname, '20261225010410-consent-text-drafts');
 
 // jq -cjS '{kind, text}' <berkas> | sha256sum. Perbaikan teks dipasang sebagai versi baru, bukan dengan mengubah berkasnya.
 const DRAFT_HASHES = Object.freeze({
-  tna: 'ca1a3abeb935a4c1605ce83d0779c1b0b28866660334865956973db1dbd8727c',
-  'tna-dampak': '3a90a330ac2f73b9752787d3cfd3d570caed6edad386f40081fd6c2181053dac',
+  tna: '1b273a470da9aa34e4887960b516807d2e15905784cda3920a5e3a0675b435f4',
+  'tna-dampak': 'f33e6c373cf50f23fbf115af87945f65d3f0f8184cd63b1f1cfaead1095e379c',
   'tna-suara': '9a15a3163ede50268209b136c9a54a712546c2dcf9bdee6f6ad0586a9c81bb49',
-  'cca-pimpinan': '8b86b8bd1a824becb1c521dd2c68df293163e67c139c366a8860f2eb568aa131',
+  'cca-pimpinan': '12fd05c47b7da3686fb9555978daf24d26b83df5976dab7ff6441147c7253404',
   'cca-karyawan': '79960d4b6f88c1e5131ac3105ac7802801f9f683ef9bf34152d708c6477776d5',
-  'dna-validasi': '59d6415f59793ba7aeda45e6ed14fc17420020b23262743225d582b02beed158',
-  'dna-posisi': '752a319317764bbbbfa9db0537a75d07c6cf424ec62156cd2d261b2808bf8af1',
-  lim: '2a391e8c41dbafe81c40a534157616be440126cb53d3fb622214e143f8a7b62b',
+  'dna-validasi': '6aea74a6d82eb32f1ae401d5364960017bbaf1f737522fddb9fe98c6439ccd74',
+  'dna-posisi': 'd718fab926a050cc229a95b904c2dc0c528806bc8260b683c79784f8b3889d63',
+  lim: 'aca5636425465f4b482a0673d6ae538b7e3b83577a5927a2c6bcb8fd9a1a354f',
 });
 
 /** Salinan beku dari core/consent-texts/document.js, supaya migrasi ini tidak ikut berubah bersama kode aplikasi. */

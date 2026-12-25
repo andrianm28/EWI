@@ -94,8 +94,8 @@ test('karyawan: persetujuan, empat pertanyaan dengan pilihan atau isian bebas, r
 })
 
 for (const [tier, peran, jenis, khas] of [
-  ['leader', 'atasan', 'cca-pimpinan', 'HR: ringkasan per tema dan angka kesepakatan para pimpinan, bukan percakapan lengkap.'],
-  ['employee', 'karyawan', 'cca-karyawan', 'HR: status selesai atau belum, dan angka gabungan seluruh karyawan (paling sedikit 5 orang), bukan jawaban Anda per orang.'],
+  ['leader', 'atasan', 'cca-pimpinan', ['HR: status selesai atau belum, ringkasan per tema, dan angka kesepakatan para pimpinan, bukan percakapan lengkap.']],
+  ['employee', 'karyawan', 'cca-karyawan', ['HR: status selesai atau belum, dan angka gabungan seluruh karyawan (paling sedikit 5 orang), bukan jawaban Anda per orang.']],
 ] as const) {
   test(`RV-1.4: persetujuan ${jenis} datang dari API, ikut berganti, dan kodenya yang dikirim`, async ({ page }) => {
     const berlaku: { teks: ConsentText | null } = { teks: null }

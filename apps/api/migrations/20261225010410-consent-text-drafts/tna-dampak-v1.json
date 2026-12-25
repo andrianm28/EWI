@@ -15,8 +15,8 @@
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
         "**Anda:** seluruh percakapan, dan rencana belajar yang dibuat HR dari temuan itu.",
-        "**HR:** temuan dari wawancara dan catatan yang Anda tulis untuk HR, bukan percakapan lengkap Anda.",
-        "**Atasan langsung:** status wawancara dan temuan yang sudah ditinjau HR, bukan percakapan lengkap Anda.",
+        "**HR:** status wawancara, temuan dari wawancara, dan catatan yang Anda tulis untuk HR, bukan percakapan lengkap Anda.",
+        "**Atasan langsung:** status wawancara, temuan yang sudah ditinjau HR, serta rencana belajar Anda dan kemajuannya, bukan percakapan lengkap Anda.",
         "**Penanggung jawab tindakan perbaikan dan atasannya:** tindakan yang dibuat HR dari temuan itu, termasuk judul temuannya.",
         "**Tim teknis ETA (Elite Academy):** hanya untuk memperbaiki masalah teknis."
       ] },

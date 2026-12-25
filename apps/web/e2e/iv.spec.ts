@@ -51,18 +51,33 @@ test('persetujuan tanpa centang menampilkan ringkasan galat', async ({ page }) =
   await expect(page.getByTestId('consent-check')).toBeFocused()
 })
 
-test('RV-1.4: teks persetujuan, lokasi AI, dan kodenya datang dari jawaban API, dan kode itu yang dikirim', async ({ page }) => {
-  const sent = await setup(page, { teks: () => teksPersetujuan('tna', 2) })
-  await page.goto('/iv/s1')
-  const persetujuan = page.getByTestId('consent')
-  await expect(persetujuan).toContainText('Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Jakarta, Indonesia.')
-  await expect(persetujuan).not.toContainText('Singapura')
-  await expect(persetujuan).toContainText('tna-v1.2')
-  await page.getByRole('checkbox', { name: 'Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.' }).check()
-  await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
-  await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
-  expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-v1.2' })
-})
+for (const [n, lokasi, bukan] of [
+  [1, 'Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Singapura.', 'Jakarta'],
+  [2, 'Percakapan Anda diproses oleh model AI Claude melalui Amazon Web Services di Jakarta, Indonesia.', 'Singapura'],
+] as const) {
+  test(`RV-1.4: teks persetujuan, lokasi AI, dan kodenya datang dari jawaban API, dan kode itu yang dikirim: tna-v1.${n}`, async ({ page }) => {
+    const sent = await setup(page, { teks: () => teksPersetujuan('tna', n) })
+    await page.goto('/iv/s1')
+    const persetujuan = page.getByTestId('consent')
+    await expect(persetujuan).toContainText(lokasi)
+    await expect(persetujuan).not.toContainText(bukan)
+    await expect(persetujuan).toContainText(`tna-v1.${n}`)
+    await page.getByRole('checkbox', { name: 'Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.' }).check()
+    await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
+    await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
+    expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: `tna-v1.${n}` })
+  })
+}
+
+for (const [jenis, sesi] of [['tna', {}], ['tna-dampak', { ukurDampak: true }]] as [string, Opts][]) {
+  test(`RV-1.4: teks ${jenis} menyebut semua yang bisa dilihat HR dan atasan langsung`, async ({ page }) => {
+    await setup(page, sesi)
+    await page.goto('/iv/s1')
+    const butir = page.getByTestId('consent').getByRole('listitem')
+    await expect(butir.filter({ hasText: /^HR:/ })).toHaveText('HR: status wawancara, temuan dari wawancara, dan catatan yang Anda tulis untuk HR, bukan percakapan lengkap Anda.')
+    await expect(butir.filter({ hasText: /^Atasan langsung:/ })).toHaveText('Atasan langsung: status wawancara, temuan yang sudah ditinjau HR, serta rencana belajar Anda dan kemajuannya, bukan percakapan lengkap Anda.')
+  })
+}
 
 // Isi versi 2 sengaja berbeda dari teks awal: legal mengganti seluruh teks tanpa ubah kode (RV-2.3)
 const VERSI_DUA: ConsentText = {
@@ -84,7 +99,7 @@ test('RV-1.4: teks berganti saat dibaca: setuju ditolak, teks dan kode baru tamp
   teks = VERSI_DUA
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
 
-  await expect(page.getByRole('alert')).toContainText('Teks persetujuan sudah berubah. Baca dan setujui versi tna-v2.1.')
+  await expect(page.getByRole('alert')).toContainText('Teks persetujuan sudah berubah. Baca dan setujui teks tna-v2.1.')
   await expect(page.getByRole('alert')).toBeFocused()
   const persetujuan = page.getByTestId('consent')
   await expect(persetujuan.getByRole('heading', { level: 2, name: 'Judul versi dua' })).toBeVisible()

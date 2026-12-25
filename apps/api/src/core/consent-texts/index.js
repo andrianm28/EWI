@@ -67,8 +67,8 @@ function createConsentTextCatalog({ store, platformLog, serverScopes, server }) 
       const text = await current(kind);
       if (!text) throw refuse('CONSENT_TEXT_PENDING', `${name} untuk wawancara ini belum terbit`);
       const code = String(sent ?? '').trim();
-      if (!code) throw badRequest(`${field} wajib diisi (versi berlaku: ${text.code})`);
-      if (code !== text.code) throw refuse('CONSENT_VERSION_OUTDATED', `${name} sudah berubah. Baca dan setujui versi ${text.code}. Bila teksnya belum berganti, muat ulang halaman.`);
+      if (!code) throw badRequest(`${field} wajib diisi (kode teks yang berlaku: ${text.code})`);
+      if (code !== text.code) throw refuse('CONSENT_VERSION_OUTDATED', `${name} sudah berubah. Baca dan setujui teks ${text.code}. Bila teksnya belum berganti, muat ulang halaman.`);
       return { code, textHash: text.textHash };
     },
 

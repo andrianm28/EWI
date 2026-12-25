@@ -14,7 +14,7 @@
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
         "**Anda:** percakapan selama wawancara berlangsung, dan ringkasannya.",
-        "**HR:** ringkasan per tema dan angka kesepakatan para pimpinan, bukan percakapan lengkap.",
+        "**HR:** status selesai atau belum, ringkasan per tema, dan angka kesepakatan para pimpinan, bukan percakapan lengkap.",
         "**Atasan Anda:** hanya status selesai atau belum."
       ] },
       { "type": "ai_location" },

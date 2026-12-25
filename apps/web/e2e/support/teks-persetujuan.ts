@@ -16,13 +16,13 @@ export function teksPersetujuan(jenis: string, n = 1): ConsentText {
   return { code, kind, blocks, statement, textHash }
 }
 
-/** Seperti API: persetujuan hanya diterima untuk kode teks yang berlaku. undefined = diterima. */
+/** Seperti `agree` di API: persetujuan hanya diterima untuk kode teks yang berlaku. undefined = diterima. */
 export function tolakPersetujuan(berlaku: ConsentText | null, dikirim: unknown, nama = 'Teks persetujuan'): ResponsApi | undefined {
-  if (berlaku && dikirim === berlaku.code) return undefined
-  const error = berlaku
-    ? { code: 'CONSENT_VERSION_OUTDATED', message: `${nama} sudah berubah. Baca dan setujui versi ${berlaku.code}. Bila teksnya belum berganti, muat ulang halaman.` }
-    : { code: 'CONSENT_TEXT_PENDING', message: `${nama} untuk wawancara ini belum terbit` }
-  return { status: 409, json: { error } }
+  const tolak = (status: number, code: string, message: string) => ({ status, json: { error: { code, message } } })
+  if (!berlaku) return tolak(409, 'CONSENT_TEXT_PENDING', `${nama} untuk wawancara ini belum terbit`)
+  if (!dikirim) return tolak(400, 'BAD_REQUEST', `consentVersion wajib diisi (kode teks yang berlaku: ${berlaku.code})`)
+  if (dikirim === berlaku.code) return undefined
+  return tolak(409, 'CONSENT_VERSION_OUTDATED', `${nama} sudah berubah. Baca dan setujui teks ${berlaku.code}. Bila teksnya belum berganti, muat ulang halaman.`)
 }
 
 export interface UjiPersetujuan {
@@ -32,9 +32,9 @@ export interface UjiPersetujuan {
   /** Membuka langkah persetujuan dari awal. */
   buka: () => Promise<void>
   layar: Locator
-  /** Fakta sesi yang ditulis aplikasi di atas teks, dan kalimat yang hanya ada di teks jenis ini. */
+  /** Fakta sesi yang ditulis aplikasi di atas teks, dan kalimat teks jenis ini tentang siapa melihat apa. */
   fakta: string
-  khas: string
+  khas: readonly string[]
 }
 
 /**
@@ -53,12 +53,12 @@ export async function ujiPersetujuan(page: Page, { jenis, berlaku, buka, layar, 
   berlaku.teks = teksPersetujuan(jenis, 1)
   await buka()
   await expect(layar.getByRole('paragraph').first()).toHaveText(fakta)
-  await expect(layar).toContainText(khas)
+  for (const kalimat of khas) await expect(layar).toContainText(kalimat)
   await expect(layar).toContainText('Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Singapura.')
   await centang.check()
   berlaku.teks = teksPersetujuan(jenis, 2)
   await mulai.click()
-  await expect(page.getByRole('alert')).toContainText(`Teks persetujuan sudah berubah. Baca dan setujui versi ${jenis}-v1.2.`)
+  await expect(page.getByRole('alert')).toContainText(`Teks persetujuan sudah berubah. Baca dan setujui teks ${jenis}-v1.2.`)
   await expect(layar).toContainText('Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Jakarta, Indonesia.')
   await expect(layar).not.toContainText('Singapura')
   await expect(layar).toContainText(`${jenis}-v1.2`)

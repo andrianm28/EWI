@@ -170,9 +170,10 @@ async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee'; teks?:
 
 for (const [tier, peran, jenis, competencies, fakta, khas] of [
   ['leader', 'atasan', 'dna-validasi', { covered: 3, total: 3 }, 'Jabatan: Service Desk L1. Asisten AI mengajukan 4 pertanyaan, sekitar 10 menit.',
-    'HR: usulan perubahan kamus beserta alasan singkat yang diringkas AI dari jawaban Anda, bukan percakapan lengkap.'],
+    ['HR: status selesai atau belum, dan usulan perubahan kamus beserta alasan singkat yang diringkas AI dari jawaban Anda, bukan percakapan lengkap.']],
   ['employee', 'karyawan', 'dna-posisi', { covered: 60, total: 72 }, 'Jabatan: Service Desk L1. Asisten AI mengajukan 4 pertanyaan, sekitar 10 menit. 60 dari 72 modul di kamus jabatan ini dibahas.',
-    'Atasan langsung: status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung.'],
+    ['HR: status selesai atau belum, usulan skor per kompetensi, dan alasan singkatnya, yang bisa memuat kutipan singkat dari jawaban Anda, bukan percakapan lengkap.',
+      'Atasan langsung: status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung.']],
 ] as const) {
   test(`RV-1.4: persetujuan ${jenis} datang dari API, ikut berganti, dan kodenya yang dikirim`, async ({ page }) => {
     const berlaku: { teks: ConsentText | null } = { teks: null }

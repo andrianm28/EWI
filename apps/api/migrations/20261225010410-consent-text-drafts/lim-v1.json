@@ -14,8 +14,8 @@
       { "type": "subheading", "text": "Siapa melihat apa" },
       { "type": "list", "items": [
         "**Anda:** percakapan selama wawancara berlangsung.",
-        "**HR:** skor dan alasan singkat per kompetensi, bukan percakapan Anda.",
-        "**Atasan Anda:** angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda. Bila rata-rata sebuah kompetensi baru berasal dari Anda sendiri, angkanya sama dengan skor Anda."
+        "**HR:** status selesai atau belum, serta skor dan alasan singkat per kompetensi, bukan percakapan Anda.",
+        "**Atasan Anda:** jumlah anggota tim yang sudah diwawancara dan angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda. Bila rata-rata sebuah kompetensi baru berasal dari Anda sendiri, angkanya sama dengan skor Anda."
       ] },
       { "type": "ai_location" },
       { "type": "paragraph", "text": "Percakapan disimpan terenkripsi dan tidak dipakai untuk melatih model AI." },

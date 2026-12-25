@@ -137,9 +137,9 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
       expect(sesi).not.toHaveProperty('consentText');
     });
 
-    const BERUBAH = 'Teks persetujuan sudah berubah. Baca dan setujui versi tna-v1.1. Bila teksnya belum berganti, muat ulang halaman.';
+    const BERUBAH = 'Teks persetujuan sudah berubah. Baca dan setujui teks tna-v1.1. Bila teksnya belum berganti, muat ulang halaman.';
     it.each([
-      ['tanpa kode', undefined, [400, 'BAD_REQUEST', 'consentVersion wajib diisi (versi berlaku: tna-v1.1)']],
+      ['tanpa kode', undefined, [400, 'BAD_REQUEST', 'consentVersion wajib diisi (kode teks yang berlaku: tna-v1.1)']],
       ['kode sebelum ada katalog', 'tna-consent-id-v1.1', [409, 'CONSENT_VERSION_OUTDATED', BERUBAH]],
       ['kode teks jenis lain', 'tna-dampak-v1.1', [409, 'CONSENT_VERSION_OUTDATED', BERUBAH]],
       ['kode teks untuk pengaturan server lain', 'tna-v1.4', [409, 'CONSENT_VERSION_OUTDATED', BERUBAH]],
@@ -158,7 +158,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
     expect(await buka(server.tanpaKalimat, sid)).toMatchObject({ step: 'consent', consentAt: null });
   });
 
-  it('undangan yang sudah berakhir tidak membawa teks persetujuan', async () => {
+  it('penugasan wawancara yang sudah berakhir tidak membawa teks persetujuan', async () => {
     const sid = await sesiTna();
     await sel(`UPDATE lna_interview_sessions SET invite_expires_at = now() - interval '1 day' WHERE id = :sid RETURNING id`, { sid });
     const sesi = await buka(server.singapura, sid);
@@ -188,9 +188,9 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
       expect(sesi).not.toHaveProperty('voiceConsentText');
     });
 
-    const BERUBAH = 'Teks persetujuan suara sudah berubah. Baca dan setujui versi tna-suara-v1.1. Bila teksnya belum berganti, muat ulang halaman.';
+    const BERUBAH = 'Teks persetujuan suara sudah berubah. Baca dan setujui teks tna-suara-v1.1. Bila teksnya belum berganti, muat ulang halaman.';
     it.each([
-      ['tanpa kode suara', undefined, [400, 'BAD_REQUEST', 'voiceConsentVersion wajib diisi (versi berlaku: tna-suara-v1.1)']],
+      ['tanpa kode suara', undefined, [400, 'BAD_REQUEST', 'voiceConsentVersion wajib diisi (kode teks yang berlaku: tna-suara-v1.1)']],
       ['kode suara sebelum ada katalog', 'tna-voice-consent-id-v0.3', [409, 'CONSENT_VERSION_OUTDATED', BERUBAH]],
       ['kode suara untuk lokasi lain', 'tna-suara-v1.3', [409, 'CONSENT_VERSION_OUTDATED', BERUBAH]],
     ])('%s ditolak, dan persetujuan utamanya ikut tidak tersimpan', async (_nama, voiceConsentVersion, tolak) => {

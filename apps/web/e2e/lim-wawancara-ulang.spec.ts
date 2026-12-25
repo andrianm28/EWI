@@ -62,7 +62,7 @@ test('karyawan: menu Wawancara ulang, persetujuan, tiga pertanyaan dengan piliha
 
   const consent = page.getByTestId('wu-persetujuan')
   await expect(consent).toContainText('bukan dasar penilaian kinerja Anda')
-  await expect(consent).toContainText('HR: skor dan alasan singkat per kompetensi, bukan percakapan Anda')
+  await expect(consent).toContainText('HR: status selesai atau belum, serta skor dan alasan singkat per kompetensi, bukan percakapan Anda.')
   await consent.getByRole('button', { name: 'Mulai wawancara' }).click()
   await expect(page.getByText('Centang persetujuan untuk melanjutkan')).toBeVisible()
   await page.getByLabel('Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara ulang.').check()
@@ -105,7 +105,7 @@ test('RV-1.4: persetujuan lim datang dari API, ikut berganti, dan kodenya yang d
   await login(page, 'learner', { 'lim.reinterview': true })
   await ujiPersetujuan(page, {
     jenis: 'lim', berlaku, layar: page.getByTestId('wu-persetujuan'), fakta: 'Asisten AI mengajukan 3 pertanyaan tentang Eskalasi Insiden.',
-    khas: 'Atasan Anda: angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda.',
+    khas: ['Atasan Anda: jumlah anggota tim yang sudah diwawancara dan angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda.'],
     buka: async () => { await page.goto('/wawancara-ulang'); await page.getByTestId('wu-rencana').getByRole('button', { name: 'Mulai' }).click() },
   })
   await expect(page.getByTestId('wu-turn-ai')).toContainText('Server mati jam 2 pagi.')
