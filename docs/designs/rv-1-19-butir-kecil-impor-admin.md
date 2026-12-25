@@ -148,8 +148,8 @@ Di tab Keputusan promosi, tombol yang sama dengan keputusan atasan yang tercatat
 ## Flag
 
 - Flag baru: `tna.new_module_options` (butir 4).
-- Butir lain tidak memakai flag baru. Semuanya memperbaiki teks, status, atau syarat tampil yang salah di layar yang sudah di balik flag: `admin.tenant` (1, 2, 3), `dashboard.main` (5, 6; butir 6 juga `ina.*`), `tna.interview_summary` (7), dan `promotion.recommendation` (8). Aturan kerja 10 meminta flag untuk perilaku baru, jadi pengecualian ini ditulis di PR untuk **diputuskan Andrian**. Tiap butir punya commit sendiri, sehingga bisa dibatalkan satu per satu.
-- PR #96 berjalan sejajar dan menambah berkas profil flag. Siapa pun yang digabung belakangan perlu mencatat `tna.new_module_options` dengan nilai mati di `core/flags/profiles/tahap-ukur.json`, dan menyesuaikan alasan `module.li` di `uji-ulang.json` yang masih menyebut "Buat modul dengan ELGOS".
+- Butir lain tidak memakai flag baru. Semuanya memperbaiki teks, status, atau syarat tampil yang salah di layar yang sudah di balik flag: `admin.tenant` (1, 2, 3), `dashboard.main` (5, 6; butir 6 juga `ina.*`), `tna.interview_summary` (7), dan `promotion.recommendation` (8). Aturan kerja 10 meminta flag untuk perilaku baru, jadi pengecualian ini ditulis di PR untuk **diputuskan Andrian**. Tiap butir punya commit sendiri, dan perbaikan reviunya memakai nomor butir yang sama, sehingga bisa dibatalkan satu per satu.
+- PR #96 berjalan sejajar dan menambah berkas profil flag. Siapa pun yang digabung belakangan perlu mencatat `tna.new_module_options` dengan nilai mati di `core/flags/profiles/tahap-ukur.json`, karena test profilnya gagal bila ada flag yang tidak tercatat. Alasan `module.li` di `uji-ulang.json` juga masih menyebut "Buat modul dengan ELGOS".
 
 ## Pengiriman
 
@@ -173,6 +173,7 @@ Panduan ada di luar repo dan dikerjakan RV-1.25. Langkah yang teksnya berubah se
 
 - `[⚠️ BELUM TERVERIFIKASI]` Nama "Skor kompetensi karyawan" dan "Temuan AI disetujui HR" belum dicoba ke penguji. Dicek di sesi uji manusia berikutnya (RV-1.27).
 - `[⏳ DITERIMA]` Karyawan tidak bisa lagi mengakhiri wawancara lebih cepat saat flag ringkasan menyala, karena `/complete` menolak karyawan (409 `SUMMARY_REQUIRED`) dan tombol ringkasan menunggu AI selesai. Batasnya 8 pertanyaan (5 untuk sesi 15 menit). Karyawan bisa menutup halaman dan melanjutkan nanti, atau menarik persetujuan. Menutup atau melanjutkan dengan sengaja masuk RV-3.23.
+- `[⏳ DITERIMA]` Dua keadaan sempit di wawancara suara masih menampilkan kotak jawaban walaupun AI sudah selesai: halaman dimuat ulang sesudah pindah ke mengetik padahal giliran AI terakhir terpotong, dan sambungan putus tepat saat AI mengucapkan kalimat penutup. Karyawan bisa keluar dengan mengirim satu jawaban lagi.
 - `[⏳ DITERIMA]` Baris 4.1 atau 5.1 yang ditolak karena karyawannya belum ada tidak masuk sendiri sesudah 3.1 diimpor. Hasil impor sudah menulis jumlah baris yang ditolak.
 - `[⏳ DITERIMA]` Pengingat dimuat ulang saat pindah layar, sedangkan dashboard saat dibuka. Keduanya bisa berbeda sebentar bila data berubah selagi layar terbuka.
 
@@ -256,3 +257,25 @@ Regresi dan dokumen:
 | Label dashboard tidak menyebut "tanpa diubah" | Perbaiki, di catatan kartu (labelnya harus muat satu baris) |
 | Tujuh butir tanpa flag baru | Eskalasi ke Andrian lewat PR |
 | Bentuk pengiriman, dampak panduan, dan jalur berkas kurang jelas | Perbaiki. Bagian "Pengiriman", "Dampak ke panduan UAT", dan "Berkas" |
+
+**Review diff (25 Des 2026, satu putaran).** Empat reviewer berjalan sejajar tanpa konteks percakapan: Standards dan Spec (`mattpocock-skills:code-review`), codebase-details, dan implementation-readiness (egm). Tidak ada Blocker, dan tidak ada yang menemukan syarat spek yang hilang atau pelanggaran isolasi tenant.
+
+| Temuan | Triase |
+| --- | --- |
+| Major: AI gagal saat pindah dari suara ke mengetik membuat sesi buntu | Perbaiki. Pertanyaan dibuat sebelum mode dipindah, dan ketukan kedua diabaikan |
+| Major: satu akun tanpa jabatan membuat layar menyuruh mengimpor ulang semua karyawan | Perbaiki. Catatan untuk 3.1 menyebut jalan lewat Pengguna & peran |
+| "sync-back" ditulis walaupun Learning Delivery tertutup | Perbaiki, dengan test langganan dan flag |
+| Tautan Pareto bisa tertutup pengingat di layar satu kolom | Perbaiki. Test fokus juga berjalan di 390 px |
+| `GET /dashboard` atasan membaca izin K1 dan daftar bawahan dua kali | Perbaiki. `inaReminders()` memutuskan dari peran |
+| Baris yang punya pengingat ditebak dari awalan `ina_`; penggabungan nama langkah ditulis sendiri | Perbaiki. Tanda `reminder` di `ACTIONS`, dan `formatList()` |
+| Test belum mencakup isolasi tenant katalog, organisasi tanpa pemetaan, akhir suara biasa, langkah tersembunyi, dan keputusan yang gagal dikirim | Ditambah |
+| Kalimat yang tidak tepat di B3, B19, PK-U4, dan spek ini | Perbaiki |
+| Butir 1 dan 6 tanpa flag baru (CLAUDE.md aturan 3) | Eskalasi ke Andrian lewat PR |
+| `aria-description` hanya dipakai di butir 8; layar lain memakai `aria-describedby` | Tetap. Mockup tidak menampilkan keterangan itu, dan `aria-describedby` butuh teks yang ada di halaman |
+| "Rekomendasikan" yang nonaktif tidak punya petunjuk yang terlihat | Tetap, sama dengan mockup. Kolom Atasan di baris yang sama sudah menulis "Merekomendasikan" |
+| Teks pengingat ada di dua berkas | Ditunda, karena menyatukannya adalah refaktor (aturan kerja 16). E2E memeriksa keduanya |
+| Ruang gulir memakai tinggi pengingat dari `AppShell.vue` | Tetap. Dijaga test fokus. Di layar 320 px teks pengingat turun ke baris ketiga, jadi ruangnya kurang sekitar 30 px |
+| Dua keadaan sempit di wawancara suara | Diterima sebagai risiko |
+| Muat ulang menyembunyikan pertanyaan terakhir yang belum dijawab | Perilaku lama. Diperbaiki PR #97 |
+
+**Cek penyimpangan (egm-drift-report, 25 Des 2026).** Spek ini dan delapan spek di bagian "Berkas" dibandingkan dengan kode sesudah semua perbaikan reviu. Satu penyimpangan ditemukan dan diperbaiki: B16 bagian 10 belum menyebut test keputusan yang gagal dikirim. Selain itu tidak ada penyimpangan.
