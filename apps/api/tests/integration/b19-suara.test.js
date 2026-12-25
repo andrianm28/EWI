@@ -7,6 +7,7 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { createAiProvider } = require('../../src/ai');
+const { AI_ERRORS } = require('../../src/ai/errors');
 const { currentConsentVersion, currentVoiceConsentVersion } = require('../../src/core/consent');
 const { makeConfig, sessionSigner } = require('../helpers');
 
@@ -40,6 +41,7 @@ function connect(port, sid, { origin = `http://127.0.0.1:${port}` } = {}) {
 run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
   let db; let stores; let tokens; let config; let tenant; let other; let projectId; let app; let server; let port;
   let duringAnalyze = null; // kait test: dijalankan selama AI menyusun ringkasan (Bedrock butuh beberapa detik, stub instan)
+  let nextQuestionFails = false; // kait test: satu panggilan pertanyaan berikutnya gagal seperti Bedrock yang sibuk
   const u = {}; const tok = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
   const q = (sql, replacements = {}) => db.query(sql, { replacements, type: 'SELECT' });
@@ -102,6 +104,10 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     const base0 = createAiProvider(config.ai || config.aiProvider);
     const ai = Object.assign(Object.create(base0), {
       async analyzeTna(input) { if (duringAnalyze) await duringAnalyze(); return base0.analyzeTna(input); },
+      async nextQuestion(input) {
+        if (nextQuestionFails) { nextQuestionFails = false; throw AI_ERRORS.throttled(); }
+        return base0.nextQuestion(input);
+      },
     });
     app = createApp({ config, stores, ai });
     server = http.createServer(app);
@@ -235,6 +241,19 @@ run('B19 wawancara suara HTTP + WS (Postgres, penyedia fake)', () => {
     expect(sw.status).toBe(200);
     expect(sw.body.data).toEqual({ mode: 'text', question: null, done: true });
     expect((await request(app).post(`${base(sid)}/summary`).set(as('eka')).send({})).status).toBe(201);
+  });
+
+  it('RV-1.19: AI gagal saat pindah ke teks: sesi tetap di mode suara, dan percobaan berikutnya mendapat pertanyaan', async () => {
+    const sid = await voiceReady('eka');
+    const toText = () => request(app).post(`${base(sid)}/voice/switch`).set(as('eka')).send({ to: 'text' });
+    nextQuestionFails = true;
+    const failed = await toText();
+    expect([failed.status, failed.body.error.code]).toEqual([503, 'AI_THROTTLED']);
+    expect((await request(app).get(base(sid)).set(as('eka'))).body.data).toMatchObject({ mode: 'voice', turns: [] });
+    const retried = await toText();
+    expect(retried.status).toBe(200);
+    expect(retried.body.data).toMatchObject({ mode: 'text', question: { speaker: 'ai', mode: 'text' }, done: false });
+    expect((await request(app).get(`${base(sid)}/transcript`).set(as('eka'))).body.data).toHaveLength(1);
   });
 
   it('B19b: persetujuan suara versi lama (v0.2, hanya Mumbai) tidak lagi berlaku; setuju ulang v0.3 menimpanya', async () => {
