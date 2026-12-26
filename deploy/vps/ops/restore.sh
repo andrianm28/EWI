@@ -5,8 +5,14 @@
 #                                      (project compose elgos-restore-uji, tanpa API, tanpa port),
 #                                      hitung baris tiap tabel, catat lamanya, lalu hapus. Data
 #                                      produksi tidak pernah masuk staging (R2-4).
-#   restore.sh pulihkan <env> <sumber> Pemulihan sungguhan ke staging/prod (insiden). Prod butuh
-#                                      KONFIRMASI=prod. Membuat backup pengaman dulu.
+#   restore.sh pulihkan <env> <sumber> Pemulihan sungguhan ke staging/prod (insiden). Butuh
+#                                      KONFIRMASI=<env> (staging juga: bisa memuat data pilot).
+#                                      Membuat backup pengaman dulu. Opsi lewat environment:
+#                                        TANPA_PENGAMAN=1       lewati backup pengaman (database
+#                                                               kosong/rusak, pg_dump gagal)
+#                                        BERHENTI_SEBELUM_APP=1 jangan nyalakan api dan web (mis.
+#                                                               terapkan ulang penarikan persetujuan
+#                                                               dulu sebelum penyapu analisis jalan)
 #
 # <sumber>: path berkas .dump lokal, atau s3://bucket/key. Unduh dari S3 butuh kredensial baca
 # (IAM user elgos-restore; access key dibuat saat dibutuhkan lalu dihapus, lihat runbook) lewat
@@ -62,21 +68,32 @@ case "$MODE" in
     ENV="${2:?env wajib staging atau prod}"
     SRC="${3:?sumber backup wajib}"
     case "$ENV" in staging | prod) ;; *) echo "env harus staging atau prod"; exit 1 ;; esac
-    if [ "$ENV" = prod ] && [ "${KONFIRMASI:-}" != prod ]; then
-      echo "Pemulihan prod menimpa data produksi. Ulangi dengan KONFIRMASI=prod bila yakin."; exit 1
+    if [ "${KONFIRMASI:-}" != "$ENV" ]; then
+      echo "Pemulihan menimpa seluruh data $ENV. Ulangi dengan KONFIRMASI=$ENV bila yakin." >&2; exit 1
     fi
     # Unduh SEBELUM common.sh dimuat: ops.env berisi kunci user ops (hanya PutObject) yang akan
     # menimpa kredensial baca elgos-restore dari pemanggil (OPS-4).
     FILE="$(fetch "$SRC")"
     # shellcheck source=deploy/vps/ops/common.sh
     . "$HERE/common.sh"
-    DIR="/srv/elgos-$ENV"
+    DIR="${ELGOS_DIR:-/srv/elgos-$ENV}"
     exec 9>"$DIR/.ops.lock"
     flock -n 9 || { echo "Deploy/backup/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti."; exit 1; }
+    # Di host baru atau setelah crash, db belum tentu menyala; api/web sengaja tidak ikut.
+    env_compose "$ENV" up -d --wait --wait-timeout 120 db
     dump_valid "$ENV" "$FILE" || { echo "Backup tidak terbaca" >&2; exit 1; }
-    SAFETY="$DIR/backups/elgos-$ENV-$(date -u +%Y%m%dT%H%M%SZ)-sebelum-pemulihan.dump"
-    (umask 077 && env_compose "$ENV" exec -T db pg_dump -U elgos -d elgos -n ewi -Fc > "$SAFETY")
-    echo "Backup pengaman: $SAFETY"
+    if [ "${TANPA_PENGAMAN:-0}" = 1 ]; then
+      echo "PERINGATAN: backup pengaman dilewati (TANPA_PENGAMAN=1). Isi database $ENV sekarang tidak disimpan." >&2
+    else
+      SAFETY="$DIR/backups/elgos-$ENV-$(date -u +%Y%m%dT%H%M%SZ)-sebelum-pemulihan.dump"
+      if ! (umask 077 && env_compose "$ENV" exec -T db pg_dump -U elgos -d elgos -n ewi -Fc > "$SAFETY"); then
+        rm -f "$SAFETY"
+        echo "Backup pengaman gagal (database kosong atau rusak?). Tidak ada yang diubah." >&2
+        echo "Bila isi database $ENV memang tidak perlu disimpan, ulangi dengan TANPA_PENGAMAN=1." >&2
+        exit 1
+      fi
+      echo "Backup pengaman: $SAFETY"
+    fi
     env_compose "$ENV" stop api web
     # Hapus skema dan isi dump dalam SATU transaksi: bila gagal di tengah, data lama tetap utuh.
     { echo 'DROP SCHEMA IF EXISTS ewi CASCADE;'
@@ -88,6 +105,12 @@ case "$MODE" in
     { printf '\\set owner_user elgos_owner\n\\set owner_password %s\n\\set app_user elgos_app\n\\set app_password %s\n\\set db_name elgos\n' "$OWNER_PW" "$APP_PW"
       cat "$HERE/app-role.sql"; } \
       | env_compose "$ENV" exec -T db psql -U elgos -d elgos -q -tA -v ON_ERROR_STOP=1 >/dev/null
+    if [ "${BERHENTI_SEBELUM_APP:-0}" = 1 ]; then
+      echo "$(date -u +%FT%TZ) pemulihan env=$ENV sumber=$SRC total=$(elapsed)s (api dan web belum dinyalakan)" | tee -a "$DIR/deploy.log"
+      echo "Database pulih; api dan web belum dinyalakan (BERHENTI_SEBELUM_APP=1). Setelah langkah lanjutan selesai:"
+      echo "  sudo -u elgos-deploy bash -c '. $HERE/common.sh && env_compose $ENV up -d --wait api web'"
+      exit 0
+    fi
     env_compose "$ENV" up -d --wait --wait-timeout 180 api web
     # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru, runbook-dr.md).
     URL="$(sed -n 's/^PUBLIC_URL=//p' "$DIR/.env" | tail -1 | tr -d '"'"'"'\r')"
@@ -95,5 +118,5 @@ case "$MODE" in
     [ "$code" = 200 ] || echo "PERINGATAN: $URL/api/ready menjawab ${code:-?}, bukan 200. Cek kunci KMS aplikasi (IP) sebelum menyatakan pulih." >&2
     echo "$(date -u +%FT%TZ) pemulihan env=$ENV sumber=$SRC total=$(elapsed)s" | tee -a "$DIR/deploy.log"
     ;;
-  *) sed -n '2,16p' "$0"; exit 1 ;;
+  *) sed -n '2,22p' "$0"; exit 1 ;;
 esac

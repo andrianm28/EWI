@@ -95,8 +95,10 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
 - `ops/restore.sh uji <s3://… | berkas>`: pulihkan ke Postgres sementara tanpa jaringan, hitung baris
   per tabel, catat lama pemulihan di `/srv/elgos-restore-uji.log`, lalu hapus. Data prod tidak pernah
   masuk staging. Diuji lokal: 16 tabel, 4 detik.
-- `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan (prod butuh `KONFIRMASI=prod`), didahului
-  backup pengaman. Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
+- `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan, butuh `KONFIRMASI=<env>` (staging juga),
+  didahului backup pengaman. `TANPA_PENGAMAN=1` melewati backup pengaman bila database kosong atau
+  rusak; `BERHENTI_SEBELUM_APP=1` membiarkan api dan web mati sampai langkah lanjutan selesai.
+  Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
 
 ## Pemantauan (PK-21)
 

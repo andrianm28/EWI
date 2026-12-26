@@ -63,11 +63,13 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
    ```
 5. Pulihkan data dari bucket utama Jakarta (atau salinan Singapura bila Jakarta tidak tersedia, lihat uji pemulihan untuk kredensial):
    ```
-   /srv/elgos-staging/ops/restore.sh pulihkan staging s3://<bucket>/staging/nightly/<berkas>.dump
+   # Host baru: database masih kosong, jadi backup pengaman dilewati; api/web dinyalakan setelah langkah di bawah.
+   KONFIRMASI=staging TANPA_PENGAMAN=1 BERHENTI_SEBELUM_APP=1 \
+     /srv/elgos-staging/ops/restore.sh pulihkan staging s3://<bucket>/staging/nightly/<berkas>.dump
    aws s3 cp s3://<bucket>/staging/nightly/<berkas>-uploads.tar.gz /tmp/
    sudo tar -xzf /tmp/<berkas>-uploads.tar.gz -C /srv/elgos-staging/uploads && sudo chown -R 1000:1000 /srv/elgos-staging/uploads
    ```
-   Sebelum aplikasi dibuka untuk pengguna: hubungi Admin Platform dan ikuti bagian 5 "Memulihkan basis data dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi).
+   Sebelum aplikasi dibuka untuk pengguna: hubungi Admin Platform dan ikuti bagian 5 "Memulihkan basis data dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi). Lalu nyalakan api dan web dengan perintah yang dicetak skrip pemulihan.
 6. Arahkan DNS `stg-elgos` (Cloudflare) ke Elastic IP baru, lalu cek `/api/ready` dari luar.
 7. Catat waktu tiap langkah di `deploy.log` sebagai bukti RTO.
 
