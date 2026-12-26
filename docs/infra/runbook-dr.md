@@ -20,7 +20,7 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 
 ## Peringatan
 
-- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru lebih tua dari batas per awalan (`staging/nightly/` 26 jam, `staging/hourly/` 44 jam karena celah Sabtu 18.05 sampai Senin 08.05 WIB), di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
+- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru lebih tua dari batas per awalan (`staging/nightly/` 26 jam, `staging/hourly/` 18 jam: saat dicek umurnya paling lama 14,9 jam pada Minggu, jadi timer tiap jam yang mati ketahuan dalam sehari), di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
 - `elgos-staging-down` (Route 53, us-east-1): `/api/ready` tidak menjawab dari luar.
 - `monitor.sh` di etavm2: disk, kontainer, umur backup lokal (lebih dari 2 jam pada 09.00–18.59 WIB Senin–Sabtu, lebih dari 26 jam di luar itu).
 
@@ -92,4 +92,4 @@ Keputusan pemilik proyek 25 Des: backup utama di Jakarta, salinan terkunci di Si
 
 ## Produksi (belum dipasang)
 
-Saat produksi ada: tambah `"prod/hourly/" = 68` ke `dr_freshness_prefixes` (Senin–Jumat, celah Jumat sore sampai Senin pagi), pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.
+Saat produksi ada: tambah `"prod/hourly/" = 42` ke `dr_freshness_prefixes` (Senin–Jumat: Minggu pagi umurnya 39 jam), pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.

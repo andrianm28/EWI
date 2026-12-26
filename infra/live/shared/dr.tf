@@ -30,14 +30,15 @@ variable "dr_lock_days" {
 
 variable "dr_freshness_prefixes" {
   type = map(number)
-  # Batas umur (jam) backup terbaru per awalan, dicek tiap hari 09.00 WIB. hourly: celah terpanjang
-  # Sabtu 18.05 sampai Senin 08.05 WIB (38 jam, dicek 09.00), jadi 44 jam untuk lama dump dan
-  # replikasi ke Singapura. Hapus staging/hourly/ saat timer hourly dimatikan (akhir pilot).
+  # Batas umur (jam) backup terbaru per awalan, dicek tiap hari 09.00 WIB. staging/hourly/ (Senin-
+  # Sabtu): saat dicek umurnya 0,9 jam, paling lama 14,9 jam pada Minggu; 18 jam supaya timer yang
+  # mati cepat ketahuan (monitor.sh kembali ke 26 jam dan diam). Hapus awalan ini saat timer hourly
+  # dimatikan (akhir pilot).
   default = {
     "staging/nightly/" = 26
-    "staging/hourly/"  = 44
+    "staging/hourly/"  = 18
   }
-  description = "Awalan S3 yang wajib selalu segar beserta batas umurnya (jam). Tambah prod/hourly/ (Senin-Jumat: 68 jam) saat produksi dipasang."
+  description = "Awalan S3 yang wajib selalu segar beserta batas umurnya (jam). Tambah prod/hourly/ (Senin-Jumat: 42 jam, Minggu pagi umurnya 39 jam) saat produksi dipasang."
 }
 
 variable "dr_ami_schedule" {
