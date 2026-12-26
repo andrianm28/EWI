@@ -48,7 +48,7 @@ nyalakan_app() {
   # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru,
   # runbook-dr.md). Diperiksa lewat port lokal seperti deploy.sh: saat pemulihan bencana DNS
   # publik belum pindah ke host ini.
-  local val port code
+  local port code
   val() { sed -n "s/^$1=//p" "$DIR/.env" | tail -1 | tr -d '"'"'"'\r'; }
   port="$(val WEB_PORT)"
   code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:${port:-80}/api/ready" || true)"
