@@ -16,6 +16,10 @@ shift
 if [ ! -f "${ELGOS_DIR:-/srv/elgos-$ENV}/current.env" ]; then
   echo "$ENV belum pernah dideploy, job $JOB dilewati"; exit 0
 fi
+if [ -e "${ELGOS_DIR:-/srv/elgos-$ENV}/.tahan-app" ]; then
+  # Pemulihan belum selesai (restore.sh BERHENTI_SEBELUM_APP=1): data pulihan belum boleh diproses.
+  echo "Pemulihan $ENV belum selesai (.tahan-app), job $JOB dilewati" >&2; exit 0
+fi
 LOCK="/tmp/elgos-job-$ENV-${JOB//:/_}.lock"
 exec 9>"$LOCK"
 flock -n 9 || { echo "Job $JOB ($ENV) masih berjalan, dilewati"; exit 0; }

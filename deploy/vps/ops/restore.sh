@@ -31,12 +31,13 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 elapsed() { echo $(( $(date +%s) - START )); }
 
-# Muat common.sh dan pasang kunci ops untuk satu env. ELGOS_DIR (dipakai uji) harus berakhiran
-# elgos-<env>, supaya ELGOS_DIR sisa dari env lain tidak membuat skema env itu yang terhapus.
+# Muat common.sh dan pasang kunci ops untuk satu env (pulihkan, nyalakan). ELGOS_DIR (untuk uji
+# lokal) harus berakhiran elgos-<env>, supaya ELGOS_DIR sisa dari env lain tidak membuat skema env
+# itu yang terhapus.
 siapkan_env() {
   # shellcheck source=deploy/vps/ops/common.sh
   . "$HERE/common.sh"
-  DIR="${ELGOS_DIR:-/srv/elgos-$ENV}"
+  DIR="${ELGOS_DIR:-/srv/elgos-$ENV}"; DIR="${DIR%/}"
   case "$DIR" in */elgos-"$ENV") ;; *) echo "ELGOS_DIR=$DIR bukan folder elgos-$ENV." >&2; exit 1 ;; esac
   exec 9>"$DIR/.ops.lock"
   flock -n 9 || { echo "Deploy/backup/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti." >&2; exit 1; }
@@ -44,12 +45,19 @@ siapkan_env() {
 
 nyalakan_app() {
   env_compose "$ENV" up -d --wait --wait-timeout 180 api web
-  # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru, runbook-dr.md).
-  local url code
-  url="$(sed -n 's/^PUBLIC_URL=//p' "$DIR/.env" | tail -1 | tr -d '"'"'"'\r')"
-  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url/api/ready" || true)"
-  [ "$code" = 200 ] || echo "PERINGATAN: $url/api/ready menjawab ${code:-?}, bukan 200. Cek kunci KMS aplikasi (IP) sebelum menyatakan pulih." >&2
+  # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru,
+  # runbook-dr.md). Diperiksa lewat port lokal seperti deploy.sh: saat pemulihan bencana DNS
+  # publik belum pindah ke host ini.
+  local val port code
+  val() { sed -n "s/^$1=//p" "$DIR/.env" | tail -1 | tr -d '"'"'"'\r'; }
+  port="$(val WEB_PORT)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:${port:-80}/api/ready" || true)"
+  if [ "$code" != 200 ]; then
+    echo "127.0.0.1:${port:-80}/api/ready menjawab ${code:-?}, bukan 200. Cek kunci KMS aplikasi (IP) dan log api; deploy tetap ditahan (.tahan-app)." >&2
+    exit 1
+  fi
   rm -f "$DIR/.tahan-app"
+  echo "Siap di host ini. Cek juga $(val PUBLIC_URL)/api/ready dari luar setelah DNS mengarah ke sini."
 }
 
 fetch() {

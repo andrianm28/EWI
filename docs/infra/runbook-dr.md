@@ -63,7 +63,7 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
    ```
 5. Pulihkan data dari bucket utama Jakarta (atau salinan Singapura bila Jakarta tidak tersedia, lihat uji pemulihan untuk kredensial):
    ```
-   # Host baru: database masih kosong, jadi backup pengaman dilewati; api/web dinyalakan setelah langkah di bawah.
+   # Host baru: isi database hanya hasil migrasi langkah 4, jadi backup pengaman dilewati; api/web dinyalakan setelah langkah di bawah.
    KONFIRMASI=staging TANPA_PENGAMAN=1 BERHENTI_SEBELUM_APP=1 \
      /srv/elgos-staging/ops/restore.sh pulihkan staging s3://<bucket>/staging/nightly/<berkas>.dump
    aws s3 cp s3://<bucket>/staging/nightly/<berkas>-uploads.tar.gz /tmp/

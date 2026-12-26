@@ -12,7 +12,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESTORE="$HERE/../restore.sh"
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/bin" "$W/elgos-staging/backups"
-printf 'PUBLIC_URL=http://contoh.invalid\nDB_PASSWORD=x\n' > "$W/elgos-staging/.env"
+printf 'PUBLIC_URL=http://contoh.invalid\nWEB_PORT=8181\nDB_PASSWORD=x\n' > "$W/elgos-staging/.env"
 printf 'DB_MIGRATION_PASSWORD=y\n' > "$W/elgos-staging/db.env"
 echo x > "$W/elgos-staging-20261225T000000Z.dump"; echo x > "$W/elgos-prod-20261225T000000Z.dump"
 
@@ -79,6 +79,14 @@ env -i PATH="$W/bin:$PATH" HOME="$W" UJI_LOG="$W/log" OPS_ENV=/dev/null ELGOS_DI
 set -e
 ada "up -d --wait --wait-timeout 180 api web" nyalakan; ada "curl" nyalakan
 if [ -e "$W/elgos-staging/.tahan-app" ]; then echo "GAGAL [nyalakan]: .tahan-app tidak dihapus"; exit 1; fi
+grep -q "127.0.0.1:8181/api/ready" "$W/log" || { echo "GAGAL [nyalakan]: tidak memeriksa port lokal"; cat "$W/log"; exit 1; }
+
+# Job terjadwal dilewati selama pemulihan belum selesai.
+touch "$W/elgos-staging/.tahan-app" "$W/elgos-staging/current.env"; : > "$W/log"
+env -i PATH="$W/bin:$PATH" HOME="$W" UJI_LOG="$W/log" OPS_ENV=/dev/null ELGOS_DIR="$W/elgos-staging" ELGOS_ENV=staging \
+  bash "$HERE/../run-job.sh" interview-reminders < /dev/null > "$W/out" 2>&1 || { echo "GAGAL [job]: kode keluar"; cat "$W/out"; exit 1; }
+tiada " run " "job ditahan"
+rm -f "$W/elgos-staging/.tahan-app" "$W/elgos-staging/current.env"
 ARGS=(pulihkan staging)
 
 SUMBER="$W/elgos-prod-20261225T000000Z.dump"
