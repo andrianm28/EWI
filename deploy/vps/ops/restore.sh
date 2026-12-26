@@ -12,7 +12,12 @@
 #                                                               kosong/rusak, pg_dump gagal)
 #                                        BERHENTI_SEBELUM_APP=1 jangan nyalakan api dan web (mis.
 #                                                               terapkan ulang penarikan persetujuan
-#                                                               dulu sebelum penyapu analisis jalan)
+#                                                               dulu sebelum penyapu analisis jalan).
+#                                                               Berkas $DIR/.tahan-app menahan deploy.sh.
+#   restore.sh nyalakan <env>          Nyalakan api dan web setelah BERHENTI_SEBELUM_APP=1, cek
+#                                      /api/ready, lalu hapus .tahan-app.
+#
+# Asal backup diperiksa: nama berkas harus diawali elgos-<env>- (data prod tidak masuk staging, R2-4).
 #
 # <sumber>: path berkas .dump lokal, atau s3://bucket/key. Unduh dari S3 butuh kredensial baca
 # (IAM user elgos-restore; access key dibuat saat dibutuhkan lalu dihapus, lihat runbook) lewat
@@ -20,11 +25,32 @@
 # Hasil uji dicatat di /srv/elgos-restore-uji.log (dipakai sebagai bukti RTO).
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MODE="${1:?mode: uji | pulihkan}"
+MODE="${1:?mode: uji | pulihkan | nyalakan}"
 START="$(date +%s)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 elapsed() { echo $(( $(date +%s) - START )); }
+
+# Muat common.sh dan pasang kunci ops untuk satu env. ELGOS_DIR (dipakai uji) harus berakhiran
+# elgos-<env>, supaya ELGOS_DIR sisa dari env lain tidak membuat skema env itu yang terhapus.
+siapkan_env() {
+  # shellcheck source=deploy/vps/ops/common.sh
+  . "$HERE/common.sh"
+  DIR="${ELGOS_DIR:-/srv/elgos-$ENV}"
+  case "$DIR" in */elgos-"$ENV") ;; *) echo "ELGOS_DIR=$DIR bukan folder elgos-$ENV." >&2; exit 1 ;; esac
+  exec 9>"$DIR/.ops.lock"
+  flock -n 9 || { echo "Deploy/backup/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti." >&2; exit 1; }
+}
+
+nyalakan_app() {
+  env_compose "$ENV" up -d --wait --wait-timeout 180 api web
+  # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru, runbook-dr.md).
+  local url code
+  url="$(sed -n 's/^PUBLIC_URL=//p' "$DIR/.env" | tail -1 | tr -d '"'"'"'\r')"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url/api/ready" || true)"
+  [ "$code" = 200 ] || echo "PERINGATAN: $url/api/ready menjawab ${code:-?}, bukan 200. Cek kunci KMS aplikasi (IP) sebelum menyatakan pulih." >&2
+  rm -f "$DIR/.tahan-app"
+}
 
 fetch() {
   local src="$1" out="$TMP/backup.dump"
@@ -68,19 +94,20 @@ case "$MODE" in
     ENV="${2:?env wajib staging atau prod}"
     SRC="${3:?sumber backup wajib}"
     case "$ENV" in staging | prod) ;; *) echo "env harus staging atau prod"; exit 1 ;; esac
+    case "$(basename "$SRC")" in
+      elgos-"$ENV"-*.dump) ;;
+      *) echo "Backup $SRC bukan milik $ENV (nama harus diawali elgos-$ENV-)." >&2; exit 1 ;;
+    esac
     if [ "${KONFIRMASI:-}" != "$ENV" ]; then
       echo "Pemulihan menimpa seluruh data $ENV. Ulangi dengan KONFIRMASI=$ENV bila yakin." >&2; exit 1
     fi
     # Unduh SEBELUM common.sh dimuat: ops.env berisi kunci user ops (hanya PutObject) yang akan
     # menimpa kredensial baca elgos-restore dari pemanggil (OPS-4).
     FILE="$(fetch "$SRC")"
-    # shellcheck source=deploy/vps/ops/common.sh
-    . "$HERE/common.sh"
-    DIR="${ELGOS_DIR:-/srv/elgos-$ENV}"
-    exec 9>"$DIR/.ops.lock"
-    flock -n 9 || { echo "Deploy/backup/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti."; exit 1; }
+    siapkan_env
     # Di host baru atau setelah crash, db belum tentu menyala; api/web sengaja tidak ikut.
-    env_compose "$ENV" up -d --wait --wait-timeout 120 db
+    env_compose "$ENV" up -d --wait --wait-timeout 120 db \
+      || { echo "Container db $ENV tidak mau menyala; perbaiki dulu (lihat docker logs), lalu ulangi." >&2; exit 1; }
     dump_valid "$ENV" "$FILE" || { echo "Backup tidak terbaca" >&2; exit 1; }
     if [ "${TANPA_PENGAMAN:-0}" = 1 ]; then
       echo "PERINGATAN: backup pengaman dilewati (TANPA_PENGAMAN=1). Isi database $ENV sekarang tidak disimpan." >&2
@@ -94,6 +121,10 @@ case "$MODE" in
       fi
       echo "Backup pengaman: $SAFETY"
     fi
+    # Job terjadwal (elgos-job-$ENV-*.timer) memakai container sendiri dan tidak ikut berhenti.
+    echo "Catatan: timer elgos-job-$ENV-* tidak dihentikan skrip ini (butuh sudo); hentikan lewat admin bila perlu." >&2
+    touch "$DIR/.tahan-app"
+    trap 'echo "Pemulihan gagal: api dan web masih mati (data lama utuh bila gagal di dalam transaksi). Nyalakan lagi: $HERE/restore.sh nyalakan $ENV" >&2' ERR
     env_compose "$ENV" stop api web
     # Hapus skema dan isi dump dalam SATU transaksi: bila gagal di tengah, data lama tetap utuh.
     { echo 'DROP SCHEMA IF EXISTS ewi CASCADE;'
@@ -107,16 +138,20 @@ case "$MODE" in
       | env_compose "$ENV" exec -T db psql -U elgos -d elgos -q -tA -v ON_ERROR_STOP=1 >/dev/null
     if [ "${BERHENTI_SEBELUM_APP:-0}" = 1 ]; then
       echo "$(date -u +%FT%TZ) pemulihan env=$ENV sumber=$SRC total=$(elapsed)s (api dan web belum dinyalakan)" | tee -a "$DIR/deploy.log"
-      echo "Database pulih; api dan web belum dinyalakan (BERHENTI_SEBELUM_APP=1). Setelah langkah lanjutan selesai:"
-      echo "  sudo -u elgos-deploy bash -c '. $HERE/common.sh && env_compose $ENV up -d --wait api web'"
+      echo "Database pulih; api dan web belum dinyalakan (BERHENTI_SEBELUM_APP=1), deploy.sh ditahan oleh $DIR/.tahan-app."
+      echo "Jalankan langkah lanjutan (mis. env_compose $ENV run --rm --no-deps -T api node scripts/<nama>.js), lalu:"
+      echo "  $HERE/restore.sh nyalakan $ENV"
       exit 0
     fi
-    env_compose "$ENV" up -d --wait --wait-timeout 180 api web
-    # /api/health tidak memeriksa KMS; /api/ready iya (kunci aplikasi bisa ditolak di host baru, runbook-dr.md).
-    URL="$(sed -n 's/^PUBLIC_URL=//p' "$DIR/.env" | tail -1 | tr -d '"'"'"'\r')"
-    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$URL/api/ready" || true)"
-    [ "$code" = 200 ] || echo "PERINGATAN: $URL/api/ready menjawab ${code:-?}, bukan 200. Cek kunci KMS aplikasi (IP) sebelum menyatakan pulih." >&2
+    nyalakan_app
     echo "$(date -u +%FT%TZ) pemulihan env=$ENV sumber=$SRC total=$(elapsed)s" | tee -a "$DIR/deploy.log"
     ;;
-  *) sed -n '2,22p' "$0"; exit 1 ;;
+  nyalakan)
+    ENV="${2:?env wajib staging atau prod}"
+    case "$ENV" in staging | prod) ;; *) echo "env harus staging atau prod"; exit 1 ;; esac
+    siapkan_env
+    nyalakan_app
+    echo "$(date -u +%FT%TZ) aplikasi dinyalakan setelah pemulihan env=$ENV" | tee -a "$DIR/deploy.log"
+    ;;
+  *) sed -n '2,/^set -Eeuo/p' "$0" | sed '$d'; exit 1 ;;
 esac

@@ -48,6 +48,9 @@ export ELGOS_ENV="$ENV" ELGOS_ENV_FILE="$DIR/.env" ELGOS_DB_ENV_FILE="$DIR/db.en
 # Satu kunci per lingkungan dengan ops/backup.sh dan ops/restore.sh (deploy bersamaan saling merusak).
 exec 9>"$DIR/.ops.lock"
 flock -n 9 || { echo "Deploy/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti."; exit 1; }
+if [ -e "$DIR/.tahan-app" ]; then
+  echo "Pemulihan $ENV belum selesai ($DIR/.tahan-app): jalankan ops/restore.sh nyalakan $ENV dulu." >&2; exit 1
+fi
 log() { printf '[%s] [%s] %s\n' "$(date -u +%FT%TZ)" "$ENV" "$*" | tee -a "$DIR/deploy.log" >&2; }
 dc() { docker compose -f "$COMPOSE_FILE" --env-file "$ELGOS_ENV_FILE" "$@"; }
 psql_db() { dc exec -T db psql -U "$SUPER_DB_USER" -d elgos -v ON_ERROR_STOP=1 -tAc "$1"; }

@@ -97,7 +97,10 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
   masuk staging. Diuji lokal: 16 tabel, 4 detik.
 - `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan, butuh `KONFIRMASI=<env>` (staging juga),
   didahului backup pengaman. `TANPA_PENGAMAN=1` melewati backup pengaman bila database kosong atau
-  rusak; `BERHENTI_SEBELUM_APP=1` membiarkan api dan web mati sampai langkah lanjutan selesai.
+  rusak; `BERHENTI_SEBELUM_APP=1` membiarkan api dan web mati (deploy.sh ikut ditahan lewat
+  `.tahan-app`) sampai `ops/restore.sh nyalakan <env>` dijalankan. Nama backup harus diawali
+  `elgos-<env>-`, jadi backup prod tidak bisa dipulihkan ke staging. Timer `elgos-job-<env>-*` tidak
+  ikut dihentikan; hentikan lewat admin bila job tidak boleh jalan selama pemulihan.
   Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
 
 ## Pemantauan (PK-21)
