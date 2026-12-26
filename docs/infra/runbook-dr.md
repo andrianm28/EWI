@@ -20,9 +20,20 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 
 ## Peringatan
 
-- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru lebih tua dari batas per awalan (`staging/nightly/` 26 jam, `staging/hourly/` 40 jam karena celah Sabtu 18.05 sampai Senin 08.05 WIB), di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
+- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru lebih tua dari batas per awalan (`staging/nightly/` 26 jam, `staging/hourly/` 44 jam karena celah Sabtu 18.05 sampai Senin 08.05 WIB), di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
 - `elgos-staging-down` (Route 53, us-east-1): `/api/ready` tidak menjawab dari luar.
 - `monitor.sh` di etavm2: disk, kontainer, umur backup lokal (lebih dari 2 jam pada 09.00–18.59 WIB Senin–Sabtu, lebih dari 26 jam di luar itu).
+
+## Backup staging tiap jam selama pilot (keputusan 26 Des)
+
+Berlaku sejak sebelum uji beban Hari 2 sampai masa pilot berakhir. `monitor.sh` memakai batas 2 jam hanya bila timer `elgos-backup@staging-hourly` aktif, jadi urutan pemasangan dan pelepasan cukup diperhatikan untuk pemeriksa S3.
+
+Memasang di etavm2 yang sudah berjalan (butuh izin pengguna):
+1. Pasang dan nyalakan timer `elgos-backup@staging-hourly` dengan unit yang sama seperti di `setup-etavm2.sh` (tanpa menjalankan ulang skrip itu).
+2. Tunggu backup tiap jam pertama tiba di `staging/hourly/` (cek `aws s3 ls`).
+3. Baru apply `infra/live/shared` yang memuat `staging/hourly/` di `dr_freshness_prefixes`.
+
+Saat pilot berakhir: `systemctl disable --now elgos-backup@staging-hourly.timer`, hapus `staging/hourly/` dari `dr_freshness_prefixes` lalu apply, dan hapus baris timer itu dari `setup-etavm2.sh`. Berkas lama habis sendiri setelah 7 hari (salinan Singapura 31 hari).
 
 ## Penerapan pertama (urutan wajib)
 
@@ -81,4 +92,4 @@ Keputusan pemilik proyek 25 Des: backup utama di Jakarta, salinan terkunci di Si
 
 ## Produksi (belum dipasang)
 
-Saat produksi ada: tambah `"prod/hourly/" = 64` ke `dr_freshness_prefixes` (Senin–Jumat, celah Jumat sore sampai Senin pagi), pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.
+Saat produksi ada: tambah `"prod/hourly/" = 68` ke `dr_freshness_prefixes` (Senin–Jumat, celah Jumat sore sampai Senin pagi), pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.

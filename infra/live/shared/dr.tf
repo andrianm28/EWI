@@ -28,16 +28,16 @@ variable "dr_lock_days" {
   description = "Masa kunci Object Lock (GOVERNANCE) salinan backup di Jakarta."
 }
 
-
 variable "dr_freshness_prefixes" {
   type = map(number)
   # Batas umur (jam) backup terbaru per awalan, dicek tiap hari 09.00 WIB. hourly: celah terpanjang
-  # Sabtu 18.05 sampai Senin 08.05 WIB (38 jam), jadi 40 jam.
+  # Sabtu 18.05 sampai Senin 08.05 WIB (38 jam, dicek 09.00), jadi 44 jam untuk lama dump dan
+  # replikasi ke Singapura. Hapus staging/hourly/ saat timer hourly dimatikan (akhir pilot).
   default = {
     "staging/nightly/" = 26
-    "staging/hourly/"  = 40
+    "staging/hourly/"  = 44
   }
-  description = "Awalan S3 yang wajib selalu segar beserta batas umurnya (jam). Tambah prod/hourly/ (Senin-Jumat: 64 jam) saat produksi dipasang."
+  description = "Awalan S3 yang wajib selalu segar beserta batas umurnya (jam). Tambah prod/hourly/ (Senin-Jumat: 68 jam) saat produksi dipasang."
 }
 
 variable "dr_ami_schedule" {
@@ -250,7 +250,7 @@ data "archive_file" "backup_freshness" {
           for bucket, region in buckets:
               s3 = boto3.client("s3", region_name=region)
               # PREFIXES: "awalan=batas_jam,awalan=batas_jam"
-              for item in os.environ["PREFIXES"].split(","):
+              for item in filter(None, os.environ["PREFIXES"].split(",")):
                   prefix, max_h = item.rsplit("=", 1)
                   max_h = float(max_h)
                   # Dump database dan arsip unggahan dicek terpisah.

@@ -11,8 +11,8 @@ OPS_ENV=/dev/null
 . "$HERE/../common.sh"
 
 t() { date -u -d "$1" +%s; }   # waktu UTC
-cek() {   # cek <env> <waktu UTC> <jam harapan>
-  local got; got=$(( $(batas_umur_backup "$1" "$(t "$2")") / 3600 ))
+cek() {   # cek <env> <waktu UTC> <jam harapan> [hourly_aktif, bawaan 1]
+  local got; got=$(( $(batas_umur_backup "$1" "$(t "$2")" "${4:-1}") / 3600 ))
   [ "$got" = "$3" ] || { echo "GAGAL: $1 $2 batas ${got} jam, harap $3"; exit 1; }
 }
 # 2026-12-28 = Senin.
@@ -24,6 +24,7 @@ cek staging "2027-01-02 05:00" 2    # Sabtu 12.00 WIB: staging juga tiap jam
 cek staging "2027-01-03 05:00" 26   # Minggu
 cek prod    "2027-01-02 05:00" 26   # Sabtu: prod hanya Senin-Jumat
 cek prod    "2026-12-28 02:00" 2
+cek staging "2026-12-28 05:00" 26 0   # timer hourly mati (pilot selesai): kembali 26 jam
 
 # Simulasi satu pekan (Senin 00.00 UTC sampai Senin berikutnya), jadwal seperti setup-etavm2.sh.
 jadwal_ada() {   # jadwal_ada <env> <epoch> : apakah ada cadangan pada menit ini
@@ -39,7 +40,7 @@ for env in staging prod; do
   terakhir="$awal"
   for ((now = $(t "2026-12-28 00:00"); now < $(t "2027-01-04 00:00"); now += 300)); do
     jadwal_ada "$env" "$now" && terakhir="$now"
-    batas="$(batas_umur_backup "$env" "$now")"
+    batas="$(batas_umur_backup "$env" "$now" 1)"
     [ $((now - terakhir)) -le "$batas" ] || { echo "GAGAL: alarm palsu $env pada $(date -u -d "@$now")"; exit 1; }
   done
 done

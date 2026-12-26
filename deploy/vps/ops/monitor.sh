@@ -3,7 +3,8 @@
 #   - disk / dan data Docker (peringatan >= 80%, kritis >= 90%)
 #   - container db/api/web tiap lingkungan berjalan dan sehat, Caddy berjalan
 #   - kesiapan aplikasi lokal (/api/ready, jatuh ke /api/health bila belum ada)
-#   - umur backup terakhir: 2 jam pada 09.00-18.59 WIB (prod Senin-Jumat, staging Senin-Sabtu), 26 jam di luar itu
+#   - umur backup terakhir: 2 jam pada 09.00-18.59 WIB bila timer hourly env aktif (prod Senin-Jumat,
+#     staging Senin-Sabtu), 26 jam di luar itu
 # Pemantau dari luar (uptime HTTPS) ada di Terraform (Route 53 health check) dan tidak bergantung
 # pada server ini.
 set -uo pipefail
@@ -45,7 +46,8 @@ for env in $ENVS; do
   if [ "$code" = 200 ]; then alert_clear "ready-$env"; else alert kritis "ready-$env" "Aplikasi $env tidak siap (HTTP $code)"; problems=1; fi
 
   last="$(cat "$dir/backups/last-success" 2>/dev/null || echo 0)"
-  max="$(batas_umur_backup "$env" "$NOW")"
+  hourly=0; systemctl is-enabled --quiet "elgos-backup@$env-hourly.timer" 2>/dev/null && hourly=1
+  max="$(batas_umur_backup "$env" "$NOW" "$hourly")"
   if [ $((NOW - last)) -gt "$max" ]; then
     alert kritis "backup-umur-$env" "Backup $env terakhir sukses $(( (NOW - last) / 3600 )) jam lalu"; problems=1
   else alert_clear "backup-umur-$env"; fi
