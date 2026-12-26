@@ -54,3 +54,14 @@ dump_valid() {   # dump_valid <env> <berkas.dump>
   # (pg_restore ke /dev/null) supaya bagian data yang hilang ketahuan sebelum dump dipakai.
   env_compose "$1" exec -T db pg_restore -f /dev/null < "$2" >/dev/null 2>&1
 }
+
+# Batas umur backup terakhir (detik) untuk monitor.sh. Backup tiap jam berjalan 08.05-18.05 WIB:
+# prod Senin-Jumat, staging Senin-Sabtu (keputusan 26 Des; Sabtu ikut supaya pemeriksa luar server
+# tidak mengirim alarm palsu tiap Minggu). Batas 2 jam mulai 09.00 WIB, setelah backup pertama
+# hari itu sempat jalan; di luar itu 26 jam (backup malam).
+batas_umur_backup() {   # batas_umur_backup <env> [epoch]
+  local now="${2:-$(date +%s)}" d h hari=5
+  d="$(date -u -d "@$now" +%u)"; h="$(date -u -d "@$now" +%H)"; h="${h#0}"
+  [ "$1" = staging ] && hari=6
+  if [ "$d" -le "$hari" ] && [ "$h" -ge 2 ] && [ "$h" -le 11 ]; then echo $((2 * 3600)); else echo $((26 * 3600)); fi
+}

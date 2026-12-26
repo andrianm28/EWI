@@ -28,16 +28,16 @@ variable "dr_lock_days" {
   description = "Masa kunci Object Lock (GOVERNANCE) salinan backup di Jakarta."
 }
 
-variable "dr_freshness_max_hours" {
-  type        = number
-  default     = 26
-  description = "Umur maksimum backup terbaru per awalan sebelum peringatan dikirim."
-}
 
 variable "dr_freshness_prefixes" {
-  type        = list(string)
-  default     = ["staging/nightly/"]
-  description = "Awalan S3 yang wajib selalu segar. Tambah \"prod/hourly/\" saat produksi dipasang."
+  type = map(number)
+  # Batas umur (jam) backup terbaru per awalan, dicek tiap hari 09.00 WIB. hourly: celah terpanjang
+  # Sabtu 18.05 sampai Senin 08.05 WIB (38 jam), jadi 40 jam.
+  default = {
+    "staging/nightly/" = 26
+    "staging/hourly/"  = 40
+  }
+  description = "Awalan S3 yang wajib selalu segar beserta batas umurnya (jam). Tambah prod/hourly/ (Senin-Jumat: 64 jam) saat produksi dipasang."
 }
 
 variable "dr_ami_schedule" {
@@ -245,12 +245,14 @@ data "archive_file" "backup_freshness" {
       def handler(event, context):
           # Bucket utama (Jakarta) dan salinan Singapura: salinan basi = replikasi rusak.
           buckets = [(os.environ["BUCKET"], "ap-southeast-3"), (os.environ["DR_BUCKET"], "ap-southeast-1")]
-          max_h = float(os.environ["MAX_HOURS"])
           now = datetime.datetime.now(datetime.timezone.utc)
           basi = []
           for bucket, region in buckets:
               s3 = boto3.client("s3", region_name=region)
-              for prefix in os.environ["PREFIXES"].split(","):
+              # PREFIXES: "awalan=batas_jam,awalan=batas_jam"
+              for item in os.environ["PREFIXES"].split(","):
+                  prefix, max_h = item.rsplit("=", 1)
+                  max_h = float(max_h)
                   # Dump database dan arsip unggahan dicek terpisah.
                   newest = {".dump": None, "-uploads.tar.gz": None}
                   for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
@@ -261,10 +263,10 @@ data "archive_file" "backup_freshness" {
                   for suf, t in newest.items():
                       umur = None if t is None else (now - t).total_seconds() / 3600
                       if umur is None or umur > max_h:
-                          basi.append(f"{bucket}/{prefix}*{suf}: {'tidak ada' if umur is None else f'terakhir {umur:.0f} jam lalu'}")
+                          basi.append(f"{bucket}/{prefix}*{suf}: {'tidak ada' if umur is None else f'terakhir {umur:.0f} jam lalu'} (batas {max_h:.0f} jam)")
           if basi:
               sns.publish(TopicArn=os.environ["TOPIC_ARN"], Subject="[ELGOS kritis] backup basi di S3",
-                          Message="Backup ELGOS di S3 tidak segar (batas %s jam):\n%s" % (max_h, "\n".join(basi)))
+                          Message="Backup ELGOS di S3 tidak segar:\n%s" % "\n".join(basi))
           return {"basi": basi}
     PY
   }
@@ -316,8 +318,7 @@ resource "aws_lambda_function" "backup_freshness" {
     variables = {
       BUCKET    = aws_s3_bucket.backup_jkt.bucket
       DR_BUCKET = aws_s3_bucket.backup.bucket
-      PREFIXES  = join(",", var.dr_freshness_prefixes)
-      MAX_HOURS = tostring(var.dr_freshness_max_hours)
+      PREFIXES  = join(",", [for p, jam in var.dr_freshness_prefixes : "${p}=${jam}"])
       TOPIC_ARN = aws_sns_topic.alerts.arn
     }
   }

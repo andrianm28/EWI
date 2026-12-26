@@ -19,7 +19,7 @@ Kebocoran data atau dugaan akses tidak sah ditangani kapan pun begitu diketahui 
 | `elgos-prod-down` / `elgos-staging-down` | Route 53 health check `/api/ready` dari luar, 3 kali gagal berturut (±90 detik) | SNS `elgos-alerts-uptime` → email |
 | disk ≥ 80% (peringatan), ≥ 90% (kritis) | `elgos-monitor.timer` tiap 5 menit | SNS `elgos-alerts` → email, journal |
 | container db/api/web tidak sehat, Caddy mati, aplikasi tidak siap | `elgos-monitor.timer` | sama |
-| backup gagal, atau backup prod > 2 jam (jam kerja) / > 26 jam | `backup.sh`, `elgos-monitor.timer`, `OnFailure` unit | sama |
+| backup gagal, atau backup > 2 jam (09.00–18.59 WIB; prod Sen–Jum, staging Sen–Sab) / > 26 jam | `backup.sh`, `elgos-monitor.timer`, `OnFailure` unit | sama |
 | job terjadwal gagal | `run-job.sh` | sama |
 | laporan biaya AWS mingguan (PO-10 C, tanpa plafon), Senin 08.00 WIB | `elgos-cost-report.timer` | SNS `elgos-alerts` → email, dibahas di cadence |
 

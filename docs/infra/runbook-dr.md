@@ -6,7 +6,7 @@ Rancangan 25 Des 2026, pilihan A: backup ke S3 dengan salinan terkunci, plus AMI
 
 | Data | Jadwal | Tempat | Simpan |
 |---|---|---|---|
-| Dump skema `ewi` (pg_dump -Fc) + arsip folder unggahan | tiap malam 02.45 WIB, tiap Minggu 03.15 WIB | etavm2 `/srv/elgos-staging/backups/<jenis>/` dan bucket utama `elgos-backup-jkt-<akun>` (Jakarta, SSE-KMS) | lokal dan S3: malam 30 hari, mingguan 84 hari |
+| Dump skema `ewi` (pg_dump -Fc) + arsip folder unggahan | tiap jam 08.05–18.05 WIB Senin–Sabtu (selama pilot), tiap malam 02.45 WIB, tiap Minggu 03.15 WIB | etavm2 `/srv/elgos-staging/backups/<jenis>/` dan bucket utama `elgos-backup-jkt-<akun>` (Jakarta, SSE-KMS) | lokal dan S3: tiap jam 7 hari, malam 30 hari, mingguan 84 hari |
 | Salinan kedua | otomatis (replikasi S3) | bucket `elgos-backup-<akun>` (Singapura), Object Lock GOVERNANCE 14 hari; host tidak punya izin ke bucket ini | harian ≤ 31 hari, mingguan 84 hari |
 | Image api/web | tiap deploy (`deploy.sh` -> `ops/push-ecr.sh`, aktif bila `ECR_REGISTRY` diisi di `/etc/elgos/ops.env`) | ECR `elgos-api`, `elgos-web` (Singapura) | 10 image terakhir |
 | Server siap pakai | tiap Minggu 03.00 WIB | AMI `elgos-dr-host-*` (Singapura) | 2 versi terakhir |
@@ -15,14 +15,14 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 
 ## Target
 
-- Data hilang paling banyak 24 jam (backup malam).
+- Data hilang paling banyak 1 jam pada jam kerja (Senin–Sabtu 08.05–18.05 WIB) dan paling lama 24 jam di luar itu, terpanjang Minggu (keputusan pengguna 26 Des, KP-13 A, berlaku sampai masa pilot berakhir).
 - Waktu pulih sekitar 1 jam bila AMI, image ECR dan rahasia sudah siap; batas atas 4 jam (sama dengan `runbook-insiden.md`).
 
 ## Peringatan
 
-- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru di `staging/nightly/` lebih tua dari 26 jam, di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
+- `elgos-backup-kesegaran` (Lambda, tiap hari 09.00 WIB): backup terbaru lebih tua dari batas per awalan (`staging/nightly/` 26 jam, `staging/hourly/` 40 jam karena celah Sabtu 18.05 sampai Senin 08.05 WIB), di bucket utama Jakarta atau salinan Singapura (replikasi rusak) -> email lewat topik `elgos-alerts`.
 - `elgos-staging-down` (Route 53, us-east-1): `/api/ready` tidak menjawab dari luar.
-- `monitor.sh` di etavm2: disk, kontainer, umur backup lokal.
+- `monitor.sh` di etavm2: disk, kontainer, umur backup lokal (lebih dari 2 jam pada 09.00–18.59 WIB Senin–Sabtu, lebih dari 26 jam di luar itu).
 
 ## Penerapan pertama (urutan wajib)
 
@@ -30,7 +30,7 @@ Konfigurasi rahasia (`.env`, `db.env`, kunci GCP) tidak dibackup ke S3. Salinann
 2. Apply `infra/bootstrap` dengan profil admin (izin tambahan role apply untuk DR).
 3. Apply `infra/live/shared`. Lewat pipeline: teruskan juga variabel QA malam (`TF_VAR_qa_bedrock_*`), kalau tidak role `elgos-qa-malam` ikut terhapus; periksa plan sebelum menyetujui.
 4. Isi `/etc/elgos/ops.env` di etavm2 dari output Terraform: `BACKUP_BUCKET`, `BACKUP_KMS_KEY_ARN` (wajib: kebijakan bucket menolak unggahan tanpa kunci ini), `BACKUP_REGION=ap-southeast-3`, `ALERT_TOPIC_ARN`, `ECR_REGISTRY` (output `ecr_repositories`), kunci user `elgos-ops-etavm2`.
-5. Di etavm2 (tanpa menjalankan ulang `setup-etavm2.sh`, karena skrip itu menimpa Caddyfile): pasang timer `elgos-backup@staging-weekly` dengan unit yang sama seperti di `setup-etavm2.sh`.
+5. Di etavm2 (tanpa menjalankan ulang `setup-etavm2.sh`, karena skrip itu menimpa Caddyfile): pasang timer `elgos-backup@staging-hourly` dan `elgos-backup@staging-weekly` dengan unit yang sama seperti di `setup-etavm2.sh`, lalu `systemctl enable --now` keduanya.
 6. Deploy staging berikutnya menyalin skrip `ops/` baru dan mendorong image ke ECR.
 7. Jalankan `ELGOS_ENV=staging /srv/elgos-staging/ops/backup.sh manual` sebagai `elgos-deploy`, cek dump dan arsip unggahan ada di kedua bucket, lalu uji pemulihan di bawah.
 
@@ -61,12 +61,12 @@ Hasil (lama unduh, lama total, jumlah tabel dan baris) tercatat di `/srv/elgos-r
    aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin <akun>.dkr.ecr.ap-southeast-1.amazonaws.com
    IMAGE_PREFIX=<akun>.dkr.ecr.ap-southeast-1.amazonaws.com/elgos SKIP_PUBLIC_CHECK=1 ELGOS_ENV=staging deploy/vps/deploy.sh <sha terakhir di ECR>
    ```
-5. Pulihkan data dari bucket utama Jakarta (atau salinan Singapura bila Jakarta tidak tersedia, lihat uji pemulihan untuk kredensial):
+5. Pulihkan data dari bucket utama Jakarta (atau salinan Singapura bila Jakarta tidak tersedia, lihat uji pemulihan untuk kredensial). Pakai berkas terbaru di antara `staging/hourly/` dan `staging/nightly/` (`aws s3 ls s3://<bucket>/staging/hourly/` dan `.../nightly/`), beserta pasangan `-uploads.tar.gz`-nya:
    ```
    # Host baru: isi database hanya hasil migrasi langkah 4, jadi backup pengaman dilewati; api/web dinyalakan setelah langkah di bawah.
    KONFIRMASI=staging TANPA_PENGAMAN=1 BERHENTI_SEBELUM_APP=1 \
-     /srv/elgos-staging/ops/restore.sh pulihkan staging s3://<bucket>/staging/nightly/<berkas>.dump
-   aws s3 cp s3://<bucket>/staging/nightly/<berkas>-uploads.tar.gz /tmp/
+     /srv/elgos-staging/ops/restore.sh pulihkan staging s3://<bucket>/staging/<hourly|nightly>/<berkas>.dump
+   aws s3 cp s3://<bucket>/staging/<hourly|nightly>/<berkas>-uploads.tar.gz /tmp/
    sudo tar -xzf /tmp/<berkas>-uploads.tar.gz -C /srv/elgos-staging/uploads && sudo chown -R 1000:1000 /srv/elgos-staging/uploads
    ```
    Sebelum aplikasi dibuka untuk pengguna: hubungi Admin Platform dan ikuti bagian 5 "Memulihkan basis data dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi). Lalu nyalakan api dan web: `/srv/elgos-staging/ops/restore.sh nyalakan staging` (deploy.sh menolak jalan sampai langkah ini selesai).
@@ -81,4 +81,4 @@ Keputusan pemilik proyek 25 Des: backup utama di Jakarta, salinan terkunci di Si
 
 ## Produksi (belum dipasang)
 
-Saat produksi ada: tambah `prod/hourly/` ke `dr_freshness_prefixes`, pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.
+Saat produksi ada: tambah `"prod/hourly/" = 64` ke `dr_freshness_prefixes` (Senin–Jumat, celah Jumat sore sampai Senin pagi), pasang replika PostgreSQL di t3.small (Jakarta) lewat WireGuard, dan aktifkan lagi timer backup prod (`systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer`). Di etavm2 keduanya dimatikan 25 Des karena prod belum dideploy; `setup-etavm2.sh` tetap mengaktifkannya di host baru, dan itu aman karena `backup.sh` melewati env yang belum punya `current.env`.

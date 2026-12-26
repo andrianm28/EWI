@@ -13,7 +13,7 @@
 #     dengan secret acak bila belum ada
 #   - /etc/elgos/ops.env (640): kredensial user ops (backup ke S3 + peringatan SNS), isi manual
 #   - Caddy (deploy/vps/proxy) di /opt/elgos-proxy, TLS otomatis
-#   - timer systemd: backup prod tiap jam kerja + malam, backup staging malam, pemantau tiap 5 menit,
+#   - timer systemd: backup prod tiap jam kerja + malam, backup staging tiap jam kerja (Senin-Sabtu) + malam, pemantau tiap 5 menit,
 #     laporan biaya AWS tiap Senin (PO-10 C)
 #   - GitHub Actions runner /opt/actions-runner-elgos, label etavm2,elgos
 #   - dev per worktree (keputusan 17 Nov "dev di sini"): user elgos-dev dengan Docker rootless sendiri,
@@ -182,6 +182,7 @@ timer() {   # timer <nama-instance> <OnCalendar>
 }
 timer prod-hourly  "Mon..Fri *-*-* 01..11:05:00 UTC"   # 08.05-18.05 WIB (PD-20 opsi A)
 timer prod-nightly "*-*-* 19:15:00 UTC"                # 02.15 WIB
+timer staging-hourly "Mon..Sat *-*-* 01..11:05:00 UTC" # 08.05-18.05 WIB selama pilot (keputusan 26 Des)
 timer staging-nightly "*-*-* 19:45:00 UTC"             # 02.45 WIB
 timer staging-weekly "Sat *-*-* 20:15:00 UTC"          # Minggu 03.15 WIB, simpan 12 minggu
 sudo tee /etc/systemd/system/elgos-monitor.service >/dev/null <<UNIT
@@ -209,7 +210,7 @@ printf '[Unit]\nDescription=Laporan biaya ELGOS tiap Senin\n[Timer]\nOnCalendar=
 sudo rm -f /etc/systemd/system/elgos-backup@prod.timer /etc/systemd/system/elgos-backup@staging.timer
 sudo systemctl daemon-reload
 sudo systemctl enable --now elgos-backup@prod-hourly.timer elgos-backup@prod-nightly.timer \
-  elgos-backup@staging-nightly.timer elgos-backup@staging-weekly.timer elgos-monitor.timer elgos-cost-report.timer
+  elgos-backup@staging-hourly.timer elgos-backup@staging-nightly.timer elgos-backup@staging-weekly.timer elgos-monitor.timer elgos-cost-report.timer
 
 # Job aplikasi harian (PD-15 A), staging + prod: node scripts/run-job.js <nama> di image API aktif.
 #   interview-reminders     08.00 WIB (PK-23, PR #12)

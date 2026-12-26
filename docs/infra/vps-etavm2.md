@@ -82,7 +82,7 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
 
 | Jenis | Jadwal | Lokal | S3 `elgos-backup-<akun>` |
 |---|---|---|---|
-| hourly (prod) | Sen–Jum tiap jam 08.05–18.05 WIB | 7 hari | 7 hari |
+| hourly | prod Sen–Jum, staging Sen–Sab (selama pilot) tiap jam 08.05–18.05 WIB | 7 hari | 7 hari |
 | nightly | prod 02.15 WIB, staging 02.45 WIB | 30 hari | 30 hari |
 | pre-deploy | setiap deploy | 30 hari | – |
 | manual | `ops/backup.sh manual` | 30 hari | 30 hari |

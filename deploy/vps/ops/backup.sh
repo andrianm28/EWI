@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Backup schema ewi satu lingkungan (PD-20 opsi A, menutup N-1):
-#   ELGOS_ENV=prod  /srv/elgos-prod/ops/backup.sh hourly    # timer: tiap jam, jam kerja (prod)
+#   ELGOS_ENV=prod  /srv/elgos-prod/ops/backup.sh hourly    # timer: tiap jam kerja (prod Senin-Jumat,
+#                                                           # staging Senin-Sabtu selama pilot)
 #   ELGOS_ENV=prod  /srv/elgos-prod/ops/backup.sh nightly   # timer: tiap malam
 #   ELGOS_ENV=staging /srv/elgos-staging/ops/backup.sh weekly # timer: tiap Minggu (simpan 12 minggu)
 # Selain dump, folder unggahan (berkas bukti INA, $DIR/uploads) dikemas tar.gz dan ikut diunggah.

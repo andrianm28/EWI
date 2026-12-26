@@ -3,7 +3,7 @@
 #   - disk / dan data Docker (peringatan >= 80%, kritis >= 90%)
 #   - container db/api/web tiap lingkungan berjalan dan sehat, Caddy berjalan
 #   - kesiapan aplikasi lokal (/api/ready, jatuh ke /api/health bila belum ada)
-#   - umur backup terakhir (prod: 2 jam di jam kerja, 26 jam di luar; staging: 26 jam)
+#   - umur backup terakhir: 2 jam pada 09.00-18.59 WIB (prod Senin-Jumat, staging Senin-Sabtu), 26 jam di luar itu
 # Pemantau dari luar (uptime HTTPS) ada di Terraform (Route 53 health check) dan tidak bergantung
 # pada server ini.
 set -uo pipefail
@@ -29,11 +29,6 @@ if ! grep -q '^elgos-proxy-caddy-1$' <<<"$(docker ps --format '{{.Names}}')"; th
   alert kritis caddy "Container Caddy (reverse proxy TLS) tidak berjalan"; problems=1
 fi
 
-work_hours() {   # Senin-Jumat 08.00-18.59 WIB = 01.00-11.59 UTC
-  local d h; d="$(date -u +%u)"; h="$(date -u +%H)"
-  [ "$d" -le 5 ] && [ "${h#0}" -ge 1 ] && [ "${h#0}" -le 11 ]
-}
-
 for env in $ENVS; do
   dir="/srv/elgos-$env"
   [ -f "$dir/current.env" ] || continue          # belum pernah dideploy
@@ -50,8 +45,7 @@ for env in $ENVS; do
   if [ "$code" = 200 ]; then alert_clear "ready-$env"; else alert kritis "ready-$env" "Aplikasi $env tidak siap (HTTP $code)"; problems=1; fi
 
   last="$(cat "$dir/backups/last-success" 2>/dev/null || echo 0)"
-  max=$((26 * 3600))
-  if [ "$env" = prod ] && work_hours; then max=$((2 * 3600)); fi
+  max="$(batas_umur_backup "$env" "$NOW")"
   if [ $((NOW - last)) -gt "$max" ]; then
     alert kritis "backup-umur-$env" "Backup $env terakhir sukses $(( (NOW - last) / 3600 )) jam lalu"; problems=1
   else alert_clear "backup-umur-$env"; fi
