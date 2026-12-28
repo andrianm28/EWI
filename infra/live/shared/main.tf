@@ -59,8 +59,16 @@ variable "monthly_budget_usd" {
 
 variable "health_check_hosts" {
   type = map(string)
-  # Prod ditambahkan saat dipasang (tanpa itu alarm "prod mati" menyala terus sejak apply).
-  default = { staging = "stg-elgos.eliteacademy.id" }
+  # Sama dengan yang terpasang sejak 23 Nov. Menghapus satu host di sini menghapus health check dan
+  # alarmnya saat apply.
+  default = { prod = "elgos.eliteacademy.id", staging = "stg-elgos.eliteacademy.id" }
+}
+
+variable "uptime_alarm_muted" {
+  type = list(string)
+  # Host yang alarm "mati"-nya tidak mengirim email (alarm tetap ada). Prod belum dipasang, jadi
+  # alarmnya selalu ALARM; hapus "prod" dari sini saat produksi live.
+  default = ["prod"]
 }
 
 data "aws_caller_identity" "this" {}
@@ -295,6 +303,7 @@ resource "aws_cloudwatch_metric_alarm" "uptime" {
   treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.alerts_use1.arn]
   ok_actions          = [aws_sns_topic.alerts_use1.arn]
+  actions_enabled     = !contains(var.uptime_alarm_muted, each.key)
 }
 
 resource "aws_budgets_budget" "monthly" {
