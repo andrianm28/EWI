@@ -25,7 +25,7 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
   // RV-1.14 bagian 14: Rencana belajar ikut flag module.li saja (tanpa entitlement LI, karena TNA bisa dijual terpisah).
   // Data rencana tidak dihapus; begitu flag menyala, rencana lama tampil lagi.
   const planOn = (req) => flags.isEnabled(req.tenantId, FLAGS.MODULE_LI);
-  const planDisabled = () => forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
+  const planFlag = requireFlag(flags, FLAGS.MODULE_LI, 'Rencana belajar belum diaktifkan untuk organisasi Anda');
 
   async function visiblePlan(req) {
     return (await stores.tna.listPlanItems(req.tenantId, mine(req))).filter((p) => PLAN_VISIBLE.includes(p.status));
@@ -71,8 +71,8 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
     });
   }));
 
-  r.get('/learning-plan', wrap(async (req, res) => {
-    if (!(await active(req, 'tna')) || !(await planOn(req))) throw planDisabled();
+  r.get('/learning-plan', planFlag, wrap(async (req, res) => {
+    if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
     const [items, conf] = await Promise.all([visiblePlan(req), settings.get(req.tenantId)]);
     // EM-LTI §3.5: tombol EliteMentor (LTI) bila flag em.lti menyala dan tool aktif
     const ltiOn = Boolean(lti && (await lti.available(req.tenantId)));
@@ -107,9 +107,9 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
   }));
 
   // EM-LTI §3.1: mulai peluncuran EliteMentor untuk diri sendiri. Jawaban: URL login tool + cookie pengikat untuk authorize.
-  r.post('/elitementor/launch', wrap(async (req, res) => {
+  r.post('/elitementor/launch', planFlag, wrap(async (req, res) => {
     if (!lti) throw forbidden('FEATURE_DISABLED', 'EliteMentor lewat LTI belum diaktifkan untuk organisasi Anda');
-    if (!(await active(req, 'tna')) || !(await planOn(req))) throw planDisabled();
+    if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
     const { url, binder } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });
     res.set('Cache-Control', 'no-store');
     res.append('Set-Cookie', binderCookie(binder, appBaseUrl || ''));

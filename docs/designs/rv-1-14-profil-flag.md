@@ -55,8 +55,13 @@ Semua flag lain bernilai mati dengan alasan tertulis. Tinjauan HR (fungsi 5) ber
 Hasilnya 24 flag menyala: 30 flag organisasi pilot dikurangi `module.cca`, `cca.interview`, `module.lim`,
 `lim.reinterview` (di luar skrip), `ina.ai_verification` (I-01), dan `voice.realtime` (LEG-11, P0-2).
 
-- [⚠️ BELUM TERVERIFIKASI] Sebelas flag cukup untuk langkah fungsi 1 sampai 5. Fable sendiri menulis daftar ini usulan
-  awal yang dicoba pada kandidat. Pembuktiannya di stack uji RV-1.2 (bukti selesai paket).
+- [⚠️ TERBUKTI SEBAGIAN] Sebelas flag cukup untuk langkah fungsi 1 sampai 5. Fable sendiri menulis daftar ini usulan
+  awal yang dicoba pada kandidat. Thread review mengujinya pada 29 Des di stack lokal dengan AI stub (gabungan sebelas PR):
+  UAT-1a sampai UAT-4 dan persetujuan temuan di antrean lama lulus dengan sebelas flag saja. Bukti di stack uji RV-1.2
+  (bukti selesai paket) masih menunggu.
+- Batasan: dengan `module.li` mati, Paket DACUM yang memuat lembar Modul ditolak seluruhnya ("Library modul butuh modul
+  Learning Intervention", `modules/dacum/package.js`). Di tahap ukur, unggah Paket DACUM tanpa lembar Modul. Kode impor
+  tidak diubah di paket ini karena itu keputusan produk.
 - [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Tidak ada langkah skrip yang membuka layarnya,
   tetapi `module.li` memuat Library dan "Buat modul dengan ELGOS" di pilihan tanpa modul (PK-U1), dan `module.ld` mengubah
   jalur skor EliteMentor (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan
@@ -254,12 +259,12 @@ Dua reviewer ikan mas (egm-design: zoom out + kritik desain; egm-implementation-
 
 ## 14. Gerbang Rencana belajar di tahap ukur (PR96-1, 29 Des)
 
-Review draft PR #96 menemukan bahwa profil tahap ukur mematikan `module.li` dengan alasan "Rencana belajar dan tombol solusi mati", tetapi tidak ada kode yang membaca flag itu untuk Rencana belajar. Layar dan API rencana belajar hanya memeriksa `learner.home` dan modul TNA, jadi di tahap ukur rencana tetap tampil. Pemilik menyetujui perbaikannya (29 Des 10.40 WIB, lewat thread review).
+Review draft PR #96 menemukan bahwa profil tahap ukur mematikan `module.li` dengan alasan "Rencana belajar dan tombol solusi mati", tetapi tidak ada kode yang membaca flag itu untuk Rencana belajar. Layar dan API rencana belajar hanya memeriksa `learner.home` dan modul TNA, jadi di tahap ukur rencana tetap tampil. Pemilik menyetujui agar layar-layar itu dimatikan di tahap ukur (29 Des 10.40 WIB, diteruskan lewat thread review).
 
 ### 14.1 Keputusan
 
 - Gerbang memakai flag yang sudah ada, `module.li`. Tidak ada flag baru. Rencana belajar adalah keluaran Learning Intervention, dan flag ini sudah dipakai menu HR (Permintaan & pengembangan) serta Admin (Library, Program & Course).
-- Yang diperiksa hanya flag, bukan entitlement Learning Intervention. TNA bisa dijual terpisah, jadi organisasi dengan entitlement `tna` saja tetap bisa memakai rencana belajar selama `module.li` menyala. Kill switch `module.li` ikut berlaku karena nilai efektif flag sudah memperhitungkannya.
+- Yang diperiksa hanya flag, bukan entitlement Learning Intervention. Ini saran thread review, bukan keputusan pemilik, dan masih dinilai saat review PR karena menyimpang dari aturan 3 `CLAUDE.md` (entitlement + flag). Alasannya: TNA bisa dijual terpisah, jadi organisasi dengan entitlement `tna` saja tetap bisa memakai rencana belajar selama `module.li` menyala. Kill switch `module.li` ikut berlaku karena nilai efektif flag sudah memperhitungkannya.
 - Data lama tidak dihapus. Gerbang hanya menyembunyikan dan menolak; begitu flag menyala lagi, rencana yang ada tampil kembali.
 - Profil uji ulang menyalakan `module.li`, jadi tidak ada yang berubah di sana.
 
@@ -315,7 +320,7 @@ Satu reviewer ikan mas (egm-design).
 | Flag di `menu.ts` mubazir karena menu mengikuti gerbang rute | Diterima: `menu.ts` tidak diubah |
 | Tautan `/li` di LTI dan surel LD, AGS memajukan status, dasbor utama | Dicatat di 14.3 |
 | Lokakarya LD offline ikut tersembunyi | Diterima, dicatat di 14.3 |
-| Aturan 3 `CLAUDE.md` meminta entitlement + flag untuk endpoint | Tolak dengan alasan: pemilik menyarankan flag saja karena TNA bisa dijual terpisah (29 Des, lewat thread review); endpoint tetap memeriksa entitlement TNA, `module.li` hanya gerbang tambahan |
+| Aturan 3 `CLAUDE.md` meminta entitlement + flag untuk endpoint | Tolak dengan alasan, tetap terbuka untuk review PR: flag saja adalah saran thread review (bukan keputusan pemilik) karena TNA bisa dijual terpisah; endpoint tetap memeriksa entitlement TNA, `module.li` hanya gerbang tambahan |
 | Flag yang sama juga membuka layar admin LI | Diterima: kedua profil sudah memperlakukan `module.li` sebagai satu saklar Learning Intervention |
 
 ### 14.7 Triase review diff (29 Des)
