@@ -2,6 +2,7 @@
 import { api } from '@/api/client'
 import type { ConsentText, SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
+export { afterTurnIdOf } from '@/api/lna'
 
 export type Step = 'expired' | 'consent' | 'chat' | 'summary' | 'done' | 'closed'
 export type SummaryState = 'confirmed' | 'disputed' | 'unchecked' | 'pending' | 'not_applicable'
@@ -44,7 +45,9 @@ export const iv = {
   voiceTicket: (id: string) => post<{ data: { ticket: string; path: string; expiresIn: number } }>(`/${id}/voice/ticket`),
   switchMode: (id: string, to: Mode, voiceConsentVersion?: string) => post<{ data: { mode: Mode; question?: Turn | null } }>(`/${id}/voice/switch`, { to, voiceConsentVersion }),
   correct: (id: string, turnId: string | number, text: string) => call<{ data: Turn }>(`/${id}/turns/${turnId}`, { method: 'PATCH', body: JSON.stringify({ text }) }),
-  answer: (id: string, text: string) => post<{ data: { question: Turn | null; done: boolean } }>(`/${id}/turns`, { text }),
+  /** RV-1.29: afterTurnId = id giliran terakhir yang dilihat karyawan (null bila belum ada); undefined = tidak dikirim. */
+  answer: (id: string, text: string, afterTurnId?: string | number | null) =>
+    post<{ data: { question: Turn | null; done: boolean } }>(`/${id}/turns`, afterTurnId === undefined ? { text } : { text, afterTurnId }),
   complete: (id: string) => post<{ data: { status: string } }>(`/${id}/complete`),
   makeSummary: (id: string) => post<{ data: Summary }>(`/${id}/summary`),
   getSummary: (id: string) => call<{ data: Summary }>(`/${id}/summary`),

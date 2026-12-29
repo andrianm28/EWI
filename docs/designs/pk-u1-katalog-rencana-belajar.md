@@ -61,6 +61,10 @@ kompetensi gap ini paling atas, jadi modul prioritas Pareto yang sudah punya cou
 
 ### 3.1 Keadaan kartu
 
+> Diubah 25 Des (`perbaikan-review-25des-pr89.md` bagian 3): `kursus` kini dihitung **per temuan**, bukan satu untuk seluruh gap, dan pilihan HR berlaku per
+> kompetensi. Tabel ini berlaku bila semua temuan memakai satu course; keadaan campuran ada di spek itu.
+> Di kode: `module_` menjadi `coursesFor`, `chosen` menjadi `picks`, `allSent` menjadi `trainingDone`. `needsAttach` juga berlaku saat fallback mati.
+
 `fallback` = server mengirim `solutions.fallback` (flag `tna.catalog_fallback` menyala). `kursus` = `module_` di
 `TinjauanView.vue`, berurutan: course rencana yang sudah terpasang → rekomendasi server → pilihan HR (`chosen`).
 
@@ -106,7 +110,7 @@ Teks "Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:" lalu gru
   Moodle; label sama dengan Konfigurasi organisasi), dan chip "Modul <kode>" untuk modul Library yang tertaut. Urutan
   dari server (4.3). Pilihan yang tersembunyi oleh pencarian tidak bisa dipakai; membuka lagi lewat "Ganti course"
   mencentang pilihan saat ini. Setelah "Pakai course ini", fokus pindah ke "Ganti course".
-- Gap OKR: teks bantu "Course ini dipasang ke semua rencana di gap ini yang belum punya course."
+- Teks bantu menyebut temuan yang mendapat course ini, mis. "Course ini untuk 2 temuan: Komunikasi." (diubah 25 Des: per kompetensi).
 - "Pakai course ini" (nonaktif sampai satu radio dipilih) dan "Batal". Memilih radio tidak menyimpan (guide `forms`).
 - Setelah dipakai, kartu masuk baris "dari `chosen`" di 3.1. Pilihan hanya ada di layar sampai tombol utama ditekan;
   teks bantu dialog: "Course dipasang saat Anda menekan tombol berikutnya." `[⏳ DITERIMA]`
@@ -130,18 +134,19 @@ EliteMentor (`409 COURSE_NOT_IN_TARGET`).
 
 Kontrak: `createCatalogService.match({ tenantId, targets, competency, tier, moduleSources })`. Untuk tiap sumber,
 adapter dipanggil `findForCompetency({ tenantId, competency, tier, viaModules: moduleSources.includes(source) })` dan
-mengembalikan `[{ id?, ref, title, url }]`; `match` menambah `catalogItemId` (= `id`) bila ada. `memoryAdapter`
+mengembalikan `[{ id?, ref, title, url, programTier? }]`; `match` menambah `catalogItemId` (= `id`) bila ada. `memoryAdapter`
 mengabaikan `viaModules`. Kunci nama kompetensi satu definisi di `apps/api/src/db/competency-key.js`
 (`competencyKeySql`), dipakai juga oleh Library.
 
 Untuk tiap sumber di `targets` berurutan:
 
-1. Pemetaan katalog langsung (perilaku sekarang, tidak berubah).
+1. Pemetaan katalog langsung. Urut: tingkat yang diminta, tingkat terendah, tanpa tingkat, judul (diubah 25 Des).
 2. Bila `viaModules`, langkah 1 kosong, dan sumber ada di `allowedSources(conf)`: course aktif sumber itu yang
    ditautkan (`li_modules.catalog_item_id`) ke modul Library yang terhubung ke kompetensi **dengan nama yang sama setelah
    dinormalisasi** (`lower(regexp_replace(btrim(name), '\s+', ' ', 'g'))`, sama dengan `competencyKeys` Library di
    `li-stores.js` listModules), di tenant yang sama. Alasan: Paket DACUM menautkan modul ke kompetensi satu jabatan,
-   sedangkan temuan membawa kompetensi jabatan karyawannya. Urut judul course, `DISTINCT` per course. Kompetensi
+   sedangkan temuan membawa kompetensi jabatan karyawannya. Urut: modul milik kompetensi itu
+   sendiri, tingkat yang diminta, tingkat terendah (`program_tier`, bila kosong `li_modules.level`), judul (diubah 25 Des, RG-1). Satu baris per course. Kompetensi
    pensiun ikut dicocokkan (gapnya tetap nyata).
 
 `moduleSources = flag tna.catalog_fallback menyala ? allowedSources(conf) : []`, dihitung di `GET /tna/review/solutions` dan
@@ -153,7 +158,10 @@ temuan yang rencananya belum punya course (4.2), dan tombol utama memasangnya. D
 
 ### 4.2 `GET /api/tna/review/solutions`
 
-Flag mati: respons persis seperti sekarang.
+> Diubah 25 Des: rekomendasi untuk rencana tanpa course kini dihitung juga saat flag mati, dan `planItem.catalogItemTier` membawa tingkat course terpasang
+> (`perbaikan-review-25des-pr89.md` bagian 2).
+
+Flag mati: selain itu, respons seperti sekarang.
 
 Flag menyala:
 

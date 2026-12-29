@@ -27,7 +27,7 @@ function staticAdapter(source, store) {
     async findForCompetency({ tenantId, competency, tier, viaModules = false }) {
       if (!store || !competency || !competency.id) return [];
       const rows = await store.findForCompetency(tenantId, { source, competencyId: competency.id, tier, viaModules });
-      return rows.map(({ id, ref, title, url }) => ({ id, ref, title, url: url || null }));
+      return rows.map(({ id, ref, title, url, programTier }) => ({ id, ref, title, url: url || null, ...(programTier ? { programTier } : {}) }));
     },
   };
 }
@@ -47,7 +47,7 @@ function memoryAdapter(source, items = []) {
  * Cari modul di semua LMS tujuan tenant, berurutan. Tidak ada hasil -> rencana tanpa course (needsModule, K-3)
  * (RG-2: HR membuat modul atau memanggil vendor).
  * PK-U1: `moduleSources` = sumber yang boleh dicocokkan lewat modul Library (allowedSources); kosong = jalur modul mati.
- * `catalogItemId` ikut bila adapter mengenal id course (katalog statis).
+ * `programTier` ikut bila tingkat course diketahui; `catalogItemId` ikut bila adapter mengenal id course (katalog statis).
  */
 function createCatalogService(adapters = {}) {
   return {
@@ -57,7 +57,12 @@ function createCatalogService(adapters = {}) {
         const adapter = adapters[source];
         if (!adapter) continue;
         const [hit] = await adapter.findForCompetency({ tenantId, competency, tier, viaModules: moduleSources.includes(source) });
-        if (hit) return { source, ref: hit.ref, title: hit.title, url: hit.url || null, ...(hit.id ? { catalogItemId: hit.id } : {}) };
+        if (hit) {
+          return {
+            source, ref: hit.ref, title: hit.title, url: hit.url || null,
+            ...(hit.programTier ? { programTier: hit.programTier } : {}), ...(hit.id ? { catalogItemId: hit.id } : {}),
+          };
+        }
       }
       return null;
     },

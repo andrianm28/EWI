@@ -48,6 +48,7 @@ run('Aturan bisnis wajib live (Postgres)', () => {
     await add('eta', 'eta_admin');
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t: tenant.id } });
     await flag('module.tna', true);
+    await flag('module.li', true); // RV-1.14 bagian 14
     [[{ id: projectId }]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'L1') RETURNING id`, { replacements: { t: tenant.id } });
     await request(app).post('/api/tna/performance/import').set(as('hr')).send({
       period: '2026-11', projectId, rows: [{ employeeId: 'R-dimas', metricType: 'sla', name: 'Waktu respons', target: 15, actual: 30, direction: 'lower' }],

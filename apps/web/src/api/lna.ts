@@ -24,7 +24,7 @@ export interface EmployeeDetail {
   completions: { programTier: string; status: string; source: string }[]
 }
 export interface Session { id: string; projectId: string; intervieweeId: string; intervieweeName: string | null; status: string; triggerCount: number; inviteExpiresAt?: string; inviteExtendedCount?: number }
-export interface Turn { speaker: 'ai' | 'human'; text: string; at: string }
+export interface Turn { speaker: 'ai' | 'human'; text: string; at: string; id?: string | number }
 export interface Finding { id: string; userId: string; userName: string | null; title: string; category?: 'training' | 'non_training'; status: string; competencyName: string | null; metricName: string | null; target: number | null; actual: number | null }
 export interface ParetoRow { key: string; label: string; people: number; avgMiss: number; score: number; share: number; cumulativeShare: number }
 export interface PlanItem { id: string; userId: string; userName: string | null; findingTitle: string | null; origin: string; status: string; catalogItemTitle: string | null; catalogSource?: string | null; catalogItemRef?: string | null; assignmentStatus?: string | null; needsModule?: boolean; catalogItemUrl?: string | null; courseStatus?: string | null; note: string | null }
@@ -48,6 +48,8 @@ export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {
   id: string; status: string; needsModule: boolean; catalogSource: string | null; catalogItemRef: string | null; catalogItemTitle: string | null
   assignmentStatus: 'sending' | 'sent' | 'failed' | null; assignmentTarget: 'elitementor' | null; assignedAt: string | null
+  /** Tingkat course terpasang di katalog; kosong bila katalog tidak mencatatnya. */
+  catalogItemTier?: string | null
 }
 export interface TrainingSolution {
   findingId: string; userId: string; userName: string | null; title: string; competencyName: string | null
@@ -120,18 +122,23 @@ export const lna = {
   // PM-9 A: persetujuan menyebut kode versi teks yang ditampilkan
   consent: (key: 'dna' | 'tna', id: string, consentVersion: string) =>
     post<{ data: { question: Turn | null; consentVersion: string } }>(`/${key}/sessions/${id}/consent`, { consentVersion }),
-  answer: (key: 'dna' | 'tna', id: string, text: string) => post<{ data: { question: Turn | null; done: boolean } }>(`/${key}/sessions/${id}/turns`, { text }),
+  // RV-1.29: afterTurnId = id giliran terakhir yang dilihat karyawan (null bila belum ada); undefined = tidak dikirim
+  answer: (key: 'dna' | 'tna', id: string, text: string, afterTurnId?: string | number | null) =>
+    post<{ data: { question: Turn | null; done: boolean } }>(`/${key}/sessions/${id}/turns`, afterTurnId === undefined ? { text } : { text, afterTurnId }),
   complete: (key: 'dna' | 'tna', id: string) => post<{ data: { status: string; analysis?: { status: string } } }>(`/${key}/sessions/${id}/complete`, {}),
   /** `gap`: rujukan gap (parameter sama dengan /tna/gaps/detail) untuk tinjauan per gap; respons lalu memuat `gap`. */
   reviewQueue: (status: 'draft' | 'reviewed' | 'all' = 'draft', gap?: ReviewGapQuery) =>
     call<{ data: ReviewItem[]; counts: ReviewCounts; targetDays: number; gap?: { key: string; label: string } }>(`/tna/review?${new URLSearchParams({ status, ...gap })}`),
-  classifyFinding: (id: string, classification: ReviewClassification, note?: string) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, note }),
-  reviewSolutions: (gap?: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions${gap ? `?${new URLSearchParams(gap)}` : ''}`),
-  reviewCatalog: (gap?: ReviewGapQuery) => call<{ data: ReviewCatalogItem[] }>(`/tna/review/catalog${gap ? `?${new URLSearchParams(gap)}` : ''}`),
+  classifyFinding: (id: string, classification: ReviewClassification) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification }),
+  /** Simpan saran AI yang tampil (tombol solusi). 409 bila temuan sudah diputus lain atau ditahan HR lain. */
+  confirmSuggestion: (id: string, classification: ReviewClassification) => post<{ data: ReviewItem }>(`/tna/findings/${id}/classify`, { classification, confirmSuggestion: true }),
+  // rujukan gap wajib: tanpa filter, API menjawab untuk seluruh organisasi
+  reviewSolutions: (gap: ReviewGapQuery) => call<{ data: ReviewSolutions }>(`/tna/review/solutions?${new URLSearchParams(gap)}`),
+  reviewCatalog: (gap: ReviewGapQuery) => call<{ data: ReviewCatalogItem[] }>(`/tna/review/catalog?${new URLSearchParams(gap)}`),
   assignPlanItem: (id: string) => post<{ data: PlanItem }>(`/tna/plan-items/${id}/assign`, {}),
   /** B7: ekspor daftar gap (CSV) untuk LMS klien; diunduh lewat fetch karena butuh token. `gap`: hanya rencana gap itu (P9 IR-5). */
-  async downloadGapCsv(gap?: ReviewGapQuery) {
-    await downloadFile(`/tna/plan-items/export.csv${gap ? `?${new URLSearchParams(gap)}` : ''}`, `elgos-gap-${new Date().toISOString().slice(0, 10)}.csv`)
+  async downloadGapCsv(gap: ReviewGapQuery) {
+    await downloadFile(`/tna/plan-items/export.csv?${new URLSearchParams(gap)}`, `elgos-gap-${new Date().toISOString().slice(0, 10)}.csv`)
   },
   handoffImprovement: (findingIds: string[]) => post<{ data: { handedOff: string[]; already: string[]; skipped: string[]; actionsCreated?: number } }>('/tna/review/improvement-handoff', { findingIds }),
   reviewFinding: (id: string, body: ReviewDecision) => post<{ data: ReviewItem }>(`/tna/findings/${id}/review`, body),
@@ -204,3 +211,12 @@ export const ASSESSMENT_SOURCE_LABEL: Record<string, string> = {
   manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang ETA',
 }
 export const TIER_LABEL: Record<string, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced' }
+
+/**
+ * RV-1.29: giliran yang dijawab, dikirim bersama jawaban. null bila belum ada giliran; undefined bila giliran terakhir
+ * belum punya id (jawaban karyawan yang baru ditambahkan di layar), sehingga server memakai perilaku lama.
+ */
+export function afterTurnIdOf(turns: readonly { id?: string | number }[]): string | number | null | undefined {
+  if (!turns.length) return null
+  return turns[turns.length - 1]!.id ?? undefined
+}

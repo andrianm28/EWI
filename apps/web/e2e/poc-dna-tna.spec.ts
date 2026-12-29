@@ -186,7 +186,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   let requested = false
   await page.route('**/api/tna/training-requests', (r) => { requested = true; return r.fulfill({ status: 201, json: { data: {} } }) })
 
-  await loginAs(page, 'learner', 'u-1', { 'tna.training_request': true })
+  await loginAs(page, 'learner', 'u-1', { 'tna.training_request': true, 'module.li': true }) // RV-1.14: permintaan training membuat item rencana (module.li)
   await page.goto('/m/tna')
   await page.getByTestId('tna-my-sessions').getByRole('link', { name: 'Mulai wawancara' }).click()
   // PM-9 A: persetujuan wajib dicentang; kode versi teks ikut terkirim. B6: tombol mockup "Lanjut ke wawancara" selalu aktif dan
@@ -201,6 +201,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   await page.getByLabel('Jawaban').fill('Saya sulit memahami kontrak proyek.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await page.getByRole('button', { name: 'Selesai dan kirim' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }).click()
   // B6: setelah dikirim kembali ke daftar wawancara, lalu buka Training Needs
   await expect(page).toHaveURL(/\/iv$/)
   await page.goto('/m/tna')
@@ -241,7 +242,7 @@ test('PK-23 HR: perpanjang undangan, temuan di luar pelatihan, status rencana K-
   await page.route('**/api/tna/non-training-access/spv-1', async (r) => { granted = r.request().method(); await r.fulfill({ json: { data: { granted: true } } }) })
   await page.route('**/api/tna/sessions/s1/extend', async (r) => { extended = r.request().postDataJSON(); await r.fulfill({ json: { data: { inviteExpiresAt: soon } } }) })
 
-  await loginAs(page, 'hr_admin', 'u-hr', { 'tna.non_training_hr': true })
+  await loginAs(page, 'hr_admin', 'u-hr', { 'tna.non_training_hr': true, 'module.li': true }) // RV-1.14: training plan ikut module.li
   await page.goto('/m/tna')
   await expect(page.getByTestId('tna-non-training')).toContainText('Tools Pandu lambat')
   await expect(page.getByTestId('tna-non-training').locator('li button')).toHaveCount(0) // tanpa rencana aksi
@@ -269,7 +270,7 @@ test('C2 demo 25 Nov HR: temuan non-training tidak tampil di Kebutuhan training 
   for (const path of ['plan-items', 'sessions', 'pareto']) await page.route(`**/api/tna/${path}`, (r) => r.fulfill({ json: { data: [] } }))
   await page.route('**/api/tna/job-roles', (r) => r.fulfill({ json: { data: [], defaults: { scope: 'red_only', jobRoleId: null } } }))
   await page.route('**/api/projects', (r) => r.fulfill({ json: { data: [] } }))
-  await loginAs(page, 'hr_admin', 'u-hr')
+  await loginAs(page, 'hr_admin', 'u-hr', { 'module.li': true }) // RV-1.14: tombol Buat training plan ikut module.li
   await page.goto('/m/tna')
   const list = page.getByTestId('tna-findings')
   await expect(list).toContainText('Belum paham SLA')
@@ -387,4 +388,25 @@ test('PO-6 A: HR membuka sesi wawancara tanpa melihat percakapan', async ({ page
   await page.goto('/m/tna/sessions/s9')
   await expect(page.getByTestId('transcript-private')).toBeVisible()
   await expect(page.getByTestId('turn-human')).toHaveCount(0)
+})
+
+test('RV-1.29 wawancara DNA lama: jawaban mengirim id pertanyaan; jawaban yang sudah tersimpan tidak dikembalikan', async ({ page }) => {
+  const turns: { speaker: string; text: string; at: string; id?: string }[] = [{ speaker: 'ai', text: 'Ceritakan pekerjaan terakhir Anda.', at: '', id: '201' }]
+  const bodies: unknown[] = []
+  await page.route('**/api/dna/sessions/d1', (r) => r.fulfill({ json: { data: { id: 'd1', status: 'in_progress', transcriptVisible: true, turns } } }))
+  await page.route('**/api/dna/sessions/d1/turns', (r) => {
+    const body = r.request().postDataJSON() as { text: string }
+    bodies.push(body)
+    // Kiriman pertama dianggap sudah tersimpan sebelumnya (respons hilang di jaringan)
+    turns.push({ speaker: 'human', text: body.text, at: '', id: '202' }, { speaker: 'ai', text: 'Apa kendala terbesar Anda?', at: '', id: '203' })
+    return r.fulfill({ status: 409, json: { error: { code: 'TURN_DUPLICATE', message: 'Jawaban ini sudah tersimpan.' } } })
+  })
+  await loginAs(page, 'learner')
+  await page.goto('/m/dna/sessions/d1')
+  await page.getByLabel('Jawaban').fill('Menangani tiket insiden.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByText('Apa kendala terbesar Anda?')).toBeVisible()
+  await expect(page.getByLabel('Jawaban')).toHaveValue('')
+  await expect(page.getByTestId('turn-human')).toHaveCount(1)
+  expect(bodies).toEqual([{ text: 'Menangani tiket insiden.', afterTurnId: '201' }])
 })

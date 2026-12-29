@@ -12,6 +12,7 @@ const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES,
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { MAX_INTERVIEW_RUNS_PER_GAP } = require('../tna/assignment');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
+const { parseAfterTurnId, lastTurnId, staleTurn } = require('./turn-order');
 const { needsReconsent, sessionConsent, reconsent, resultHeldError } = require('../../core/consent-texts/reconsent');
 const { VOICE_CONSENT_KIND } = require('../voice/eligibility');
 const { isImpactLabel } = require('./focus-impact');
@@ -194,13 +195,18 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     const text = String((req.body || {}).text || '').trim();
     if (!text) throw badRequest('Jawaban tidak boleh kosong');
     const answer = text.slice(0, 8000);
+    const afterTurnId = parseAfterTurnId(req.body || {});
     // Pertanyaan dibuat sebelum jawaban disimpan: bila AI gagal, tidak ada yang tersimpan dan jawaban bisa dikirim ulang.
     const turns = await stores.interviews.turns(req.tenantId, s.id);
+    // RV-1.29: kiriman ulang untuk pertanyaan yang sudah dijawab ditolak sebelum AI dipanggil
+    if (afterTurnId !== undefined && lastTurnId(turns) !== afterTurnId) throw staleTurn(turns, afterTurnId, answer);
     const q = await nextQuestion(req.tenantId, s, [...turns, { speaker: 'human', text: answer }]);
     // B8: giliran hanya tersimpan selama sesi masih berjalan (sesi bisa dihentikan saat AI menyusun pertanyaan).
     // Penjaga di store: bila ringkasan dibuat atau sesi diulang saat AI masih bekerja, giliran ini tidak tersimpan.
     const opts = { guard: { restartCount: s.restartCount, mode: 'text' } };
-    const saved = await stores.interviews.addTurn(req.tenantId, s.id, 'human', answer, opts);
+    // RV-1.29: kiriman bersamaan lolos pemeriksaan di atas; store memeriksa ulang secara atomik saat menyimpan jawaban
+    const saved = await stores.interviews.addTurn(req.tenantId, s.id, 'human', answer, afterTurnId === undefined ? opts : { guard: { ...opts.guard, afterTurnId } });
+    if (saved && saved.error === 'TURN_STALE') throw staleTurn(await stores.interviews.turns(req.tenantId, s.id), afterTurnId, answer);
     if (!saved) throw new HttpError(409, 'INVALID_STATE', 'Sesi sudah berubah. Muat ulang halaman ini.');
     const turn = q ? await stores.interviews.addTurn(req.tenantId, s.id, 'ai', q, opts) : null;
     // Ringkasan atau ulangi masuk di antara dua simpan: jangan biarkan layar menunggu pertanyaan yang tidak tersimpan

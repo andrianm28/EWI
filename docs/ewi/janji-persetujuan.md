@@ -36,7 +36,7 @@ Urutannya: tujuan wawancara, jalannya, siapa yang melihat apa, hak karyawan, lok
 | Wawancara ini bukan penilaian kinerja dan tidak dipakai untuk sanksi atau keputusan promosi. | `cca-karyawan`, `cca-pimpinan`, `tna`, `tna-dampak` | Test 11, Prosedur 2 |
 | Wawancara ini bukan penilaian kinerja. | `dna-posisi` | Prosedur 2 |
 | Wawancara ini bukan penilaian kinerja Anda. | `dna-validasi` | Prosedur 2 |
-| Hasilnya dibandingkan dengan data kinerja untuk menilai dampak program pelatihan, bukan dasar penilaian kinerja Anda, dan tidak dipakai untuk sanksi atau keputusan promosi. | `lim` | Test 10, Menunggu PR #96, Prosedur 2 |
+| Hasilnya dibandingkan dengan data kinerja untuk menilai dampak program pelatihan, bukan dasar penilaian kinerja Anda, dan tidak dipakai untuk sanksi atau keputusan promosi. | `lim` | Test 10, Test 71, Prosedur 2 |
 | Anda bisa memilih jawaban yang disarankan atau menulis sendiri. | `cca-karyawan`, `cca-pimpinan`, `dna-posisi`, `dna-validasi` | Test 1, Test 12, Test 13, Test 70 |
 | Anda bisa memilih salah satu jawaban atau menulis sendiri. | `lim` | Test 9, Test 14 |
 | Anda bercakap dengan asisten AI. | `tna`, `tna-dampak` | Test 6 |
@@ -172,6 +172,7 @@ Tanda `%s` dan `%j` di judul diisi saat test berjalan, satu test untuk tiap nila
 | 68 | `apps/api/tests/integration/persetujuan-ulang.test.js` | %s: di server yang tidak punya teks yang berlaku, langkah persetujuannya tertutup |
 | 69 | `apps/api/tests/unit/interview-summary.test.js` | prompt wawancara TNA tanpa target meleset dan tanpa topik menggali pekerjaan dan kompetensi jabatan karyawan |
 | 70 | `apps/web/e2e/dn1-wawancara.spec.ts` | RV-1.4: karyawan memilih jawaban yang disarankan, lalu menulis jawabannya sendiri |
+| 71 | `apps/api/tests/integration/dna-career.test.js` | bukti wawancara ulang dari LIM: verdict saja, khusus HR, di balik modul dan flag, per tenant |
 
 ## 3. Kalimat yang ditulis layarnya sendiri
 

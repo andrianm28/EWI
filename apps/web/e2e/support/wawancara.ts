@@ -9,7 +9,7 @@ import { persetujuanTiruan, teksPersetujuan } from './teks-persetujuan'
 
 export interface StateSesi {
   status: string; summaryAt: string | null; restartCount: number; summaryConfirmedAt: string | null; summaryDisputed: boolean
-  turns: { speaker: 'ai' | 'human'; text: string; at: string }[]
+  turns: { speaker: 'ai' | 'human'; text: string; at: string; id?: string }[]
 }
 
 export interface OpsiSesiWawancara {
@@ -24,6 +24,13 @@ export interface OpsiSesiWawancara {
   withdrawnAt?: string
   /** INA 11.2: sesi s1 adalah wawancara ulang ukur dampak (label berakhiran "(ukur dampak)", focusImpact true). */
   ukurDampak?: boolean
+  /**
+   * RV-1.29: jawaban pertama ditolak 409 dengan kode ini. TURN_DUPLICATE meniru kiriman ulang yang sudah tersimpan
+   * (jawaban ikut masuk ke percakapan server); TURN_STALE meniru pertanyaan yang sudah berganti.
+   */
+  tolakJawaban?: 'TURN_DUPLICATE' | 'TURN_STALE'
+  /** Tinjauan PR #97 (PR97-2): konfirmasi ringkasan ditolak 409 karena sesi berubah di tempat lain. */
+  tolakKonfirmasi?: boolean
   /** Timpa bidang detail sesi s1, mis. fokus dan triggerRecordIds (catatan target yang meleset). */
   detail?: Record<string, unknown>
   /** RV-1.4: teks persetujuan yang berlaku saat itu (null = belum terbit). Bawaan: teks awal jenisnya, lokasi AI Singapura. */
@@ -80,16 +87,21 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
       if (ditolak) return ditolak
       if (s.status !== 'scheduled') return data({ status: s.status, consentVersion, question: null })
       s.status = 'in_progress'
-      const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '' }
+      const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '', id: '101' }
       s.turns.push(q)
       return data({ status: 'in_progress', consentVersion, question: q })
     }
     if (cocok(req, 'POST /tna/sessions/s1/turns')) {
-      const body = req.body as { text: string }
+      const body = req.body as { text: string; afterTurnId?: string | null }
       terkirim.push({ path: 'turns', body })
       const ditolak = persetujuan.tolakLangkah()
       if (ditolak) return ditolak
       if (s.summaryAt) return { status: 409, json: { error: { code: 'SUMMARY_PENDING', message: 'Ringkasan sudah dibuat. Kirim ke HR atau ulangi wawancara.' } } }
+      if (o.tolakJawaban && terkirim.filter((x) => x.path === 'turns').length === 1) {
+        if (o.tolakJawaban === 'TURN_DUPLICATE') s.turns.push({ speaker: 'human', text: body.text, at: '', id: '102' }, { speaker: 'ai', text: 'Pertanyaan berikutnya dari AI.', at: '', id: '103' })
+        else s.turns.push({ speaker: 'ai', text: 'Pertanyaan baru setelah pindah mode.', at: '', id: '103' })
+        return { status: 409, json: { error: { code: o.tolakJawaban, message: o.tolakJawaban === 'TURN_DUPLICATE' ? 'Jawaban ini sudah tersimpan.' : 'Pertanyaan sudah berganti sebelum jawaban ini terkirim.' } } }
+      }
       s.turns.push({ speaker: 'human', text: body.text, at: '' })
       const dijawab = s.turns.filter((t) => t.speaker === 'human').length
       if (dijawab >= (o.pertanyaan ?? 1)) return data({ question: null, done: true })
@@ -109,6 +121,7 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
       terkirim.push({ path: 'confirm', body: req.body })
       const ditolak = persetujuan.tolakLangkah()
       if (ditolak) return ditolak
+      if (o.tolakKonfirmasi) return { status: 409, json: { error: { code: 'INVALID_STATE', message: 'Sesi sudah berubah. Muat ulang halaman ini.' } } }
       s.status = 'completed'; s.summaryConfirmedAt = '2026-11-20T03:05:00.000Z'; s.summaryDisputed = (req.body as { accurate?: boolean }).accurate === false
       return data({ status: 'completed', analysis: { status: 'queued' }, summaryState: summaryStateOf(s) }, 202)
     }

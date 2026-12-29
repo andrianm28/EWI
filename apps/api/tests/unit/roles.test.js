@@ -64,7 +64,8 @@ describe('menu per tampilan (mockup fungsi N)', () => {
     expect(on('hr', { ...full, flags: { ...all, 'module.li': true } })).toContain('req');
     expect(on('admin', full)).toEqual(['users', 'jobs', 'cfg']);
     expect(on('admin', { ...full, flags: { 'module.li': true } })).toEqual(['users', 'jobs', 'lib', 'prog', 'cfg']);
-    expect(on('karyawan', { flags: { 'module.tna': true }, submodules: ['tna'] })).toEqual(['my', 'iv', 'li']);
+    expect(on('karyawan', { flags: { 'module.tna': true }, submodules: ['tna'] })).toEqual(['my', 'iv']); // RV-1.14: Rencana belajar ikut module.li
+    expect(on('karyawan', { flags: { 'module.tna': true, 'module.li': true }, submodules: ['tna'] })).toEqual(['my', 'iv', 'li']);
     // B12: butir Super Admin mengikuti platform.console
     expect(on('super', full)).toEqual([]);
     expect(on('super', { ...full, flags: { 'platform.console': true } })).toEqual(['tenants', 'platform']);

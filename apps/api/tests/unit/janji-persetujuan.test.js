@@ -116,7 +116,7 @@ describe('janji di teks persetujuan', () => {
       prosedur: baca('docs/ewi/prosedur-janji-persetujuan.md'),
       baca,
       // Pemicu tiap "Menunggu PR #N": kode yang hanya ada setelah PR itu masuk
-      prSudahAda: { 96: baca('apps/api/src/core/consent/index.js').includes('consentPermitsPromotionUse') },
+      prSudahAda: {},
     })).toEqual([]);
   });
 });

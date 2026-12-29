@@ -5,7 +5,7 @@
 const express = require('express');
 const { ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
-const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
+const { badRequest, notFound, forbidden, HttpError, logAiFailure } = require('../../core/errors');
 const { LEVELS, inaAccess, requireLevel } = require('./access');
 const {
   CATEGORIES, STATUSES, canTransition, isOpen, isOverdue, kpis, isDate, isUuid, normId,
@@ -345,6 +345,7 @@ module.exports = {
       if (changed.includes('status')) meta.status = { from: current.status, to: saved.status };
       if (changed.includes('ownerUserId')) { meta.owner = { from: current.ownerUserId, to: saved.ownerUserId }; meta.employeeIds = [current.ownerUserId, saved.ownerUserId].filter(Boolean); }
       if (cancelled.length) meta.cancelledVerifications = cancelled;
+      if (saved.effects.impactReleased) meta.impactReleased = saved.effects.impactReleased;
       await auditAction(req, 'update', saved, meta);
       for (const vid of cancelled) {
         await audit.record(req, 'update', 'ina.verification', {
@@ -450,6 +451,7 @@ module.exports = {
       if (action.impactSessionId && action.impactStatus !== 'abandoned') throw conflict('IMPACT_EXISTS', 'Wawancara ukur dampak untuk tindakan ini sudah diminta');
       const src = await db.impactSource(req.tenantId, action.id);
       if (!src) throw conflict('NO_INTERVIEW', 'Temuan tindakan ini tidak berasal dari wawancara gap, jadi tidak bisa diwawancarai ulang');
+      if (!src.employeeActive) throw conflict('EMPLOYEE_INACTIVE', 'Akun karyawan ini sudah tidak aktif, jadi wawancara tidak bisa ditugaskan');
       const body = req.body || {};
       const now = new Date();
       // Tenggat sama dengan penugasan gap: besok sampai 30 hari (WIB); bawaan 7 hari
@@ -485,7 +487,9 @@ module.exports = {
       if (action.approvalStatus !== 'pending') throw conflict('ALREADY_APPROVED', 'Tindakan ini sudah disetujui');
       if (action.status === 'rejected') throw conflict('REJECTED', 'Tindakan ini sudah ditolak. Buka lagi dulu bila ingin meminta saran.');
       const competencyName = action.competencyId ? await db.competencyName(req.tenantId, action.competencyId) : null;
-      const sug = await suggester.suggest({ title: action.title, competencyName });
+      const { aiError, ...sug } = await suggester.suggest({ title: action.title, competencyName });
+      // RV-1.12: saran aturan tetap dipakai, tetapi kegagalan AI meninggalkan satu baris ai_failure
+      if (aiError) logAiFailure(console, req, aiError.isAiError ? aiError : { code: 'AI_UNEXPECTED', status: 200, cause: aiError });
       await recordUsage(req, sug.usage);
       // isian yang sudah HR ubah dari saran sebelumnya tidak ditimpa (spek 8, triase code review)
       const overwrite = {
