@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Sesi wawancara akar masalah (mockup layar `iv`): Undangan → Persetujuan → Wawancara → Ringkasan → Selesai.
 // Spek: docs/designs/b6-wawancara-akar-masalah.md bagian 4 (aturan A2–A12) dan 15 (kontrak layar).
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
+import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDialog, UiErrorSummary, UiField, UiNote, UiStatus, UiStepper } from '@/ui'
@@ -17,12 +17,13 @@ import { ivCrumbs } from './crumbs'
 import './iv.css'
 import '../b5-tna/tna.css'
 
+const props = defineProps<{ id: string }>()
+/** Tetap selama layar ini terpasang: wawancara lain mendapat pemasangannya sendiri (IvSessionPage.vue). */
+const id = toRef(props, 'id')
 const session = useSessionStore()
 // Paritas P3/P8 R15 (mockup baris 549): induk jadi tautan hanya bila menu Training Needs ada (crumbs.ts)
 const crumbs = computed(() => ivCrumbs(session))
-const route = useRoute()
 const router = useRouter()
-const id = computed(() => route.params.id as string)
 const summaryOn = computed(() => session.hasFlag('tna.interview_summary'))
 // Ubah jawaban (V5) bagian dari B19, ikut flag voice.realtime (spek bagian 2)
 const voiceFlagOn = computed(() => session.hasFlag('voice.realtime'))
@@ -38,6 +39,8 @@ const error = ref('')
 const noteOpen = ref(false)
 const note = ref('')
 const noteError = ref('')
+/** Isi kotak jawaban di langkah Wawancara; tetap ada selama langkah Persetujuan tampil lagi. */
+const answer = ref('')
 const errors = computed(() => [
   ...(noteError.value ? [{ message: noteError.value, fieldId: 'iv-note' }] : []),
   ...(error.value ? [{ message: error.value }] : []),
@@ -51,12 +54,16 @@ const voiceNotice = ref('')
 const canReturnToVoice = ref(false)
 const panelKey = ref(0)
 const voiceElsewhere = ref(false)
+/** Pindah ke mengetik yang ditolak karena persetujuannya perlu diperbarui; diulang setelah karyawan setuju. */
+let switchAgain: (() => Promise<void>) | null = null
 const voiceHere = () => { voiceElsewhere.value = false; panelKey.value += 1 }
 const releaseMic = () => { voiceStream.value?.getTracks().forEach((t) => t.stop()); voiceStream.value = null }
 
 async function load({ keepSummary = false } = {}) {
   const r = (await iv.session(id.value)).data
   s.value = r
+  // Mikrofon hanya dipakai di langkah Wawancara
+  if (stepOf(r) !== 'chat') releaseMic()
   const t = r.turns ?? []
   // Setelah muat ulang: mode suara memakai tanda server (ai_done_at); mode teks: AI selesai bila giliran terakhir milik
   // karyawan atau giliran AI melewati batas (penutup sesudah kuota). RV-1.17: pertanyaan ke-batas masih menunggu jawaban,
@@ -76,8 +83,6 @@ async function run(fn: () => Promise<void>, fallback: string) {
   } finally { busy.value = false; working.value = '' }
 }
 onMounted(() => run(load, 'Sesi wawancara tidak bisa dimuat'))
-// Pindah dari /iv/a ke /iv/b memakai komponen yang sama: muat sesi baru
-watch(id, () => { releaseMic(); s.value = null; noteOpen.value = false; note.value = ''; noteError.value = ''; run(load, 'Sesi wawancara tidak bisa dimuat') })
 
 const steps = computed(() => [
   { key: 'undangan', label: 'Undangan' }, { key: 'persetujuan', label: 'Persetujuan' }, { key: 'wawancara', label: 'Wawancara' },
@@ -85,15 +90,27 @@ const steps = computed(() => [
 ])
 const STEP_KEY: Record<Step, string> = { expired: 'undangan', consent: 'persetujuan', chat: 'wawancara', summary: 'ringkasan', done: 'selesai', closed: 'selesai' }
 
+/** Setuju ulang: percakapan dan langkahnya tetap seperti di server, jadi sesinya dimuat ulang. */
+const agreeAgain = (p: AgreePayload) => run(async () => {
+  await iv.consent(id.value, p.consentVersion)
+  const again = switchAgain
+  switchAgain = null
+  // Sebelum dimuat ulang, supaya panel suara tidak tampil dan meminta mikrofon lagi
+  try { await again?.() } catch (e) {
+    await load()
+    // Yang gagal pertanyaan AI berikutnya: giliran terakhir milik karyawan di sini bukan tanda AI selesai bertanya
+    aiDone.value = s.value?.aiDone === true
+    throw e
+  }
+  await load()
+}, 'Persetujuan gagal disimpan')
 const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
   // Mikrofon dipegang layar ini sejak sebelum persetujuannya dikirim, supaya ikut mati bila halamannya ditinggalkan
   voiceStream.value = p.stream ?? null
-  const agreedFor = id.value
   let r
-  try { r = (await iv.consent(agreedFor, p.consentVersion, voice)).data } catch (e) { releaseMic(); throw e }
-  // Selagi server belum menjawab, karyawan bisa sudah pindah ke wawancara lain
-  if (!s.value || id.value !== agreedFor) return
+  try { r = (await iv.consent(id.value, p.consentVersion, voice)).data } catch (e) { releaseMic(); throw e }
+  if (!s.value) return
   // Mode teks: pertanyaan pertama datang di respons persetujuan. Mode suara: AI menyapa lewat panel suara.
   s.value = { ...s.value, status: 'in_progress', step: s.value.step ? 'chat' : undefined, turns: r.question ? [r.question] : [], mode: voice ? 'voice' : 'text', hasVoiceConsent: Boolean(voice) || s.value.hasVoiceConsent }
   aiDone.value = false
@@ -105,16 +122,22 @@ function onVoiceTurn(t: Turn) {
   list.push(t)
   if (t.speaker === 'human' && s.value && typeof s.value.answerCount === 'number') s.value.answerCount += 1
 }
-/** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
-const toText = (notice = '', allowBack = false) => run(async () => {
-  releaseMic()
-  caption.value = null
+async function switchToText(notice: string, allowBack: boolean) {
   const r = (await iv.switchMode(id.value, 'text')).data
   if (!s.value) return
   s.value.mode = 'text'
   if (r.question) (s.value.turns ?? (s.value.turns = [])).push(r.question)
   voiceNotice.value = notice
   canReturnToVoice.value = allowBack
+}
+/** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
+const toText = (notice = '', allowBack = false) => run(async () => {
+  releaseMic()
+  caption.value = null
+  try { await switchToText(notice, allowBack) } catch (e) {
+    if (e instanceof ApiError && e.code === 'CONSENT_VERSION_OUTDATED') switchAgain = () => switchToText(notice, allowBack)
+    throw e
+  }
 }, 'Gagal pindah ke mode ketik')
 const backToVoice = () => run(async () => {
   await iv.switchMode(id.value, 'voice')
@@ -133,6 +156,8 @@ function onVoiceEnded(reason: string, message?: string) {
   if (reason === 'time') return toText('Batas waktu wawancara suara habis. Lanjutkan dengan mengetik.', false)
   if (reason === 'provider') return toText(`${withoutTypeHint(message || '') || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
   if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
+  // Modenya tetap suara: setelah karyawan setuju ulang, panelnya tampil dan membuka suara itu lagi
+  if (reason === 'outdated') return run(async () => { error.value = message || ''; await load() }, 'Sesi wawancara tidak bisa dimuat')
   // Tab lain yang sekarang memegang sesi suara: jangan pindah mode (akan menghentikan tab itu); tawarkan lanjut di sini
   if (reason === 'superseded') { voiceElsewhere.value = true; return undefined }
   if (reason === 'session_changed' || reason === 'withdrawn') return run(load, 'Sesi wawancara tidak bisa dimuat')
@@ -145,9 +170,11 @@ const editTurn = (t: Turn, text: string, done: (ok: boolean) => void) => run(asy
     done(true)
   } catch (e) { done(false); throw e }
 }, 'Jawaban gagal diubah')
-onBeforeUnmount(releaseMic)
+/** Karyawan sudah membuka halaman lain: langkah yang masih berjalan tidak memindahkannya, dan yang ditolak tidak diulang. */
+let gone = false
+onBeforeUnmount(() => { gone = true; switchAgain = null; releaseMic() })
 
-function send(text: string, restore: (t: string) => void) {
+function send(text: string) {
   if (!s.value) return
   const list = s.value.turns ?? (s.value.turns = [])
   const afterTurnId = afterTurnIdOf(list)
@@ -155,11 +182,11 @@ function send(text: string, restore: (t: string) => void) {
   run(async () => {
     let r
     try { r = (await iv.answer(id.value, text, afterTurnId)).data } catch (e) {
-      // AI gagal atau pertanyaan sudah berganti: jawaban tidak tersimpan, kembalikan ke kotak teks untuk dikirim ulang.
-      // RV-1.29: TURN_DUPLICATE berarti jawaban ini sudah tersimpan; jangan dikembalikan supaya tidak terkirim dua kali.
-      // Keduanya 409, jadi run() memuat ulang percakapan.
+      // AI gagal, langkahnya ditolak, atau pertanyaan sudah berganti: jawaban tidak tersimpan, kembalikan ke kotak teks untuk
+      // dikirim ulang. RV-1.29: TURN_DUPLICATE berarti jawaban ini sudah tersimpan; jangan dikembalikan supaya tidak terkirim
+      // dua kali. Penolakan 409 membuat run() memuat ulang percakapan.
       list.pop()
-      if (!(e instanceof ApiError && e.code === 'TURN_DUPLICATE')) restore(text)
+      if (!(e instanceof ApiError && e.code === 'TURN_DUPLICATE')) answer.value = text
       throw e
     }
     if (r.question) list.push(r.question)
@@ -184,7 +211,7 @@ const sendNote = (t: string) => run(async () => {
   await iv.confirm(id.value, { accurate: false, note: t })
   await load()
 }, 'Ringkasan gagal dikirim')
-const restart = () => run(async () => { await iv.restart(id.value); noteOpen.value = false; await load() }, 'Wawancara gagal diulang')
+const restart = () => run(async () => { await iv.restart(id.value); noteOpen.value = false; answer.value = ''; await load() }, 'Wawancara gagal diulang')
 
 // RV-1.17: aksi yang mengirim wawancara ke HR atau menghapus percakapan baru berjalan sesudah dikonfirmasi di dialog
 interface Ask { title: string; body: string; action: string; run: () => unknown }
@@ -225,7 +252,7 @@ async function doAsk() {
 }
 const complete = () => run(async () => {
   await iv.complete(id.value)
-  await router.push({ name: 'iv' })
+  if (!gone) await router.push({ name: 'iv' })
 }, 'Wawancara gagal dikirim')
 
 const confidence = (c: number | null) => (c === null ? null : Math.round(c * 100))
@@ -235,7 +262,7 @@ const audit = computed(() => {
   const v = s.value
   if (!v?.sessionCode) return []
   // IV-3: sebelum persetujuan diberikan, audit tidak boleh menyebut persetujuan tercatat
-  const consent = step.value === 'consent' ? 'persetujuan belum' : 'persetujuan tercatat'
+  const consent = v.reconsent ? 'persetujuan perlu diperbarui' : step.value === 'consent' ? 'persetujuan belum' : 'persetujuan tercatat'
   // P8 R18 (K-8): label produk untuk tenant seperti mockup "model ELGOS-AI (POC)"; ID model tidak pernah dikirim (A11)
   return [v.sessionCode, `model ${AI_PRODUCT_LABEL}`, `log audit: ${consent} · ${v.answerCount ?? 0} jawaban`]
 })
@@ -260,14 +287,15 @@ const audit = computed(() => {
           <p>Undangan sudah berakhir. Minta HR memperpanjang undangan Anda.</p>
         </template>
 
+        <!-- RV-1.4: di wawancara yang selesai, persetujuan diminta lagi bila analisisnya tertahan -->
         <PersetujuanTna
-          v-else-if="step === 'consent'" :text="s.consentText" :voice-text="s.voiceConsentText" :busy="busy" :topik="s"
-          @agree="consent" @later="router.push({ name: 'iv' })"
+          v-else-if="step === 'consent' || s.reconsent" :text="s.consentText" :voice-text="s.voiceConsentText" :reconsent="s.reconsent" :busy="busy" :topik="step === 'consent' ? s : undefined"
+          @agree="s.reconsent ? agreeAgain($event) : consent($event)" @later="router.push({ name: 'iv' })"
         />
 
         <template v-else-if="step === 'chat'">
           <PercakapanWawancara
-            :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
+            v-model:answer="answer" :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
             @send="send" @edit="editTurn"
           >
             <template #masukan-suara>

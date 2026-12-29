@@ -1,6 +1,6 @@
 // Klien API wawancara akar masalah (B6). Bentuk data: docs/designs/b6-wawancara-akar-masalah.md bagian 6 dan 15.
 import { api } from '@/api/client'
-import type { ConsentText } from '@/api/consent-texts'
+import type { ConsentText, SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 export { afterTurnIdOf } from '@/api/lna'
 
@@ -19,11 +19,11 @@ export interface ListSession {
   /** B8: persetujuan ditarik; hanya dikirim ke HR dan yang diwawancarai. */
   consentWithdrawnAt?: string | null
 }
-export interface SessionView {
+export interface SessionView extends SessionConsent {
   id: string; status: string; step?: Step; summaryState?: SummaryState; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean; triggerRecordIds?: string[]; inviteExpiresAt?: string | null
   transcriptVisible?: boolean; turns?: Turn[]
-  /** RV-1.4: hanya di langkah Persetujuan. null = belum ada teks yang berlaku; untuk suara, pilihannya tidak ditampilkan. */
-  consentText?: ConsentText | null; voiceConsentText?: ConsentText | null
+  /** RV-1.4: datang bersama consentText. null = pilihan Suara tidak ditampilkan. */
+  voiceConsentText?: ConsentText | null
   answerCount?: number; questionLimit?: number; restartCount?: number; restartsLeft?: number
   summaryAt?: string | null; summaryConfirmedAt?: string | null; sessionCode?: string
   /** B8: persetujuan ditarik (sesi berhenti, data tetap sampai HR menghapus). */

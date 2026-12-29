@@ -13,7 +13,7 @@ const run = process.env.DATABASE_URL ? describe : describe.skip;
 const TEKS = { leader: 'cca-pimpinan-v1.1', employee: 'cca-karyawan-v1.1' };
 
 run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
-  let db; let app; let tenant; let other; const u = {}; const tok = {}; const req = {};
+  let db; let stores; let app; let tenant; let other; const u = {}; const tok = {}; const req = {};
   // penyedia AI tiruan yang merekam argumen dan bisa digagalkan
   const stub = createStubProvider();
   const calls = []; const fail = { question: false, summary: false };
@@ -38,7 +38,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
   beforeAll(async () => {
     const config = makeConfig();
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
-    const stores = createStores(db);
+    stores = createStores(db);
     app = createApp({ config, stores, ai });
     const tokens = sessionSigner(config, stores.authSessions);
     const slug = `ccaw-${Date.now()}`;
@@ -144,6 +144,15 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
       expect(ok.body.data).toEqual({ status: 'completed' });
       expect((await get(`/assignments/${leaderId}/session`, 'dir')).body.data.step).toBe('done');
       expect((await send('post', '/assignments', { assigneeIds: [u.spv], dueDate: future }, 'dir')).body.data.assigned).toHaveLength(1);
+    });
+
+    it('percakapan dan ringkasan tersimpan terenkripsi', async () => {
+      const kolom = await db.query(`SELECT text AS isi FROM cca_interview_turns WHERE assignment_id = :id
+        UNION ALL SELECT options FROM cca_interview_turns WHERE assignment_id = :id AND options IS NOT NULL
+        UNION ALL SELECT summary FROM cca_assignments WHERE id = :id`, { replacements: { id: leaderId }, type: 'SELECT' });
+      expect(kolom).toHaveLength(8 + 4 + 1);
+      expect(kolom.map((k) => k.isi).join('\n')).not.toMatch(/kolaborasi|pelanggan|integritas|rapat|corporate vision/i);
+      expect((await stores.cca.listTurns(tenant.id, leaderId))[1].text).toBe('Kolaborasi lintas tim sangat penting bagi kami.');
     });
 
     it('orang lain mendapat 404 di semua rute sesi; HR membaca ringkasan pimpinan per tema tanpa sikap, bukan transkrip', async () => {

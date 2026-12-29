@@ -16,10 +16,11 @@ const props = withDefaults(defineProps<{
   humanLabel?: string
 }>(), { mode: 'text', pending: null, canEdit: false, humanLabel: 'Anda' })
 const emit = defineEmits<{
-  send: [text: string, restore: (t: string) => void]
+  send: [text: string]
   edit: [turn: Turn, text: string, done: (ok: boolean) => void]
 }>()
-const text = ref('')
+/** Isi kotak jawaban. Dipegang induk, supaya jawaban yang belum terkirim tidak hilang saat langkah lain menggantikan percakapan ini. */
+const text = defineModel<string>('answer', { default: '' })
 
 // Kotak percakapan menggulir di dalam dirinya (tinggi dibatasi di iv.css), jadi halaman tidak memanjang ke bawah.
 // Pesan baru menggulir kotak ke bawah selama pengguna masih di dekat dasar; bila ia sedang membaca ke atas, posisinya dibiarkan.
@@ -46,7 +47,7 @@ function submit() {
   text.value = ''
   stick.value = true
   // Bila server menolak (AI gagal), induk mengembalikan jawaban ke kotak teks untuk dikirim ulang
-  emit('send', answer, (t) => { text.value = t })
+  emit('send', answer)
 }
 
 // Jawaban karyawan terbaru yang sudah tersimpan (punya id) boleh diubah

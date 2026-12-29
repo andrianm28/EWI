@@ -63,6 +63,8 @@ function cleanup({ drain = false } = {}) {
   if (ownStream) micStream?.getTracks().forEach((t) => t.stop())
 }
 
+/** Alasan suara ditolak: teks persetujuannya berganti ('outdated', dibuka lagi setelah karyawan setuju) atau keadaan lain. */
+const refused = (code: unknown) => (code === 'CONSENT_VERSION_OUTDATED' ? 'outdated' : 'blocked')
 const send = (m: unknown) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)) }
 
 function onMessage(e: MessageEvent<string>) {
@@ -89,7 +91,7 @@ function onMessage(e: MessageEvent<string>) {
       break
     case 'error':
       // Gangguan sambungan boleh dicoba lagi; galat keadaan (batas waktu, flag, tab lain) tidak
-      finish(m.code === 'VOICE_UNAVAILABLE' || m.code === 'VOICE_TICKET' ? 'provider' : 'blocked', m.message as string)
+      finish(m.code === 'VOICE_UNAVAILABLE' || m.code === 'VOICE_TICKET' ? 'provider' : refused(m.code), m.message as string)
       break
     case 'ended':
       finish(m.reason as string)
@@ -120,7 +122,7 @@ async function connect() {
   } catch (e) {
     const denied = e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
     // Tiket ditolak karena keadaan sesi (batas waktu, flag mati, ringkasan sudah dibuat): kembali ke suara tidak berguna
-    if (e instanceof ApiError && (e.status === 403 || e.status === 409)) return finish('blocked', e.message)
+    if (e instanceof ApiError && (e.status === 403 || e.status === 409)) return finish(refused(e.code), e.message)
     finish('provider', denied ? 'Izin mikrofon ditolak. Lanjutkan dengan mengetik.' : e instanceof ApiError ? e.message : 'Sambungan suara gagal dibuka.')
   }
 }

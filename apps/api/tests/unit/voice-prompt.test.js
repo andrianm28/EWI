@@ -26,6 +26,7 @@ describe('instruksi sistem suara (B19)', () => {
     expect(p).toContain('Ajukan paling sedikit 3 pertanyaan dan dengarkan jawabannya sebelum mengucapkan penutup atau memanggil akhiri_wawancara');
     const none = voiceSystemPrompt({ context: { triggers: [], competencies: context.competencies }, maxQuestions: 8, askedCount: 0, minAnswers: 3 });
     expect(none).toContain('gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan');
+    expect(none).toContain('Tujuan: memahami kendala kerja dan kebutuhan belajar karyawan ini, lalu membedakan');
     expect(none).not.toMatch(/Bila penyebab setiap target sudah jelas/);
   });
 

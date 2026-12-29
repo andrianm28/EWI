@@ -10,7 +10,7 @@ export default [
   { path: '/iv', name: 'iv', component: () => import('./IvListView.vue'), meta: { views: ALL_VIEWS, submodule: 'tna', menuKey: 'iv', title: 'Wawancara akar masalah' } },
   // Regresi 8 Des T-04: contoh statis untuk tombol "Contoh wawancara" (sebelum /iv/:id supaya tidak dianggap id sesi)
   { path: '/iv/contoh', name: 'iv-contoh', component: () => import('./IvContohView.vue'), meta: { views: ALL_VIEWS, submodule: 'tna', menuKey: 'iv', title: 'Contoh wawancara akar masalah' } },
-  { path: '/iv/:id', name: 'iv-session', component: () => import('./IvSessionView.vue'), meta: { views: ALL_VIEWS, submodule: 'tna', menuKey: 'iv', title: 'Wawancara akar masalah' } },
+  { path: '/iv/:id', name: 'iv-session', component: () => import('./IvSessionPage.vue'), props: true, meta: { views: ALL_VIEWS, submodule: 'tna', menuKey: 'iv', title: 'Wawancara akar masalah' } },
   // Alamat sesi TNA lama (tautan email undangan dan pengingat)
   { path: '/m/tna/sessions/:id', name: 'iv-lama', redirect: (to) => ({ name: 'iv-session', params: { id: to.params.id } }) },
 ] satisfies RouteRecordRaw[]

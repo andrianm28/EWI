@@ -210,6 +210,9 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     proposals = r.body.data;
     expect(proposals.map((p) => p.kind).sort()).toEqual(['add', 'change']);
     expect(proposals[0].proposer).toEqual({ userId: u.spv, name: 'Nama spv' });
+    // RV-1.4: alasan singkatnya ikut, percakapannya tidak
+    expect(proposals.every((p) => p.reason)).toBe(true);
+    expect(JSON.stringify(r.body)).not.toMatch(/perlu target lebih tinggi|RCA paling kritis/);
     const [rows] = await db.query("SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'dna.dictionary_proposals'", { replacements: { t: tenant.id } });
     expect(rows.length).toBeGreaterThan(0);
   });
@@ -340,6 +343,23 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect(after).toBe(before);
   });
 
+  it('percakapan dan ringkasan tersimpan terenkripsi', async () => {
+    const kolom = await db.query(`SELECT text AS isi FROM dna_interview_turns WHERE assignment_id = :id
+      UNION ALL SELECT options FROM dna_interview_turns WHERE assignment_id = :id AND options IS NOT NULL
+      UNION ALL SELECT summary FROM dna_assignments WHERE id = :id`, { replacements: { id: empAni }, type: 'SELECT' });
+    expect(kolom).toHaveLength(8 + 4 + 1);
+    expect(kolom.map((k) => k.isi).join('\n')).not.toMatch(/analisis log|insiden|pendampingan/i);
+    expect((await stores.dnaInterview.listTurns(tenant.id, empAni))[1].text).toBe('Analisis log sudah rutin');
+  });
+
+  it('atasan langsung hanya melihat status wawancara timnya yang sudah selesai', async () => {
+    const { jobs } = (await get(iv('/assignments'), 'spv')).body.data;
+    const { team } = jobs.find((j) => j.jobRoleId === role.id);
+    expect(team.find((m) => m.userId === u.ani)).toEqual({ userId: u.ani, name: 'Nama ani', assignment: { id: empAni, status: 'completed' } });
+    expect((await get(iv(`/assignments/${empAni}/session`), 'spv')).status).toBe(404);
+    expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'spv')).status).toBe(403);
+  });
+
   let scoreList;
   it('HR melihat usulan skor dengan skor sekarang; menyetujui menjadi asesmen bertanggal selesai wawancara', async () => {
     expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'eta')).status).toBe(403);
@@ -349,6 +369,9 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     scoreList = r.body.data;
     expect(scoreList).toHaveLength(3);
     expect(scoreList[0]).toMatchObject({ user: { id: u.ani, name: 'Nama ani' }, agreement: true, current: null });
+    // RV-1.4: alasan singkatnya ikut, percakapannya tidak
+    expect(scoreList.every((x) => x.evidence)).toBe(true);
+    expect(JSON.stringify(r.body)).not.toMatch(/Analisis log sudah rutin|Penanganan insiden kadang/);
     const ids = scoreList.map((x) => x.id);
     const [p1, p2] = await Promise.all([
       send('post', iv('/score-proposals/decision'), { ids: ids.slice(0, 2), decision: 'approve' }, 'hr'),
@@ -405,6 +428,19 @@ run('DN-1 wawancara AI Developmental Needs (Postgres)', () => {
     expect((await get(iv(`/assignments/${id}/session`), 'spv2')).status).toBe(404);
     expect((await get(iv(`/assignments/${id}/session`), 'luar')).status).toBe(404);
     expect((await get(iv(`/dictionary-proposals?jobRoleId=${role.id}`), 'luar')).status).toBe(404);
+  });
+
+  it('kamus yang melebihi batas: sesi menyebut berapa modul yang dibahas, dan AI menerima sebanyak itu', async () => {
+    const besar = (await send('post', '/job-roles', { name: 'Kamus besar' }, 'hr')).body.data;
+    const items = Array.from({ length: 62 }, (_, i) => ({ kind: 'job', jobRoleId: besar.id, name: `Modul ${i + 1}`, programTier: 'basic' }));
+    expect((await send('post', '/competencies/bulk', { items }, 'hr')).status).toBe(201);
+    await send('put', `/employees/${u.cici}/position`, { jobRoleId: besar.id }, 'hr');
+    const { id } = (await assignLeader('hr', [u.spv], besar.id)).body.data.assigned[0];
+    const dibahas = async () => (await get(iv(`/assignments/${id}/session`), 'spv')).body.data.competencies;
+    expect(await dibahas()).toEqual({ covered: 60, total: 62 });
+    expect((await send('post', iv(`/assignments/${id}/consent`), { consentVersion: LEADER_CONSENT }, 'spv')).status).toBe(200);
+    expect(await dibahas()).toEqual({ covered: 60, total: 62 });
+    expect(calls.filter((x) => x.op === 'question').at(-1).args.competencies).toHaveLength(60);
   });
 
   it('hapus karyawan menghapus penugasan dan usulannya (A9)', async () => {

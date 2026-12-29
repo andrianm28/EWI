@@ -14,3 +14,11 @@ export interface ConsentText {
   statement: string
   textHash: string
 }
+
+/** Persetujuan di jawaban sesi. Hanya ada selama karyawan yang diwawancarai diminta setuju. */
+export interface SessionConsent {
+  /** null = belum ada teks yang berlaku. */
+  consentText?: ConsentText | null
+  /** Teks yang disetujui karyawan tidak berlaku lagi, jadi ia diminta setuju ulang. Bisa juga di wawancara yang sudah selesai. */
+  reconsent?: boolean
+}

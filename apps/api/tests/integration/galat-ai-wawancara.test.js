@@ -51,7 +51,7 @@ run('RV-1.12 galat AI di wawancara (Postgres)', () => {
       { replacements: { t: tenant.id, p: projectId, u: u.ani } },
     );
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u.ani, triggerRecordIds: [rec.id] });
-    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), startedAt: new Date() });
+    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), consentVersion: 'tna-v1.1', startedAt: new Date() });
     await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Apa penyebab target belum tercapai?');
     return s.id;
   }
@@ -95,11 +95,14 @@ run('RV-1.12 galat AI di wawancara (Postgres)', () => {
     await staged(sisa, 1, '-1 minute');
     await staged(jalan, 3, '10 minutes');
     const { createAnalysisRunner } = require('../../src/modules/interviews/analysis');
-    const runner = createAnalysisRunner({ stores, ai: createStubProvider(), logger });
+    const runner = createAnalysisRunner({ stores, ai: createStubProvider(), consentTexts: app.locals.consentTexts, logger });
     await runner.sweep();
     const after = await stores.analysis.forSession(tenant.id, sid);
     expect([after.status, after.lastError]).toEqual(['failed', 'INTERRUPTED']);
-    expect(logger.error.mock.calls.map((c) => JSON.parse(c[0])).filter((l) => l.event === 'analysis_interrupted').map((l) => l.code)).toContain('INTERRUPTED');
+    // Penyapu dari berkas test lain bisa lebih dulu memulihkan job di atas, jadi catatannya diperiksa dengan job tiruan
+    const analisisTiruan = { ...stores.analysis, recoverInterrupted: async () => [{ id: 'job-uji', tenantId: tenant.id }], pending: async () => [] };
+    await createAnalysisRunner({ stores: { ...stores, analysis: analisisTiruan }, ai: createStubProvider(), consentTexts: app.locals.consentTexts, logger }).sweep();
+    expect(JSON.parse(logger.error.mock.calls.at(-1)[0])).toMatchObject({ event: 'analysis_interrupted', jobId: 'job-uji', code: 'INTERRUPTED' });
     expect((await stores.analysis.forSession(tenant.id, jalan)).status).toBe('running');
     expect((await stores.analysis.forSession(tenant.id, sisa)).lastError).not.toBe('INTERRUPTED');
 

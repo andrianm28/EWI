@@ -1,6 +1,6 @@
 // Klien API Core Competencies (B10). Bentuk respons: docs/designs/b10-core-competencies.md bagian 5.
 import { api } from '@/api/client'
-import type { ConsentText } from '@/api/consent-texts'
+import type { SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 import { formatNumber, EMPTY } from '@/ui/format'
 
@@ -95,11 +95,9 @@ export type ThemeKey = 'vision' | 'mission' | 'values' | 'behavior' | 'support'
 export interface InterviewTurn { role: 'ai' | 'participant'; theme: ThemeKey; text: string; options: string[] | null }
 export interface InterviewQuestion { position: number; theme: ThemeKey; text: string; options: string[] }
 export interface SummaryTheme { theme: ThemeKey | null; question: string | null; answer: string | null }
-export interface InterviewSession {
+export interface InterviewSession extends SessionConsent {
   assignment: { id: string; tier: 'leader' | 'employee'; status: AssignmentStatus; dueDate: string; durationMinutes: number; restartsLeft: number }
   step: InterviewStep
-  /** RV-1.4: hanya di langkah persetujuan; null = belum ada teks yang berlaku. */
-  consentText?: ConsentText | null
   turns: InterviewTurn[]
   answerCount: number
   questionCount: number

@@ -65,7 +65,7 @@ run('Alur TNA ujung ke ujung (HR, atasan, karyawan)', () => {
     const jawaban = ['Saya belum paham alur eskalasi ke L2.', 'Materi produk baru belum pernah saya pelajari.'];
     const w = await a.tna.jalankanWawancara(orang.karyawan, sesi.id, (i) => jawaban[i] || 'Itu saja.');
     expect(w.gagal).toBeNull();
-    expect(w.pertanyaan[0]).toMatch(/First Contact Resolution/);
+    expect(w.pertanyaan[0]).toMatch(/First Contact Resolution.*target 80, realisasi 62/);
     expect((await a.tna.selesai(orang.karyawan, sesi.id)).status).toBe(202);
     await a.tungguAnalisis();
     expect(await a.tna.analisis(orang.hr, sesi.id)).toMatchObject({ status: 'done' });
