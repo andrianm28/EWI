@@ -321,7 +321,9 @@ module.exports = {
     }));
 
     // --- Training plan ---
-    r.post('/findings/:id/plan', hr, wrap(async (req, res) => {
+    // RV-1.14 bagian 14: membuat dan membaca rencana ikut flag module.li (flag saja). PATCH tetap terbuka.
+    const planFlag = requireFlag(flags, FLAGS.MODULE_LI, 'Rencana belajar belum diaktifkan untuk organisasi Anda');
+    r.post('/findings/:id/plan', hr, planFlag, wrap(async (req, res) => {
       const f = await stores.tna.getFinding(req.tenantId, req.params.id);
       if (!f || f.category !== 'training') throw notFound('Temuan training tidak ditemukan');
       if (!REVIEWED.includes(f.reviewStatus)) throw new HttpError(409, 'REVIEW_PENDING', 'Setujui temuan ini di antrean review sebelum membuat training plan');
@@ -349,7 +351,7 @@ module.exports = {
 
     // Request training oleh learner (RG-2). PM-8 B: BT-31 ditunda, jadi endpoint di balik flag (default mati)
     // dan tombolnya disembunyikan di web. Bila dinyalakan, HR dan atasan memproses lewat PATCH.
-    r.post('/training-requests', requireFlag(flags, FLAGS.TNA_TRAINING_REQUEST, 'Permintaan training belum dibuka selama POC'), wrap(async (req, res) => {
+    r.post('/training-requests', planFlag, requireFlag(flags, FLAGS.TNA_TRAINING_REQUEST, 'Permintaan training belum dibuka selama POC'), wrap(async (req, res) => {
       const { findingId, note } = req.body || {};
       if (!findingId && !note) throw badRequest('findingId atau note wajib diisi');
       if (findingId) {
@@ -364,7 +366,7 @@ module.exports = {
       res.status(201).json({ data: item });
     }));
 
-    r.get('/plan-items', wrap(async (req, res) => {
+    r.get('/plan-items', planFlag, wrap(async (req, res) => {
       const scope = await scopeFor(req, stores.people);
       const rows = await stores.tna.listPlanItems(req.tenantId, scope);
       await audit.readIndividual(req, 'tna.plan_items', { employeeIds: rows.map((p) => p.userId), objectType: 'tna_plan_item', objectIds: rows.map((p) => p.id) });
