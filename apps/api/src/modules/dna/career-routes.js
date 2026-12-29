@@ -11,6 +11,8 @@ const { TIERS } = require('./development');
 const { isUuid } = require('./development-routes');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { reinterviewVerdict } = require('../lim/reinterview-rules');
+// Dipanggil lewat objek modul (bukan destrukturisasi) supaya test integrasi bisa mensimulasikan teks yang mengizinkan
+const consent = require('../../core/consent');
 const { promotionSettings, careerStatus, okrAchievement, careerState, findCycle, decisionState, decisionView } = require('./career');
 
 const forbidden = (message) => forbiddenWith('ROLE_FORBIDDEN', message);
@@ -120,7 +122,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
 
   /**
    * P-C CP-7: verdict wawancara ulang LIM terbaru (tanpa skor dan alasan). null bila modul LIM tidak aktif untuk tenant,
-   * flag lim.reinterview mati, atau belum ada wawancara ulang selesai. Karyawan sudah dipastikan dalam scope oleh target().
+   * flag lim.reinterview mati, belum ada wawancara ulang selesai, atau teks persetujuannya melarang pemakaian untuk promosi. Karyawan sudah dipastikan dalam scope oleh target().
    * Khusus HR (gerbang sama dengan hasil HR LIM, requireRole(HR_ADMIN)): atasan selalu null (LIM-9/E-09, poc30-pc.md 13).
    */
   async function reinterviewOf(req, userId) {
@@ -130,7 +132,11 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     if (!(await submoduleActive({ entitlements, flags }, req.tenantId, 'lim'))) return null;
     if (!(await flags.isEnabled(req.tenantId, FLAGS.LIM_REINTERVIEW))) return null;
     const latest = await stores.lim.latestReinterviewScores(req.tenantId, userId);
-    return latest ? { verdict: reinterviewVerdict(latest.rows), completedAt: latest.completedAt } : null;
+    if (!latest) return null;
+    // RV-1.14: hasil hanya tampil bila teks persetujuan sesi terbaru mengizinkan pemakaian untuk promosi. Sesi lama dengan
+    // teks yang mengizinkan tidak dipakai sebagai pengganti (spek rv-1-14-profil-flag.md bagian 7).
+    if (!consent.consentPermitsPromotionUse('lim', latest.consentVersion)) return null;
+    return { verdict: reinterviewVerdict(latest.rows), completedAt: latest.completedAt };
   }
 
   r.get('/employees/:userId/evidence', wrap(async (req, res) => {
