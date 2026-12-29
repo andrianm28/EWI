@@ -251,3 +251,47 @@ Dua reviewer ikan mas (egm-design: zoom out + kritik desain; egm-implementation-
 | SQL upsert flag, query entitlement aktif, dan `KNOWN` disalin dari onboarding | Tunda: refaktor bersama onboarding di luar paket S; diusulkan lewat `/mattpocock-skills:to-tickets` |
 | `PRASYARAT_KHUSUS` mengulang komentar `FLAGS` | Tunda: memindahkan ketergantungan ke definisi flag menyentuh `core/flags` bersama (I-20, RV-6.4) |
 | Peta `PROMOTION_USE_CONSENT_VERSIONS` per submodul dengan satu kunci | Tolak: bentuknya sama dengan `CONSENT_VERSIONS`, dan teks persetujuan lain (TNA, CCA) menjanjikan hal yang sama |
+
+## 14. Gerbang Rencana belajar di tahap ukur (PR96-1, 29 Des)
+
+Review draft PR #96 menemukan bahwa profil tahap ukur mematikan `module.li` dengan alasan "Rencana belajar dan tombol solusi mati", tetapi tidak ada kode yang membaca flag itu untuk Rencana belajar. Layar dan API rencana belajar hanya memeriksa `learner.home` dan modul TNA, jadi di tahap ukur rencana tetap tampil. Pemilik menyetujui perbaikannya (29 Des 10.40 WIB, lewat thread review).
+
+### 14.1 Keputusan
+
+- Gerbang memakai flag yang sudah ada, `module.li`. Tidak ada flag baru. Rencana belajar adalah keluaran Learning Intervention, dan flag ini sudah dipakai menu HR (Permintaan & pengembangan) serta Admin (Library, Program & Course).
+- Yang diperiksa hanya flag, bukan entitlement Learning Intervention. TNA bisa dijual terpisah, jadi organisasi dengan entitlement `tna` saja tetap bisa memakai rencana belajar selama `module.li` menyala. Kill switch `module.li` ikut berlaku karena nilai efektif flag sudah memperhitungkannya.
+- Data lama tidak dihapus. Gerbang hanya menyembunyikan dan menolak; begitu flag menyala lagi, rencana yang ada tampil kembali.
+- Profil uji ulang menyalakan `module.li`, jadi tidak ada yang berubah di sana.
+
+### 14.2 Yang digerbang (flag `module.li` mati)
+
+API (403 `FEATURE_DISABLED`):
+- `GET /api/my/learning-plan`
+- `POST /api/my/elitementor/launch`
+- `POST /api/tna/findings/:id/plan` (pembuatan rencana dari temuan)
+- `GET /api/my/results` tetap 200, tetapi `plan` bernilai `null`
+
+Asisten: fakta `rencanaSaya` memakai `flags: [learner.home, module.li]`, jadi tidak dibangun saat flag mati.
+
+Web:
+- Menu karyawan "Rencana belajar" memakai flag `module.li`.
+- Rute `/li` dan `/my/contoh-rekomendasi` memakai `flags: ['learner.home', 'module.li']`.
+- Kartu rencana di Hasil saya sudah tersembunyi bila `plan` null.
+- Kelola TNA: tombol "Buat training plan", bagian "Training plan", dan kartu angka "Item training plan" tidak tampil, dan daftar item rencana tidak dimuat.
+
+### 14.3 Sengaja tidak diubah
+
+- `GET` dan `PATCH /api/tna/plan-items`: tidak diminta, dan tanpa tombol pembuat rencana tidak ada item baru. Menolaknya akan memutus layar yang memakainya di luar paket ini.
+- Ekspor data karyawan (hak subjek data) tetap memuat rencana lama.
+- Hitungan rencana di dasbor TNA dan ruang kerja tinjauan (`tna.review_workspace`, mati di tahap ukur). Bila suatu organisasi menyalakan ruang kerja tinjauan tetapi mematikan `module.li`, tombol rencana di layar tinjauan akan mendapat 403 dari API; layar itu berkas panas dan tidak disentuh di paket ini.
+- `IvSessionView.vue` dan `topik.ts` tidak disentuh karena diubah empat PR lain.
+
+### 14.4 Penyaringan hasil wawancara ulang LIM tanpa flag
+
+Penyaringan di bagian 7 berjalan tanpa flag (pengecualian privasi). Pemilik menyetujuinya pada 29 Des 10.40 WIB (lewat thread review). Persetujuan itu tidak mencakup menggabungkan atau memasang PR.
+
+### 14.5 Test
+
+- Integrasi API: tenant dengan `learner.home`, `module.tna`, entitlement `tna`, dan `module.li` mati mendapat 403 di tiga endpoint, `plan: null` di Hasil saya, dan rencana lama tetap ada di basis data; menyalakan `module.li` membuat rencana tampil lagi.
+- Unit Asisten: fakta `rencanaSaya` hilang saat `module.li` mati.
+- e2e `profil-flag.spec.ts`: tahap ukur tanpa menu Rencana belajar, `/li` tidak terbuka, tanpa kartu rencana di Hasil saya, tanpa tombol dan bagian Training plan di Kelola TNA; uji ulang menampilkan menu dan layar Rencana belajar.
