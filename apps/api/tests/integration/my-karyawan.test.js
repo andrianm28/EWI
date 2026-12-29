@@ -56,7 +56,7 @@ run('B8 karyawan (Postgres)', () => {
     await db.query('UPDATE users SET supervisor_id = :spv WHERE id IN (:ids)', { replacements: { spv: u.spv, ids: [u.ani, u.beni, u.citra] } });
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t: tenant.id } });
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'dna')`, { replacements: { t: other.id } });
-    for (const key of ['module.tna', 'module.dna', 'learner.home']) { await setFlag(key, true); await setFlag(key, true, other.id); }
+    for (const key of ['module.tna', 'module.dna', 'module.li', 'learner.home']) { await setFlag(key, true); await setFlag(key, true, other.id); }
     [[{ id: projectId }]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B8') RETURNING id`, { replacements: { t: tenant.id } });
     [[{ id: roleId }]] = await db.query(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'Service Delivery L1') RETURNING id`, { replacements: { t: tenant.id } });
     [[{ id: levelId }]] = await db.query(`INSERT INTO lna_career_levels (tenant_id, job_role_id, name, level_order) VALUES (:t, :r, 'Junior', 1) RETURNING id`, { replacements: { t: tenant.id, r: roleId } });

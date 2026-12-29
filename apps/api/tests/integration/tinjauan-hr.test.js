@@ -56,6 +56,7 @@ run('B7 tinjauan HR (Postgres)', () => {
     for (const t of [tenant.id, other.id]) {
       await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t } });
       await setFlag('module.tna', true, t);
+      await setFlag('module.li', true, t); // RV-1.14 bagian 14: rencana ikut module.li
       await setFlag('tna.review_workspace', true, t);
     }
     const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B7') RETURNING id`, { replacements: { t: tenant.id } });

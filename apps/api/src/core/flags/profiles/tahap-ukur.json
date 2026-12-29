@@ -164,7 +164,7 @@
     },
     "module.li": {
       "nilai": false,
-      "alasan": "Rencana belajar dan tombol solusi mati di tahap ukur (Fable P0-6)",
+      "alasan": "Rencana belajar, contoh rekomendasi, dan pembuatan training plan mati di tahap ukur (Fable P0-6, spek RV-1.14 bagian 14). Akibatnya Paket DACUM dengan lembar Modul ditolak; unggah tanpa lembar Modul (spek bagian 3)",
       "pemilik": "Pak Eji"
     },
     "module.lim": {

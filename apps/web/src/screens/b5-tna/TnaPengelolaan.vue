@@ -40,8 +40,10 @@ const isSupervisor = computed(() => session.hasActiveRole(['supervisor']))
 const isLearner = computed(() => session.hasActiveRole(['learner']) && !isHr.value && !isSupervisor.value)
 // R-1: saat penugasan dari papan gap menyala, jadwal massal lama disembunyikan (penugasan lewat detail gap)
 const assignmentOn = computed(() => session.hasFlag('tna.interview_assignment'))
+// RV-1.14 bagian 14: training plan ikut flag module.li (flag saja); mati = tombol, angka, dan daftar rencana tidak tampil
+const planOn = computed(() => session.hasFlag('module.li'))
 // PM-8 B: BT-31 ditunda, tombol permintaan training hanya tampil bila flag dinyalakan
-const canRequestTraining = computed(() => isLearner.value && session.hasFlag(FLAG_TRAINING_REQUEST))
+const canRequestTraining = computed(() => isLearner.value && session.hasFlag(FLAG_TRAINING_REQUEST) && planOn.value)
 // PM-6: temuan di luar pelatihan untuk HR; atasan hanya bila HR memberinya akses
 const nonTrainingOn = computed(() => session.hasFlag(FLAG_NON_TRAINING_HR))
 const showNonTraining = computed(() => nonTrainingOn.value && (isHr.value || (isSupervisor.value && supervisorGranted.value)))
@@ -78,9 +80,9 @@ async function load() {
     const tasks: Promise<unknown>[] = [
       lna.tnaDashboard().then((r) => (dash.value = r.data)),
       lna.findings().then((r) => (findings.value = r.data)),
-      lna.planItems().then((r) => (plan.value = r.data)),
       lna.sessions('tna').then((r) => (sessions.value = r.data)),
     ]
+    if (planOn.value) tasks.push(lna.planItems().then((r) => (plan.value = r.data)))
     if (!isLearner.value) tasks.push(lna.pareto().then((r) => (pareto.value = r.data)))
     if (nonTrainingOn.value && isSupervisor.value) supervisorGranted.value = (await lna.nonTrainingAccessMe()).data.granted
     if (showNonTraining.value) tasks.push(lna.nonTrainingFindings().then((r) => (nonTraining.value = r.data)))
@@ -165,7 +167,7 @@ const target = (f: Finding) => (f.metricName ? `${f.metricName}: target ${f.targ
       <UiKpiCard label="Target merah" :value="dash.redTargets" />
       <UiKpiCard label="Wawancara selesai" :value="dash.sessions?.completed ?? 0" />
       <UiKpiCard label="Kebutuhan training" :value="dash.trainingFindings" />
-      <UiKpiCard label="Item training plan" :value="plan.length" />
+      <UiKpiCard v-if="planOn" label="Item training plan" :value="plan.length" />
     </div>
 
     <!-- PK-U4 (D4): data kinerja, karyawan, dan katalog diimpor di Admin › Impor data & integrasi -->
@@ -226,7 +228,7 @@ const target = (f: Finding) => (f.metricName ? `${f.metricName}: target ${f.targ
             <div>{{ f.title }}<span v-if="!isLearner" class="el-muted"> · {{ f.userName }}</span></div>
             <div class="el-muted tna-small">{{ f.competencyName ?? 'Kompetensi belum terpetakan' }}<template v-if="target(f)"> · {{ target(f) }}</template></div>
           </div>
-          <UiButton v-if="isHr && f.status === 'open'" variant="text" size="sm" @click="planFinding(f.id)">Buat training plan</UiButton>
+          <UiButton v-if="isHr && planOn && f.status === 'open'" variant="text" size="sm" @click="planFinding(f.id)">Buat training plan</UiButton>
           <UiButton v-if="canRequestTraining" variant="text" size="sm" @click="requestTraining(f.id)">Minta training</UiButton>
         </li>
       </ul>
@@ -265,7 +267,7 @@ const target = (f: Finding) => (f.metricName ? `${f.metricName}: target ${f.targ
       </div>
     </UiCard>
 
-    <UiCard v-if="plan.length">
+    <UiCard v-if="planOn && plan.length">
       <h2 class="tna-h2">Training plan</h2>
       <ul class="tna-items" data-testid="tna-plan">
         <li v-for="p in plan" :key="p.id">
