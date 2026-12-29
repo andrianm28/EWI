@@ -147,7 +147,7 @@ function createStubProvider() {
         // BT-23: temuan non-training direkam sebagai item tertaut
         findings.push({ category: 'non_training', title: 'Kendala non-training disebut (SOP/tools/sistem)', detail: STUB_NOTE, confidence: 0.2 });
       }
-      return { findings, usage: usage('analyze_tna') };
+      return { findings, usage: usage('analyze_tna'), meta: { model: 'stub', promptVersion: 'stub', temperature: null, extraFields: null } };
     },
 
     // B10 tahap 2: pertanyaan bawaan per tema; konteks tidak memuat data orang
