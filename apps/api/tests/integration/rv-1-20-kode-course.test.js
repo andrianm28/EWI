@@ -52,7 +52,8 @@ run('RV-1.20 kode course dicek ke katalog (Postgres)', () => {
     }
     for (const t of [tenant.id, other.id]) {
       await q(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { t });
-      for (const key of ['module.tna', 'module.ld', 'learner.home', 'em.lti', 'em.webhook_sync', 'tna.review_workspace']) {
+      // RV-1.14 bagian 14: rencana ikut module.li
+      for (const key of ['module.tna', 'module.li', 'module.ld', 'learner.home', 'em.lti', 'em.webhook_sync', 'tna.review_workspace']) {
         await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, true)`, { t, key });
       }
     }
