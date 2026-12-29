@@ -86,7 +86,8 @@ const rows = computed(() => (res.value?.competencies?.items ?? []).map((c) => ({
           <span class="b8-state"><i :class="['b8-dot', `b8-dot--${competencyStatus(String(row.status)).tone}`]" aria-hidden="true" />{{ competencyStatus(String(row.status)).label }}</span>
         </template>
       </UiDataTable>
-      <UiCard v-if="res.plan" data-testid="my-plan" class="b8-gap">
+      <!-- RV-1.14 bagian 14: kartu rencana ikut rute Rencana belajar (flag module.li) -->
+      <UiCard v-if="res.plan && routeOpen('li', session.activeView)" data-testid="my-plan" class="b8-gap">
         <h2 class="b8-h2">Rencana belajar saya</h2>
         <template v-if="!res.plan.total">
           <!-- MY-4 copy mockup; MY-5 tombol ke halaman contoh (R16 dibalik, keputusan user 30 Nov) -->

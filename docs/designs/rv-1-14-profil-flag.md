@@ -269,21 +269,25 @@ API (403 `FEATURE_DISABLED`):
 - `GET /api/my/learning-plan`
 - `POST /api/my/elitementor/launch`
 - `POST /api/tna/findings/:id/plan` (pembuatan rencana dari temuan)
+- `POST /api/tna/training-requests` (juga membuat item rencana; tetap butuh `tna.training_request`)
+- `GET /api/tna/plan-items` (daftar rencana; satu-satunya pemakai di web adalah Kelola TNA)
 - `GET /api/my/results` tetap 200, tetapi `plan` bernilai `null`
+- Menu dari API (`core/rbac/menu.js`): butir karyawan "Rencana belajar" nonaktif
 
-Asisten: fakta `rencanaSaya` memakai `flags: [learner.home, module.li]`, jadi tidak dibangun saat flag mati.
+Asisten: fakta `rencanaSaya` (karyawan), `rencanaTim` (atasan), dan `rencana` (HR) memakai flag `module.li`, jadi tidak dibangun saat flag mati.
 
 Web:
-- Menu karyawan "Rencana belajar" memakai flag `module.li`.
-- Rute `/li` dan `/my/contoh-rekomendasi` memakai `flags: ['learner.home', 'module.li']`.
-- Kartu rencana di Hasil saya sudah tersembunyi bila `plan` null.
+- Rute `/li` dan `/my/contoh-rekomendasi` memakai `flags: ['learner.home', 'module.li']`. Menu karyawan mengikuti gerbang rute (`routeOpen`), jadi "Rencana belajar" ikut hilang; rute yang tertutup kembali ke Hasil saya.
+- Kartu rencana di Hasil saya tampil hanya bila `plan` ada dan rute `li` terbuka.
 - Kelola TNA: tombol "Buat training plan", bagian "Training plan", dan kartu angka "Item training plan" tidak tampil, dan daftar item rencana tidak dimuat.
 
 ### 14.3 Sengaja tidak diubah
 
-- `GET` dan `PATCH /api/tna/plan-items`: tidak diminta, dan tanpa tombol pembuat rencana tidak ada item baru. Menolaknya akan memutus layar yang memakainya di luar paket ini.
+- `PATCH /api/tna/plan-items/:id`: tanpa daftar dan tombol pembuat, tidak ada jalan dari layar untuk memakainya. Hasil AGS EliteMentor tetap bisa memajukan status rencana lama; itu konsisten dengan "data tidak dihapus".
 - Ekspor data karyawan (hak subjek data) tetap memuat rencana lama.
-- Hitungan rencana di dasbor TNA dan ruang kerja tinjauan (`tna.review_workspace`, mati di tahap ukur). Bila suatu organisasi menyalakan ruang kerja tinjauan tetapi mematikan `module.li`, tombol rencana di layar tinjauan akan mendapat 403 dari API; layar itu berkas panas dan tidak disentuh di paket ini.
+- Hitungan rencana di dasbor TNA dan dasbor utama, serta ruang kerja tinjauan (`tna.review_workspace`, mati di tahap ukur). Bila suatu organisasi menyalakan ruang kerja tinjauan tetapi mematikan `module.li`, tombol rencana di layar tinjauan akan mendapat 403 dari API; layar itu berkas panas dan tidak disentuh di paket ini.
+- Tautan ke `/li` di halaman balik LTI dan surel LD: hanya muncul setelah peluncuran (ditolak) atau saat `module.ld` menyala (mati di tahap ukur). Rute tertutup kembali ke Hasil saya.
+- Lokakarya LD offline yang tampil di Rencana belajar ikut tersembunyi bila `module.li` mati walau `module.ld` menyala. Kedua profil menyalakan atau mematikan keduanya bersama.
 - `IvSessionView.vue` dan `topik.ts` tidak disentuh karena diubah empat PR lain.
 
 ### 14.4 Penyaringan hasil wawancara ulang LIM tanpa flag
@@ -295,3 +299,20 @@ Penyaringan di bagian 7 berjalan tanpa flag (pengecualian privasi). Pemilik meny
 - Integrasi API: tenant dengan `learner.home`, `module.tna`, entitlement `tna`, dan `module.li` mati mendapat 403 di tiga endpoint, `plan: null` di Hasil saya, dan rencana lama tetap ada di basis data; menyalakan `module.li` membuat rencana tampil lagi.
 - Unit Asisten: fakta `rencanaSaya` hilang saat `module.li` mati.
 - e2e `profil-flag.spec.ts`: tahap ukur tanpa menu Rencana belajar, `/li` tidak terbuka, tanpa kartu rencana di Hasil saya, tanpa tombol dan bagian Training plan di Kelola TNA; uji ulang menampilkan menu dan layar Rencana belajar.
+
+### 14.6 Triase review spek egm (29 Des)
+
+Satu reviewer ikan mas (egm-design).
+
+| Temuan | Keputusan |
+| --- | --- |
+| `POST /tna/training-requests` juga membuat item rencana | Perbaiki: ikut gerbang |
+| Fakta `rencanaTim` dan `rencana` (atasan, HR) belum ikut | Perbaiki |
+| Menu dari API masih membuka "Rencana belajar" | Perbaiki: butir karyawan memakai `module.li` |
+| `GET /plan-items` tetap terbuka, klaim "menolak" hanya sebagian | Perbaiki: ikut gerbang; PATCH tetap terbuka (14.3) |
+| Test lama tanpa `module.li` akan merah | Perbaiki: persiapan test menyalakan `module.li` |
+| Flag di `menu.ts` mubazir karena menu mengikuti gerbang rute | Diterima: `menu.ts` tidak diubah |
+| Tautan `/li` di LTI dan surel LD, AGS memajukan status, dasbor utama | Dicatat di 14.3 |
+| Lokakarya LD offline ikut tersembunyi | Diterima, dicatat di 14.3 |
+| Aturan 3 `CLAUDE.md` meminta entitlement + flag untuk endpoint | Tolak dengan alasan: pemilik menyarankan flag saja karena TNA bisa dijual terpisah (29 Des, lewat thread review); endpoint tetap memeriksa entitlement TNA, `module.li` hanya gerbang tambahan |
+| Flag yang sama juga membuka layar admin LI | Diterima: kedua profil sudah memperlakukan `module.li` sebagai satu saklar Learning Intervention |

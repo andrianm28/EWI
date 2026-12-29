@@ -240,7 +240,7 @@ test('PK-23 HR: perpanjang undangan, temuan di luar pelatihan, status rencana K-
   await page.route('**/api/tna/non-training-access/spv-1', async (r) => { granted = r.request().method(); await r.fulfill({ json: { data: { granted: true } } }) })
   await page.route('**/api/tna/sessions/s1/extend', async (r) => { extended = r.request().postDataJSON(); await r.fulfill({ json: { data: { inviteExpiresAt: soon } } }) })
 
-  await loginAs(page, 'hr_admin', 'u-hr', { 'tna.non_training_hr': true })
+  await loginAs(page, 'hr_admin', 'u-hr', { 'tna.non_training_hr': true, 'module.li': true }) // RV-1.14: training plan ikut module.li
   await page.goto('/m/tna')
   await expect(page.getByTestId('tna-non-training')).toContainText('Tools Pandu lambat')
   await expect(page.getByTestId('tna-non-training').locator('li button')).toHaveCount(0) // tanpa rencana aksi
@@ -268,7 +268,7 @@ test('C2 demo 25 Nov HR: temuan non-training tidak tampil di Kebutuhan training 
   for (const path of ['plan-items', 'sessions', 'pareto']) await page.route(`**/api/tna/${path}`, (r) => r.fulfill({ json: { data: [] } }))
   await page.route('**/api/tna/job-roles', (r) => r.fulfill({ json: { data: [], defaults: { scope: 'red_only', jobRoleId: null } } }))
   await page.route('**/api/projects', (r) => r.fulfill({ json: { data: [] } }))
-  await loginAs(page, 'hr_admin', 'u-hr')
+  await loginAs(page, 'hr_admin', 'u-hr', { 'module.li': true }) // RV-1.14: tombol Buat training plan ikut module.li
   await page.goto('/m/tna')
   const list = page.getByTestId('tna-findings')
   await expect(list).toContainText('Belum paham SLA')
