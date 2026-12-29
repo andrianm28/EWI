@@ -43,7 +43,7 @@ const BUILDERS = [
     },
   },
   {
-    key: 'rencanaSaya', views: ['karyawan'], submodule: 'tna', flags: [FLAGS.LEARNER_HOME], page: 'li',
+    key: 'rencanaSaya', views: ['karyawan'], submodule: 'tna', flags: [FLAGS.LEARNER_HOME, FLAGS.MODULE_LI], page: 'li',
     async build({ stores, tenantId, user, conf }) {
       const items = (await stores.tna.listPlanItems(tenantId, { userIds: [user.id] })).filter((p) => PLAN_VISIBLE.includes(p.status));
       return {
@@ -84,7 +84,7 @@ const BUILDERS = [
     },
   },
   {
-    key: 'rencanaTim', views: ['atasan'], submodule: 'tna', page: 'tna',
+    key: 'rencanaTim', views: ['atasan'], submodule: 'tna', flags: [FLAGS.MODULE_LI], page: 'tna',
     build: ({ stores, tenantId, scope }) => stores.tna.planStatusCounts(tenantId, scope),
   },
   // --- hr (juga super): cakupan seluruh tenant, ditegakkan di index.js (scope.all wajib), angka agregat ---
@@ -108,7 +108,7 @@ const BUILDERS = [
     },
   },
   {
-    key: 'rencana', views: ['hr'], submodule: 'tna', page: 'tna',
+    key: 'rencana', views: ['hr'], submodule: 'tna', flags: [FLAGS.MODULE_LI], page: 'tna',
     build: ({ stores, tenantId, scope }) => stores.tna.planStatusCounts(tenantId, scope),
   },
   {

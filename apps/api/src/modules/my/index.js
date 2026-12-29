@@ -22,6 +22,10 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
   r.use(requireFlag(flags, FLAGS.LEARNER_HOME, 'Beranda karyawan belum diaktifkan untuk organisasi Anda'));
   const active = (req, key) => submoduleActive({ entitlements, flags }, req.tenantId, key);
   const mine = (req) => ({ userIds: [req.user.id] });
+  // RV-1.14 bagian 14: Rencana belajar ikut flag module.li saja (tanpa entitlement LI, karena TNA bisa dijual terpisah).
+  // Data rencana tidak dihapus; begitu flag menyala, rencana lama tampil lagi.
+  const planOn = (req) => flags.isEnabled(req.tenantId, FLAGS.MODULE_LI);
+  const planFlag = requireFlag(flags, FLAGS.MODULE_LI, 'Rencana belajar belum diaktifkan untuk organisasi Anda');
 
   async function visiblePlan(req) {
     return (await stores.tna.listPlanItems(req.tenantId, mine(req))).filter((p) => PLAN_VISIBLE.includes(p.status));
@@ -52,8 +56,8 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
         sessionId: s.id, submodule: 'tna', status: s.status, endedAt: s.endedAt, consentVersion: s.consentVersion ?? null,
         consentWithdrawnAt: s.consentWithdrawnAt ?? null, transcriptPath: `/api/tna/sessions/${s.id}/transcript`,
       }));
-      const items = await visiblePlan(req);
-      plan = { total: items.length, byStatus: items.reduce((acc, p) => ({ ...acc, [p.status]: (acc[p.status] || 0) + 1 }), {}) };
+      const items = (await planOn(req)) ? await visiblePlan(req) : null;
+      if (items) plan = { total: items.length, byStatus: items.reduce((acc, p) => ({ ...acc, [p.status]: (acc[p.status] || 0) + 1 }), {}) };
     }
     const openRequests = (await stores.dataRequests.listForUser(req.tenantId, me)).filter((x) => x.status === 'open')
       .map(({ id, type, createdAt, dueAt }) => ({ id, type, createdAt, dueAt }));
@@ -67,7 +71,7 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
     });
   }));
 
-  r.get('/learning-plan', wrap(async (req, res) => {
+  r.get('/learning-plan', planFlag, wrap(async (req, res) => {
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
     const [items, conf] = await Promise.all([visiblePlan(req), settings.get(req.tenantId)]);
     // EM-LTI §3.5: tombol EliteMentor (LTI) bila flag em.lti menyala dan tool aktif
@@ -103,7 +107,7 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
   }));
 
   // EM-LTI §3.1: mulai peluncuran EliteMentor untuk diri sendiri. Jawaban: URL login tool + cookie pengikat untuk authorize.
-  r.post('/elitementor/launch', wrap(async (req, res) => {
+  r.post('/elitementor/launch', planFlag, wrap(async (req, res) => {
     if (!lti) throw forbidden('FEATURE_DISABLED', 'EliteMentor lewat LTI belum diaktifkan untuk organisasi Anda');
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
     const { url, ...launch } = await lti.startLaunch({ tenantId: req.tenantId, userId: req.user.id, linkId: (req.body || {}).linkId });

@@ -61,7 +61,7 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     await db.query('UPDATE users SET supervisor_id = :spv WHERE id IN (:ids)', { replacements: { spv: u.spv, ids: [u.ani, u.beni] } });
     for (const t of [tenant.id, other.id]) {
       await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t } });
-      for (const key of ['assistant', 'module.tna', 'module.dna', 'module.ina', 'learner.home', 'tna.review_workspace']) await setFlag(key, true, t);
+      for (const key of ['assistant', 'module.tna', 'module.dna', 'module.ina', 'module.li', 'learner.home', 'tna.review_workspace']) await setFlag(key, true, t);
     }
     [[{ id: projectId }]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B17') RETURNING id`, { replacements: { t: tenant.id } });
     [[{ id: roleId }]] = await db.query(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'Service Delivery L1') RETURNING id`, { replacements: { t: tenant.id } });
@@ -145,6 +145,13 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     await ask(app(ai2), 'ani', 'Apa rencana belajar saya?');
     expect(Object.keys(ai2.calls[0].facts)).toEqual(['saya']);
     await setFlag('learner.home', true);
+
+    // RV-1.14 bagian 14: fakta rencana ikut gerbang module.li (tahap ukur)
+    await setFlag('module.li', false);
+    const ai3 = recorder();
+    await ask(app(ai3), 'ani', 'Apa rencana belajar saya?');
+    expect(Object.keys(ai3.calls[0].facts).sort()).toEqual(['kompetensiSaya', 'saya', 'undanganSaya']);
+    await setFlag('module.li', true);
   });
 
   it('penolakan pasti: tanpa panggilan model, tetap tercatat', async () => {

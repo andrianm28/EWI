@@ -36,7 +36,7 @@ const MENUS = Object.freeze({
     ['my', 'Hasil saya', 'person'],
     ['aiv', 'Wawancara visi & nilai', 'record_voice_over', F.cc],
     ['iv', 'Wawancara akar masalah', 'forum', F.tna],
-    ['li', 'Rencana belajar', 'school'],
+    ['li', 'Rencana belajar', 'school', LATER.li],
   ],
   admin: [
     ['users', 'Pengguna & peran', 'group'],
