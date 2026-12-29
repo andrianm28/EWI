@@ -351,7 +351,7 @@ module.exports = {
 
     // Request training oleh learner (RG-2). PM-8 B: BT-31 ditunda, jadi endpoint di balik flag (default mati)
     // dan tombolnya disembunyikan di web. Bila dinyalakan, HR dan atasan memproses lewat PATCH.
-    r.post('/training-requests', planFlag, requireFlag(flags, FLAGS.TNA_TRAINING_REQUEST, 'Permintaan training belum dibuka selama POC'), wrap(async (req, res) => {
+    r.post('/training-requests', requireFlag(flags, FLAGS.TNA_TRAINING_REQUEST, 'Permintaan training belum dibuka selama POC'), planFlag, wrap(async (req, res) => {
       const { findingId, note } = req.body || {};
       if (!findingId && !note) throw badRequest('findingId atau note wajib diisi');
       if (findingId) {

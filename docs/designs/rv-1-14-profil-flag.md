@@ -269,7 +269,7 @@ API (403 `FEATURE_DISABLED`):
 - `GET /api/my/learning-plan`
 - `POST /api/my/elitementor/launch`
 - `POST /api/tna/findings/:id/plan` (pembuatan rencana dari temuan)
-- `POST /api/tna/training-requests` (juga membuat item rencana; tetap butuh `tna.training_request`)
+- `POST /api/tna/training-requests` (juga membuat item rencana; `tna.training_request` diperiksa lebih dulu, jadi pesan lamanya tetap). Tombol "Minta training" di Kelola TNA ikut tersembunyi.
 - `GET /api/tna/plan-items` (daftar rencana; satu-satunya pemakai di web adalah Kelola TNA)
 - `GET /api/my/results` tetap 200, tetapi `plan` bernilai `null`
 - Menu dari API (`core/rbac/menu.js`): butir karyawan "Rencana belajar" nonaktif
@@ -285,6 +285,7 @@ Web:
 
 - `PATCH /api/tna/plan-items/:id`: tanpa daftar dan tombol pembuat, tidak ada jalan dari layar untuk memakainya. Hasil AGS EliteMentor tetap bisa memajukan status rencana lama; itu konsisten dengan "data tidak dihapus".
 - Ekspor data karyawan (hak subjek data) tetap memuat rencana lama.
+- `POST /api/tna/plan-items/:id/assign` dan `GET /api/tna/plan-items/export.csv` di ruang kerja tinjauan: di balik `tna.review_workspace`, yang mati di tahap ukur. Kartu "perlu modul" di dasbor utama tetap membaca hitungan rencana lama.
 - Hitungan rencana di dasbor TNA dan dasbor utama, serta ruang kerja tinjauan (`tna.review_workspace`, mati di tahap ukur). Bila suatu organisasi menyalakan ruang kerja tinjauan tetapi mematikan `module.li`, tombol rencana di layar tinjauan akan mendapat 403 dari API; layar itu berkas panas dan tidak disentuh di paket ini.
 - Tautan ke `/li` di halaman balik LTI dan surel LD: hanya muncul setelah peluncuran (ditolak) atau saat `module.ld` menyala (mati di tahap ukur). Rute tertutup kembali ke Hasil saya.
 - Lokakarya LD offline yang tampil di Rencana belajar ikut tersembunyi bila `module.li` mati walau `module.ld` menyala. Kedua profil menyalakan atau mematikan keduanya bersama.
@@ -297,7 +298,7 @@ Penyaringan di bagian 7 berjalan tanpa flag (pengecualian privasi). Pemilik meny
 ### 14.5 Test
 
 - Integrasi API: tenant dengan `learner.home`, `module.tna`, entitlement `tna`, dan `module.li` mati mendapat 403 di tiga endpoint, `plan: null` di Hasil saya, dan rencana lama tetap ada di basis data; menyalakan `module.li` membuat rencana tampil lagi.
-- Unit Asisten: fakta `rencanaSaya` hilang saat `module.li` mati.
+- Integrasi Asisten: fakta `rencanaSaya` hilang saat `module.li` mati.
 - e2e `profil-flag.spec.ts`: tahap ukur tanpa menu Rencana belajar, `/li` tidak terbuka, tanpa kartu rencana di Hasil saya, tanpa tombol dan bagian Training plan di Kelola TNA; uji ulang menampilkan menu dan layar Rencana belajar.
 
 ### 14.6 Triase review spek egm (29 Des)
@@ -316,3 +317,19 @@ Satu reviewer ikan mas (egm-design).
 | Lokakarya LD offline ikut tersembunyi | Diterima, dicatat di 14.3 |
 | Aturan 3 `CLAUDE.md` meminta entitlement + flag untuk endpoint | Tolak dengan alasan: pemilik menyarankan flag saja karena TNA bisa dijual terpisah (29 Des, lewat thread review); endpoint tetap memeriksa entitlement TNA, `module.li` hanya gerbang tambahan |
 | Flag yang sama juga membuka layar admin LI | Diterima: kedua profil sudah memperlakukan `module.li` sebagai satu saklar Learning Intervention |
+
+### 14.7 Triase review diff (29 Des)
+
+`mattpocock-skills:code-review` dengan dua sub-agent egm (Standards: egm-codebase-details; Spec: egm-implementation-readiness).
+
+| Temuan | Keputusan |
+| --- | --- |
+| Tombol "Minta training" tampil padahal API menolak saat `module.li` mati | Perbaiki: tombol ikut `module.li` |
+| `planFlag` sebelum `tna.training_request` mengganti pesan 403 lama | Perbaiki: urutan dibalik |
+| e2e tidak membuktikan daftar rencana tidak dimuat; cek judul Training plan lolos tanpa gerbang | Perbaiki: e2e memastikan `/api/tna/plan-items` tidak diminta |
+| Test API hanya memeriksa kode galat | Perbaiki: pesan juga diperiksa |
+| Penugasan dan ekspor rencana di ruang kerja tinjauan, kartu dasbor utama | Dicatat di 14.3 (di balik `tna.review_workspace`, mati di tahap ukur) |
+| Fakta `rencanaTim` dan `rencana` tanpa test flag mati | Diterima: memakai mekanisme `flags` per fakta yang sama dengan `rencanaSaya` yang diuji |
+| Pemeriksaan gerbang ganda di `my/index.js`, pesan ditulis di beberapa tempat, `LATER.li` berupa string | Diterima: dua baris dan satu pesan; menyatukannya tidak mengubah perilaku |
+| `routeOpen('li')` di tombol dalam kartu jadi mubazir | Diterima: tetap, agar tombol aman bila kartu dipakai di tempat lain |
+| Test Asisten berupa integrasi, bukan unit | Perbaiki spek: 14.5 menyebut test integrasi |

@@ -52,6 +52,7 @@ run('Rencana belajar di balik module.li (Postgres)', () => {
       const res = await request(app())[method](path).set(as(who)).send({ note: 'x', linkId: 'x' });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('FEATURE_DISABLED');
+      expect(res.body.error.message).toBe('Rencana belajar belum diaktifkan untuk organisasi Anda');
     });
 
     it('HR tidak bisa membuat rencana dari temuan', async () => {

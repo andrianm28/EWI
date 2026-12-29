@@ -185,7 +185,7 @@ test('learner: wawancara TNA lalu meminta training (flag BT-31 dinyalakan)', asy
   let requested = false
   await page.route('**/api/tna/training-requests', (r) => { requested = true; return r.fulfill({ status: 201, json: { data: {} } }) })
 
-  await loginAs(page, 'learner', 'u-1', { 'tna.training_request': true })
+  await loginAs(page, 'learner', 'u-1', { 'tna.training_request': true, 'module.li': true }) // RV-1.14: permintaan training membuat item rencana (module.li)
   await page.goto('/m/tna')
   await page.getByTestId('tna-my-sessions').getByRole('link', { name: 'Mulai wawancara' }).click()
   // PM-9 A: persetujuan wajib dicentang; kode versi teks ikut terkirim. B6: tombol mockup "Lanjut ke wawancara" selalu aktif dan

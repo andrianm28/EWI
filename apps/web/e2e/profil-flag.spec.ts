@@ -104,8 +104,11 @@ test('tahap ukur, karyawan: tanpa menu, layar, dan kartu Rencana belajar', async
 test('tahap ukur, HR: Kelola TNA tanpa tombol dan bagian Training plan', async ({ page }) => {
   await mockApi(page, papanGapTna({ peran: 'hr' }).penangan)
   await masukDenganProfil(page, 'hr', 'tahap-ukur')
+  const mintaRencana: string[] = []
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/tna/plan-items') mintaRencana.push(r.url()) })
   await page.goto('/tna/kelola')
   await expect(page.getByText('Kesulitan analisis insiden')).toBeVisible()
+  expect(mintaRencana).toEqual([]) // daftar rencana tidak dimuat
   await expect(page.getByRole('button', { name: 'Buat training plan' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Training plan' })).toHaveCount(0)
   await expect(page.getByText('Item training plan')).toHaveCount(0)

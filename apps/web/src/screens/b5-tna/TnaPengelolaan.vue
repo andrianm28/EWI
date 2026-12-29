@@ -41,7 +41,7 @@ const assignmentOn = computed(() => session.hasFlag('tna.interview_assignment'))
 // RV-1.14 bagian 14: training plan ikut flag module.li (flag saja); mati = tombol, angka, dan daftar rencana tidak tampil
 const planOn = computed(() => session.hasFlag('module.li'))
 // PM-8 B: BT-31 ditunda, tombol permintaan training hanya tampil bila flag dinyalakan
-const canRequestTraining = computed(() => isLearner.value && session.hasFlag(FLAG_TRAINING_REQUEST))
+const canRequestTraining = computed(() => isLearner.value && session.hasFlag(FLAG_TRAINING_REQUEST) && planOn.value)
 // PM-6: temuan di luar pelatihan untuk HR; atasan hanya bila HR memberinya akses
 const nonTrainingOn = computed(() => session.hasFlag(FLAG_NON_TRAINING_HR))
 const showNonTraining = computed(() => nonTrainingOn.value && (isHr.value || (isSupervisor.value && supervisorGranted.value)))
