@@ -224,7 +224,7 @@ export const penanganLdDemo: Penangan = (req) => {
     })
   }
   if (cocok(req, 'GET /ld/trainings')) return data([LD_ONLINE, LD_OFFLINE])
-  if (cocok(req, 'GET /ld/options')) return data({ vendorName: VENDOR, storageReady: true, webhookSync: false, jobRoles: [{ id: 'jr-1', name: 'Engineer', people: 2 }], employees: [] })
+  if (cocok(req, 'GET /ld/options')) return data({ vendorName: VENDOR, storageReady: true, webhookSync: false, emCourses: [], jobRoles: [{ id: 'jr-1', name: 'Engineer', people: 2 }], employees: [] })
   if (cocok(req, 'GET /ld/trainings/t-2')) return data(LD_DETAIL)
   return undefined
 }

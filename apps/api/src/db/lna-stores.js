@@ -1184,7 +1184,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                          (p.catalog_item_ref IS NULL AND p.origin <> 'learner_request') AS "needsModule",
                                          p.catalog_source AS "catalogSource", p.catalog_item_ref AS "catalogItemRef",
                                          p.catalog_item_title AS "catalogItemTitle", p.assignment_status AS "assignmentStatus",
-                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt"
+                                         p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt",
+                                         EXISTS (SELECT 1 FROM lna_catalog_items ci WHERE ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source
+                                                    AND ci.external_ref = p.catalog_item_ref AND ci.active) AS "courseInCatalog"
                                     FROM lna_training_plan_items p
                                    WHERE p.tenant_id = :tenantId AND p.finding_id IN (:ids) AND p.status <> 'rejected'
                                    ORDER BY p.finding_id, p.created_at DESC`, { tenantId, ids: findings.map((x) => x.findingId) });
@@ -1595,6 +1597,28 @@ function createLnaStores(sequelize, { cipher } = {}) {
         { replacements: { tenantId, sources } },
       );
       return (meta && meta.rowCount) || 0;
+    },
+    /**
+     * RV-1.20: course yang kini nonaktif dilepas dari rencana yang belum ditugaskan, jadi rencananya kembali perlu modul.
+     * beforeCommit(plans, transaction): audit di dalam transaksi; gagal = tidak ada rencana yang dilepas.
+     */
+    async releaseInactiveCourses(tenantId, refs, { source, beforeCommit }) {
+      if (!refs.length) return [];
+      return sequelize.transaction(async (transaction) => {
+        const [plans] = await sequelize.query(
+          `UPDATE lna_training_plan_items p
+              SET catalog_source = NULL, catalog_item_ref = NULL, catalog_item_title = NULL, updated_at = now()
+             FROM lna_catalog_items ci
+            WHERE p.tenant_id = :tenantId AND p.status IN ('new','in_progress')
+              AND (p.assignment_status IS NULL OR p.assignment_status = 'failed') AND NOT ${planFrozen('p')}
+              AND ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
+              AND ci.source = :source AND ci.external_ref IN (:refs) AND NOT ci.active
+            RETURNING p.id, p.user_id AS "userId", ci.external_ref AS ref`,
+          { replacements: { tenantId, source, refs }, transaction },
+        );
+        await beforeCommit(plans, transaction);
+        return plans;
+      });
     },
     async upsertCompletions(tenantId, rows, { batchId = null, recordedBy = null } = {}) {
       const t = await sequelize.transaction();

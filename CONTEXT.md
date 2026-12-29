@@ -183,6 +183,10 @@ _Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul 
 Aplikasi belajar yang diluncurkan dari ELGOS lewat LTI 1.3, saat ini EliteMentor; terdaftar per tenant dengan client_id dan deployment_id.
 _Avoid_: plugin, app eksternal
 
+**Kode course**:
+Kode yang mengenali satu course di katalog tenant, ditulis sama persis dengan kode program course itu di EliteMentor atau shortname-nya di Moodle; huruf besar dan kecil dibedakan. Kode asesmen EliteMentor pada pelatihan offline adalah kode course.
+_Avoid_: kode modul (itu kode modul Library)
+
 **Resource link**:
 Satu modul EliteMentor yang ditugaskan ke karyawan (dari rencana belajar) atau ke peserta pelatihan offline; dibuat saat HR menekan "Tugaskan di EliteMentor".
 _Avoid_: enrollment, penugasan REST

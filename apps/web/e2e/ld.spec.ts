@@ -19,7 +19,17 @@ const people: { userId: string; name: string; email: string; jobRoleName: string
   { userId: 'u-r', name: 'Rina', email: 'rina@demo.test', jobRoleName: 'Engineer', status: 'enrolled', attendance: null, score: null, scoreSource: null },
 ]
 
-async function setup(page: Page, calls: { method: string; url: string; body: unknown }[] = [], opts: { webhookSync?: boolean; demo?: boolean } = {}) {
+// RV-1.20: course EliteMentor yang aktif di katalog (GET /ld/options, urut judul)
+const EM_COURSES = [{ ref: 'EM-77', title: 'Asesmen RCA' }, { ref: 'SD-BASIC', title: 'Service Delivery - Basic' }]
+interface SetupOptions {
+  webhookSync?: boolean; demo?: boolean; emCourses?: typeof EM_COURSES
+  /** Kode asesmen EliteMentor yang sudah tersimpan di pelatihan offline. */
+  savedRef?: string
+  /** Jawaban galat untuk PUT /assessment; tanpa ini pilihan tersimpan. */
+  refuseAssessment?: { status: number; code: string; message: string }
+}
+
+async function setup(page: Page, calls: { method: string; url: string; body: unknown }[] = [], opts: SetupOptions = {}) {
   const user = { id: 'u-1', tenantId: 't-1', email: 'hr@demo.test', role: 'hr_admin' }
   await page.route('**/api/auth/tenants', (r) => r.fulfill({ json: { data: [] } }))
   // PK-16: form kata sandi hanya tampil bila API mengizinkan (dev/staging)
@@ -30,7 +40,7 @@ async function setup(page: Page, calls: { method: string; url: string; body: unk
   await page.route(/\/api\/(dna|tna)\//, (r) => r.fulfill({ json: { data: [] } }))
   const created: Record<string, unknown>[] = []
   let detail = {
-    ...OFFLINE, participantList: people.map((p) => ({ ...p })), documents: [] as Record<string, unknown>[], storageReady: true,
+    ...OFFLINE, ...(opts.savedRef ? { assessmentMode: 'elitementor', assessmentRef: opts.savedRef, assessmentStatus: 'awaiting' } : {}), participantList: people.map((p) => ({ ...p })), documents: [] as Record<string, unknown>[], storageReady: true,
     readiness: [{ key: 'schedule', state: 'missing' }, { key: 'materials', state: 'missing' }, { key: 'participants', state: 'complete' }, { key: 'attendance', state: 'missing' },
       { key: 'assessment', state: 'missing' }, { key: 'documentation', state: 'missing', optional: true }],
   }
@@ -52,13 +62,17 @@ async function setup(page: Page, calls: { method: string; url: string; body: unk
     }
     if (path === '/trainings' && req.method() === 'GET') return r.fulfill({ json: { data: [ONLINE, OFFLINE, ...(opts.demo ? [SOON_ONLINE] : []), ...created] } })
     if (path === '/trainings/t-2/reminders') return r.fulfill({ status: 201, json: { data: { recipients: 2, sent: 2, failed: 0 } } })
-    if (path === '/options') return r.fulfill({ json: { data: { vendorName: 'Mahaka Institute', storageReady: true, webhookSync: opts.webhookSync ?? false, jobRoles: [{ id: 'jr-1', name: 'Engineer', people: 2 }], employees: [{ id: 'u-s', name: 'Sari', email: 's@demo.test', jobRoleName: null }] } } })
+    if (path === '/options') return r.fulfill({ json: { data: { vendorName: 'Mahaka Institute', storageReady: true, webhookSync: opts.webhookSync ?? false, emCourses: opts.emCourses ?? EM_COURSES, jobRoles: [{ id: 'jr-1', name: 'Engineer', people: 2 }], employees: [{ id: 'u-s', name: 'Sari', email: 's@demo.test', jobRoleName: null }] } } })
     if (path === '/trainings' && req.method() === 'POST') { const t = { ...OFFLINE, id: 't-3', title: body.title }; created.push(t); return r.fulfill({ status: 201, json: { data: t } }) }
     if (path === '/trainings/t-1' && req.method() === 'PATCH') return r.fulfill({ json: { data: ONLINE } })
     if (path === '/trainings/t-1/reminders') return r.fulfill({ status: 201, json: { data: { recipients: 3, sent: 3, failed: 0 } } })
     if (path.startsWith('/trainings/t-2') || path.startsWith('/trainings/t-3')) {
       if (path.endsWith('/attendance')) detail = { ...detail, participantList: detail.participantList.map((p) => ({ ...p, attendance: true })) }
-      if (path.endsWith('/assessment')) detail = { ...detail, assessmentMode: body.mode, assessmentStatus: 'manual_pending' }
+      if (path.endsWith('/assessment')) {
+        const no = opts.refuseAssessment
+        if (no) return r.fulfill({ status: no.status, json: { error: { code: no.code, message: no.message } } })
+        detail = { ...detail, assessmentMode: body.mode, assessmentRef: body.mode === 'elitementor' ? body.assessmentRef : null, assessmentStatus: 'manual_pending' }
+      }
       if (path.endsWith('/scores')) detail = { ...detail, assessmentStatus: 'manual' }
       if (path.endsWith('/documents')) { detail = { ...detail, documents: [{ id: 'doc-1', kind: 'photo', filename: 'sesi.png', mime: 'image/png', sizeBytes: 2048, createdAt: '' }] }; return r.fulfill({ status: 201, json: { data: detail.documents[0] } }) }
       return r.fulfill({ json: { data: path.match(/t-3$/) ? { ...detail, id: 't-3', title: 'Kelas Komunikasi' } : detail } })
@@ -270,7 +284,7 @@ test('triase P7: asesmen lewat EliteMentor, ubah peserta, tandai selesai dan bat
   await em.click()
   await expect(em).toHaveAttribute('aria-expanded', 'true')
   await expect(d.getByLabel('Kode asesmen di EliteMentor')).toBeFocused()
-  await d.getByLabel('Kode asesmen di EliteMentor').fill('EM-77')
+  await d.getByLabel('Kode asesmen di EliteMentor').selectOption('EM-77')
   await d.getByRole('button', { name: 'Simpan kode asesmen' }).click()
   await expect.poll(() => calls.find((c) => c.url.endsWith('/assessment'))?.body).toEqual({ mode: 'elitementor', assessmentRef: 'EM-77' })
   // Ubah daftar peserta: tambah per jabatan dan per orang
@@ -295,6 +309,48 @@ test('triase P7: asesmen lewat EliteMentor, ubah peserta, tandai selesai dan bat
   await expect(rows.getByRole('button', { name: 'Tambah Dokumentasi' })).toBeVisible()
   // materi PDF diakui di copy unggah
   await expect(d).toContainText('Materi pelatihan (PDF) juga bisa diunggah')
+})
+
+// RV-1.20 (spek: docs/designs/rv-1-20-kode-course.md, butir 4)
+const openOffline = async (page: Page) => {
+  await page.goto('/ld')
+  await page.getByRole('tab', { name: 'Pelatihan offline' }).click()
+  const d = page.getByTestId('detail-pelatihan')
+  return { d, code: d.getByLabel('Kode asesmen di EliteMentor'), save: d.getByRole('button', { name: 'Simpan kode asesmen' }) }
+}
+
+test('RV-1.20 kode asesmen dipilih dari katalog; kode tersimpan yang tidak ada di katalog tetap tampil dengan tanda', async ({ page }) => {
+  const calls: { method: string; url: string; body: unknown }[] = []
+  await setup(page, calls, { webhookSync: true, savedRef: 'ASM-LAMA' })
+  const { code, save } = await openOffline(page)
+  await expect(code).toHaveValue('ASM-LAMA')
+  await expect(code.getByRole('option')).toHaveText(['Pilih course', 'ASM-LAMA (tidak ada di katalog)', 'EM-77 · Asesmen RCA', 'SD-BASIC · Service Delivery - Basic'])
+  await expect(code).toHaveAccessibleDescription('Skor masuk otomatis setelah peserta mengerjakan asesmen di EliteMentor.')
+  await code.selectOption({ label: 'SD-BASIC · Service Delivery - Basic' })
+  await save.click()
+  await expect.poll(() => calls.find((c) => c.url.endsWith('/assessment'))?.body).toEqual({ mode: 'elitementor', assessmentRef: 'SD-BASIC' })
+  // setelah tersimpan, kode lama tidak lagi ditawarkan
+  await expect(code.getByRole('option')).toHaveText(['Pilih course', 'EM-77 · Asesmen RCA', 'SD-BASIC · Service Delivery - Basic'])
+})
+
+test('RV-1.20 penolakan server tampil sebagai galat dan pilihan HR tidak hilang', async ({ page }) => {
+  await setup(page, [], { webhookSync: true, refuseAssessment: { status: 409, code: 'ASSESSMENT_REF_TAKEN', message: 'Kode asesmen ini sudah dipakai pelatihan lain' } })
+  const { d, code, save } = await openOffline(page)
+  await d.getByRole('button', { name: 'Jalankan lewat EliteMentor' }).click()
+  await expect(save).toBeDisabled()
+  await code.selectOption('EM-77')
+  await save.click()
+  await expect(page.getByTestId('galat-offline')).toHaveText('Kode asesmen ini sudah dipakai pelatihan lain')
+  await expect(code).toHaveValue('EM-77')
+})
+
+test('RV-1.20 katalog tanpa course EliteMentor: petunjuk isian menyebut siapa yang bisa mengimpornya', async ({ page }) => {
+  await setup(page, [], { webhookSync: true, emCourses: [] })
+  const { d, code, save } = await openOffline(page)
+  await d.getByRole('button', { name: 'Jalankan lewat EliteMentor' }).click()
+  await expect(code).toBeFocused()
+  await expect(code).toHaveAccessibleDescription('Belum ada course EliteMentor di katalog. Minta Admin Organisasi mengimpornya di Admin › Impor data & integrasi.')
+  await expect(save).toBeDisabled()
 })
 
 test('Saran tindakan demo: Kirim ajakan dan Minta konfirmasi mengirim jenis pesan, tombol berganti teks selesai; Lihat program', async ({ page }) => {

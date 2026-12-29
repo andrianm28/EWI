@@ -28,6 +28,7 @@ const {
   reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
 } = require('./review-workspace');
 const { gapRouter } = require('./gap-routes');
+const { findCourse, unknownCourseMessage } = require('../../integrations/catalog');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
@@ -383,13 +384,31 @@ module.exports = {
       if (status && status !== item.status && !canTransition(item.status, status)) {
         throw new HttpError(409, 'INVALID_TRANSITION', `Status "${PLAN_STATUS_LABEL[item.status]}" tidak bisa diubah menjadi "${PLAN_STATUS_LABEL[status]}"`);
       }
-      const saved = await stores.tna.updatePlanItem(req.tenantId, item.id, { status, catalogItemRef, catalogItemTitle, catalogSource });
-      // B7: course rencana yang sedang atau sudah ditugaskan ke EliteMentor tidak boleh diganti
-      if (!saved) throw new HttpError(409, 'ALREADY_ASSIGNED', 'Rencana ini sudah ditugaskan, course-nya tidak bisa diganti');
-      const changed = Object.fromEntries(Object.entries({ status, catalogItemRef, catalogItemTitle, catalogSource }).filter(([, v]) => v !== undefined));
+      const course = await courseChange(req, item, { catalogSource, catalogItemRef, catalogItemTitle });
+      const saved = await stores.tna.updatePlanItem(req.tenantId, item.id, { status, ...course });
+      if (!saved) throw alreadyAssigned();
+      const changed = { ...(status !== undefined && { status }), ...course };
       await audit.record(req, 'update', 'tna.plan_item', { employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status }, changed });
       res.json({ data: saved });
     }));
+
+    // B7: course rencana yang sedang atau sudah ditugaskan ke EliteMentor tidak boleh diganti
+    const alreadyAssigned = () => new HttpError(409, 'ALREADY_ASSIGNED', 'Rencana ini sudah ditugaskan, course-nya tidak bisa diganti');
+
+    /**
+     * RV-1.20: course yang dipasang harus dikenal katalog, dan judulnya diambil dari sana, bukan dari klien. Isian yang
+     * tidak dikirim memakai nilai rencana. Tanpa isian course hasilnya kosong, jadi hanya status yang berubah.
+     */
+    async function courseChange(req, item, { catalogSource, catalogItemRef, catalogItemTitle }) {
+      if (catalogSource == null && catalogItemRef == null && catalogItemTitle == null) return {};
+      if (['sending', 'sent'].includes(item.assignmentStatus)) throw alreadyAssigned();
+      const source = String(catalogSource ?? item.catalogSource ?? '').trim();
+      const ref = String(catalogItemRef ?? item.catalogItemRef ?? '').trim();
+      if (!source || !ref) throw badRequest('catalogSource dan catalogItemRef wajib diisi');
+      const course = await findCourse(stores.catalog, req.tenantId, { source, ref });
+      if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', unknownCourseMessage({ source, ref }));
+      return { catalogSource: course.source, catalogItemRef: course.ref, catalogItemTitle: course.title };
+    }
 
     /**
      * PK-U1 (flag tna.catalog_fallback): pasang course pilihan HR dari katalog. Sumber, kode, dan judul diambil dari

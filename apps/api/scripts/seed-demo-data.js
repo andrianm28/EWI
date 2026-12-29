@@ -190,6 +190,11 @@ async function seedDemoData(c, { stores, tenantId: t, jobRoleId, levelIds, hrId,
   }
 
   // ---------- Rencana belajar: dari temuan yang disetujui HR, dan satu untuk karyawan demo ----------
+  // RV-1.20: course rencana harus ada di katalog supaya bisa ditugaskan. Tanpa pemetaan kompetensi, jadi temuan demo lain
+  // tetap "perlu modul".
+  for (const [ref, title] of [['SD-I1', 'ITIL Foundation'], ['SD-B1', 'Root Cause Analysis untuk gap Analisis insiden']]) {
+    await findOrInsert(c, 'lna_catalog_items', { tenant_id: t, source: 'elitementor', external_ref: ref }, { title });
+  }
   await findOrInsert(c, 'lna_training_plan_items', { tenant_id: t, user_id: rina, finding_id: findingIds['Perlu pendalaman ITIL Incident Management'] },
     { origin: 'ai', program_tier: 'intermediate', status: 'in_progress', catalog_source: 'elitementor', catalog_item_ref: 'SD-I1', catalog_item_title: 'ITIL Foundation' });
   await findOrInsert(c, 'lna_training_plan_items', { tenant_id: t, user_id: learner.id, catalog_item_ref: 'SD-B1' },
