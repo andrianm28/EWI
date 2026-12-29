@@ -92,14 +92,9 @@ describe('konfigurasi suara (B19)', () => {
       expect(() => loadConfig({ ...base, NODE_ENV: 'test', VOICE_ATTEMPT_TIMEOUT_MS: '9000' })).toThrow(/VOICE_ATTEMPT_TIMEOUT_MS/);
     });
 
-    test('gemini-vertex: setiap lokasi wajib tercakup teks persetujuan suara terbaru', () => {
-      const file = keyFile(saKey);
-      const gv = { ...base, NODE_ENV: 'test', VOICE_PROVIDER: 'gemini-vertex', GOOGLE_APPLICATION_CREDENTIALS: file };
-      expect(() => loadConfig({ ...gv, VOICE_LOCATION: 'asia-south1,europe-west4' })).toThrow(/europe-west4.*persetujuan suara/);
-      expect(() => loadConfig({ ...gv, VOICE_LOCATION: 'global', VOICE_ALLOW_GLOBAL: 'true' })).toThrow(/global.*persetujuan suara/);
-      expect(loadConfig({ ...gv, VOICE_LOCATION: 'us-central1,asia-south1' }).voice.locations).toEqual(['us-central1', 'asia-south1']);
-      // fake tidak mengirim audio ke luar, jadi tidak dicek
-      expect(loadConfig({ ...base, NODE_ENV: 'test', VOICE_LOCATION: 'europe-west4' }).voice.locations).toEqual(['europe-west4']);
+    test('gemini-vertex: lokasi tanpa kalimat di teks persetujuan tidak menghentikan aplikasi (RV-1.4, ADR 0006)', () => {
+      const gv = { ...base, NODE_ENV: 'test', VOICE_PROVIDER: 'gemini-vertex', GOOGLE_APPLICATION_CREDENTIALS: keyFile(saKey) };
+      expect(loadConfig({ ...gv, VOICE_LOCATION: 'asia-south1,europe-west4' }).voice.locations).toEqual(['asia-south1', 'europe-west4']);
     });
   });
 });

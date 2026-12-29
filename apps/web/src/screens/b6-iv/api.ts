@@ -1,5 +1,6 @@
 // Klien API wawancara akar masalah (B6). Bentuk data: docs/designs/b6-wawancara-akar-masalah.md bagian 6 dan 15.
 import { api } from '@/api/client'
+import type { ConsentText } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 export { afterTurnIdOf } from '@/api/lna'
 
@@ -11,22 +12,24 @@ export interface Turn {
   id?: string | number; mode?: 'text' | 'voice'; interrupted?: boolean; corrected?: boolean; originalText?: string
 }
 export type Mode = 'text' | 'voice'
-/** B19: hasil langkah Persetujuan. stream = mikrofon yang sudah diizinkan, diteruskan ke panel suara. */
-export interface AgreePayload { mode: Mode; voiceConsentVersion?: string; stream?: MediaStream }
+/** Hasil langkah Persetujuan: kode teks yang dicentang. B19: stream = mikrofon yang sudah diizinkan, diteruskan ke panel suara. */
+export interface AgreePayload { mode: Mode; consentVersion: string; voiceConsentVersion?: string; stream?: MediaStream }
 export interface ListSession {
   id: string; intervieweeId: string; status: string; inviteExpiresAt?: string | null; focusLabel?: string | null; durationMinutes?: number | null
   /** B8: persetujuan ditarik; hanya dikirim ke HR dan yang diwawancarai. */
   consentWithdrawnAt?: string | null
 }
 export interface SessionView {
-  id: string; status: string; step?: Step; summaryState?: SummaryState; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean; inviteExpiresAt?: string | null
-  transcriptVisible?: boolean; turns?: Turn[]; consentVersionRequired?: string | null
+  id: string; status: string; step?: Step; summaryState?: SummaryState; focusKind?: string | null; focusLabel?: string | null; focusMetricType?: string | null; focusImpact?: boolean; triggerRecordIds?: string[]; inviteExpiresAt?: string | null
+  transcriptVisible?: boolean; turns?: Turn[]
+  /** RV-1.4: hanya di langkah Persetujuan. null = belum ada teks yang berlaku; untuk suara, pilihannya tidak ditampilkan. */
+  consentText?: ConsentText | null; voiceConsentText?: ConsentText | null
   answerCount?: number; questionLimit?: number; restartCount?: number; restartsLeft?: number
   summaryAt?: string | null; summaryConfirmedAt?: string | null; sessionCode?: string
   /** B8: persetujuan ditarik (sesi berhenti, data tetap sampai HR menghapus). */
   consentWithdrawnAt?: string | null
   /** B19 wawancara suara */
-  mode?: Mode; aiDone?: boolean; hasVoiceConsent?: boolean; voiceAvailable?: boolean; voiceConsentVersionRequired?: string | null
+  mode?: Mode; aiDone?: boolean; hasVoiceConsent?: boolean; voiceAvailable?: boolean
 }
 export interface SummaryFinding { title: string; detail: string | null; category: 'training' | 'non_training'; confidence: number | null }
 export interface Summary { findings: SummaryFinding[]; createdAt: string; confirmedAt: string | null; state: SummaryState }

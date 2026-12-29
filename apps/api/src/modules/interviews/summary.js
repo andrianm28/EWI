@@ -52,18 +52,20 @@ const SHARED_FIELDS = [
 ];
 
 /**
- * Sesi untuk respons GET (A11). Kolom ringkasan mentah dibuang; semua peran mendapat `step` dan `summaryState`.
+ * Sesi untuk respons GET (A11). Kolom ringkasan mentah dibuang; semua peran mendapat `step`.
  * Orang yang diwawancarai mendapat tambahan untuk stepper dan footer audit.
  */
-function sessionView(session, { interviewee = false, withdrawal = false, answerCount = 0, aiConfig = {}, now = new Date() } = {}) {
+function sessionView(session, { interviewee = false, hr = false, answerCount = 0, aiConfig = {}, now = new Date() } = {}) {
   const view = {};
   for (const k of SHARED_FIELDS) if (session[k] !== undefined) view[k] = session[k];
   view.focusImpact = isImpactLabel(session.focusLabel);
-  // B8: tanda penarikan persetujuan hanya untuk yang diwawancarai dan HR (withdrawal). Atasan dan Super Admin tidak
-  // melihatnya: persetujuan harus bebas dari tekanan atasan (UU PDP).
-  if ((interviewee || withdrawal) && session.consentWithdrawnAt !== undefined) view.consentWithdrawnAt = session.consentWithdrawnAt;
   view.step = stepOf(session, now);
-  view.summaryState = summaryStateOf(session);
+  // B8, RV-1.4: penarikan persetujuan dan sikap karyawan atas ringkasannya hanya untuk yang diwawancarai dan HR. Atasan
+  // melihat status wawancaranya saja, seperti yang tertulis di teks persetujuan (UU PDP: bebas dari tekanan atasan).
+  if (interviewee || hr) {
+    if (session.consentWithdrawnAt !== undefined) view.consentWithdrawnAt = session.consentWithdrawnAt;
+    view.summaryState = summaryStateOf(session);
+  }
   if (!interviewee) return view;
   const restartCount = session.restartCount || 0;
   return {

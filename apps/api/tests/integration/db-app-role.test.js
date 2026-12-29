@@ -160,6 +160,34 @@ run('role aplikasi non-superuser (Postgres)', () => {
     expect(refusals[0].reason).toMatch(/kunci tenant/);
   });
 
+  describe('pengaman undo katalog teks persetujuan (RV-1.4)', () => {
+    const angka = (reason, label) => Number(reason?.match(new RegExp(`(\\d+) ${label}`))?.[1] ?? 0);
+    const sesi = (kolom, kode) => [`WITH p AS (INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'Undo') RETURNING id),
+        u AS (INSERT INTO users (tenant_id, email, name, role) VALUES (:t, 'undo@elgos.test', 'Undo', 'learner') RETURNING id)
+      INSERT INTO lna_interview_sessions (tenant_id, project_id, submodule, interviewee_id, ${kolom}) SELECT :t, p.id, 'tna', u.id, :kode FROM p, u`, { kode }];
+
+    it.each([
+      ['versi 2 dengan isi teks awal', [`INSERT INTO consent_texts (kind, sequence, document, hash, legal_status)
+        SELECT kind, 2, document, hash, legal_status FROM consent_texts WHERE kind = 'tna' AND sequence = 1`], { versi: 1, persetujuan: 0 }],
+      ['persetujuan dengan kode dari katalog', sesi('consent_version', 'tna-v1.1'), { versi: 0, persetujuan: 1 }],
+      ['persetujuan suara dengan kode dari katalog', sesi('voice_consent_version', 'tna-suara-v1.1'), { versi: 0, persetujuan: 1 }],
+      ['persetujuan dengan kode sebelum ada katalog', sesi('consent_version', 'tna-consent-id-v1.1'), { versi: 0, persetujuan: 0 }],
+    ])('%s', async (_nama, [sql, isi = {}], tambahan) => {
+      // Suite lain memakai basis data yang sama: hitungannya dibandingkan dalam satu potret, lalu semuanya dibatalkan
+      const transaction = await owner.transaction({ isolationLevel: 'REPEATABLE READ' });
+      const hitung = async () => {
+        const [tolak] = await checkUndo((q) => owner.query(q, { type: QueryTypes.SELECT, transaction }), ['20261225010410-consent-text-drafts.js']);
+        return { versi: angka(tolak?.reason, 'versi teks persetujuan selain teks awal'), persetujuan: angka(tolak?.reason, 'persetujuan yang menunjuk katalog') };
+      };
+      try {
+        const awal = await hitung();
+        await owner.query(sql, { replacements: { t: tenantId, ...isi }, transaction });
+        const akhir = await hitung();
+        expect({ versi: akhir.versi - awal.versi, persetujuan: akhir.persetujuan - awal.persetujuan }).toEqual(tambahan);
+      } finally { await transaction.rollback(); }
+    });
+  });
+
   it('/api/ready 503 bila database mati', async () => {
     const dead = createDb({ databaseUrl: 'postgres://x:y@127.0.0.1:1/none', dbSchema: schema });
     const config = makeConfig();

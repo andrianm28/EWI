@@ -1,4 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import type { ConsentText } from '../src/api/consent-texts'
+import { teksPersetujuan, tolakPersetujuan, ujiPersetujuan } from './support/teks-persetujuan'
 
 // B15 tahap 3: karyawan menjalankan wawancara ulang AI sendiri (persetujuan → pertanyaan dengan pilihan → selesai tanpa
 // skor) dan HR membuka hasil lewat alur empat langkah mockup Pak Eji. API di-mock. Spek: docs/designs/b15-impact-measurement.md bagian 12.
@@ -23,8 +25,8 @@ async function login(page: Page, role: string, flags: Record<string, boolean>) {
 }
 
 /** Tiruan sesi karyawan: satu kompetensi, tiga pertanyaan. */
-async function employeeApi(page: Page, calls: Call[]) {
-  const s = { step: 'consent', consentVersionRequired: 'lim-consent-id-v1.0', competencies: ['Eskalasi Insiden'], turns: [] as unknown[], answerCount: 0, questionCount: 3 }
+async function employeeApi(page: Page, calls: Call[], teks: () => ConsentText | null = () => teksPersetujuan('lim')) {
+  const s = { step: 'consent', competencies: ['Eskalasi Insiden'], turns: [] as unknown[], answerCount: 0, questionCount: 3 }
   const questions = [Q(1, 'scenario', 'Eskalasi Insiden', 'Server mati jam 2 pagi. Apa langkah pertama Anda?'), Q(3, 'verify', 'Eskalasi Insiden', 'Bagaimana Anda memastikan eskalasinya tepat?'), Q(5, 'apply', null, 'Apa yang berubah di pekerjaan Anda?')]
   let status = 'open'
   await page.route(/\/api\/lim\//, async (r: Route) => {
@@ -32,8 +34,10 @@ async function employeeApi(page: Page, calls: Call[]) {
     const body = (() => { try { return JSON.parse(req.postData() ?? 'null') } catch { return null } })()
     calls.push({ method: req.method(), url: path, body })
     if (path === '/me/reinterviews') return r.fulfill({ json: { data: [{ planId: 'p-1', planTitle: 'Pilot L1', scheduledOn: '2026-11-25', status, competencies: status === 'completed' ? [] : ['Eskalasi Insiden'] }] } })
-    if (path === '/me/reinterviews/p-1/session') return r.fulfill({ json: { data: s } })
+    if (path === '/me/reinterviews/p-1/session') return r.fulfill({ json: { data: { ...s, ...(s.step === 'consent' && { consentText: teks() }) } } })
     if (path === '/me/reinterviews/p-1/consent') {
+      const ditolak = tolakPersetujuan(teks(), body.consentVersion)
+      if (ditolak) return r.fulfill(ditolak)
       s.step = 'chat'; status = 'in_progress'; s.turns.push(questions[0]); return r.fulfill({ json: { data: { question: questions[0] } } })
     }
     if (path === '/me/reinterviews/p-1/turns') {
@@ -58,12 +62,12 @@ test('karyawan: menu Wawancara ulang, persetujuan, tiga pertanyaan dengan piliha
 
   const consent = page.getByTestId('wu-persetujuan')
   await expect(consent).toContainText('bukan dasar penilaian kinerja Anda')
-  await expect(consent).toContainText('HR: skor dan alasan singkat per kompetensi, bukan percakapan Anda')
+  await expect(consent).toContainText('HR: status selesai atau belum, serta skor dan alasan singkat per kompetensi, bukan percakapan Anda.')
   await consent.getByRole('button', { name: 'Mulai wawancara' }).click()
   await expect(page.getByText('Centang persetujuan untuk melanjutkan')).toBeVisible()
   await page.getByLabel('Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara ulang.').check()
   await consent.getByRole('button', { name: 'Mulai wawancara' }).click()
-  await expect.poll(() => calls.find((c) => c.url === '/me/reinterviews/p-1/consent')?.body).toEqual({ consentVersion: 'lim-consent-id-v1.0' })
+  await expect.poll(() => calls.find((c) => c.url === '/me/reinterviews/p-1/consent')?.body).toEqual({ consentVersion: 'lim-v1.1' })
 
   await expect(page.getByText('Konfirmasi hasil belajar')).toBeVisible()
   await expect(page.getByText('Pertanyaan 1 dari 3')).toBeVisible()
@@ -92,6 +96,20 @@ test('karyawan: menu Wawancara ulang, persetujuan, tiga pertanyaan dengan piliha
   await expect(page.getByTestId('wu-sesi')).not.toContainText(/skor/i)
   expect(calls.filter((c) => c.url === '/me/reinterviews/p-1/turns').map((c) => (c.body as { text: string }).text))
     .toEqual(['Mengikuti langkah pelatihan', 'Saya cek matriks eskalasi dan konfirmasi ke on-call.', 'Bertanya ke rekan'])
+})
+
+test('RV-1.4: persetujuan lim datang dari API, ikut berganti, dan kodenya yang dikirim', async ({ page }) => {
+  const calls: Call[] = []
+  const berlaku: { teks: ConsentText | null } = { teks: null }
+  await employeeApi(page, calls, () => berlaku.teks)
+  await login(page, 'learner', { 'lim.reinterview': true })
+  await ujiPersetujuan(page, {
+    jenis: 'lim', berlaku, layar: page.getByTestId('wu-persetujuan'), fakta: 'Asisten AI mengajukan 3 pertanyaan tentang Eskalasi Insiden.',
+    khas: ['Atasan Anda: jumlah anggota tim yang sudah diwawancara dan angka rata-rata tim per kompetensi, bukan percakapan atau alasan skor Anda.'],
+    buka: async () => { await page.goto('/wawancara-ulang'); await page.getByTestId('wu-rencana').getByRole('button', { name: 'Mulai' }).click() },
+  })
+  await expect(page.getByTestId('wu-turn-ai')).toContainText('Server mati jam 2 pagi.')
+  expect(calls.filter((c) => c.url === '/me/reinterviews/p-1/consent').map((c) => c.body)).toEqual([{ consentVersion: 'lim-v1.1' }, { consentVersion: 'lim-v1.2' }])
 })
 
 test('karyawan: menu Wawancara ulang tidak tampil bila flag lim.reinterview atau module.lim mati', async ({ page }) => {

@@ -132,9 +132,8 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
 
     it('belum ada versi sama sekali: tiap jenis no_version', async () => {
       const kosong = createApp({ config: cfg(), stores: { ...stores, consentTexts: { ...stores.consentTexts, list: async () => [] } } });
-      expect(await ringkasan(kosong)).toMatchObject({ versions: [], kinds: [
-        { kind: 'uji', status: 'no_version', currentCode: null }, { kind: 'uji-suara', status: 'no_version', currentCode: null },
-      ] });
+      const JENIS = ['tna', 'tna-dampak', 'tna-suara', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'lim', 'uji', 'uji-suara'];
+      expect(await ringkasan(kosong)).toMatchObject({ versions: [], kinds: JENIS.map((kind) => ({ kind, status: 'no_version', currentCode: null })) });
     });
 
     it('wawancara ketik: versi yang sama memberi kalimat berbeda di server Singapura dan server profil global', async () => {
@@ -313,12 +312,12 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
     for (const res of [await periksa(doc), await pasang(doc)]) {
       expect([res.status, res.body.error]).toEqual([400, {
         code: 'BAD_REQUEST', message: 'Dokumen teks persetujuan belum sah (2 masalah)',
-        details: ['legalReference: harus teks 1 sampai 200 karakter dan tidak hanya spasi', 'text.statement: kurung kurawal belum didukung'],
+        details: ['legalReference: harus teks 1 sampai 200 karakter dan tidak hanya spasi', 'text.statement: kurung kurawal tidak boleh dipakai'],
       }]);
     }
     const tanpaJenisIsi = await request(app).post(PLATFORM).query({ dryRun: '1' }).set(as('super')).type('text/plain').send(JSON.stringify(doc));
     expect([tanpaJenisIsi.status, tanpaJenisIsi.body.error.details]).toEqual([400, [
-      'kind: harus salah satu dari uji, uji-suara', 'sequence: harus bilangan bulat 1 sampai 999999', 'legalStatus: harus draft atau final', 'text: harus objek',
+      expect.stringMatching(/^kind: harus salah satu dari /), 'sequence: harus bilangan bulat 1 sampai 999999', 'legalStatus: harus draft atau final', 'text: harus objek',
     ]]);
   });
 
@@ -348,6 +347,6 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
       VALUES (:kind, 1, :document, encode(sha256(convert_to(:document, 'UTF8')), 'hex'), 'draft') RETURNING kind`, { kind: JENIS_LAMA, document });
     const { kinds, versions } = await ringkasan();
     expect(versions.find((v) => v.kind === JENIS_LAMA)).toMatchObject({ version: `${JENIS_LAMA}-v1`, texts: [{ code: `${JENIS_LAMA}-v1.1`, scopes: ['asia-south1'] }] });
-    expect(kinds.map((k) => k.kind)).toEqual(['uji', 'uji-suara']);
+    expect(kinds.map((k) => k.kind)).not.toContain(JENIS_LAMA);
   });
 });

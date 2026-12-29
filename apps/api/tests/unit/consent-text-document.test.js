@@ -1,7 +1,6 @@
 // RV-1.4: dokumen teks persetujuan (validasi, hash, kode, kalimat lokasi AI, peringatan).
 // Spek: docs/designs/rv-1-4-persetujuan.md bagian 3.2, 3.6, dan 6.1.
 const { prepare, textsOf, parseCode, versionOf, locationWarnings } = require('../../src/core/consent-texts/document');
-const { CONSENT_VERSIONS, VOICE_CONSENT_VERSIONS } = require('../../src/core/consent');
 const UJI = require('../fixtures/consent-texts/uji-v1.json');
 const SUARA = require('../fixtures/consent-texts/uji-suara-v1.json');
 
@@ -27,6 +26,7 @@ function masalah(doc) {
     return e.details;
   }
 }
+const JENIS = 'kind: harus salah satu dari tna, tna-dampak, tna-suara, cca-pimpinan, cca-karyawan, dna-validasi, dna-posisi, lim, uji, uji-suara';
 const ulang = (n, isi) => Array.from({ length: n }, (_x, i) => (typeof isi === 'function' ? isi(i) : isi));
 
 describe('RV-1.4 dokumen teks persetujuan', () => {
@@ -61,9 +61,9 @@ describe('RV-1.4 dokumen teks persetujuan', () => {
       ['kunci asing di blok', dengan((t) => { t.blocks[0].teks = 'x'; }), 'text.blocks[0].teks: kunci tidak dikenal'],
       ['kunci asing di blok lokasi', dengan((t) => { t.blocks[4].text = 'di Singapura'; }), 'text.blocks[4].text: kunci tidak dikenal'],
       ['kunci asing di kalimat lokasi', dengan((t) => { t.aiLocations[1].region = 'x'; }), 'text.aiLocations[1].region: kunci tidak dikenal'],
-      ['jenis tidak dikenal', { ...UJI, kind: 'tna' }, 'kind: harus salah satu dari uji, uji-suara'],
-      ['jenis bernama milik Object', { ...UJI, kind: 'toString' }, 'kind: harus salah satu dari uji, uji-suara'],
-      ['jenis berupa larik', { ...UJI, kind: ['uji'] }, 'kind: harus salah satu dari uji, uji-suara'],
+      ['jenis tidak dikenal', { ...UJI, kind: 'dna' }, JENIS],
+      ['jenis bernama milik Object', { ...UJI, kind: 'toString' }, JENIS],
+      ['jenis berupa larik', { ...UJI, kind: ['uji'] }, JENIS],
       ...[0, 1000000, 1.5, '1', undefined].map((sequence) => [`nomor urut ${JSON.stringify(sequence)}`, { ...UJI, sequence }, 'sequence: harus bilangan bulat 1 sampai 999999']),
       ['status legal lain', { ...UJI, legalStatus: 'sah' }, 'legalStatus: harus draft atau final'],
       ['final tanpa rujukan', { ...UJI, legalStatus: 'final' }, 'legalReference: harus teks 1 sampai 200 karakter dan tidak hanya spasi'],
@@ -106,7 +106,7 @@ describe('RV-1.4 dokumen teks persetujuan', () => {
       ['tebal tidak ditutup', paragraf('Ini **bukan penilaian'), 'text.blocks[1].text: tanda tebal ** tidak berpasangan atau isinya kosong'],
       ['tebal kosong', paragraf('Ini **** bukan'), 'text.blocks[1].text: tanda tebal ** tidak berpasangan atau isinya kosong'],
       ['tebal hanya spasi', paragraf('Ini ** ** bukan'), 'text.blocks[1].text: tanda tebal ** tidak berpasangan atau isinya kosong'],
-      ['isian', paragraf('Halo {nama}'), 'text.blocks[1].text: kurung kurawal belum didukung'],
+      ['kurung kurawal', paragraf('Halo {nama}'), 'text.blocks[1].text: kurung kurawal tidak boleh dipakai'],
       ['lebih dari 32768 byte', dengan((t) => { t.blocks = [{ type: 'ai_location' }, ...ulang(20, { type: 'paragraph', text: 'x'.repeat(1700) })]; }), 'dokumen: lebih besar dari 32768 byte'],
     ])('%s', (_nama, doc, pesan) => {
       expect(masalah(doc)).toEqual([pesan]);
@@ -128,10 +128,10 @@ describe('RV-1.4 dokumen teks persetujuan', () => {
 
     it('semua masalah dilaporkan sekaligus, dan bentuk cakupan dilewati bila jenisnya tidak dikenal', () => {
       expect(masalah({ kind: 'lain', sequence: 0, legalStatus: 'draft', text: { blocks: [{ type: 'ai_location' }], aiLocations: [{ scopes: ['bebas'], text: 'Di {tempat} **x' }] } })).toEqual([
-        'kind: harus salah satu dari uji, uji-suara',
+        JENIS,
         'sequence: harus bilangan bulat 1 sampai 999999',
         'text.aiLocations[0].text: tanda tebal ** tidak berpasangan atau isinya kosong',
-        'text.aiLocations[0].text: kurung kurawal belum didukung',
+        'text.aiLocations[0].text: kurung kurawal tidak boleh dipakai',
         'text.statement: harus teks 1 sampai 500 karakter dan tidak hanya spasi',
       ]);
     });
@@ -162,12 +162,11 @@ describe('RV-1.4 dokumen teks persetujuan', () => {
     it.each(['uji-v1', 'uji-v0.1', 'uji-v01.1', 'uji-v1.0', 'uji-v1.9', 'uji-v1.10', 'uji-v99999999999.1', 'lain-v1.1', 'toString-v1.1', 'UJI-v1.1', ' uji-v1.1', '', undefined])(
       '%s bukan kode teks', (code) => { expect(parseCode(code)).toBeNull(); });
 
-    it('kode persetujuan lama tidak pernah terbaca sebagai kode teks', () => {
-      const lama = [...Object.values(CONSENT_VERSIONS), ...Object.values(VOICE_CONSENT_VERSIONS)].flat();
-      expect(lama).toContain('tna-consent-id-v1.1');
-      // tiga yang terakhir pernah dipakai lalu dicabut
-      for (const code of [...lama, 'tna-consent-id-v1.0', 'tna-voice-consent-id-v0.1', 'tna-voice-consent-id-v0.2']) expect(parseCode(code)).toBeNull();
-    });
+    // Kode di layar sebelum ada katalog, termasuk yang sudah dicabut. Masih ada di sesi lama.
+    it.each([
+      'tna-consent-id-v1.0', 'tna-consent-id-v1.1', 'tna-voice-consent-id-v0.1', 'tna-voice-consent-id-v0.2', 'tna-voice-consent-id-v0.3',
+      'cca-consent-id-v1.0', 'lim-consent-id-v1.0', 'dna-validasi-consent-id-v1.0', 'dna-posisi-consent-id-v1.0', 'ina-verifikasi-v1.0',
+    ])('kode persetujuan lama %s bukan kode teks', (code) => { expect(parseCode(code)).toBeNull(); });
   });
 
   describe('peringatan lokasi (tidak memblokir)', () => {

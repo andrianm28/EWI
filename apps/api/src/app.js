@@ -60,7 +60,7 @@ const SUBMODULE_MODULES = ['cca', 'dna', 'tna', 'ina', 'li', 'ld', 'lim'].map((k
  * stores: { users, flags, audit, entitlements, projects, people, settings, dna, interviews, tna, projectsExtra }
  * ai / catalog / assignments / storage bisa diganti di test; default mengikuti config (AI_PROVIDER, PK-06; K-1 masih terbuka).
  */
-function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness, assignments, storage, ltiFetch, voiceProvider }) {
+function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness, assignments, storage, ltiFetch, voiceProvider, voiceLimits }) {
   const app = express();
   const tokens = createTokenService(config.jwt);
   const flags = createFlagService(stores.flags);
@@ -73,6 +73,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   // RV-1.4: katalog teks persetujuan (dipasang lewat /api/platform, dibaca lewat /api/consent-texts)
   const consentTexts = stores.consentTexts && platformLog
     ? createConsentTextCatalog({ store: stores.consentTexts, platformLog, serverScopes: serverScopesOf(config), server: config.appBaseUrl }) : null;
+  app.locals.consentTexts = consentTexts; // diperiksa server.js saat boot
   const sessions = createSessionService({
     store: stores.authSessions || memorySessionStore(), tokens,
     // B2: pindah tampilan hanya untuk tenant yang flag auth.multi_role-nya menyala
@@ -109,6 +110,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
     mailer: mail,
     uploads: config.uploads || {},
     appBaseUrl: config.appBaseUrl,
+    consentTexts,
   };
   // B7: penugasan ke EliteMentor hanya terpasang bila dinyalakan lewat env (kontrak FR-EM belum final);
   // tanpa adapter, endpoint penugasan menjawab ASSIGN_UNAVAILABLE.
@@ -128,7 +130,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, flags }) : null;
   app.locals.dnaInterview = deps.dnaScoring;
   // B19: gateway suara. server.js memasang upgrade WS lewat app.locals.voice.attach(server); test integrasi juga.
-  deps.voice = createVoiceModule({ config, stores, flags, entitlements, sessions, policy, audit, aiConfig: deps.aiConfig, provider: voiceProvider });
+  deps.voice = createVoiceModule({ config, stores, flags, entitlements, sessions, policy, audit, aiConfig: deps.aiConfig, consentTexts, provider: voiceProvider, limits: voiceLimits });
   app.locals.voice = deps.voice;
 
   if (config.trustProxy) app.set('trust proxy', config.trustProxy);

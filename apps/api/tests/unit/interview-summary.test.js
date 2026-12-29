@@ -47,8 +47,9 @@ describe('langkah dan status ringkasan', () => {
   it('sessionView: kolom ringkasan mentah tidak ikut; tambahan hanya untuk orang yang diwawancarai', () => {
     const s = { id: 'abcdef12-0000-4000-8000-000000000000', status: 'in_progress', summaryAt: past, summaryConfirmedAt: null, summaryDisputed: false, restartCount: 1, durationMinutes: 15, inviteExpiresAt: future };
     const other = sessionView(s, { now });
-    expect(other).toMatchObject({ id: s.id, step: 'summary', summaryState: 'pending', durationMinutes: 15 });
-    for (const k of ['summaryAt', 'summaryConfirmedAt', 'summaryDisputed', 'restartCount', 'answerCount', 'sessionCode']) expect(other).not.toHaveProperty(k);
+    expect(other).toMatchObject({ id: s.id, step: 'summary', durationMinutes: 15 });
+    for (const k of ['summaryState', 'summaryAt', 'summaryConfirmedAt', 'summaryDisputed', 'restartCount', 'answerCount', 'sessionCode']) expect(other).not.toHaveProperty(k);
+    expect(sessionView(s, { hr: true, now })).toMatchObject({ step: 'summary', summaryState: 'pending' });
     const mine = sessionView(s, { interviewee: true, answerCount: 3, aiConfig: { maxQuestions: 8 }, now });
     expect(mine).toMatchObject({ step: 'summary', answerCount: 3, questionLimit: 5, restartCount: 1, restartsLeft: MAX_RESTARTS - 1, summaryAt: past, aiLabel: 'ELGOS-AI', sessionCode: 'ABCDEF12' });
     expect(mine).not.toHaveProperty('summaryDisputed');
@@ -67,7 +68,7 @@ describe('langkah dan status ringkasan', () => {
     const s = { id: 'abcdef12-0000-4000-8000-000000000000', status: 'abandoned', consentWithdrawnAt: past };
     expect(sessionView(s, { now })).not.toHaveProperty('consentWithdrawnAt');
     expect(sessionView(s, { interviewee: true, now })).toMatchObject({ consentWithdrawnAt: past });
-    expect(sessionView(s, { withdrawal: true, now })).toMatchObject({ consentWithdrawnAt: past });
+    expect(sessionView(s, { hr: true, now })).toMatchObject({ consentWithdrawnAt: past });
   });
 
   it('listView menyembunyikan consentWithdrawnAt kecuali untuk HR dan yang diwawancarai', () => {
