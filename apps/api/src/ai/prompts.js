@@ -1008,7 +1008,7 @@ function parseImprovementSuggestion(raw) {
 module.exports = {
   certificationSuggestionPrompt,
   parseCertificationSuggestions,
-  CERT_MAX_COMPETENCIES,
+  CERT_MAX_COMPETENCIES, CERT_MAX_SUGGESTIONS,
   convertDacumPrompt,
   parseDacumPackage,
   improvementSuggestionPrompt,

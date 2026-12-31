@@ -6,7 +6,8 @@
 const express = require('express');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
-const { HttpError, badRequest, notFound } = require('../../core/errors');
+const { HttpError, badRequest, notFound, forbidden } = require('../../core/errors');
+const { ROLES } = require('../../core/rbac');
 const { estimateCost } = require('../../ai');
 const { detectType, safeFilename, newKey } = require('../../integrations/storage');
 const { wrap } = require('../interviews');
@@ -20,15 +21,13 @@ const MAX_TEXT = 200;
 const NOTE_MIN = 10;
 const NOTE_MAX = 500;
 const PENDING_BATCH = 20;
-const MAX_SUGGESTIONS = 10;
-const MAX_COMPETENCIES = 60;
+const { CERT_MAX_SUGGESTIONS: MAX_SUGGESTIONS, CERT_MAX_COMPETENCIES: MAX_COMPETENCIES } = require('../../ai/prompts');
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const validDate = (s) => typeof s === 'string' && DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
   && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 const isExpired = (cert, today) => Boolean(cert.expiresAt) && cert.expiresAt < today;
 
-const forbid = (code, msg) => new HttpError(403, code, msg);
 const clash = (code, msg) => new HttpError(409, code, msg);
 
 /** Isian sertifikat dari body. Pesan galat bahasa Indonesia, sama dengan impor 5.4. */
@@ -60,7 +59,7 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
   const db = stores.certifications;
   r.use(requireFlag(flags, FLAGS.DNA_CERTIFICATIONS, 'Sertifikat belum diaktifkan untuk organisasi Anda'));
 
-  const isHr = (req) => req.user.role === 'hr_admin';
+  const isHr = (req) => req.user.role === ROLES.HR_ADMIN;
   const policyOf = async (tenantId) => (await settings.get(tenantId)).dna.certificationApproval;
   const noStorage = () => new HttpError(501, 'STORAGE_NOT_CONFIGURED', 'Penyimpanan berkas belum dikonfigurasi di server ini');
   const tooLarge = () => new HttpError(413, 'FILE_TOO_LARGE', `Berkas melebihi batas ${MAX_FILE_BYTES / (1024 * 1024)} MB`);
@@ -126,11 +125,11 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
 
   // --- Aturan persetujuan (K1). Diletakkan sebelum rute /:id. ---
   r.get('/settings', wrap(async (req, res) => {
-    if (!isHr(req) && req.user.role !== 'supervisor') throw forbid('ROLE_FORBIDDEN', 'Aturan persetujuan hanya untuk HR dan atasan');
+    if (!isHr(req) && req.user.role !== ROLES.SUPERVISOR) throw forbidden('ROLE_FORBIDDEN', 'Aturan persetujuan hanya untuk HR dan atasan');
     res.json({ data: { approval: await policyOf(req.tenantId), options: [...POLICIES] } });
   }));
   r.put('/settings', wrap(async (req, res) => {
-    if (!isHr(req)) throw forbid('ROLE_FORBIDDEN', 'Hanya HR yang bisa mengubah aturan persetujuan');
+    if (!isHr(req)) throw forbidden('ROLE_FORBIDDEN', 'Hanya HR yang bisa mengubah aturan persetujuan');
     const approval = (req.body || {}).approval;
     if (!POLICIES.includes(approval)) throw badRequest(`approval harus salah satu: ${POLICIES.join(', ')}`);
     const reevaluated = await db.setApprovalPolicy(req.tenantId, approval, (claim) => evaluate(claim, approval, claim.currentSupervisorId), { today: todayWib() });
@@ -140,8 +139,8 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
 
   // --- Antrean keputusan atasan/HR ---
   r.get('/queue', wrap(async (req, res) => {
-    const kind = isHr(req) ? 'hr' : req.user.role === 'supervisor' ? 'supervisor' : null;
-    if (!kind) throw forbid('ROLE_FORBIDDEN', 'Persetujuan sertifikat hanya untuk atasan dan HR');
+    const kind = isHr(req) ? 'hr' : req.user.role === ROLES.SUPERVISOR ? 'supervisor' : null;
+    if (!kind) throw forbidden('ROLE_FORBIDDEN', 'Persetujuan sertifikat hanya untuk atasan dan HR');
     const q = await db.queue(req.tenantId, { kind, userId: req.user.id });
     const rows = [...q.pending, ...q.recent];
     await audit.readIndividual(req, 'dna.certification_queue', { employeeIds: rows.map((k) => k.userId), objectType: 'certification_claim', objectIds: rows.map((k) => k.id) });
@@ -157,12 +156,12 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     }
     const claim = isUuid(req.params.id) ? await db.getClaim(req.tenantId, req.params.id) : null;
     if (!claim) throw notFound('Saran tidak ditemukan');
-    if (claim.userId === req.user.id) throw forbid('SELF_DECISION', 'Anda tidak bisa memutus saran untuk sertifikat Anda sendiri');
+    if (claim.userId === req.user.id) throw forbidden('SELF_DECISION', 'Anda tidak bisa memutus saran untuk sertifikat Anda sendiri');
     let kind = null;
     if (isHr(req)) kind = 'hr';
-    else if (req.user.role === 'supervisor' && claim.currentSupervisorId === req.user.id) kind = 'supervisor';
-    else if (req.user.role === 'supervisor') throw notFound('Saran tidak ditemukan');
-    if (!kind) throw forbid('ROLE_FORBIDDEN', 'Persetujuan sertifikat hanya untuk atasan langsung dan HR');
+    else if (req.user.role === ROLES.SUPERVISOR && claim.currentSupervisorId === req.user.id) kind = 'supervisor';
+    else if (req.user.role === ROLES.SUPERVISOR) throw notFound('Saran tidak ditemukan');
+    if (!kind) throw forbidden('ROLE_FORBIDDEN', 'Persetujuan sertifikat hanya untuk atasan langsung dan HR');
     const policy = await policyOf(req.tenantId);
     const actor = { kind, userId: req.user.id };
     let saved;
@@ -186,10 +185,10 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
   }));
 
   r.post('/claims/:id/reopen', wrap(async (req, res) => {
-    if (!isHr(req)) throw forbid('ROLE_FORBIDDEN', 'Hanya HR yang bisa membuka lagi saran yang ditolak');
+    if (!isHr(req)) throw forbidden('ROLE_FORBIDDEN', 'Hanya HR yang bisa membuka lagi saran yang ditolak');
     const claim = isUuid(req.params.id) ? await db.getClaim(req.tenantId, req.params.id) : null;
     if (!claim) throw notFound('Saran tidak ditemukan');
-    if (claim.userId === req.user.id) throw forbid('SELF_DECISION', 'Anda tidak bisa memutus saran untuk sertifikat Anda sendiri');
+    if (claim.userId === req.user.id) throw forbidden('SELF_DECISION', 'Anda tidak bisa memutus saran untuk sertifikat Anda sendiri');
     const saved = await db.reopen(req.tenantId, claim.id);
     if (saved === 'state') throw clash('NOT_REJECTED', 'Hanya saran yang ditolak yang bisa dibuka lagi');
     await audit.record(req, 'update', 'dna.certification_claim', { employeeIds: [claim.userId], objectType: 'certification_claim', objectIds: [claim.id], decision: 'reopen' });
@@ -198,7 +197,7 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
 
   // --- HR: saran untuk sertifikat hasil impor (per 20) ---
   r.post('/suggest-pending', wrap(async (req, res) => {
-    if (!isHr(req)) throw forbid('ROLE_FORBIDDEN', 'Hanya HR yang bisa meminta saran untuk sertifikat impor');
+    if (!isHr(req)) throw forbidden('ROLE_FORBIDDEN', 'Hanya HR yang bisa meminta saran untuk sertifikat impor');
     const { ids } = await db.pendingImports(req.tenantId, { limit: PENDING_BATCH, today: todayWib() });
     let processed = 0; let failed = 0;
     const done = [];
@@ -239,7 +238,7 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     const target = (req.body || {}).userId;
     let userId = req.user.id;
     if (target && target !== req.user.id) {
-      if (!isHr(req)) throw forbid('ROLE_FORBIDDEN', 'Hanya HR yang bisa menambah sertifikat untuk karyawan lain');
+      if (!isHr(req)) throw forbidden('ROLE_FORBIDDEN', 'Hanya HR yang bisa menambah sertifikat untuk karyawan lain');
       if (!isUuid(target)) throw notFound('Karyawan tidak ditemukan');
       userId = target;
     }
