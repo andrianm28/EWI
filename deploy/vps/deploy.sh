@@ -3,7 +3,7 @@
 # (runner self-hosted etavm2), bisa juga manual oleh user elgos-deploy:
 #   ELGOS_ENV=staging deploy/vps/deploy.sh <sha>
 #
-# Tahap: cek konfigurasi -> pull image -> backup DB (+ verifikasi) -> migrasi (pemilik skema) ->
+# Tahap: cek konfigurasi -> image (lokal, atau pull) -> backup DB (+ verifikasi) -> migrasi (pemilik skema) ->
 # role aplikasi -> ganti container -> kesiapan (/api/ready) lokal + publik.
 # Gagal setelah backup dan sebelum siap lokal = rollback otomatis: image sebelumnya dipasang lagi.
 # Staging: schema ewi dipulihkan dari backup bila migrasi sempat jalan dan backup terverifikasi (N-5).
@@ -190,9 +190,11 @@ rollback() {
 
 log "Mulai deploy $TAG (sebelumnya $OLD_SHA)"
 
-# 1. Pull image dulu: bila gagal, belum ada yang berubah.
-docker pull -q "$NEW_API" >/dev/null
-docker pull -q "$NEW_WEB" >/dev/null
+# 1. Siapkan image dulu: bila gagal, belum ada yang berubah. Image yang dibangun di host ini (staging)
+#    tidak ada di registry, jadi pull hanya bila belum ada di sini. Tag selalu SHA, isinya tidak berganti.
+for image in "$NEW_API" "$NEW_WEB"; do
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
+done
 export ELGOS_API_IMAGE="$NEW_API" ELGOS_WEB_IMAGE="$NEW_WEB"
 
 # 2. Pastikan DB jalan, lalu backup schema ewi dan pastikan backup terbaca.
