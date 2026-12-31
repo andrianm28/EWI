@@ -28,6 +28,7 @@ const {
   reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
 } = require('./review-workspace');
 const { gapRouter } = require('./gap-routes');
+const { createOutsidePareto, outsideParetoError } = require('./outside-pareto');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
@@ -323,10 +324,12 @@ module.exports = {
     // --- Training plan ---
     // RV-1.14 bagian 14: membuat dan membaca rencana ikut flag module.li (flag saja). PATCH tetap terbuka.
     const planFlag = requireFlag(flags, FLAGS.MODULE_LI, 'Rencana belajar belum diaktifkan untuk organisasi Anda');
+    const outsidePareto = createOutsidePareto({ stores, flags });
     r.post('/findings/:id/plan', hr, planFlag, wrap(async (req, res) => {
       const f = await stores.tna.getFinding(req.tenantId, req.params.id);
       if (!f || f.category !== 'training') throw notFound('Temuan training tidak ditemukan');
       if (!REVIEWED.includes(f.reviewStatus)) throw new HttpError(409, 'REVIEW_PENDING', 'Setujui temuan ini di antrean review sebelum membuat training plan');
+      if (await outsidePareto.isOutside(req.tenantId, f)) throw outsideParetoError(); // Kompetensi Pareto §6.5
       const conf = await settings.get(req.tenantId);
       const competency = f.competencyId ? await stores.dna.getCompetency(req.tenantId, f.competencyId) : null;
       // PK-U1: flag menyala -> course juga dicari lewat modul Library (sumber yang bisa ditugaskan saja)
@@ -381,6 +384,8 @@ module.exports = {
       const { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId } = req.body || {};
       if (status && !PLAN_STATUSES.includes(status)) throw badRequest(`status harus salah satu: ${PLAN_STATUSES.join(', ')}`);
       if (await stores.tna.isPlanFrozen(req.tenantId, item.id)) throw frozenError();
+      // Kompetensi Pareto §6.5: course tidak dipasang ke rencana dari temuan di luar Pareto; status tetap boleh diubah
+      if ([catalogItemId, catalogItemRef, catalogItemTitle, catalogSource].some((v) => v !== undefined)) await outsidePareto.assertFinding(req.tenantId, item.findingId);
       if (catalogItemId !== undefined) return setCourseFromCatalog(req, res, item, { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId });
       if (status && status !== item.status && !canTransition(item.status, status)) {
         throw new HttpError(409, 'INVALID_TRANSITION', `Status "${PLAN_STATUS_LABEL[item.status]}" tidak bisa diubah menjadi "${PLAN_STATUS_LABEL[status]}"`);

@@ -17,6 +17,7 @@ const { parseGapQuery } = require('./assignment');
 const { inferCategory, ruleSuggestion } = require('../ina/domain');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { createPlanAssigner, frozenError } = require('./plan-assign');
+const { createOutsidePareto } = require('./outside-pareto');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_HANDOFF = 200;
@@ -179,6 +180,9 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
       }
       training.push({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, competencyName: f.competencyName, recommendation, planItem: f.planItem });
     }
+    // Kompetensi Pareto §6.5: tanda temuan di luar Pareto (hanya bila dna.pareto menyala)
+    const outside = await createOutsidePareto({ stores, flags }).markAll(req.tenantId, rows.filter((x) => x.category === 'training'));
+    if (outside) for (const t of training) t.outsidePareto = outside.get(t.findingId);
     const improvement = rows.filter((x) => x.category === 'non_training')
       .map((f) => ({ findingId: f.findingId, userId: f.userId, userName: f.userName, title: f.title, handedOffAt: f.handedOffAt }));
     const delivery = { ...deliveryFor(conf, null), assignAvailable: !(await assignGate(req.tenantId, conf)).blocked };
@@ -204,8 +208,12 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
   }));
 
   // --- Penugasan satu rencana ke EliteMentor. Urutan cek mengikuti tabel keputusan di spek ---
+  const outsidePareto = createOutsidePareto({ stores, flags });
   r.post('/plan-items/:id/assign', hr, flag, wrap(async (req, res) => {
     if (!UUID.test(req.params.id)) throw notFound('Item training plan tidak ditemukan');
+    // Kompetensi Pareto §6.5: rencana dari temuan di luar Pareto tidak ditugaskan
+    const item = await stores.tna.getPlanItem(req.tenantId, req.params.id);
+    if (item) await outsidePareto.assertFinding(req.tenantId, item.findingId);
     res.json({ data: await assigner.assign(req, req.params.id) });
   }));
 

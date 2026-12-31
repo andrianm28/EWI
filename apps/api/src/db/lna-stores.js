@@ -392,6 +392,12 @@ function createLnaStores(sequelize, { cipher } = {}) {
         return dna.paretoList(tenantId, jobRoleId, { transaction });
       });
     },
+    /** Kompetensi Pareto §6.5: true bila competencyId adalah kompetensi Pareto aktif jabatan karyawan userId. */
+    async isParetoCompetencyFor(tenantId, userId, competencyId) {
+      return Boolean(await one(`SELECT 1 AS x FROM users u JOIN lna_competencies c ON c.tenant_id = u.tenant_id AND c.job_role_id = u.job_role_id
+                                 WHERE u.tenant_id = :tenantId AND u.id = :userId AND c.id = :competencyId
+                                   AND c.pareto_rank IS NOT NULL AND c.retired_at IS NULL`, { tenantId, userId, competencyId }));
+    },
     /** Kompetensi Pareto §6.4: rencana belajar karyawan yang masih terbuka (semua asal) dan rencana Pareto-nya. */
     async planItemsForUser(tenantId, userId) {
       return select(`SELECT ${PLAN_COLS}, p.competency_id AS "competencyId", p.li_module_id AS "liModuleId"
