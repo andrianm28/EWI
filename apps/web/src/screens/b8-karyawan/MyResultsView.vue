@@ -7,6 +7,7 @@ import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import { formatWib, lna, type MyResults } from '@/api/lna'
 import DataSaya from './DataSaya.vue'
+import SertifikatSaya from './SertifikatSaya.vue'
 import { EMPTY, UiButton, UiCard, UiDataTable, UiErrorSummary, UiNote, type UiColumn } from '@/ui'
 import { competencyStatus, inviteAction, planSummary, scoreText } from './view'
 import { routeOpen } from '@/router'
@@ -40,6 +41,9 @@ onMounted(load)
 // Tarik persetujuan hanya bila ada yang bisa ditarik: undangan terbuka atau wawancara yang belum ditarik
 // Bila hasil gagal dimuat, tombol tetap ada: hak subjek data tidak bergantung pada /my/results (API idempoten)
 const canWithdraw = computed(() => !res.value || !!res.value.invitations?.length || !!res.value.interviews?.some((i) => !i.consentWithdrawnAt))
+
+// Sertifikat (MoM UAT 23 Des butir 10): flag dna.certifications dan submodul DNA terbuka
+const showCertifications = computed(() => session.hasFlag('dna.certifications') && session.canOpen('dna'))
 
 const position = computed(() => {
   const p = res.value?.person
@@ -98,6 +102,7 @@ const rows = computed(() => (res.value?.competencies?.items ?? []).map((c) => ({
           <UiButton v-if="routeOpen('li', session.activeView)" variant="outlined" size="sm" :to="{ name: 'li' }">Lihat rencana belajar</UiButton>
         </template>
       </UiCard>
+      <SertifikatSaya v-if="showCertifications" />
     </template>
     <DataSaya :can-withdraw="canWithdraw" @changed="load" />
   </AppShell>

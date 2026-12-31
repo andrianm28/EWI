@@ -34,6 +34,8 @@ export const MENU: MenuItem[] = [
   { key: 'cc', label: 'Core Competencies', icon: 'flag', views: ['hr'], group: 'lna', submodule: 'cca' },
   { key: 'aiv', label: 'Wawancara AI', icon: 'record_voice_over', views: ['atasan'], group: 'lna', submodule: 'cca' },
   { key: 'dna', label: 'Developmental Needs', icon: 'account_tree', views: ['hr', 'atasan'], group: 'lna', submodule: 'dna' },
+  // Sertifikat -> pemenuhan kompetensi (MoM UAT 23 Des butir 10)
+  { key: 'dna-cert', label: 'Persetujuan sertifikat', icon: 'verified_user', views: ['hr', 'atasan'], group: 'lna', submodule: 'dna', flag: 'dna.certifications' },
   { key: 'tna', label: 'Training Needs', icon: 'fact_check', views: ['hr', 'atasan'], group: 'lna', submodule: 'tna' },
   { key: 'ina', label: 'Improvement Needs', icon: 'build_circle', views: ['hr', 'atasan'], group: 'lna', submodule: 'ina' },
   { key: 'req', label: 'Permintaan & pengembangan', icon: 'inventory_2', views: ['hr'], group: 'li', flag: 'module.li' },
