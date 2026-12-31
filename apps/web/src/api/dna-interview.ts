@@ -15,10 +15,23 @@ export interface LeaderRow {
   userId: string; name: string | null; teamTotal: number; assignment: { id: string; status: DnaStatus; dueDate: string } | null; teamAssigned: number; teamDone: number
 }
 export interface TeamMember { userId: string; name: string | null; assignment: { id: string; status: DnaStatus } | null }
-export interface LeaderJob { jobRoleId: string; jobRoleName: string; leaderAssignment: DnaAssignment | null; canAssign: boolean; blockedBy: BlockedBy; team: TeamMember[] }
+/** Kompetensi Pareto: anggota dan penugasan wawancara Pareto terbarunya. */
+export interface ParetoMember { userId: string; name: string | null; assignment: { id: string; status: DnaStatus; dueDate: string } | null }
+export type ParetoBlockedBy = 'PARETO_EMPTY' | 'DICTIONARY_NOT_APPROVED' | 'LEADER_INTERVIEW_REQUIRED' | 'DICTIONARY_REVIEW_PENDING' | null
+export interface ParetoHr {
+  enabled: boolean; assignBy: 'hr_or_leader' | 'leader_after_validation'; dictionaryApproved: boolean
+  list: { competencyId: string; name: string; rank: number }[]; employees: ParetoMember[]
+  kpis: { employees: number; assigned: number; completed: number; scoreProposalsPending: number }
+}
+/** Bagian DN-1 (leaderAssignment, team, ...) hanya ada bila dna.interview menyala; pareto hanya bila dna.pareto menyala. */
+export interface LeaderJob {
+  jobRoleId: string; jobRoleName: string; leaderAssignment?: DnaAssignment | null; canAssign?: boolean; blockedBy?: BlockedBy; team?: TeamMember[]
+  pareto?: { canAssign: boolean; blockedBy: ParetoBlockedBy; team: ParetoMember[] }
+}
 export type DnaAssignments =
-  | { role: 'hr'; mine: DnaAssignment[]; jobRole: { id: string; name: string }; leaders: LeaderRow[]
-      kpis: { leadersEligible: number; leadersAssigned: number; leadersCompleted: number; employeesCompleted: number; dictionaryProposalsPending: number; scoreProposalsPending: number; unscored: number } }
+  | { role: 'hr'; mine: DnaAssignment[]; jobRole: { id: string; name: string }; leaders?: LeaderRow[]
+      kpis?: { leadersEligible: number; leadersAssigned: number; leadersCompleted: number; employeesCompleted: number; dictionaryProposalsPending: number; scoreProposalsPending: number; unscored: number }
+      pareto?: ParetoHr }
   | { role: 'leader'; mine: DnaAssignment[]; jobs: LeaderJob[] }
   | { role: 'employee'; mine: DnaAssignment[] }
 export interface AssignResult { tier: DnaTier; assigned: (DnaAssignment & { assigneeId: string })[]; skipped: { userId: string; reason: string }[]; rejected: string[] }

@@ -9,7 +9,7 @@ import AppShell from '@/components/AppShell.vue'
 import { useSessionStore } from '@/stores/session'
 import { fmtDate } from '@/api/cca'
 import {
-  dnaInterview, DNA_STATUS_LABEL, type BlockedBy, type DnaAssignment, type DnaAssignments, type DnaStatus, type LeaderJob, type LeaderRow, type TeamMember, type Unscored,
+  dnaInterview, DNA_STATUS_LABEL, type BlockedBy, type DnaTier, type ParetoBlockedBy, type ParetoMember, type DnaAssignment, type DnaAssignments, type DnaStatus, type LeaderJob, type LeaderRow, type TeamMember, type Unscored,
 } from '@/api/dna-interview'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, type UiColumn } from '@/ui'
 import AssignDueDialog from '../b10-core-competencies/AssignDueDialog.vue'
@@ -30,7 +30,7 @@ const noticeEl = ref<HTMLElement | null>(null)
 const busy = ref(false)
 const dialogErrors = ref<{ message: string }[]>([])
 /** Penugasan yang menunggu tenggat di dialog: tier, jabatan, orang. */
-const pending = ref<{ tier: 'leader' | 'employee'; jobRoleId: string; people: { userId: string; name: string | null }[] } | null>(null)
+const pending = ref<{ tier: DnaTier; jobRoleId: string; people: { userId: string; name: string | null }[] } | null>(null)
 
 const isHrView = computed(() => session.activeView === 'hr' && data.value?.role === 'hr')
 const hr = computed(() => (data.value?.role === 'hr' ? data.value : null))
@@ -89,9 +89,32 @@ const asMember = (r: Record<string, unknown>) => r as unknown as TeamMember
 const leaderStatus = (r: LeaderRow): DnaStatus | 'none' => r.assignment?.status ?? 'none'
 const memberStatus = (m: TeamMember): DnaStatus | 'none' => m.assignment?.status ?? 'none'
 const unassignedLeaders = computed(() => (hr.value?.leaders ?? []).filter((l) => openable(l.assignment?.status)))
-const unassignedTeam = (j: LeaderJob) => j.team.filter((m) => openable(m.assignment?.status))
+const unassignedTeam = (j: LeaderJob) => (j.team ?? []).filter((m) => openable(m.assignment?.status))
+// Kompetensi Pareto
+const PARETO_COLUMNS: UiColumn[] = [
+  { key: 'name', label: 'Karyawan', sortable: true },
+  { key: 'status', label: 'Status' },
+  { key: 'aksi', label: 'Tindakan' },
+]
+const asPareto = (r: Record<string, unknown>) => r as unknown as ParetoMember
+const paretoStatus = (m: ParetoMember): DnaStatus | 'none' => m.assignment?.status ?? 'none'
+const unassignedPareto = (rows: ParetoMember[]) => rows.filter((m) => openable(m.assignment?.status))
+const PARETO_BLOCKED: Record<Exclude<ParetoBlockedBy, null>, string> = {
+  PARETO_EMPTY: 'Daftar Pareto jabatan ini belum diatur HR.',
+  DICTIONARY_NOT_APPROVED: 'Kamus kompetensi jabatan ini belum disahkan HR.',
+  LEADER_INTERVIEW_REQUIRED: 'Selesaikan wawancara validasi kamus jabatan ini dulu.',
+  DICTIONARY_REVIEW_PENDING: 'Menunggu HR memutus usulan kamus.',
+}
+const hrParetoBlocked = computed(() => {
+  const p = hr.value?.pareto
+  if (!p) return null
+  if (!p.list.length) return PARETO_BLOCKED.PARETO_EMPTY
+  if (!p.dictionaryApproved) return PARETO_BLOCKED.DICTIONARY_NOT_APPROVED
+  if (p.assignBy !== 'hr_or_leader') return 'Wawancara Pareto ditugaskan atasan langsung setelah validasi kamus.'
+  return null
+})
 
-function openDialog(tier: 'leader' | 'employee', jobRoleId: string, people: { userId: string; name: string | null }[]) {
+function openDialog(tier: DnaTier, jobRoleId: string, people: { userId: string; name: string | null }[]) {
   dialogErrors.value = []; pending.value = { tier, jobRoleId, people }
 }
 async function assign(dueDate: string) {
@@ -163,6 +186,23 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
           </div>
           <UiNote v-if="!jobId" tone="info">Belum ada jabatan yang punya kamus kompetensi.</UiNote>
           <template v-else-if="hr">
+            <UiCard v-if="hr.pareto" data-testid="dn-aiv-pareto-hr">
+              <div class="cc-row cc-cardhead">
+                <h2 class="el-h3">Wawancara kompetensi Pareto · {{ hr.jobRole.name }}</h2>
+                <UiButton size="sm" :disabled="busy || !!hrParetoBlocked || !unassignedPareto(hr.pareto.employees).length" :aria-describedby="hrParetoBlocked ? 'dn-pareto-blocked' : undefined" @click="openDialog('pareto', hr.jobRole.id, unassignedPareto(hr.pareto.employees))">Tugaskan semua</UiButton>
+              </div>
+              <p class="el-muted cc-cardsub">AI menanyakan cara karyawan menjalankan setiap modul Pareto jabatan ini. Skor diusulkan ke HR, lalu gap per modul tampil di rencana pengembangan.</p>
+              <p v-if="hrParetoBlocked" id="dn-pareto-blocked" class="dn-blocked">{{ hrParetoBlocked }}</p>
+              <p v-if="hr.pareto.list.length" class="el-muted cc-small">Modul Pareto: {{ hr.pareto.list.map((c) => `${c.rank}. ${c.name}`).join(' · ') }}</p>
+              <UiDataTable :columns="PARETO_COLUMNS" :rows="hr.pareto.employees" row-key="userId" :caption="`Karyawan ${hr.jobRole.name}`" caption-hidden empty-text="Belum ada karyawan berjabatan ini.">
+                <template #cell-status="{ row }"><UiChip :tone="TONE[paretoStatus(asPareto(row))]">{{ DNA_STATUS_LABEL[paretoStatus(asPareto(row))] }}</UiChip></template>
+                <template #cell-aksi="{ row }">
+                  <UiButton v-if="openable(asPareto(row).assignment?.status)" variant="tonal" size="sm" :disabled="busy || !!hrParetoBlocked" :aria-describedby="hrParetoBlocked ? 'dn-pareto-blocked' : undefined" @click="openDialog('pareto', hr.jobRole.id, [asPareto(row)])">Tugaskan<span class="el-sr-only"> {{ row.name }}</span></UiButton>
+                  <span v-else class="el-muted">{{ asPareto(row).assignment?.status === 'completed' ? 'Selesai' : 'Menunggu karyawan' }}</span>
+                </template>
+              </UiDataTable>
+            </UiCard>
+            <template v-if="hr.kpis && hr.leaders">
             <div class="el-grid dn-kpi5" data-testid="dn-aiv-kpi">
               <UiKpiCard label="Atasan ditugaskan" :value="`${hr.kpis.leadersAssigned} / ${hr.kpis.leadersEligible}`" note="Atasan pemilik jabatan" />
               <UiKpiCard label="Atasan selesai" :value="hr.kpis.leadersCompleted" />
@@ -195,6 +235,7 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
                 </li>
               </ul>
             </UiCard>
+            </template>
             <div class="cc-actions">
               <UiButton variant="outlined" :to="{ name: 'dna', query: { tab: 'kamus' } }">Tinjau usulan kamus</UiButton>
               <UiButton variant="outlined" :to="{ name: 'dna', query: { tab: 'peg' } }">Tinjau usulan skor</UiButton>
@@ -206,6 +247,21 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
         <template v-else-if="leader">
           <p v-if="!leader.jobs.length" class="el-muted">Anda belum tercatat sebagai atasan langsung karyawan dengan jabatan yang punya kamus.</p>
           <template v-for="j in leader.jobs" :key="j.jobRoleId">
+            <UiCard v-if="j.pareto" :data-testid="`dn-aiv-pareto-${j.jobRoleId}`">
+              <div class="cc-row cc-cardhead">
+                <h3 class="el-h3">Wawancara kompetensi Pareto tim · {{ j.jobRoleName }}</h3>
+                <UiButton size="sm" :disabled="busy || !j.pareto.canAssign || !unassignedPareto(j.pareto.team).length" @click="openDialog('pareto', j.jobRoleId, unassignedPareto(j.pareto.team))">Tugaskan semua</UiButton>
+              </div>
+              <p v-if="j.pareto.blockedBy" :id="`dn-pareto-blocked-${j.jobRoleId}`" class="dn-blocked">{{ PARETO_BLOCKED[j.pareto.blockedBy] }}</p>
+              <UiDataTable :columns="TEAM_COLUMNS" :rows="j.pareto.team" row-key="userId" :caption="`Anggota tim ${j.jobRoleName}`" caption-hidden empty-text="Belum ada anggota tim berjabatan ini.">
+                <template #cell-status="{ row }"><UiChip :tone="TONE[paretoStatus(asPareto(row))]">{{ DNA_STATUS_LABEL[paretoStatus(asPareto(row))] }}</UiChip></template>
+                <template #cell-aksi="{ row }">
+                  <UiButton v-if="openable(asPareto(row).assignment?.status)" variant="tonal" size="sm" :disabled="busy || !j.pareto.canAssign" :aria-describedby="j.pareto.blockedBy ? `dn-pareto-blocked-${j.jobRoleId}` : undefined" @click="openDialog('pareto', j.jobRoleId, [asPareto(row)])">Tugaskan<span class="el-sr-only"> {{ row.name }}</span></UiButton>
+                  <span v-else class="el-muted">{{ asPareto(row).assignment?.status === 'completed' ? 'Selesai' : 'Menunggu karyawan' }}</span>
+                </template>
+              </UiDataTable>
+            </UiCard>
+            <template v-if="j.team">
             <UiCard :data-testid="`dn-aiv-job-${j.jobRoleId}`">
               <div class="cc-leadcard">
                 <div style="min-width: 0">
@@ -234,6 +290,7 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
               </UiDataTable>
               <UiNote style="margin-top: 12px">Atasan hanya melihat status tim. Skor yang disetujui HR tampil di rencana pengembangan tim Anda.</UiNote>
             </UiCard>
+            </template>
           </template>
         </template>
 
@@ -264,7 +321,7 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
         </template>
 
         <AssignDueDialog
-          :open="!!pending" :title="pending?.tier === 'leader' ? 'Tugaskan wawancara validasi kamus' : 'Tugaskan wawancara posisi pengembangan'"
+          :open="!!pending" :title="pending?.tier === 'leader' ? 'Tugaskan wawancara validasi kamus' : pending?.tier === 'pareto' ? 'Tugaskan wawancara kompetensi Pareto' : 'Tugaskan wawancara posisi pengembangan'"
           :busy="busy" :errors="dialogErrors" :who="dialogWho" @close="pending = null" @confirm="assign"
         />
       </template>
