@@ -59,7 +59,7 @@ Deploy prod yang gagal sesudah migrasi hanya memasang image lama; skema `ewi` te
    (restore.sh membuat backup pengaman dulu; ekspor tulisan baru dari backup itu bila perlu).
    Sebelum aplikasi dibuka lagi untuk pengguna: hubungi Admin Platform dan ikuti bagian 5 "Memulihkan basis data
    dari backup" di `docs/ewi/teks-persetujuan.md` (skrip pemulihan tidak menjalankan migrasi).
-3. Deploy ulang SHA di `previous.env` agar role dan container sesuai. Ikuti juga
+3. Deploy ulang SHA di `current.env` (deploy yang gagal tidak mengubahnya) agar role dan container sesuai. Ikuti juga
    `docs/ewi/teks-persetujuan.md` bagian 5 "Kembali ke rilis sebelum setuju ulang".
 - Container berhenti tanpa deploy: `env_compose prod up -d --wait`. Cek OOM: `dmesg | grep -i oom`.
 - KMS/SES gagal (log menyebut AccessDenied): cek kunci IAM aplikasi (kedaluwarsa, salah IP sumber
@@ -69,8 +69,10 @@ Deploy prod yang gagal sesudah migrasi hanya memasang image lama; skema `ewi` te
 - Dev per worktree (user `elgos-dev`, Docker rootless) ikut memakai disk yang sama:
   `sudo -iu elgos-dev docker system df`, hapus worktree yang tidak dipakai dengan `dev.sh down --purge`.
 - `docker system df`, `du -sh /srv/elgos-*/backups/*`, `journalctl --disk-usage`.
-- Aman dihapus: image lama (`docker image prune -a --filter until=168h`), backup lokal lebih tua
-  dari retensi (salinan ada di S3), log journal (`journalctl --vacuum-size=500M`).
+- Aman dihapus: backup lokal lebih tua dari retensi (salinan ada di S3), log journal
+  (`journalctl --vacuum-size=500M`), dan image lama satu per satu (`docker image rm <image>:<sha>`) selain SHA di
+  `current.env` dan `previous.env` tiap lingkungan. Jangan `docker image prune -a`: image staging yang dibangun di
+  etavm2 tidak ada di GHCR, jadi versi sebelumnya tidak bisa dipasang lagi.
 - Jangan hapus volume `elgos-prod_db-data`.
 
 ### Backup gagal
