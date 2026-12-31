@@ -35,6 +35,14 @@ export function planStatusLabel(card: Pick<LearningCard, 'status' | 'courseScore
   return PLAN_STATUS_LABEL[card.status] ?? card.status
 }
 
+/** Skor sebelum/sesudah belajar di EliteMentor, null bila belum ada pretest maupun posttest (em-gap-pretest.md E8). */
+export function phaseScores(card: Pick<LearningCard, 'scoreBefore' | 'scoreAfter'>): { before: string | null; after: string | null } | null {
+  const before = card.scoreBefore ?? null
+  const after = card.scoreAfter ?? null
+  if (before === null && after === null) return null
+  return { before: before === null ? null : `Pretest ${formatNumber(before)}`, after: after === null ? null : `Posttest ${formatNumber(after)}` }
+}
+
 /** "Belum dimulai: 1 · Sedang berjalan: 2 · Selesai: 1"; status bernilai 0 dilewati. */
 export function planSummary(byStatus: Record<string, number>): string {
   return (Object.keys(PLAN_STATUS_LABEL) as LearningCard['status'][])

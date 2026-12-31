@@ -28,6 +28,7 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'cca.interview': ['module.cca'],
   'lim.reinterview': ['module.lim'],
   'em.module_start': ['em.lti'],
+  'em.gap_mentor': ['em.module_start'],
 });
 
 /** Prasyarat flag: flag dna.* / tna.* butuh modulnya, ditambah daftar khusus. */

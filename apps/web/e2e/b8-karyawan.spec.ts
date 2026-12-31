@@ -233,6 +233,27 @@ async function rencana(page: Page, cards: unknown[], delivery = { target: 'elite
   await expect(page.getByRole('heading', { level: 1, name: 'Rencana belajar' })).toBeVisible()
 }
 
+// em-gap-pretest.md E8: skor pretest/posttest EliteMentor dan gap training yang sudah tertutup
+test('Rencana belajar: skor pretest dan posttest, dan kompetensi terpenuhi', async ({ page }) => {
+  const dasar = { description: null, level: 'Basic', mode: null, code: 'ST-B1', reason: null, needsModule: false, where: { target: 'elitementor', label: 'EliteMentor' }, launchUrl: null, courseStatus: null, courseScore: null }
+  await rencana(page, [
+    { ...dasar, id: 'g1', title: 'Analisis akar masalah', status: 'completed', courseStatus: 'passed', courseScore: 85, scoreBefore: 40, scoreAfter: 85, findingResolved: true },
+    { ...dasar, id: 'g2', title: 'Fondasi layanan', status: 'in_progress', scoreBefore: 30, scoreAfter: null, findingResolved: false },
+    { ...dasar, id: 'g3', title: 'Komunikasi', status: 'new', scoreBefore: null, scoreAfter: null, findingResolved: false },
+  ])
+  const g1 = page.getByTestId('li-card-g1')
+  const skor = g1.getByTestId('li-skor-g1')
+  await expect(skor).toContainText('Pretest 40')
+  await expect(skor).toContainText('Posttest 85')
+  await expect(skor.locator('.el-sr-only')).toHaveText(', lalu')
+  await expect(g1.getByText('Kompetensi terpenuhi')).toBeVisible()
+  await expect(page.getByTestId('li-skor-g2')).toHaveText('Pretest 30')
+  await expect(page.getByTestId('li-card-g2').getByText('Kompetensi terpenuhi')).toHaveCount(0)
+  await expect(page.getByTestId('li-skor-g3')).toHaveCount(0)
+  // panah hanya hiasan: pembaca layar mendengar kalimat, bukan "panah kanan"
+  await expect(skor.locator('[aria-hidden="true"]')).toHaveText('→')
+})
+
 test('Rencana belajar: kartu dengan status, skor, tautan keluar, dan modul yang disiapkan', async ({ page }) => {
   await rencana(page, KARTU)
   await expect(page.getByText('EliteMentor langsung membantu Anda belajar')).toBeVisible()
