@@ -9,6 +9,7 @@ import { ApiError } from '@/api/client'
 import { lna, TIER_LABEL, type ReviewCatalogItem, type ReviewClassification, type ReviewGapQuery, type ReviewItem, type ReviewSolutions } from '@/api/lna'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiField, UiNote, UiSegmented } from '@/ui'
 import { useSessionStore } from '@/stores/session'
+import { routeGate } from '@/router'
 import { gapRefFromQuery } from '@/screens/b5-tna/api'
 import { li } from '@/screens/b13-li/api'
 import { CLASSIFICATION_LABEL } from '@/screens/b5-tna/labels'
@@ -240,16 +241,18 @@ const noModule = computed(() => !!fallback.value && training.value.length > 0 &&
 /** PK-U1: course tampil (pilihan HR atau rekomendasi) tetapi ada rencana tanpa course: tombol utama tetap ditawarkan untuk memasangnya. */
 const needsAttach = computed(() => !!fallback.value && !!module_.value && training.value.some((t) => t.planItem && !t.planItem.catalogItemRef && t.planItem.assignmentStatus !== 'sending' && t.planItem.assignmentStatus !== 'sent'))
 /** Tautan "Pesan ke vendor": sampai tiga modul terkait masing-masing ke detailnya, selain itu ke Library. */
+// RV-1.31: selama uji, Library dan Permintaan & pengembangan terkunci; pilihan yang membukanya tidak ditawarkan
+const ujiKunci = (name: string) => routeGate(name, session.activeView, session) === 'uji'
 const vendorLinks = computed(() => {
   const v = fallback.value?.vendor
-  if (!v?.enabled) return []
+  if (!v?.enabled || ujiKunci('lib')) return []
   if (v.modules.length && v.modules.length <= 3) return v.modules.map((m) => ({ key: m.id, label: `Pesan ke vendor: ${m.code}`, to: { name: 'lib', query: { modul: m.id } } }))
   return [{ key: 'lib', label: 'Pesan ke vendor', to: { name: 'lib' } }]
 })
 /** MoM 3.4 "Buat modul dengan ELGOS": sampai tiga modul terkait masing-masing membuat rancangan; selain itu ke Permintaan & pengembangan. */
 const buildOptions = computed(() => {
   const v = fallback.value?.vendor
-  if (!v?.enabled) return []
+  if (!v?.enabled || ujiKunci('req')) return []
   if (v.modules.length && v.modules.length <= 3) return v.modules.map((m) => ({ key: m.id, label: `Buat modul dengan ELGOS: ${m.code}`, moduleId: m.id as string | null }))
   return [{ key: 'req', label: 'Buat modul dengan ELGOS', moduleId: null as string | null }]
 })

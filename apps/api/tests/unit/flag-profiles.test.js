@@ -10,7 +10,7 @@ const SEBELAS = [
 const TAMBAHAN_UJI_ULANG = [
   'tna.review_workspace', 'tna.review_per_employee', 'tna.catalog_fallback', 'module.li',
   'module.ina', 'ina.dashboard', 'ina.workflow', 'ina.evidence_file', 'ina.impact_interview',
-  'em.lti', 'module.ld', 'promotion.recommendation', 'assistant', 'ui.alur_modul',
+  'em.lti', 'module.ld', 'promotion.recommendation', 'assistant', 'ui.alur_modul', 'uji.menu_terkunci',
 ];
 const menyala = (p) => Object.keys(p.flag).filter((k) => p.flag[k].nilai).sort();
 const known = Object.values(FLAGS);
