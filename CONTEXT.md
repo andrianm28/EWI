@@ -4,6 +4,16 @@ ELGOS (Elite Learning & Growth Operating System) membantu HR menemukan kebutuhan
 
 ## Language
 
+### Modul dan plan
+
+**Plan**:
+Kumpulan produk yang dilanggan satu organisasi dan menentukan modul mana yang boleh dibuka.
+_Avoid_: paket (Paket DACUM adalah hal lain), lisensi
+
+**Modul terkunci**:
+Modul yang tampil di menu tetapi tidak bisa dibuka, karena di luar **Plan** atau belum aktif untuk organisasi itu.
+_Avoid_: modul mati, modul tersembunyi
+
 ### Training Needs (TNA)
 
 **Gap**:

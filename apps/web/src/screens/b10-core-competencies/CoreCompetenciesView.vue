@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import UiTentang from '@/ui/UiTentang.vue'
 import { useSessionStore } from '@/stores/session'
 import { UiAgentCard, UiBreadcrumb, UiTabs } from '@/ui'
 import AssignmentsHr from './AssignmentsHr.vue'
@@ -31,7 +32,7 @@ const aivTo = computed(() => (session.hasFlag('cca.interview') ? { name: 'cc', q
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Learning Needs Analysis' }, { label: 'Core Competencies' }]" />
     <h1 class="el-h1">Core Competencies</h1>
-    <p class="el-muted">Kompetensi inti perusahaan: persyaratan dari visi dan misi, nilai korporasi, dan wawancara AI untuk menilai gap karyawan.</p>
+    <UiTentang><p class="el-muted">Kompetensi inti perusahaan: persyaratan dari visi dan misi, nilai korporasi, dan wawancara AI untuk menilai gap karyawan.</p></UiTentang>
     <UiTabs id="cc" v-model="tab" :tabs="tabs" label="Bagian Core Competencies" />
 
     <div v-if="tab === 'vm'" id="cc-panel-vm" role="tabpanel" aria-labelledby="cc-tab-vm">

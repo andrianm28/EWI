@@ -33,9 +33,9 @@ async function masukDenganProfil(page: Page, peran: Peran, profil: string) {
 const DI_LUAR_SKRIP_HR = ['Improvement Needs', 'Career & Promotion', 'Core Competencies', 'Learning Impact Measurement', 'Learning Delivery']
 const asisten = (page: Page) => page.getByRole('button', { name: 'Buka Asisten ELGOS' })
 
-test('profil tahap ukur memuat 46 flag dengan tepat sebelas menyala', () => {
+test('profil tahap ukur memuat 47 flag dengan tepat sebelas menyala', () => {
   const flags = flagProfil('tahap-ukur')
-  expect(Object.keys(flags)).toHaveLength(46)
+  expect(Object.keys(flags)).toHaveLength(47)
   expect(Object.values(flags).filter(Boolean)).toHaveLength(11)
 })
 
@@ -79,12 +79,20 @@ test('tahap ukur, karyawan: Hasil saya, tanpa wawancara visi & nilai, wawancara 
   await expect(asisten(page)).toHaveCount(0)
 })
 
-test('uji ulang, HR: fungsi 6, 8, dan 9 tampil; Core Competencies dan LIM tetap tidak', async ({ page }) => {
+// Keputusan pemilik 31 Des 2026: menu di luar skrip uji ulang tampil terkunci, bukan hilang
+test('uji ulang, HR: fungsi 6, 8, dan 9 tampil; Core Competencies dan LIM tampil terkunci dan tidak bisa dibuka', async ({ page }) => {
   await mockApi(page, penanganDashboardHr)
   await masukDenganProfil(page, 'hr', 'uji-ulang')
   const nav = navigasi(page)
-  for (const label of ['Improvement Needs', 'Career & Promotion']) await expect(nav.getByText(label, { exact: true })).toHaveCount(1)
-  for (const label of ['Core Competencies', 'Learning Impact Measurement']) await expect(nav.getByText(label, { exact: true })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Improvement Needs', exact: true })).toHaveAttribute('href', '/ina')
+  await expect(nav.getByRole('link', { name: /Promotion$/ })).not.toHaveAttribute('href', /\/modul\//)
+  for (const [nama, kunci] of [[/Core Competencies/, 'cc'], [/Impact Measurement/, 'lim']] as const) {
+    const butir = nav.getByRole('link', { name: nama })
+    await expect(butir).toHaveAccessibleName(/terkunci/)
+    await expect(butir).toHaveAttribute('href', `/modul/${kunci}`)
+  }
+  await page.goto('/lim')
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard utama' })).toBeVisible() // alamat langsung tetap tertutup
   await expect(asisten(page)).toBeVisible()
 })
 

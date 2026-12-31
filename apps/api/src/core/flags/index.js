@@ -82,6 +82,8 @@ const FLAGS = Object.freeze({
   // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
   // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
+  // Cadence 30 Des (docs/designs/ui-alur-modul.md): menu alur modul, modul terkunci tetap tampil, isi tengah ringkas. Hanya web
+  UI_ALUR_MODUL: 'ui.alur_modul',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

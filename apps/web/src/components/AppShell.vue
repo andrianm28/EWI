@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // Kerangka aplikasi ELGOS (mockup Pak Eji): drawer + top bar + konten. Halaman membungkus isinya dengan <AppShell>.
-import { nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Component } from 'vue'
 import { useRoute } from 'vue-router'
 import AppDrawer from './AppDrawer.vue'
 import AppTopBar from './AppTopBar.vue'
 import { UiSkipLink } from '@/ui'
+import { RINGKAS } from '@/ui/ringkas'
+import { useRingkas } from '@/shell/ringkas'
 
 const route = useRoute()
+provide(RINGKAS, useRingkas())
 const drawerOpen = ref(false)
 // Sama dengan batas CSS drawer melayang (900px)
 const mq = typeof matchMedia === 'function' ? matchMedia('(max-width: 900px)') : null

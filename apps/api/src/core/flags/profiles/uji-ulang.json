@@ -67,6 +67,11 @@
       "nilai": true,
       "alasan": "Fungsi 5 lengkap dan prasyarat fungsi 6: tinjauan per gap, tombol solusi, dan serah temuan ke Improvement Needs",
       "pemilik": "Pak Eji"
+    },
+    "ui.alur_modul": {
+      "nilai": true,
+      "alasan": "Permintaan Pak Eji 30 Des: alur modul di menu dan modul terkunci tetap tampil; ikut uji ulang ketiga",
+      "pemilik": "Pak Eji"
     }
   }
 }
