@@ -188,7 +188,7 @@ async function suggestImports() {
     <UiDialog :open="!!rejecting" title="Tolak saran kompetensi" @close="rejecting = null">
       <form class="cert-form" novalidate @submit.prevent="submitReject">
         <UiErrorSummary v-if="rejectError" :errors="[{ message: rejectError }]" />
-        <p v-if="rejecting" class="el-muted" style="margin: 0">{{ rejecting.competencyName }} untuk {{ rejecting.employeeName }} ({{ rejecting.certificationTitle }}). Karyawan akan melihat alasan ini, dan kompetensinya dinilai lewat wawancara.</p>
+        <p v-if="rejecting" class="el-muted cert-flush">{{ rejecting.competencyName }} untuk {{ rejecting.employeeName }} ({{ rejecting.certificationTitle }}). Karyawan akan melihat alasan ini, dan kompetensinya dinilai lewat wawancara.</p>
         <UiField id="cert-alasan" v-slot="{ attrs }" label="Alasan penolakan (wajib)" hint="10 sampai 500 karakter." :error="noteError || undefined">
           <textarea v-bind="attrs" v-model="note" class="el-input" rows="4" minlength="10" maxlength="500" required @input="noteError = ''" />
         </UiField>
@@ -209,6 +209,7 @@ async function suggestImports() {
 .cert-status:empty { display: none; }
 .cert-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cert-form { display: grid; gap: 12px; }
+.cert-flush { margin: 0; }
 .cert-fieldset { border: 0; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
 .cert-legend { font-weight: 500; margin-bottom: 4px; }
 .cert-radio { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }

@@ -3,8 +3,11 @@
 // AI hanya menyarankan; saran menjadi "approved" hanya lewat keputusan manusia menurut aturan organisasi.
 
 /** supervisor_and_hr = komentar Pak Eji di MoM UAT 23 Des, bawaan (diputuskan pengguna 31 Des); supervisor_or_hr = rapat cadence 30 Des, pilihan HR (K1). */
-const POLICIES = Object.freeze(['supervisor_and_hr', 'supervisor_or_hr']);
-const DEFAULT_POLICY = 'supervisor_and_hr';
+const { CERTIFICATION_APPROVALS, DEFAULTS } = require('../../core/settings');
+
+// Satu sumber daftar aturan: core/settings (setting organisasi dna.certificationApproval)
+const POLICIES = CERTIFICATION_APPROVALS;
+const DEFAULT_POLICY = DEFAULTS.dna.certificationApproval;
 const DECISIONS = Object.freeze(['approve', 'reject']);
 
 class DecisionError extends Error {
