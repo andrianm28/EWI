@@ -81,7 +81,8 @@ function createLtiService({ stores, flags, key, config, secret }) {
       if (sub !== value.login_hint) return { error: 'login_hint tidak cocok' };
       const [link, user] = await Promise.all([stores.lti.getLink(t.tenantId, t.linkId), stores.lti.launchUser(t.tenantId, t.userId)]);
       if (!link || !user) return { error: 'link atau karyawan tidak ada' };
-      const payload = buildIdToken({ issuer, tool, link, user, sub, nonce: value.nonce, base, contextKey: contextKeyOf(secret, t.tenantId) });
+      const moduleStart = await flags.isEnabled(t.tenantId, FLAGS.EM_MODULE_START);
+      const payload = buildIdToken({ issuer, tool, link, user, sub, nonce: value.nonce, base, contextKey: contextKeyOf(secret, t.tenantId), moduleStart });
       return { redirectUri: value.redirect_uri, state: value.state, idToken: key.sign(payload), tenantId: t.tenantId, userId: t.userId, linkId: link.id };
     },
   };
