@@ -9,7 +9,7 @@ import { useRoute } from 'vue-router'
 import DictionaryProposals from './DictionaryProposals.vue'
 import ScoreProposals from './ScoreProposals.vue'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
-import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type PlanModule, type Stage } from './api'
+import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type ParetoItem, type PlanModule, type Stage } from './api'
 
 const session = useSessionStore()
 const isHr = computed(() => session.user?.role === 'hr_admin')
@@ -44,6 +44,25 @@ const curriculum = ref<Curriculum | null>(null)
 const employees = ref<EmployeeNeed[] | null>(null)
 const plan = ref<DevelopmentPlan | null>(null)
 const approving = ref(false)
+// RV-1.32 (MoM UAT 23 Des butir 7): dengan dna.pareto dan daftar Pareto jabatan terisi, rencana pegawai membuka modul
+// Pareto lebih dulu; kurikulum lengkap lewat satu tombol. Daftar dari API, tidak ditulis di kode (PE-14 belum disahkan).
+const paretoOn = computed(() => session.hasFlag('dna.pareto'))
+const paretoList = ref<ParetoItem[]>([])
+const fullCurriculum = ref(false)
+const paretoModules = computed(() => {
+  const all = new Map((plan.value?.tiers ?? []).flatMap((t) => t.modules).map((m) => [m.competencyId, m]))
+  return paretoList.value.map((p) => ({ ...p, module: all.get(p.competencyId) ?? null }))
+})
+const paretoMet = computed(() => paretoModules.value.filter((p) => p.module?.status === 'met').length)
+const paretoUnassessed = computed(() => paretoModules.value.filter((p) => !p.module || p.module.score == null).length)
+const showPareto = computed(() => paretoOn.value && paretoList.value.length > 0)
+// Hak akses bisa tiba sesudah layar dipasang, jadi daftar dimuat ulang saat flag, jabatan, atau tab berubah
+async function loadPareto() {
+  const id = jobId.value
+  if (!paretoOn.value || !id || tab.value !== 'peg') return
+  const list = await guard(() => dnaApi.pareto(id))
+  if (id === jobId.value) paretoList.value = list ?? []
+}
 const approvedMessage = ref('')
 
 async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -75,7 +94,7 @@ async function loadTab() {
 }
 async function pickJob(id: string) {
   if (id === jobId.value) return
-  jobFunctionId.value = null; dictionary.value = null; curriculum.value = null; employees.value = null; plan.value = null
+  jobFunctionId.value = null; dictionary.value = null; curriculum.value = null; employees.value = null; plan.value = null; paretoList.value = []
   await loadOverview(id)
   await loadTab()
 }
@@ -99,6 +118,7 @@ async function approve() {
 
 onMounted(async () => { await loadOverview(); loading.value = false; if (tab.value !== 'dash') await loadTab() })
 watch(tab, loadTab)
+watch([paretoOn, jobId, tab], loadPareto, { immediate: true })
 watch([jobFunctionId, tier], loadDictionary)
 
 const DICT_COLUMNS: UiColumn[] = [
@@ -106,11 +126,12 @@ const DICT_COLUMNS: UiColumn[] = [
   { key: 'stream', label: 'Rumpun', sortable: true }, { key: 'programTier', label: 'Level', sortable: true },
   { key: 'requiredScore', label: 'Target', sortable: true, align: 'right', mono: true },
 ]
-const NEED_COLUMNS: UiColumn[] = [
+// DN-12: empat kolom mockup; rencana dibuka lewat klik baris. RV-1.32: dengan daftar Pareto, kolom "Modul tercapai"
+// diperjelas supaya tidak dibaca sebagai modul Pareto (hitungannya kompetensi terpenuhi dari yang sudah dinilai).
+const NEED_COLUMNS = computed<UiColumn[]>(() => [
   { key: 'name', label: 'Pegawai', sortable: true }, { key: 'stage', label: 'Tahap saat ini', sortable: true },
-  // DN-12: empat kolom mockup; rencana dibuka lewat klik baris
-  { key: 'met', label: 'Modul tercapai', mono: true }, { key: 'focus', label: 'Fokus pengembangan' },
-]
+  { key: 'met', label: showPareto.value ? 'Kompetensi terpenuhi (yang dinilai)' : 'Modul tercapai', mono: true }, { key: 'focus', label: 'Fokus pengembangan' },
+])
 // DN-9: catatan kamus format mockup "{jabatan} · JF{n}: {nama} ({a} dari {b} modul sudah memiliki data asesmen)"
 const kamusNote = computed(() => {
   const d = dictionary.value
@@ -280,7 +301,19 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 <UiChip :tone="stageTone(plan.stage)">Tahap {{ STAGE_LABEL[plan.stage] }}</UiChip>
               </div>
               <UiNote tone="info" style="margin:12px 0">{{ plan.advice }} <span v-if="plan.assessed < plan.total">Baru {{ plan.assessed }} dari {{ plan.total }} modul yang dinilai.</span></UiNote>
-              <div class="el-grid el-grid-3" style="align-items:start">
+              <section v-if="showPareto" data-testid="dn-pareto" aria-labelledby="dn-pareto-h" style="margin-bottom:12px">
+                <h3 id="dn-pareto-h" class="el-h3">Modul Pareto</h3>
+                <p style="margin:0 0 8px">{{ paretoMet }} dari {{ paretoModules.length }} modul Pareto terpenuhi<template v-if="paretoUnassessed">, {{ paretoUnassessed }} belum dinilai</template>.</p>
+                <ul class="dn-pareto">
+                  <li v-for="p in paretoModules" :key="p.competencyId" class="dn-mod">
+                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? moduleChip(p.module).tone : 'neutral'">{{ p.module ? moduleChip(p.module).label : 'Belum dinilai' }}</UiChip></span>
+                    <span style="font-weight:500">{{ p.name }}</span>
+                    <span v-if="p.module" class="el-mono el-muted" style="font-size:12px">{{ p.module.score ?? '–' }} / {{ p.module.target }}</span>
+                  </li>
+                </ul>
+                <UiButton variant="outlined" size="sm" :aria-expanded="fullCurriculum ? 'true' : 'false'" aria-controls="dn-kurikulum-lengkap" @click="fullCurriculum = !fullCurriculum">{{ fullCurriculum ? 'Sembunyikan kurikulum lengkap' : 'Tampilkan kurikulum lengkap' }}</UiButton>
+              </section>
+              <div v-show="!showPareto || fullCurriculum" id="dn-kurikulum-lengkap" class="el-grid el-grid-3" style="align-items:start">
                 <UiCard v-for="t in plan.tiers" :key="t.tier" tonal>
                   <h3 class="el-h3">{{ TIER_LABEL[t.tier] }}</h3>
                   <!-- DN-15: kartu kosong seperti mockup; pembaca layar tetap tahu tingkat ini kosong -->
@@ -317,6 +350,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; text-align: left;
   border: 1px solid var(--el-outline-variant); background: var(--el-surface-card);
 }
+.dn-pareto { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 0; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 8px; }
 .dn-mod--btn { width: 100%; cursor: pointer; color: inherit; font: inherit; }
 .dn-pick { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: inherit; cursor: pointer; text-align: left; }
 .dn-pick:hover { text-decoration: underline; }
