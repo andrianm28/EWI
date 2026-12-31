@@ -28,6 +28,8 @@
 //     Penyedia tanpa metode ini (stub) -> saran aturan di modules/ina/suggestion-ai.js
 //   dnaQuestion({ tier, theme, position, jobRole: { name }, competencies: [{ code, name, programTier, requiredScore }], turns })   (DN-1)
 //     -> { question: { text, options[<=3] }, usage }                    (operasi dna_question)
+//   tier 'pareto' (Kompetensi Pareto): + total, competency: { name, definition, indicators }; options selalu []
+//   summarizeDna tier 'pareto': + themes: [{ theme: 'p1'.., label }]
 //   summarizeDna({ tier, turns, competencies: [{ id, code, name, programTier, requiredScore }] })
 //     -> { themes: [{ theme, question, answer }], proposals?: [{ kind, competencyId, name, programTier, requiredScore, reason }], usage }
 //        (operasi summarize_dna; proposals hanya tier leader)

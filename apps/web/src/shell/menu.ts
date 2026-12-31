@@ -14,6 +14,8 @@ export interface MenuItem {
   views: ViewKey[]
   group?: 'lna' | 'li'
   flag?: string
+  /** Kompetensi Pareto: tampil bila minimal satu flag ini menyala */
+  anyFlags?: string[]
   submodule?: SubmoduleKey
   /** Butir peralihan: hilang untuk tampilan aktif begitu layar berandanya bisa dibuka (terdaftar dan gerbang lolos). */
   transitional?: boolean
@@ -47,7 +49,7 @@ export const MENU: MenuItem[] = [
   { key: 'iv', label: 'Wawancara akar masalah', icon: 'forum', views: ['karyawan'], submodule: 'tna' },
   { key: 'li', label: 'Rencana belajar', icon: 'school', views: ['karyawan'] },
   // DN-1: wawancara AI Developmental Needs (atasan: validasi kamus, karyawan: posisi BIA); jalan masuk karyawan satu-satunya
-  { key: 'dna-aiv', label: 'Wawancara pengembangan', icon: 'record_voice_over', views: ['karyawan', 'atasan'], submodule: 'dna', flag: 'dna.interview' },
+  { key: 'dna-aiv', label: 'Wawancara pengembangan', icon: 'record_voice_over', views: ['karyawan', 'atasan'], submodule: 'dna', anyFlags: ['dna.interview', 'dna.pareto'] },
   // B15 tahap 3: wawancara ulang AI setelah belajar (atasan juga peserta pelatihan)
   { key: 'wu', label: 'Wawancara ulang', icon: 'forum', views: ['karyawan', 'atasan'], flag: 'lim.reinterview' },
   // Peralihan: karyawan masih membuka halaman DNA/TNA lama sampai "Hasil saya" (B8) terpasang, Admin Tenant
@@ -109,6 +111,7 @@ export function isVisible(item: MenuItem, ctx: MenuContext): boolean {
   if (!item.views.includes(ctx.view)) return false
   if (!ctx.routeOpen(item.key)) return false
   if (item.flag && ctx.flags[item.flag] !== true) return false
+  if (item.anyFlags && !item.anyFlags.some((f) => ctx.flags[f] === true)) return false
   if (item.submodule && !ctx.canOpen(item.submodule)) return false
   if (item.transitional && ctx.homeReady) return false
   return true

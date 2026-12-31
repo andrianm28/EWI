@@ -343,6 +343,29 @@ test('solusi pelatihan: modul rekomendasi, tugaskan di EliteMentor (rencana lalu
   expect(sent.map((s) => s.path).filter((p) => /^(classify|plan|assign)/.test(p))).toEqual([`classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1', `plan ${T_PELATIHAN}`, 'assign plan-3'])
 })
 
+test('Kompetensi Pareto §6.5: temuan di luar Pareto disimpan tanpa modul dan tidak ikut ditugaskan', async ({ page }) => {
+  const sent = await setup(page, { luarPareto: [T_PELATIHAN] })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  const luar = solusi.getByRole('list', { name: 'Temuan di luar Pareto' })
+  await expect(luar.getByRole('listitem')).toHaveCount(1)
+  await expect(luar.getByRole('listitem')).toContainText('Praktik dan umpan balik sangat minim')
+  await expect(luar.locator('.el-chip')).toHaveText('Di luar Pareto · disimpan')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.')
+  // hanya temuan Pareto yang dibuatkan rencana dan ditugaskan
+  expect(sent.map((s) => s.path).filter((p) => /^(classify|plan|assign)/.test(p))).toEqual([`classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1'])
+})
+
+test('Kompetensi Pareto §6.5: semua temuan pelatihan di luar Pareto: tanpa tombol tugaskan, catatan disimpan', async ({ page }) => {
+  await setup(page, { luarPareto: [T_PELATIHAN], temuan: TEMUAN_MOCKUP.filter((t) => t.id !== T_DRAF) })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi.getByRole('list', { name: 'Temuan di luar Pareto' }).getByRole('listitem')).toHaveCount(1)
+  await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
+  await expect(solusi).toContainText('Temuan di luar daftar Pareto disimpan sebagai masukan, tanpa modul.')
+})
+
 test('tenant belajar di LMS sendiri: buat rencana saja, lalu unduh daftar gap', async ({ page }) => {
   const sent = await setup(page, { delivery: { target: 'lms', label: 'Moodle Elitery', assignAvailable: false } })
   await page.goto(ALAMAT)
@@ -527,7 +550,7 @@ test('PK-U1 tanpa modul: tiga pilihan, tombol yang pasti gagal disembunyikan, Pe
   await expect(solusi).toContainText('Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:')
   await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
   const grup = pilihan(page)
-  await expect(grup.getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+  await expect(grup.getByRole('button', { name: 'Ambil dari katalog course' })).toBeVisible()
   await expect(grup.getByRole('link', { name: 'Pesan ke vendor: SD-B1-01' })).toHaveAttribute('href', `/lib?modul=${MODUL_ID}`)
   await expect(grup.getByRole('button', { name: 'Unduh daftar gap' })).toBeVisible()
 })
@@ -562,23 +585,23 @@ test('PK-U1 vendor: tanpa modul terkait ke Library; Learning Intervention mati t
   await setup(page, tanpaModul({ fallback: { catalogCount: 0, vendor: { enabled: true, modules: [] } } }))
   await page.goto(ALAMAT)
   await expect(pilihan(page).getByRole('link', { name: 'Pesan ke vendor' })).toHaveAttribute('href', '/lib')
-  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toHaveCount(0)
+  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' })).toHaveCount(0)
   await expect(kartu(page, 'Solusi pelatihan')).toContainText('Katalog belum berisi course. Impor katalog di Admin › Impor data & integrasi.')
 })
 
 test('PK-U1 vendor mati: tautan tidak tampil', async ({ page }) => {
   await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: false, modules: [] } } }))
   await page.goto(ALAMAT)
-  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' })).toBeVisible()
   await expect(pilihan(page).getByRole('link')).toHaveCount(0)
 })
 
-test('PK-U1 Ambil dari modul Pareto: cari, pilih, pakai, lalu Tugaskan memasang course lewat catalogItemId', async ({ page }) => {
+test('PK-U1 Ambil dari katalog course: cari, pilih, pakai, lalu Tugaskan memasang course lewat catalogItemId', async ({ page }) => {
   const sent = await setup(page, tanpaModul())
   await page.goto(ALAMAT)
-  const buka = pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })
+  const buka = pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' })
   await buka.click()
-  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari katalog course' })
   await expect(dialog).toBeVisible()
   expect(sent.find((s) => s.path === 'GET /tna/review/catalog')?.body).toEqual({ kind: 'competency', competencyId: ID_KOMPETENSI })
   const cari = dialog.getByRole('searchbox', { name: 'Cari course' })
@@ -611,9 +634,9 @@ test('PK-U1 Ambil dari modul Pareto: cari, pilih, pakai, lalu Tugaskan memasang 
 test('PK-U1 dialog: Esc menutup dan fokus kembali; Ganti course membuka lagi', async ({ page }) => {
   await setup(page, tanpaModul())
   await page.goto(ALAMAT)
-  const buka = pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })
+  const buka = pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' })
   await buka.click()
-  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari katalog course' })
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(buka).toBeFocused()
@@ -637,8 +660,8 @@ test('PK-U1 course sudah diisi orang lain (409 COURSE_ALREADY_SET): tidak diangg
     delivery: { target: 'elitementor', label: 'EliteMentor', assignAvailable: false },
   }))
   await page.goto(ALAMAT)
-  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari katalog course' })
   await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
   await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
   await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Buat rencana' }).click()
@@ -663,14 +686,14 @@ test('PK-U1 Unduh daftar gap: rencana dibuat tanpa course lalu CSV gap diunduh, 
   expect(sent.find((s) => s.path === 'export.csv')?.body).toEqual({ kind: 'competency', competencyId: ID_KOMPETENSI })
   await expect(galatTeks(page)).toContainText('Praktik dan umpan balik sangat minim: Klasifikasi temuan ini baru saja berubah.')
   // rencana tanpa course: pilihan tetap tersedia untuk melengkapi modulnya
-  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+  await expect(pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' })).toBeVisible()
 })
 
 test('PK-U1 dialog: pilihan yang tersembunyi oleh pencarian tidak bisa dipakai', async ({ page }) => {
   await setup(page, tanpaModul())
   await page.goto(ALAMAT)
-  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari katalog course' })
   await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
   await dialog.getByRole('searchbox', { name: 'Cari course' }).fill('ticket')
   await expect(dialog.getByRole('button', { name: 'Pakai course ini' })).toBeDisabled()
@@ -683,8 +706,8 @@ test('PK-U1 LMS sendiri: semua rencana sudah dibuat tanpa course, course pilihan
   await pilihan(page).getByRole('button', { name: 'Unduh daftar gap' }).click()
   await unduh
   await expect(kartu(page, 'Solusi pelatihan')).toContainText('Rencana dibuat sebagai kebutuhan modul baru.')
-  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari katalog course' })
   await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
   await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
   const solusi = kartu(page, 'Solusi pelatihan')
@@ -700,8 +723,8 @@ test('PK-U1 409 COURSE_ALREADY_SET saat Tugaskan: rencana itu tidak ditugaskan d
     galat: (path) => (path === 'course plan-1' ? galatApi(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.') : undefined),
   }))
   await page.goto(ALAMAT)
-  await pilihan(page).getByRole('button', { name: 'Ambil dari modul Pareto' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Ambil dari modul Pareto' })
+  await pilihan(page).getByRole('button', { name: 'Ambil dari katalog course' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ambil dari katalog course' })
   await dialog.getByRole('radio', { name: /Service Delivery - Basic/ }).check()
   await dialog.getByRole('button', { name: 'Pakai course ini' }).click()
   await kartu(page, 'Solusi pelatihan').getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()

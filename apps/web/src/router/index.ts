@@ -20,6 +20,8 @@ declare module 'vue-router' {
     flag?: string
     /** Flag tambahan yang semuanya harus menyala (mis. modul + fitur di dalamnya). */
     flags?: string[]
+    /** Kompetensi Pareto: minimal satu flag ini menyala (mis. dna.interview atau dna.pareto) */
+    anyFlags?: string[]
     /** Submodul yang harus dimiliki dan menyala. */
     submodule?: SubmoduleKey
     /** Modul 2–5: produk entitlement yang harus dimiliki tenant (mis. 'full_suite'), sama dengan pemeriksaan API-nya. */
@@ -75,6 +77,7 @@ type Session = Gates
 function passesGates(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session, view?: ViewKey): boolean {
   if (meta.flag && session.access?.flags[meta.flag] !== true) return false
   if (meta.flags && !meta.flags.every((f) => session.access?.flags[f] === true)) return false
+  if (meta.anyFlags && !meta.anyFlags.some((f) => session.access?.flags[f] === true)) return false
   const key = (meta.submodule ?? (meta.submoduleParam ? params.key : undefined)) as SubmoduleKey | undefined
   if (key && !session.canOpen(key)) return false
   // poc30-pa A1: peran yang aktif di tampilan itu (mis. pimpinan aktif tidak membuka layar khusus supervisor)

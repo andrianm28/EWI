@@ -8,6 +8,11 @@
       "alasan": "Fungsi 9: Asisten ELGOS (langkah 9-1 sampai 9-3)",
       "pemilik": "Pak Eji"
     },
+    "dna.pareto": {
+      "nilai": true,
+      "alasan": "UAT ketiga: wawancara kompetensi Pareto dan penugasan modul Pareto (MoM UAT 23 Des, cadence 30 Des)",
+      "pemilik": "Pak Eji"
+    },
     "em.lti": {
       "nilai": true,
       "alasan": "Fungsi 7: belajar di EliteMentor dari Rencana belajar",

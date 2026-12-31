@@ -22,6 +22,9 @@ const DEFAULTS = Object.freeze({
     // B16 C2: ambang pencapaian kinerja (persen) dan jenis metrik yang dihitung. Keputusan user 10 Des (temuan UAT T6):
     // OKR, KPI, dan SLA (rata-rata baris periode terakhir; arah "lebih rendah lebih baik" dihitung terbalik)
     promotion: { okrMin: 80, metricTypes: ['okr', 'kpi', 'sla'] },
+    // Kompetensi Pareto: siapa menugaskan wawancara Pareto. 'hr_or_leader' = pilihan draf 31 Des (HR atau atasan, setelah
+    // kamus sah); 'leader_after_validation' = aturan 8 Des (K2/K6: atasan setelah validasi kamus). Dibaca paretoSettings.
+    pareto: { assignBy: 'hr_or_leader' },
   },
   lms: {
     // K-1 terbuka: EliteMentor jalur default (adapter masih kosong). PK-18: katalog statis 'moodle' (hasil impor

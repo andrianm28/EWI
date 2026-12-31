@@ -16,6 +16,9 @@ const tab = ref('map')
 const error = ref('')
 const loading = ref(true)
 const map = ref<CareerMap | null>(null)
+// Kompetensi Pareto §6.6: dengan dna.pareto, syarat promosi = semua modul Pareto terpenuhi (bukan lulus program)
+const paretoMode = computed(() => (map.value?.employees ?? []).some((e) => e.pareto !== undefined))
+const requirementText = computed(() => (paretoMode.value ? 'semua modul Pareto jabatan terpenuhi' : 'lulus program jenjang berikutnya'))
 const division = ref('all')
 const selected = ref<string | null>(null)
 const evidence = ref<Evidence | null>(null)
@@ -40,7 +43,16 @@ const divisionOptions = computed(() => [
 ])
 const people = computed(() => (map.value?.employees ?? []).filter((p) => division.value === 'all' || (division.value === NO_DIVISION ? !p.division : p.division === division.value)))
 
-function statusText(s: CareerStatus, next: { name: string } | null): string {
+/** Kompetensi Pareto §6.6: baris dari API dengan flag dna.pareto membawa kunci `pareto`. */
+const isPareto = (r: { pareto?: unknown }) => r.pareto !== undefined
+const NO_PATH_TEXT: Record<string, string> = { no_job_role: 'Jabatan belum diatur', no_level: 'Jenjang belum diatur' }
+function statusText(s: CareerStatus, next: { name: string } | null, pareto = false, noPathReason?: string | null): string {
+  if (s === 'no_path' && noPathReason && NO_PATH_TEXT[noPathReason]) return NO_PATH_TEXT[noPathReason]!
+  if (pareto) {
+    if (s === 'no_path') return 'Daftar Pareto belum diatur'
+    if (s === 'program_passed_okr_low') return `Modul Pareto terpenuhi, kinerja belum ${okrMin.value}%`
+    if (s === 'program_passed_no_okr') return 'Modul Pareto terpenuhi, data kinerja belum ada'
+  }
   switch (s) {
     case 'no_path': return 'Belum ada kamus kompetensi'
     case 'below_current': return 'Belum memenuhi kompetensi jabatan'
@@ -54,7 +66,14 @@ function statusText(s: CareerStatus, next: { name: string } | null): string {
 }
 const statusTone = (s: CareerStatus): Tone => (s === 'eligible' ? 'success' : s === 'below_current' ? 'critical' : s.startsWith('program_passed') || s === 'on_track' ? 'review' : 'neutral')
 /** Sub status jenjang (CP-6, mockup `stOf`): apa yang kurang atau apa yang terjadi berikutnya. */
-function statusSub(r: Pick<MapRow, 'status' | 'programs' | 'okr' | 'level' | 'nextLevel'>): string {
+function statusSub(r: Pick<MapRow, 'status' | 'programs' | 'okr' | 'level' | 'nextLevel' | 'pareto'> & { decisionState?: MapRow['decisionState'] }): string {
+  // keputusan sudah tercatat: jangan tulis "menunggu keputusan"
+  if (r.status === 'eligible' && r.decisionState === 'approved') return 'Promosi disetujui'
+  if (r.status === 'eligible' && r.decisionState === 'hold') return 'Promosi ditunda HR'
+  if (isPareto(r)) {
+    if (r.status === 'eligible') return 'Modul Pareto dan kinerja terpenuhi; menunggu keputusan'
+    if (r.status === 'on_track' && r.pareto) return `${r.pareto.met} dari ${r.pareto.total} modul Pareto terpenuhi`
+  }
   const firstMissing = r.programs.find((p) => !p.passed)
   switch (r.status) {
     case 'below_current': return firstMissing ? `Perlu lulus ${TIER_LABEL[firstMissing.tier]}` : ''
@@ -135,7 +154,7 @@ const decNote = computed(() => (role.value === 'supervisor'
   ? 'Anda memberi rekomendasi. Keputusan akhir ada di HR.'
   : 'HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan kinerja) tidak otomatis disetujui.'))
 const FLOW = computed(() => [
-  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: lulus program tingkat berikutnya dan kinerja ≥ ${okrMin.value}%.` },
+  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: ${requirementText.value} dan kinerja ≥ ${okrMin.value}%.` },
   { who: 'Atasan', tone: 'review' as Tone, t: 'Menilai kesiapan di pekerjaan dan memberi rekomendasi: setuju atau tunda.' },
   { who: 'HR', tone: 'review' as Tone, t: 'Meninjau rekomendasi, bukti, dan formasi, lalu memutuskan.' },
   { who: 'Hasil', tone: 'success' as Tone, t: 'Keputusan dicatat. Kenaikan jabatan berlaku setelah ada surat keputusan.' },
@@ -156,7 +175,7 @@ function ruleFor(i: number): string {
     <h1 class="el-h1">Career &amp; Promotion</h1>
     <p class="el-muted" style="margin:0 0 4px">Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA). {{ scopeText }}</p>
     <UiNote tone="warning" style="margin:12px 0">
-      <b>Lulus program bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: lulus program jenjang berikutnya dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
+      <b>{{ paretoMode ? 'Modul Pareto terpenuhi' : 'Lulus program' }} bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: {{ requirementText }} dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
       Itu pun baru syarat; kenaikan jabatan tetap keputusan atasan dan HR.
     </UiNote>
     <UiErrorSummary v-if="error" :errors="[{ message: error }]" style="margin-bottom:16px" />
@@ -171,7 +190,7 @@ function ruleFor(i: number): string {
             <UiKpiCard label="Karyawan" :value="map.kpi.employees" :note="`${map.kpi.divisions} divisi`" />
             <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`program dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
             <UiKpiCard label="Menunggu keputusan" :value="map.kpi.awaitingDecision" note="atasan atau HR" />
-            <UiKpiCard label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
+            <UiKpiCard v-if="!paretoMode" label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
           </div>
           <div class="cp-row" style="margin:16px 0 12px;gap:8px">
             <span class="el-muted" style="font-weight:500" aria-hidden="true">Divisi:</span>
@@ -187,7 +206,7 @@ function ruleFor(i: number): string {
               <span v-else class="cp-row"><UiChip v-for="p in row.programs" :key="p.tier" :tone="p.passed ? 'success' : 'neutral'">{{ TIER_LABEL[p.tier] }}<span class="el-sr-only">{{ p.passed ? ' lulus' : ' belum lulus' }}</span></UiChip></span>
             </template>
             <template #cell-status="{ row }">
-              <UiChip :tone="statusTone(row.status)">{{ statusText(row.status, row.nextLevel) }}</UiChip>
+              <UiChip :tone="statusTone(row.status)">{{ statusText(row.status, row.nextLevel, isPareto(row), row.noPathReason) }}</UiChip>
               <div v-if="statusSub(row as unknown as MapRow)" class="el-muted" style="font-size:12px;margin-top:2px">{{ statusSub(row as unknown as MapRow) }}</div>
             </template>
           </UiDataTable>
@@ -198,7 +217,7 @@ function ruleFor(i: number): string {
                 <h2 class="el-h3" style="margin:0">Bukti untuk {{ evidence.person.name ?? '(tanpa nama)' }}</h2>
                 <div class="el-muted">{{ [evidence.person.division, evidence.person.department, evidence.person.jobRoleName, evidence.person.level?.name].filter(Boolean).join(' · ') }}</div>
               </div>
-              <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel) }}</UiChip>
+              <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel, isPareto(evidence), evidence.noPathReason) }}</UiChip>
             </div>
             <div class="el-grid el-grid-4" style="margin-top:12px">
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>
@@ -206,7 +225,7 @@ function ruleFor(i: number): string {
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Review atasan</span><b>{{ evidence.supervisorRecommendation ? `${decisionText[evidence.supervisorRecommendation.decision]} oleh ${evidence.supervisorRecommendation.byName ?? 'atasan'}` : 'Belum ada' }}</b></div>
             </div>
-            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
+            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: {{ requirementText }} dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
           </UiCard>
         </template>
       </div>

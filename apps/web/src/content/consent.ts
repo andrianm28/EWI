@@ -13,3 +13,5 @@ export const LIM_CONSENT_VERSION = 'lim-consent-id-v1.0'
 // (core/consent: dna_validasi untuk atasan, dna_posisi untuk karyawan).
 export const DNA_VALIDASI_CONSENT_VERSION = 'dna-validasi-consent-id-v1.0'
 export const DNA_POSISI_CONSENT_VERSION = 'dna-posisi-consent-id-v1.0'
+// Kompetensi Pareto (31 Des): wawancara kompetensi utama jabatan, draf menunggu legal (core/consent dna_pareto)
+export const DNA_PARETO_CONSENT_VERSION = 'dna-pareto-consent-id-v1.0'

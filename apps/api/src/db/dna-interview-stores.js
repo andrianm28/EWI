@@ -59,6 +59,20 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
           ORDER BY m.name NULLS LAST, m.id`, { tenantId, leaderId, jobRoleId });
     },
 
+    /** Kompetensi Pareto: karyawan aktif berperan roles dengan jabatan X (HR menugaskan wawancara Pareto). */
+    async employeesOfJob(tenantId, jobRoleId, roles) {
+      return select(
+        `SELECT u.id AS "userId", u.name FROM users u
+          WHERE u.tenant_id = :tenantId AND u.job_role_id = :jobRoleId AND u.role IN (:roles) AND u.status <> 'disabled'
+          ORDER BY u.name NULLS LAST, u.id`, { tenantId, jobRoleId, roles });
+    },
+    /** true bila userId masih punya penugasan berjalan (assigned/in_progress) di salah satu tier untuk jabatan X. */
+    async hasOpenAssignment(tenantId, userId, jobRoleId, tiers) {
+      return Boolean(await one(
+        `SELECT 1 AS x FROM dna_assignments WHERE tenant_id = :tenantId AND assignee_id = :userId AND job_role_id = :jobRoleId
+            AND tier IN (:tiers) AND status IN ('assigned','in_progress') LIMIT 1`, { tenantId, userId, jobRoleId, tiers }));
+    },
+
     // --- Penugasan ---
     /** Penugasan terbaru (selain batal) per orang × tier × jabatan. Filter: jobRoleId, tier, assigneeIds, assignedBy. */
     async listAssignments(tenantId, { jobRoleId, tier, assigneeIds, assignedBy } = {}) {
@@ -296,7 +310,8 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
             { tenantId, cid: p.competencyId }, t) : null;
           if (!c) return markStale();
           if (p.kind === 'retire') {
-            await sequelize.query('UPDATE lna_competencies SET retired_at = now(), retired_by = :userId WHERE tenant_id = :tenantId AND id = :cid',
+            // Kompetensi Pareto: kompetensi pensiun keluar dari daftar Pareto (aktif lagi tidak mengembalikan peringkat)
+            await sequelize.query('UPDATE lna_competencies SET retired_at = now(), retired_by = :userId, pareto_rank = NULL WHERE tenant_id = :tenantId AND id = :cid',
               { replacements: { tenantId, cid: c.id, userId }, transaction: t });
           } else {
             if (p.name) {
@@ -330,7 +345,7 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
     async claimScoring(tenantId, id, leaseMinutes = SCORING_LEASE_MINUTES) {
       return returning(
         `UPDATE dna_assignments AS a SET scoring_started_at = now(), scoring_error = NULL, updated_at = now()
-          WHERE a.tenant_id = :tenantId AND a.id = :id AND a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL
+          WHERE a.tenant_id = :tenantId AND a.id = :id AND a.tier IN ('employee','pareto') AND a.status = 'completed' AND a.scored_at IS NULL
             AND (a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
           RETURNING ${ASSIGNMENT_COLS}`, { tenantId, id, lease: leaseMinutes });
     },
@@ -408,10 +423,18 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
           `INSERT INTO lna_assessments (tenant_id, user_id, competency_id, session_id, score, confidence, evidence, source, assessor, assessed_at)
            VALUES (:tenantId, :userId, :competencyId, NULL, :score, :confidence, :evidence, 'ai_interview', :assessor, :assessedAt) RETURNING id`,
           { tenantId, userId: p.userId, competencyId: p.competencyId, score: p.score, confidence: p.confidence, evidence: p.evidence, assessor, assessedAt: p.completedAt }, t);
+        // Kompetensi Pareto §6.4.5: skor yang mencapai target menyelesaikan rencana Pareto terbuka kompetensi itu
+        const [closed] = await sequelize.query(
+          `UPDATE lna_training_plan_items p SET status = 'completed', updated_at = now()
+             FROM lna_competencies c
+            WHERE p.tenant_id = :tenantId AND p.user_id = :userId AND p.competency_id = :competencyId AND p.origin = 'pareto'
+              AND p.status IN ('requested','new','in_progress') AND c.id = p.competency_id AND c.tenant_id = p.tenant_id
+              AND :score >= COALESCE(c.required_score, 3) RETURNING p.id`,
+          { replacements: { tenantId, userId: p.userId, competencyId: p.competencyId, score: p.score }, transaction: t });
         await sequelize.query(
           `UPDATE dna_score_proposals SET status = 'approved', assessment_id = :aid, decided_by = :userId, decided_at = now()
             WHERE tenant_id = :tenantId AND id = :id`, { replacements: { tenantId, id, aid: a.id, userId }, transaction: t });
-        return { ok: true, assessmentId: a.id, userId: p.userId };
+        return { ok: true, assessmentId: a.id, userId: p.userId, completedPlanIds: closed.map((r) => r.id) };
       });
     },
     async rejectScore(tenantId, id, { userId }) {
@@ -423,7 +446,7 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
       return select(
         `SELECT a.id, a.assignee_id AS "userId", u.name AS "userName", a.completed_at AS "completedAt", a.scoring_error AS "scoringError"
            FROM dna_assignments a JOIN users u ON u.id = a.assignee_id AND u.tenant_id = a.tenant_id
-          WHERE a.tenant_id = :tenantId AND a.job_role_id = :jobRoleId AND a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL
+          WHERE a.tenant_id = :tenantId AND a.job_role_id = :jobRoleId AND a.tier IN ('employee','pareto') AND a.status = 'completed' AND a.scored_at IS NULL
             -- yang sedang dinilai (klaim masih segar) belum "gagal"
             AND (a.scoring_error IS NOT NULL OR a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
           ORDER BY a.completed_at, a.id`, { tenantId, jobRoleId, lease: SCORING_LEASE_MINUTES });
@@ -431,8 +454,8 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
     /** Penugasan employee selesai yang belum dinilai dan tidak sedang diklaim (penyapu saat server mulai). */
     async scoringBacklog(limit = 50) {
       return select(
-        `SELECT a.tenant_id AS "tenantId", a.id FROM dna_assignments a
-          WHERE a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL AND a.scoring_error IS NULL
+        `SELECT a.tenant_id AS "tenantId", a.id, a.tier FROM dna_assignments a
+          WHERE a.tier IN ('employee','pareto') AND a.status = 'completed' AND a.scored_at IS NULL AND a.scoring_error IS NULL
             AND (a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
           ORDER BY a.completed_at LIMIT :limit`, { limit, lease: SCORING_LEASE_MINUTES });
     },
@@ -440,7 +463,7 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
       return one(
         `SELECT (SELECT count(*)::int FROM dna_dictionary_proposals WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND status = 'pending') AS "dictionaryProposalsPending",
                 (SELECT count(*)::int FROM dna_score_proposals WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND status = 'pending') AS "scoreProposalsPending",
-                (SELECT count(*)::int FROM dna_assignments WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND tier = 'employee'
+                (SELECT count(*)::int FROM dna_assignments WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND tier IN ('employee','pareto')
                     AND status = 'completed' AND scored_at IS NULL) AS unscored`, { tenantId, jobRoleId });
     },
 

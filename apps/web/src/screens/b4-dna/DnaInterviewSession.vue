@@ -5,7 +5,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { dnaInterview, DNA_THEME_LABEL, PROPOSAL_KIND_LABEL, type DnaSession, type SummaryProposal } from '@/api/dna-interview'
-import { DNA_POSISI_CONSENT_VERSION, DNA_VALIDASI_CONSENT_VERSION } from '@/content/consent'
+import { DNA_PARETO_CONSENT_VERSION, DNA_POSISI_CONSENT_VERSION, DNA_VALIDASI_CONSENT_VERSION } from '@/content/consent'
 import { UiAuditLine, UiButton, UiChip, UiErrorSummary, UiNote } from '@/ui'
 import { AI_NAME, AI_PRODUCT_LABEL } from '@/api/ai'
 import { TIER_LABEL } from './api'
@@ -34,7 +34,12 @@ async function act(fn: () => Promise<unknown>, onError?: (e: unknown) => string 
 }
 
 const isLeader = computed(() => s.value?.assignment.tier === 'leader')
-const consentVersion = computed(() => (isLeader.value ? DNA_VALIDASI_CONSENT_VERSION : DNA_POSISI_CONSENT_VERSION))
+const isPareto = computed(() => s.value?.assignment.tier === 'pareto')
+const consentVersion = computed(() => (isLeader.value ? DNA_VALIDASI_CONSENT_VERSION : isPareto.value ? DNA_PARETO_CONSENT_VERSION : DNA_POSISI_CONSENT_VERSION))
+/** Label tema: nama kompetensi untuk wawancara Pareto, label tetap DN-1 untuk tier lain. */
+const themeLabel = (theme: string) => (isPareto.value
+  ? s.value?.themes?.find((t) => t.theme === theme)?.label || 'Kompetensi'
+  : DNA_THEME_LABEL[theme as keyof typeof DNA_THEME_LABEL])
 const last = computed(() => (s.value?.turns.length ? s.value.turns[s.value.turns.length - 1] : null))
 const pending = computed(() => (s.value && last.value?.role === 'ai' && s.value.answerCount < s.value.questionCount ? last.value : null))
 const needQuestion = computed(() => !!s.value && s.value.step === 'chat' && !pending.value && s.value.answerCount < s.value.questionCount)
@@ -76,13 +81,18 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
         Wawancara ini memvalidasi kamus kompetensi jabatan {{ s.assignment.jobRoleName }}: kompetensi, tingkat Basic, Intermediate, Advanced, dan target tiap modul.
         Wawancara ini <strong>bukan penilaian kinerja Anda</strong>.
       </p>
+      <p v-else-if="isPareto">
+        Ceritakan cara Anda menjalankan pekerjaan sehari-hari sebagai {{ s.assignment.jobRoleName }}, satu kompetensi utama per pertanyaan.
+        Hasilnya dipakai untuk rencana belajar Anda.
+      </p>
       <p v-else>
         Wawancara ini memetakan posisi pengembangan Anda pada tingkat Basic, Intermediate, dan Advanced jabatan {{ s.assignment.jobRoleName }} untuk rencana belajar.
         Wawancara ini <strong>bukan penilaian kinerja</strong>.
       </p>
       <h3 class="iv-h3">Yang akan terjadi</h3>
       <ul class="iv-bullets">
-        <li>Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit. Anda bisa memilih jawaban yang disarankan atau menulis sendiri.</li>
+        <li v-if="isPareto">Asisten AI menanyakan contoh nyata pekerjaan Anda, sekitar {{ s.assignment.durationMinutes }} menit. Jawab dengan kata-kata Anda sendiri.</li>
+        <li v-else>Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit. Anda bisa memilih jawaban yang disarankan atau menulis sendiri.</li>
         <li>Setelah itu AI meringkas jawaban Anda. Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali.</li>
         <li v-if="partial">Kamus jabatan ini punya {{ s.competencies.total }} modul; {{ s.competencies.covered }} dari {{ s.competencies.total }} modul dibahas.</li>
       </ul>
@@ -93,6 +103,7 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
         <template v-else>
           <li><strong>HR:</strong> usulan skor per kompetensi dan alasan singkatnya, bukan percakapan lengkap.</li>
           <li><strong>Atasan langsung:</strong> status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung.</li>
+          <li v-if="isPareto">Skor yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi. Keputusannya tetap di tangan atasan dan HR.</li>
         </template>
       </ul>
       <p>Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Singapura, disimpan terenkripsi, dan tidak dipakai untuk melatih model AI.</p>
@@ -111,20 +122,22 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
     <template v-else-if="s.step === 'chat'">
       <div class="iv-chat-head">
         <h2 class="iv-h2">Percakapan</h2>
-        <UiChip>Pertanyaan {{ Math.min(s.answerCount + 1, s.questionCount) }} dari {{ s.questionCount }}</UiChip>
+        <!-- MoM UAT butir 6: wawancara Pareto tidak menampilkan penanda jumlah pertanyaan -->
+        <UiChip v-if="!isPareto">Pertanyaan {{ Math.min(s.answerCount + 1, s.questionCount) }} dari {{ s.questionCount }}</UiChip>
       </div>
       <div class="iv-chat" role="log" aria-live="polite" aria-label="Percakapan wawancara">
         <div v-for="(t, i) in s.turns" :key="i" :class="['iv-msg', t.role === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`dn-turn-${t.role}`">
-          <small>{{ t.role === 'ai' ? `${AI_NAME} · ${DNA_THEME_LABEL[t.theme]}` : 'Anda' }}</small>{{ t.text }}
+          <small>{{ t.role === 'ai' ? `${AI_NAME} · ${themeLabel(t.theme)}` : 'Anda' }}</small>{{ t.text }}
         </div>
       </div>
       <template v-if="pending">
         <div v-if="pending.options?.length" class="iv-acs" role="group" aria-label="Pilihan jawaban">
           <button v-for="o in pending.options" :key="o" type="button" class="iv-ac" :disabled="busy" @click="answer(o)">{{ o }}</button>
         </div>
+        <p v-if="isPareto" id="dn-topic" class="el-muted iv-small">Topik: {{ themeLabel(pending.theme) }}</p>
         <form class="iv-answer" @submit.prevent="answer(text)">
           <label class="el-sr-only" for="dn-answer">Jawaban</label>
-          <input id="dn-answer" v-model="text" type="text" autocomplete="off" maxlength="2000" class="el-input iv-grow" :placeholder="pending.options?.length ? 'Atau ketik jawaban Anda sendiri' : 'Ketik jawaban Anda'" />
+          <input id="dn-answer" :aria-describedby="isPareto ? 'dn-topic' : undefined" v-model="text" type="text" autocomplete="off" maxlength="2000" class="el-input iv-grow" :placeholder="pending.options?.length ? 'Atau ketik jawaban Anda sendiri' : 'Ketik jawaban Anda'" />
           <UiButton type="submit" :disabled="busy">Kirim</UiButton>
         </form>
       </template>
@@ -135,6 +148,12 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
       <div v-else-if="allAnswered" class="iv-actions">
         <UiButton :disabled="busy" @click="act(() => dnaInterview.summarize(assignmentId))">Buat ringkasan</UiButton>
       </div>
+      <!-- MoM UAT butir 6: pesan penutup wawancara Pareto (seperti Training Needs). Wilayah status selalu ada supaya diumumkan. -->
+      <div v-if="isPareto" role="status" class="iv-mt">
+        <UiNote v-if="allAnswered && !needQuestion" tone="info" data-testid="dn-ai-selesai">
+          AI sudah selesai bertanya. Klik Buat ringkasan untuk memeriksa jawaban Anda, lalu kirim ke HR.
+        </UiNote>
+      </div>
       <UiAuditLine :items="[AI_PRODUCT_LABEL, `log audit: ${s.answerCount} jawaban`]" />
     </template>
 
@@ -143,7 +162,7 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
       <UiNote v-if="s.step === 'summary'">Periksa ringkasan ini sebelum dianggap final.</UiNote>
       <div data-testid="dn-ringkasan">
         <div v-for="(t, i) in s.summary.themes" :key="i" class="cc-mod">
-          <div class="cc-mod__q">{{ DNA_THEME_LABEL[t.theme] }}</div>
+          <div class="cc-mod__q">{{ themeLabel(t.theme) }}</div>
           <div class="cc-mod__a">{{ t.answer ?? 'Tidak ada ringkasan untuk tema ini.' }}</div>
         </div>
       </div>
