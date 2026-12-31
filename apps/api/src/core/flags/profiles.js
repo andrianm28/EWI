@@ -27,6 +27,7 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'ina.evidence_file': ['ina.workflow'],
   'cca.interview': ['module.cca'],
   'lim.reinterview': ['module.lim'],
+  'dashboard.people_first': ['dashboard.main'],
 });
 
 /** Prasyarat flag: flag dna.* / tna.* butuh modulnya, ditambah daftar khusus. */

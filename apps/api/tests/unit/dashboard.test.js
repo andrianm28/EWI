@@ -307,6 +307,27 @@ describe('GET /api/dashboard', () => {
     expect(res.body.data).toBeUndefined();
   });
 
+  describe('workforce (flag dashboard.people_first)', () => {
+    const PEOPLE = { ...ALL_ON, 'dashboard.people_first': true };
+    it('flag mati: tidak dikirim', async () => {
+      expect((await setup().get('u-hr', 'hr_admin')).body.data).not.toHaveProperty('workforce');
+    });
+    it('HR: jumlah status sama dengan total; sesi kedaluwarsa tetap dihitung ditugaskan, orang di luar cakupan tidak', async () => {
+      const { workforce } = (await setup({ flags: PEOPLE }).get('u-hr', 'hr_admin')).body.data;
+      expect(workforce).toEqual({ total: 4, competency: { gap: 1, above: 0, met: 0, incomplete: 3 }, interviews: { assigned: 4, completed: 1 } });
+    });
+    it('atasan: hanya bawahan langsung, tanpa dirinya', async () => {
+      const { workforce } = (await setup({ flags: PEOPLE }).get('u-spv', 'supervisor')).body.data;
+      expect(workforce).toEqual({ total: 2, competency: { gap: 1, above: 0, met: 0, incomplete: 1 }, interviews: { assigned: 3, completed: 1 } });
+    });
+    it('modul yang tertutup bernilai null, bukan nol', async () => {
+      const tnaSaja = (await setup({ flags: PEOPLE, entitlements: ['tna'] }).get('u-hr', 'hr_admin')).body.data.workforce;
+      expect(tnaSaja).toEqual({ total: 4, competency: null, interviews: { assigned: 4, completed: 1 } });
+      const dnaSaja = (await setup({ flags: PEOPLE, entitlements: ['dna'] }).get('u-hr', 'hr_admin')).body.data.workforce;
+      expect(dnaSaja.interviews).toBeNull();
+    });
+  });
+
   it('semua pembacaan memakai tenant dari token', async () => {
     const { get, calls } = setup({ flags: { ...ALL_ON, 'tna.non_training_hr': true } });
     await get('u-hr', 'hr_admin');
