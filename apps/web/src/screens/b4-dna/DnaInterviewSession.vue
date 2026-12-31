@@ -148,6 +148,12 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
       <div v-else-if="allAnswered" class="iv-actions">
         <UiButton :disabled="busy" @click="act(() => dnaInterview.summarize(assignmentId))">Buat ringkasan</UiButton>
       </div>
+      <!-- MoM UAT butir 6: pesan penutup wawancara Pareto (seperti Training Needs). Wilayah status selalu ada supaya diumumkan. -->
+      <div v-if="isPareto" role="status" class="iv-mt">
+        <UiNote v-if="allAnswered && !needQuestion" tone="info" data-testid="dn-ai-selesai">
+          AI sudah selesai bertanya. Klik Buat ringkasan untuk memeriksa jawaban Anda, lalu kirim ke HR.
+        </UiNote>
+      </div>
       <UiAuditLine :items="[AI_PRODUCT_LABEL, `log audit: ${s.answerCount} jawaban`]" />
     </template>
 
