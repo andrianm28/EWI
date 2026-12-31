@@ -20,6 +20,8 @@ declare module 'vue-router' {
     flag?: string
     /** Flag tambahan yang semuanya harus menyala (mis. modul + fitur di dalamnya). */
     flags?: string[]
+    /** Kompetensi Pareto: minimal satu flag ini menyala (mis. dna.interview atau dna.pareto) */
+    anyFlags?: string[]
     /** Submodul yang harus dimiliki dan menyala. */
     submodule?: SubmoduleKey
     /** Modul 2–5: produk entitlement yang harus dimiliki tenant (mis. 'full_suite'), sama dengan pemeriksaan API-nya. */
@@ -72,17 +74,33 @@ const router = createRouter({ history: createWebHistory(), routes })
 
 type Session = Gates
 
-function passesGates(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session, view?: ViewKey): boolean {
-  if (meta.flag && session.access?.flags[meta.flag] !== true) return false
-  if (meta.flags && !meta.flags.every((f) => session.access?.flags[f] === true)) return false
+/** Status gerbang rute: `plan` = di luar plan organisasi, `plan_off` = sama dan flagnya juga mati, `off` = hanya flag yang mati. */
+export type RouteGate = 'open' | 'plan' | 'plan_off' | 'off' | 'hidden'
+
+/** Satu sumber aturan gerbang (spek ui-alur-modul 4.1): dipakai penjaga rute, menu, dan layar modul terkunci. */
+function gateOf(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session, view?: ViewKey): RouteGate {
   const key = (meta.submodule ?? (meta.submoduleParam ? params.key : undefined)) as SubmoduleKey | undefined
-  if (key && !session.canOpen(key)) return false
   // poc30-pa A1: peran yang aktif di tampilan itu (mis. pimpinan aktif tidak membuka layar khusus supervisor)
   const roles = view && session.rolesFor ? session.rolesFor(view) : session.roles
-  if (meta.roles && !roles.some((r) => meta.roles!.includes(r))) return false
+  if (meta.roles && !roles.some((r) => meta.roles!.includes(r))) return 'hidden'
   // Gagal-tertutup: API lama tanpa `products` berarti produk tidak diketahui, jadi modulnya disembunyikan
-  if (meta.entitlement && !session.access?.products?.includes(meta.entitlement)) return false
-  return true
+  const owned = (!key || !!session.access?.submodules.includes(key)) && (!meta.entitlement || !!session.access?.products?.includes(meta.entitlement))
+  const needed = [meta.flag, ...(meta.flags ?? []), key && `module.${key}`].filter((f): f is string => !!f)
+  const menyala = (f: string) => session.access?.flags[f] === true
+  const on = needed.every(menyala) && (!meta.anyFlags || meta.anyFlags.some(menyala))
+  if (owned) return on ? 'open' : 'off'
+  return on ? 'plan' : 'plan_off'
+}
+
+const passesGates = (...args: Parameters<typeof gateOf>) => gateOf(...args) === 'open'
+
+/** Status gerbang rute bernama `name` untuk tampilan `view`. Rute ber-param wajib tidak bisa diperiksa: `hidden`. */
+export function routeGate(name: string, view: ViewKey, session: Session = useSessionStore()): RouteGate {
+  if (!router.hasRoute(name)) return 'hidden'
+  let target: ReturnType<typeof router.resolve>
+  try { target = router.resolve({ name }) } catch { return 'hidden' }
+  if (target.meta.views && !target.meta.views.includes(view)) return 'hidden'
+  return gateOf(target.meta, target.params, session, view)
 }
 
 /**
@@ -90,11 +108,7 @@ function passesGates(meta: RouteLocationNormalized['meta'], params: RouteLocatio
  * layar supaya tautan tidak memantul ke beranda saat diklik. Rute ber-param wajib tidak bisa diperiksa: false.
  */
 export function routeOpen(name: string, view: ViewKey, session: Session = useSessionStore()): boolean {
-  if (!router.hasRoute(name)) return false
-  let target: ReturnType<typeof router.resolve>
-  try { target = router.resolve({ name }) } catch { return false }
-  if (target.meta.views && !target.meta.views.includes(view)) return false
-  return passesGates(target.meta, target.params, session, view)
+  return routeGate(name, view, session) === 'open'
 }
 
 /**

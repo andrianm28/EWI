@@ -26,7 +26,7 @@ function masalah(doc) {
     return e.details;
   }
 }
-const JENIS = 'kind: harus salah satu dari tna, tna-dampak, tna-suara, cca-pimpinan, cca-karyawan, dna-validasi, dna-posisi, lim, uji, uji-suara';
+const JENIS = 'kind: harus salah satu dari tna, tna-dampak, tna-suara, cca-pimpinan, cca-karyawan, dna-validasi, dna-posisi, dna-pareto, lim, uji, uji-suara';
 const ulang = (n, isi) => Array.from({ length: n }, (_x, i) => (typeof isi === 'function' ? isi(i) : isi));
 
 describe('RV-1.4 dokumen teks persetujuan', () => {

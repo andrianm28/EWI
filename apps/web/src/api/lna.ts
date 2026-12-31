@@ -41,8 +41,21 @@ export interface ReviewItem {
   // B7: tanda "Perlu ditinjau HR", saran klasifikasi, dan batas tinjauan (hari kerja)
   held: boolean; heldAt: string | null; heldByName: string | null; holdNote: string | null
   suggestedClassification: ReviewClassification; reviewDueAt: string | null; overdue: boolean; handedOffAt: string | null
+  basis?: FindingBasis; confidenceMin?: number; belowConfidenceMin?: boolean; reinterview?: ReinterviewInfo
 }
 export type ReviewCounts = Record<ReviewStatus, number> & { held: number; overdue: number }
+/** UAT 11: sisa wawancara untuk gap temuan ini (batas per karyawan per gap). */
+export interface ReinterviewInfo { runsLeft: number; limit: number }
+/** UAT 11 (flag tna.finding_basis): dasar temuan AI. Rujukan = salinan kamus kompetensi saat analisis. */
+export interface FindingBasis {
+  conclusion: string | null
+  references: { competencyId: string; name: string; indicator: string | null }[]
+  /** Temuan training tanpa rujukan ke model kompetensi */
+  noModelBasis: boolean
+  /** null di tinjauan per gap/per karyawan (PO-6) */
+  confidenceReason: string | null
+  combinedNote: string | null
+}
 // B7 (flag tna.review_workspace): tiga tombol mockup, solusi pelatihan, penugasan, serah ke Improvement Needs
 export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {
@@ -65,7 +78,7 @@ export interface ReviewSolutions {
   fallback?: ReviewFallback
 }
 export interface ReviewFallback {
-  /** Jumlah course di dialog "Ambil dari modul Pareto". */
+  /** Jumlah course di dialog "Ambil dari katalog course". */
   catalogCount: number
   /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor" dan "Buat modul dengan ELGOS"; enabled = flag tna.new_module_options menyala dan Learning Intervention aktif. */
   vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }
@@ -95,6 +108,8 @@ export interface LearningCard {
   needsModule: boolean; where: LearningDelivery; launchUrl: string | null
   /** EM-LTI: modul EliteMentor yang bisa diluncurkan lewat LTI (null bila tidak ada atau flag em.lti mati) */
   lti?: { linkId: string; label: string } | null
+  /** em-gap-pretest.md E8: skor pretest/posttest EliteMentor (persen) dan gap training yang sudah tertutup */
+  scoreBefore?: number | null; scoreAfter?: number | null; findingResolved?: boolean
 }
 export type DataRequestType = 'withdraw_consent' | 'delete_data'
 export interface DataRequest { id: string; type: DataRequestType; createdAt: string; dueAt: string | null; status?: string; sessions?: number }
@@ -142,6 +157,8 @@ export const lna = {
   },
   handoffImprovement: (findingIds: string[]) => post<{ data: { handedOff: string[]; already: string[]; skipped: string[]; actionsCreated?: number } }>('/tna/review/improvement-handoff', { findingIds }),
   reviewFinding: (id: string, body: ReviewDecision) => post<{ data: ReviewItem }>(`/tna/findings/${id}/review`, body),
+  /** UAT 11: wawancara ulang untuk temuan di bawah batas keyakinan; temuan ditahan sampai hasil baru masuk */
+  reinterviewFinding: (id: string) => post<{ data: { finding: ReviewItem; sessionId: string; inviteExpiresAt: string } }>(`/tna/findings/${id}/reinterview`, {}),
   myResults: () => call<{ data: MyResults }>('/my/results'),
   myLearningPlan: () => call<{ data: LearningCard[]; delivery: LearningDelivery }>('/my/learning-plan'),
   /** EM-LTI: URL login EliteMentor (OIDC); API juga memasang cookie pengikat untuk langkah authorize. */

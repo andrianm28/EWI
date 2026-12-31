@@ -11,7 +11,7 @@ const P = require('./prompts');
 // Batas keluaran per operasi. Claude asli menulis pertanyaan berformat JSON yang lebih panjang dari stub;
 // batas 400/500 memotong JSON di tengah (stopReason max_tokens) sehingga parser menolak (AI_BAD_OUTPUT).
 // Biaya tetap mengikuti token yang benar-benar dipakai, bukan batas ini.
-const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000 });
+const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 4500, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000, suggest_certification: 1500 });
 // Batas waktu per operasi (default config.timeoutMs). PK-U3: Ubah DACUM menulis paket panjang dan berjalan di latar.
 const TIMEOUT_MS = Object.freeze({ convert_dacum: 300000 });
 // RV-1.5 (C-13): temperatur analisis TNA ditetapkan eksplisit. null = tidak dikirim (bawaan model), karena Claude
@@ -57,7 +57,6 @@ function createBedrockProvider(config, { client } = {}) {
   const extra = config.extraFields && Object.keys(config.extraFields).length ? config.extraFields : null;
   const analysisMeta = Object.freeze({
     model: modelId,
-    promptVersion: P.ANALYZE_TNA_PROMPT_VERSION,
     temperature: extra && typeof extra.temperature === 'number' ? extra.temperature : ANALYZE_TNA_TEMPERATURE,
     extraFields: extra ? crypto.createHash('sha256').update(JSON.stringify(extra)).digest('hex').slice(0, 12) : null,
   });
@@ -141,12 +140,14 @@ function createBedrockProvider(config, { client } = {}) {
       return { results: value, usage };
     },
 
-    async analyzeTna({ transcript, triggers, competencies, focus = null }) {
-      const p = P.analyzeTnaPrompt({ transcript, triggers, competencies, focus });
+    // UAT 11: basis = minta kesimpulan, rujukan, dan alasan keyakinan (flag tna.finding_basis)
+    async analyzeTna({ transcript, triggers, competencies, focus = null, basis = false }) {
+      const p = P.analyzeTnaPrompt({ transcript, triggers, competencies, focus, basis });
       const { value, usage } = await converseParsed('analyze_tna',
         { system: p.system, messages: [{ role: 'user', text: p.user }], temperature: ANALYZE_TNA_TEMPERATURE },
         (raw) => P.parseTnaFindings(raw, p.codes), 'analisis TNA');
-      return { findings: value, usage, meta: { ...analysisMeta } };
+      const promptVersion = basis ? P.ANALYZE_TNA_BASIS_PROMPT_VERSION : P.ANALYZE_TNA_PROMPT_VERSION;
+      return { findings: value, usage, meta: { ...analysisMeta, promptVersion } };
     },
 
     // B10 tahap 2: pertanyaan wawancara Core Competencies { text, options }
@@ -164,16 +165,17 @@ function createBedrockProvider(config, { client } = {}) {
     },
 
     // DN-1: pertanyaan dan ringkasan wawancara Developmental Needs
-    async dnaQuestion({ tier, theme, position, jobRole, competencies, turns }) {
-      const p = P.dnaQuestionPrompt({ tier, theme, position, jobRole, competencies, turns });
+    async dnaQuestion({ tier, theme, position, total, jobRole, competencies, competency, turns }) {
+      const p = P.dnaQuestionPrompt({ tier, theme, position, total, jobRole, competencies, competency, turns });
       const { value, usage } = await converseParsed('dna_question', p, P.parseDnaQuestion, 'pertanyaan');
-      return { question: value, usage };
+      // wawancara Pareto: pertanyaan terbuka; pilihan dari model dibuang
+      return { question: tier === 'pareto' ? { ...value, options: [] } : value, usage };
     },
 
-    async summarizeDna({ tier, turns, competencies }) {
-      const p = P.dnaSummaryPrompt({ tier, turns, competencies });
+    async summarizeDna({ tier, turns, competencies, themes }) {
+      const p = P.dnaSummaryPrompt({ tier, turns, competencies, themes });
       const { value, usage } = await converseParsed('summarize_dna', { system: p.system, messages: [{ role: 'user', text: p.user }] },
-        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes }), 'ringkasan wawancara');
+        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes, themes }), 'ringkasan wawancara');
       return { ...value, usage };
     },
 
@@ -221,6 +223,15 @@ function createBedrockProvider(config, { client } = {}) {
       const { value, usage } = await converseParsed('suggest_improvement', { system: p.system, messages: [{ role: 'user', text: p.user }] },
         P.parseImprovementSuggestion, 'saran tindakan perbaikan');
       return { ...value, usage };
+    },
+
+    // Sertifikat (spek sertifikat-kompetensi 8.2): saran kompetensi dari judul + penyelenggara saja (K2)
+    async suggestCertificationCompetencies({ title, issuer, competencies }) {
+      const p = P.certificationSuggestionPrompt({ title, issuer, competencies });
+      const ids = (competencies || []).slice(0, P.CERT_MAX_COMPETENCIES).map((c) => c.id);
+      const { value, usage } = await converseParsed('suggest_certification', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+        (raw) => P.parseCertificationSuggestions(raw, ids), 'saran kompetensi sertifikat');
+      return { suggestions: value, usage };
     },
 
     // B17: jawaban Asisten ELGOS dari fakta yang sudah disaring server

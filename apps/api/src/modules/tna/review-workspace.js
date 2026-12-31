@@ -16,9 +16,10 @@ const { metricKey } = require('./performance');
 const { parseGapQuery } = require('./assignment');
 const { inferCategory, ruleSuggestion } = require('../ina/domain');
 const { submoduleActive } = require('../../core/entitlement/guard');
+const { createPlanAssigner, frozenError } = require('./plan-assign');
+const { withBasis } = require('./finding-basis');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACTIVE_PLAN = ['new', 'in_progress'];
 const MAX_HANDOFF = 200;
 // BOM supaya Excel membaca UTF-8
 const BOM = String.fromCharCode(0xfeff);
@@ -29,7 +30,8 @@ const omit = (fields) => (row) => Object.fromEntries(Object.entries(row).filter(
 // Kolom internal pencocokan gap (gaps.js GAP_MATCH_COLUMNS, dipilih lna-stores); tidak dikirim ke klien
 const withoutGapFields = omit(Object.keys(GAP_MATCH_COLUMNS));
 // Layar tinjauan per gap tanpa rincian temuan maupun catatan ringkasan karyawan (PO-6 A); rincian di antrean lama
-const GAP_HIDDEN_FIELDS = ['detail', 'originalDetail', 'summaryNote'];
+// UAT 11: alasan keyakinan AI menggambarkan isi jawaban karyawan, jadi ikut disembunyikan
+const GAP_HIDDEN_FIELDS = ['detail', 'originalDetail', 'summaryNote', 'confidenceReason'];
 const withoutDetail = omit(GAP_HIDDEN_FIELDS);
 
 /** Permintaan membawa filter gap (`kind` terisi). Dipakai juga gerbang flag GET /review di index.js. */
@@ -64,6 +66,14 @@ function projectIdOf(req) {
   return v;
 }
 
+/** UAT 11: opsi dasar temuan untuk tenant ini (flag tna.finding_basis + setting tna.confidenceMin). */
+async function basisOptions(flags, tenantId, conf) {
+  return { enabled: await flags.isEnabled(tenantId, FLAGS.TNA_FINDING_BASIS), confidenceMin: conf.tna.confidenceMin };
+}
+
+/** Butir layar tinjauan per gap/per karyawan: tanpa rincian, catatan ringkasan, dan alasan keyakinan (PO-6 A). */
+const gapItem = (item, basis) => withBasis(withoutDetail(item), { ...basis, withReason: false });
+
 /** Bentuk satu butir antrean tinjauan: field tahan, saran klasifikasi, dan batas tinjauan. */
 function toReviewItem(row, targetDays, now = new Date()) {
   const { sessionEndedAt, ...item } = withoutGapFields(row);
@@ -81,24 +91,13 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
   const flag = requireFlag(flags, FLAGS.TNA_REVIEW_WORKSPACE, 'Tinjauan HR versi baru belum diaktifkan untuk organisasi Anda');
   const conflict = (code, message) => new HttpError(409, code, message);
 
-  /**
-   * Bisakah tenant ini menugaskan langsung ke EliteMentor? Baris 5 dan 6 tabel keputusan di spek B7.
-   * EM-LTI (spek em-lti-platform §3.4): ekspor LMS tetap dicek dulu; lalu mode LTI (flag em.lti + tool aktif) didahulukan,
-   * kalau tidak jalur REST lama. Return { mode: 'lti', tool } | { mode: 'rest' } | { blocked }.
-   */
-  async function assignGate(tenantId, conf) {
-    if (conf.lms.delivery === 'lms_export') return { blocked: conflict('ASSIGN_VIA_EXPORT', `Organisasi Anda belajar di ${conf.lms.lmsName}. Ekspor daftar gap untuk diunggah ke sana.`) };
-    const tool = ltiAssignments ? await ltiAssignments.available(tenantId) : null;
-    if (tool) return { mode: 'lti', tool };
-    if (!assignments || !conf.lms.elitementorOrganizationId || !(await flags.isEnabled(tenantId, FLAGS.GAPS_AUTOSEND))) {
-      return { blocked: conflict('ASSIGN_UNAVAILABLE', 'Penugasan langsung ke EliteMentor belum tersedia untuk organisasi Anda') };
-    }
-    return { mode: 'rest' };
-  }
+  // Penugasan ke EliteMentor (gerbang + kirim) dipindah apa adanya ke plan-assign.js, dipakai juga rencana Pareto DNA
+  const assigner = createPlanAssigner({ stores, settings, flags, audit, assignments, ltiAssignments });
+  const { assignGate } = assigner;
 
   // --- Klasifikasi tiga tombol ---
   // Hanya dipakai layar tinjauan per gap, jadi respons tanpa rincian dan catatan ringkasan (PO-6 A, P9 CD-3)
-  const classifiedItem = (row, conf) => withoutDetail(toReviewItem(row, conf.tna.reviewTargetDays));
+  const classifiedItem = async (row, conf, tenantId) => gapItem(toReviewItem(row, conf.tna.reviewTargetDays), await basisOptions(flags, tenantId, conf));
   r.post('/findings/:id/classify', hr, flag, wrap(async (req, res) => {
     const { classification, note, confirmSuggestion } = req.body || {};
     if (!CLASSIFICATIONS.includes(classification)) throw badRequest(`classification harus ${CLASSIFICATIONS.join(', ')}`);
@@ -132,7 +131,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
       throw reviewed;
     } else {
       const category = categoryFor(classification);
-      if (category === current.category) return res.json({ data: classifiedItem(current, conf) });
+      if (category === current.category) return res.json({ data: await classifiedItem(current, conf, req.tenantId) });
       if (confirmSuggestion) throw reviewed;
       out = await stores.tna.reclassifyFinding(req.tenantId, current.id, { category, reviewerId: base.reviewerId });
       if (!out) throw conflict('ALREADY_ACTIONED', 'Temuan ini sudah ditindaklanjuti, klasifikasinya tidak bisa diubah lagi');
@@ -141,7 +140,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     await audit.record(req, 'update', 'tna.finding_review', {
       employeeIds: [current.userId], objectType: 'tna_finding', objectIds: [current.id], decision, classification, from: current.category, confidence: current.confidence,
     });
-    return res.json({ data: classifiedItem(out, conf) });
+    return res.json({ data: await classifiedItem(out, conf, req.tenantId) });
   }));
 
   /**
@@ -205,7 +204,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     res.json({ data: { training, improvement, delivery, inaEnabled, ...(fallback ? { fallback } : {}) } });
   }));
 
-  // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari modul Pareto" (tanpa data individu) ---
+  // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari katalog course" (tanpa data individu) ---
   const fallbackFlag = requireFlag(flags, FLAGS.TNA_CATALOG_FALLBACK, 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
   r.get('/review/catalog', hr, flag, fallbackFlag, wrap(async (req, res) => {
     const gap = await gapFilterOf(req, stores);
@@ -223,44 +222,8 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
 
   // --- Penugasan satu rencana ke EliteMentor. Urutan cek mengikuti tabel keputusan di spek ---
   r.post('/plan-items/:id/assign', hr, flag, wrap(async (req, res) => {
-    const plan = UUID.test(req.params.id) ? await stores.tna.getPlanForAssignment(req.tenantId, req.params.id) : null;
-    if (!plan) throw notFound('Item training plan tidak ditemukan');
-    if (plan.frozen) throw frozenError();
-    if (!ACTIVE_PLAN.includes(plan.status)) throw conflict('INVALID_STATE', `Rencana berstatus "${PLAN_STATUS_LABEL[plan.status]}" tidak bisa ditugaskan`);
-    if (!plan.catalogItemRef) throw conflict('NEEDS_MODULE', 'Rencana ini belum punya course. Pilih atau buat modulnya dulu.');
-    if (plan.assignmentStatus === 'sent') return res.json({ data: await stores.tna.getPlanItem(req.tenantId, plan.id) });
-    const conf = await settings.get(req.tenantId);
-    const gate = await assignGate(req.tenantId, conf);
-    if (gate.blocked) throw gate.blocked;
-    if (plan.catalogSource !== 'elitementor') throw conflict('COURSE_NOT_IN_TARGET', 'Course rencana ini bukan course EliteMentor. Ekspor daftar gap untuk LMS perusahaan.');
-    const claimedAt = await stores.tna.claimPlanAssignment(req.tenantId, plan.id);
-    if (!claimedAt) throw conflict('ASSIGN_IN_PROGRESS', 'Penugasan rencana ini sedang dikirim. Coba lagi sebentar.');
-
-    const meta = { employeeIds: [plan.userId], objectType: 'tna_plan_item', objectIds: [plan.id], target: 'elitementor', mode: gate.mode };
-    let ref;
-    try {
-      // EM-LTI: mode LTI tidak memanggil jaringan; penugasan = resource link yang bisa diluncurkan karyawan
-      ({ ref } = gate.mode === 'lti'
-        ? await ltiAssignments.assign({ tenantId: req.tenantId, tool: gate.tool, plan, actorId: req.user.id })
-        : await assignments.assign({
-          organizationId: conf.lms.elitementorOrganizationId,
-          employee: { employeeId: plan.employeeId, email: plan.email },
-          course: { ref: plan.catalogItemRef, title: plan.catalogItemTitle },
-          planItemId: plan.id,
-        }));
-    } catch (e) {
-      // hanya nama galat yang dicatat; pesan bisa memuat data
-      console.error(`Penugasan EliteMentor gagal (rencana ${plan.id}): ${e.name || 'Error'}`);
-      const closed = await stores.tna.finishPlanAssignment(req.tenantId, plan.id, { status: 'failed', ref: null, userId: req.user.id, claimedAt });
-      await audit.record(req, 'update', 'tna.plan_assignment', { ...meta, result: closed ? 'failed' : 'superseded' });
-      if (!closed) throw conflict('ASSIGN_IN_PROGRESS', 'Penugasan rencana ini sudah diproses permintaan lain. Muat ulang untuk melihat hasilnya.');
-      throw new HttpError(502, 'EM_ASSIGN_FAILED', 'EliteMentor tidak menerima penugasan. Coba lagi.');
-    }
-    const saved = await stores.tna.finishPlanAssignment(req.tenantId, plan.id, { status: 'sent', ref, userId: req.user.id, claimedAt });
-    // Klaim sudah diambil alih permintaan lain (macet > 5 menit): hasil ini tidak disimpan, jadi jangan laporkan terkirim
-    await audit.record(req, 'update', 'tna.plan_assignment', { ...meta, result: saved ? 'sent' : 'superseded', ref: saved ? undefined : ref });
-    if (!saved) throw conflict('ASSIGN_IN_PROGRESS', 'Penugasan rencana ini sudah diproses permintaan lain. Muat ulang untuk melihat hasilnya.');
-    return res.json({ data: saved });
+    if (!UUID.test(req.params.id)) throw notFound('Item training plan tidak ditemukan');
+    res.json({ data: await assigner.assign(req, req.params.id) });
   }));
 
   // --- Ekspor gap untuk LMS klien (K4). Hanya membaca. Filter gap opsional (layar per gap, P9 IR-5) ---
@@ -309,11 +272,9 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
 }
 
 /** Keputusan user 19 Nov: temuan dan rencana dari wawancara yang persetujuannya ditarik dibekukan, data tetap disimpan. */
-const frozenError = () => new HttpError(409, 'CONSENT_WITHDRAWN', 'Karyawan menarik persetujuan wawancara ini. Temuan dan rencananya dibekukan.');
-
 /** B8: temuan (draf maupun sudah diputus) dari wawancara yang persetujuannya ditarik tidak diproses lagi. */
 function assertNotWithdrawn(item) {
   if (item && item.consentWithdrawnAt) throw frozenError();
 }
 
-module.exports = { reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError };
+module.exports = { reviewWorkspaceRouter, toReviewItem, withoutDetail, gapItem, basisOptions, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError };

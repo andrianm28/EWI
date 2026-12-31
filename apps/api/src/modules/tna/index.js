@@ -14,6 +14,8 @@ const { requireRole, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
 const { INTERVIEW_SCOPES, allowedSources } = require('../../core/settings');
 const { FLAGS, requireFlag } = require('../../core/flags');
+const { withBasis } = require('./finding-basis');
+const { reinterviewRouter, withReinterview } = require('./reinterview');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { interviewRouter, wrap } = require('../interviews');
 const { inviteExpiry } = require('../interviews/invitation');
@@ -25,7 +27,7 @@ const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { PLAN_STATUSES, PLAN_STATUS_LABEL, initialStatus, canTransition } = require('./plan-status');
 const {
-  reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
+  reviewWorkspaceRouter, toReviewItem, gapItem, basisOptions, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
 } = require('./review-workspace');
 const { gapRouter } = require('./gap-routes');
 
@@ -152,7 +154,7 @@ module.exports = {
     }));
 
     // B5: papan gap dan penugasan wawancara akar masalah (flag tna.gap_board, tna.interview_assignment)
-    r.use(gapRouter({ stores, flags, audit }));
+    r.use(gapRouter({ stores, flags, entitlements, audit }));
 
     r.use('/sessions', interviewRouter({ submodule: 'tna', stores, ai, aiConfig, audit, analysis, flags, voice, consentTexts }));
 
@@ -183,13 +185,14 @@ module.exports = {
       // proyek yang sama, bukan hanya baris yang difilter status.
       const targetDays = conf.tna.reviewTargetDays;
       const now = new Date();
+      const basis = await basisOptions(flags, req.tenantId, conf);
       const data = rows.map((f) => toReviewItem(f, targetDays, now));
       const drafts = statuses.includes('draft')
         ? data.filter((f) => f.reviewStatus === 'draft')
         : (await stores.tna.reviewQueue(req.tenantId, { projectId, statuses: ['draft'] })).map((f) => toReviewItem(f, targetDays, now));
       await audit.readIndividual(req, 'tna.review_queue', { employeeIds: rows.map((f) => f.userId), objectType: 'tna_finding', objectIds: rows.map((f) => f.id) });
       res.json({
-        data,
+        data: await withReinterview(stores, req.tenantId, data.map((f) => withBasis(f, basis))),
         counts: { ...counts, held: drafts.filter((f) => f.held).length, overdue: drafts.filter((f) => f.overdue).length },
         targetDays,
       });
@@ -203,7 +206,8 @@ module.exports = {
       const now = new Date();
       // Agregat yang sama dengan reviewCounts: temuan dari sesi yang persetujuannya ditarik tidak dihitung
       const inGap = gap.keep(all).filter((f) => !f.consentWithdrawnAt).map((f) => toReviewItem(f, conf.tna.reviewTargetDays, now));
-      const data = inGap.filter((f) => statuses.includes(f.reviewStatus)).map(withoutDetail);
+      const basis = await basisOptions(flags, req.tenantId, conf);
+      const data = await withReinterview(stores, req.tenantId, inGap.filter((f) => statuses.includes(f.reviewStatus)).map((f) => gapItem(f, basis)));
       const counts = Object.fromEntries(['draft', ...Object.values(REVIEW_DECISIONS)].map((st) => [st, inGap.filter((f) => f.reviewStatus === st).length]));
       const drafts = inGap.filter((f) => f.reviewStatus === 'draft');
       await audit.readIndividual(req, 'tna.review_queue', { employeeIds: data.map((f) => f.userId), objectType: 'tna_finding', objectIds: data.map((f) => f.id) });
@@ -238,10 +242,13 @@ module.exports = {
       await audit.record(req, 'update', 'tna.finding_review', {
         employeeIds: [current.userId], objectType: 'tna_finding', objectIds: [current.id], decision: status, confidence: current.confidence,
       });
-      res.json({ data: toReviewItem(out, (await settings.get(req.tenantId)).tna.reviewTargetDays) });
+      const conf = await settings.get(req.tenantId);
+      res.json({ data: withBasis(toReviewItem(out, conf.tna.reviewTargetDays), await basisOptions(flags, req.tenantId, conf)) });
     }));
 
     // B7: klasifikasi tiga tombol, solusi, penugasan, ekspor gap, serah ke Improvement Needs (flag tna.review_workspace)
+    // UAT 11: wawancara ulang untuk temuan di bawah batas keyakinan (flag tna.finding_basis)
+    r.use(reinterviewRouter({ stores, settings, flags, audit, wrap }));
     r.use(reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements, audit, assignments, ltiAssignments, wrap }));
 
     // PM-6 (jawaban user 17 Nov): temuan "bukan masalah pelatihan" tampil untuk HR secara bawaan, ringkas,

@@ -182,7 +182,8 @@ test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DA
     }
     if (path === '/imports/tna/batches/b-8/preview') {
       previews.push(r.request().postDataJSON())
-      return json(r, { data: { valid: 1, rejectedCount: 0, rejected: [], sample: [] } })
+      // OB-4: ringkasan butir tercapai/belum dan status per baris
+      return json(r, { data: { valid: 1, rejectedCount: 0, rejected: [], summary: '1 butir OKR untuk 1 karyawan: 0 tercapai, 1 belum tercapai.', sample: [{ row: 2, values: { target: 90 }, status: 'Belum tercapai' }] } })
     }
     if (path === '/imports/dna/templates') {
       return json(r, { data: [
@@ -274,6 +275,10 @@ test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DA
   await kpi.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'kpi.csv', mimeType: 'text/csv', buffer: Buffer.from('Target\nSLA\n') })
   await kpi.getByRole('button', { name: 'Periksa' }).click()
   await expect(page.getByTestId('impor-pratinjau-tna_performance')).toContainText('1 baris valid')
+  await expect(page.getByTestId('impor-ringkasan-tna_performance')).toHaveText('1 butir OKR untuk 1 karyawan: 0 tercapai, 1 belum tercapai.')
+  const contoh = page.getByTestId('impor-pratinjau-tna_performance').getByRole('table', { name: 'Contoh baris valid' })
+  await expect(contoh.getByRole('columnheader', { name: 'Status' })).toBeVisible()
+  await expect(contoh.getByRole('cell', { name: 'Belum tercapai' })).toBeVisible()
   expect(previews[1]).toEqual({ mapping: { target: 'Target' }, options: { period: '2026-Q4', source: 'hris' } })
 
   // undangan masuk pindah dari halaman HR ke kartu Karyawan
@@ -539,7 +544,7 @@ test('RV-1.19 E2: kartu 5 menyebut skor kompetensi, tidak lagi "DNA manual"', as
     langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', { description: 'Skor 0-4 per karyawan per kompetensi dari wawancara manual, dasar gap kompetensi. Bukan untuk data KPI atau OKR.' }),
   ] }))
   const kartu = page.getByTestId('cfg-hasil')
-  await expect(kartu).toContainText('Skor kompetensi dari wawancara manual dan status lulus program atau course.')
+  await expect(kartu).toContainText('Skor kompetensi dari wawancara manual, status lulus program atau course, dan sertifikat karyawan.')
   await expect(kartu.getByRole('heading', { name: '5.1 Skor kompetensi karyawan' })).toBeVisible()
   await expect(kartu).toContainText('Bukan untuk data KPI atau OKR.')
   await expect(page.locator('body')).not.toContainText(/hasil DNA/i)

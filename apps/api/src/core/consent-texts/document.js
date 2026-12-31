@@ -14,6 +14,7 @@ const KINDS = Object.freeze({
   'cca-karyawan': { channel: 'text' },
   'dna-validasi': { channel: 'text' },
   'dna-posisi': { channel: 'text' },
+  'dna-pareto': { channel: 'text' },
   lim: { channel: 'text' },
   uji: { channel: 'text', practice: true },
   'uji-suara': { channel: 'voice', practice: true },

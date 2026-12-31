@@ -53,7 +53,11 @@ async function buildExport({ stores, flags, tenantId, person, self }) {
     planItems,
     performance,
     // DN-1 (A9): penugasan wawancara DNA; ringkasan hanya pada ekspor milik sendiri
-    dna: { assessments, completions, interviewAssignments: stores.dnaInterview ? await stores.dnaInterview.exportFor(tenantId, person.id, { withSummary: self }) : [] },
+    dna: {
+      assessments, completions, interviewAssignments: stores.dnaInterview ? await stores.dnaInterview.exportFor(tenantId, person.id, { withSummary: self }) : [],
+      // Sertifikat: hak subjek data, tidak digerbang flag; nama berkas ikut, isi dan kunci berkas tidak
+      certifications: stores.certifications ? await stores.certifications.exportFor(tenantId, person.id) : [],
+    },
     // B8: permintaan data milik karyawan (tarik persetujuan, minta hapus)
     dataRequests: stores.dataRequests ? await stores.dataRequests.listForUser(tenantId, person.id) : [],
     // B17: pertanyaan dan jawaban Asisten ELGOS, hanya pada ekspor milik sendiri (spek B17: log atasan bisa memuat
@@ -75,7 +79,7 @@ const isAdmin = (role) => [ROLES.HR_ADMIN, ROLES.ETA_ADMIN].includes(role);
 // dipenuhi. Sama persis dengan pemeriksaan `person.role` di DELETE /:userId.
 const isAdminAccount = (user) => isAdmin(user.primaryRole || user.role);
 
-function employeeRouter({ stores, flags, audit, voice = null }) {
+function employeeRouter({ stores, flags, audit, voice = null, storage = null }) {
   const r = express.Router();
   const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -190,6 +194,11 @@ function employeeRouter({ stores, flags, audit, voice = null }) {
     await audit.record(req, 'delete', 'employee', { employeeIds: [person.id], reason, dataRequests });
     const result = await stores.people.deleteEmployee(req.tenantId, person.id);
     if (!result) throw notFound('Karyawan tidak ditemukan');
+    // berkas sertifikat dihapus sesudah baris DB terhapus; galat hapus berkas hanya dicatat
+    for (const key of result.fileKeys || []) {
+      if (!storage) { console.error(`[employee.delete] berkas ${key} tertinggal: penyimpanan berkas belum dikonfigurasi`); continue; }
+      try { await storage.remove(key); } catch (e) { console.error(`[employee.delete] berkas ${key} gagal dihapus: ${e.message}`); }
+    }
     res.json({ data: { deleted: true, userId: result.id, scrubbedImportRows: result.scrubbedImportRows } });
   }));
 

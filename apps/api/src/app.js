@@ -124,7 +124,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   deps.lti = lti;
   deps.ltiAssignments = lti ? ltiAssignmentAdapter({ stores, service: lti }) : null;
   // PK-14: analisis wawancara berjalan di latar. app.locals.analysis dipakai server (penyapu) dan test (drain).
-  deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig, consentTexts });
+  deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig, consentTexts, flags });
   app.locals.analysis = deps.analysis;
   // DN-1: penilaian wawancara DNA karyawan di latar; app.locals.dnaInterview.drain() dipakai test, sweep() oleh server
   deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, consentTexts, flags }) : null;
@@ -205,7 +205,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   if (stores.userRoles) api.use('/users', roleRoutes({ userRoles: stores.userRoles, audit, flags }));
   api.use('/sessions', sessionRoutes({ sessions, audit }));
   if (consentTexts) api.use('/consent-texts', consentTextRoutes({ consentTexts }));
-  if (stores.people && stores.interviews) api.use('/employees', denyEmployeeContent, employeeRouter({ stores, flags, audit, voice: deps.voice }));
+  if (stores.people && stores.interviews) api.use('/employees', denyEmployeeContent, employeeRouter({ stores, flags, audit, voice: deps.voice, storage: deps.storage }));
   // B8: beranda karyawan. Bukan submodul; tiap bagian memeriksa modulnya sendiri (flag learner.home).
   if (stores.people && stores.dataRequests) api.use('/my', myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUrl: config.appBaseUrl }));
   // B17: Asisten ELGOS. Bukan submodul; tiap penyusun fakta memeriksa modulnya sendiri (flag assistant).

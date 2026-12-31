@@ -7,6 +7,7 @@
 // berarti data tidak bisa dibaca lagi selamanya. Karena itu undo ditolak selama ada kunci tenant atau nilai "enc:".
 
 const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+const { DRAFT_HASH: PARETO_HASH } = require('../../migrations/20261231000400-teks-persetujuan-dna-pareto.js');
 
 // Kolom terenkripsi (sama dengan scripts/encrypt-existing.js).
 const ENCRYPTED_COLUMNS = [
@@ -53,7 +54,7 @@ function rowsCheck(items) {
 // boleh ikut turun, karena migrasinya bisa memasangnya lagi.
 const consentTextCheck = rowsCheck([
   ['versi teks persetujuan selain teks awal', `SELECT count(*)::int AS n FROM consent_texts
-    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${Object.values(DRAFT_HASHES).map((h) => `'${h}'`).join(', ')}))`],
+    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${[...Object.values(DRAFT_HASHES), PARETO_HASH].map((h) => `'${h}'`).join(', ')}))`],
   ['persetujuan yang menunjuk katalog', `SELECT count(*)::int AS n FROM (
       SELECT consent_version AS code FROM lna_interview_sessions
       UNION ALL SELECT voice_consent_version FROM lna_interview_sessions
@@ -100,10 +101,19 @@ const GUARDS = {
   ]),
   '20261225010400-consent-texts.js': consentTextCheck,
   '20261225010410-consent-text-drafts.js': consentTextCheck,
+  '20261231000400-teks-persetujuan-dna-pareto.js': consentTextCheck,
   // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
   '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
     ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
     ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
+  ]),
+  // turun = sertifikat karyawan, keputusan atasan/HR, dan skor kompetensi dari sertifikat hilang tanpa jejak
+  // (docs/designs/sertifikat-kompetensi.md bagian 6). Alasan saran dan alasan penolakan terenkripsi ikut tertahan di sini.
+  '20261231000200-dna-sertifikat.js': rowsCheck([
+    ['sertifikat karyawan', 'SELECT count(*)::int AS n FROM lna_certifications'],
+  ]),
+  '20261231000900-uat11-dasar-temuan.js': rowsCheck([
+    ['temuan dengan dasar temuan', 'SELECT count(*)::int AS n FROM lna_findings WHERE conclusion IS NOT NULL OR confidence_reason IS NOT NULL OR source_refs IS NOT NULL'],
   ]),
 };
 

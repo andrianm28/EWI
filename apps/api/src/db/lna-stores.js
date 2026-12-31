@@ -79,7 +79,7 @@ const REVIEW_COLS = `f.id, f.project_id AS "projectId", f.session_id AS "session
   f.confidence::float AS confidence, f.scoring_agreement AS "scoringAgreement", f.review_status AS "reviewStatus",
   f.reviewed_by AS "reviewedBy", r.name AS "reviewedByName", f.reviewed_at AS "reviewedAt", f.review_note AS "reviewNote",
   f.original_title AS "originalTitle", f.original_detail AS "originalDetail", f.original_category AS "originalCategory",
-  f.created_at AS "createdAt",
+  f.created_at AS "createdAt", f.conclusion, f.confidence_reason AS "confidenceReason", f.source_refs AS "references",
   f.review_hold_at AS "heldAt", hb.name AS "heldByName", f.review_hold_note AS "holdNote",
   f.improvement_handoff_at AS "handedOffAt", s.ended_at AS "sessionEndedAt", s.consent_withdrawn_at AS "consentWithdrawnAt",
   s.status AS "sessionStatus", s.summary_at AS "summaryAt", s.summary_confirmed_at AS "summaryConfirmedAt",
@@ -105,7 +105,7 @@ const REVIEW_FROM = `FROM lna_findings f
                    LEFT JOIN lna_interview_sessions s ON s.id = f.session_id AND s.tenant_id = f.tenant_id
                    LEFT JOIN lna_competencies c ON c.id = f.competency_id AND c.tenant_id = f.tenant_id
                    LEFT JOIN lna_performance_records pr ON pr.id = f.performance_record_id AND pr.tenant_id = f.tenant_id`;
-const REVIEW_ENC = ['title', 'detail', 'reviewNote', 'originalTitle', 'originalDetail', 'holdNote', 'summaryNote'];
+const REVIEW_ENC = ['title', 'detail', 'reviewNote', 'originalTitle', 'originalDetail', 'holdNote', 'summaryNote', 'conclusion', 'confidenceReason'];
 
 /** B6 (A9): kolom sesi mentah diganti satu tanda `summaryState` (+ catatan karyawan bila ada). */
 function withSummaryState(row) {
@@ -239,9 +239,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
         );
         if (!person || ['hr_admin', 'eta_admin'].includes(person.role)) return null;
         const scrubbed = await imports.scrubEmployee(tenantId, person, { transaction });
+        // Sertifikat: berkas di storage tidak ikut cascade DB; kuncinya dikembalikan agar rute menghapusnya sesudah commit
+        const files = await sequelize.query(
+          'SELECT file_key AS key FROM lna_certifications WHERE tenant_id = :tenantId AND user_id = :userId AND file_key IS NOT NULL FOR UPDATE',
+          { replacements: { tenantId, userId }, type: QueryTypes.SELECT, transaction });
         await sequelize.query('DELETE FROM users WHERE tenant_id = :tenantId AND id = :userId',
           { replacements: { tenantId, userId }, transaction });
-        return { id: person.id, scrubbedImportRows: scrubbed };
+        return { id: person.id, scrubbedImportRows: scrubbed, fileKeys: files.map((f) => f.key) };
       });
     },
     async setPosition(tenantId, userId, { jobRoleId, careerLevelId }) {
@@ -371,6 +375,61 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
+    },
+    /** Kompetensi Pareto (spek pareto-wawancara-kompetensi.md §6.1): daftar Pareto satu jabatan, urut peringkat. */
+    async paretoList(tenantId, jobRoleId, opts) {
+      return select(`SELECT c.id AS "competencyId", c.code, c.name, c.program_tier AS "programTier",
+                            c.required_score AS "requiredScore", c.pareto_rank AS rank
+                       FROM lna_competencies c
+                      WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
+                        AND c.retired_at IS NULL AND c.pareto_rank IS NOT NULL
+                      ORDER BY c.pareto_rank`, { tenantId, jobRoleId }, opts && opts.transaction);
+    },
+    /**
+     * Ganti seluruh daftar Pareto jabatan dalam satu transaksi. Kunci advisory sama dengan keputusan usulan kamus DN-1,
+     * jadi pensiun kompetensi dan perubahan daftar tidak saling menimpa. Validasi id di pemanggil.
+     */
+    async setParetoList(tenantId, jobRoleId, competencyIds) {
+      return sequelize.transaction(async (transaction) => {
+        const q = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
+        await q(`SELECT pg_advisory_xact_lock(hashtext('dna-dictionary:' || :tenantId || ':' || :jobRoleId))`, { tenantId, jobRoleId });
+        await q(`UPDATE lna_competencies SET pareto_rank = NULL
+                  WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND pareto_rank IS NOT NULL`, { tenantId, jobRoleId });
+        for (const [i, id] of competencyIds.entries()) {
+          await q(`UPDATE lna_competencies SET pareto_rank = :rank
+                    WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND id = :id`, { tenantId, jobRoleId, id, rank: i + 1 });
+        }
+        return dna.paretoList(tenantId, jobRoleId, { transaction });
+      });
+    },
+    /** Kompetensi Pareto §6.4: rencana belajar karyawan yang masih terbuka (semua asal) dan rencana Pareto-nya. */
+    async planItemsForUser(tenantId, userId) {
+      return select(`SELECT ${PLAN_COLS}, p.competency_id AS "competencyId", p.li_module_id AS "liModuleId"
+                       FROM lna_training_plan_items p JOIN users u ON u.id = p.user_id AND u.tenant_id = p.tenant_id
+                      WHERE p.tenant_id = :tenantId AND p.user_id = :userId AND p.status IN ('requested','new','in_progress')
+                      ORDER BY p.created_at DESC, p.id`, { tenantId, userId });
+    },
+    /** Rencana Pareto baru; null bila sudah ada rencana Pareto terbuka untuk karyawan × kompetensi (indeks unik). */
+    async insertParetoPlan(tenantId, p) {
+      const row = await one(`INSERT INTO lna_training_plan_items (tenant_id, finding_id, user_id, origin, status, program_tier, catalog_source,
+                                                                  catalog_item_ref, catalog_item_title, requested_by, competency_id, li_module_id)
+                             VALUES (:tenantId, NULL, :userId, 'pareto', 'new', :programTier, :catalogSource, :catalogItemRef, :catalogItemTitle,
+                                     :requestedBy, :competencyId, :liModuleId)
+                             ON CONFLICT (tenant_id, user_id, competency_id) WHERE origin = 'pareto' AND status IN ('requested','new','in_progress') DO NOTHING
+                             RETURNING id`, withNulls({ tenantId, ...p }, ['programTier', 'liModuleId']));
+      if (!row) return null;
+      return (await dna.planItemsForUser(tenantId, p.userId)).find((x) => x.id === row.id) || null;
+    },
+    /** Modul Library tertaut ke kompetensi (kode terkecil), dengan data status B13. */
+    async liModuleForCompetency(tenantId, competencyId) {
+      return one(`SELECT m.id, m.code, m.catalog_item_id AS "catalogItemId",
+                         (SELECT json_build_object('status', r.status) FROM li_module_requests r
+                           WHERE r.module_id = m.id AND r.tenant_id = m.tenant_id AND r.status <> 'cancelled') AS request,
+                         (SELECT json_build_object('status', d.status) FROM li_module_drafts d
+                           WHERE d.module_id = m.id AND d.tenant_id = m.tenant_id) AS draft
+                    FROM li_modules m JOIN li_module_competencies mc ON mc.module_id = m.id AND mc.tenant_id = m.tenant_id
+                   WHERE m.tenant_id = :tenantId AND mc.competency_id = :competencyId
+                   ORDER BY m.code LIMIT 1`, { tenantId, competencyId });
     },
     /** B4: kamus satu jabatan = kompetensi jabatan (kind 'job') dari semua jenjang karier, urut kode lalu nama. */
     async listJobCompetencies(tenantId, jobRoleId) {
@@ -547,7 +606,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
                          s.started_at AS "startedAt", s.ended_at AS "endedAt", s.invite_expires_at AS "inviteExpiresAt",
                          s.invite_extended_count AS "inviteExtendedCount", s.consent_withdrawn_at AS "consentWithdrawnAt",
                          s.duration_minutes AS "durationMinutes", s.focus_kind AS "focusKind", s.focus_label AS "focusLabel", s.focus_metric_type AS "focusMetricType",
-                         s.focus_competency_id AS "focusCompetencyId", s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
+                         s.focus_competency_id AS "focusCompetencyId", s.focus_metric_key AS "focusMetricKey", s.focus_period AS "focusPeriod",
+                         s.assigned_by AS "assignedBy", ab.name AS "assignedByName",
                          s.summary_at AS "summaryAt", s.summary_confirmed_at AS "summaryConfirmedAt",
                          s.summary_disputed AS "summaryDisputed", s.restart_count AS "restartCount",
                          s.voice_consent_version AS "voiceConsentVersion", s.voice_consent_at AS "voiceConsentAt", s.voice_epoch AS "voiceEpoch",
@@ -1157,7 +1217,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
       let sets = '';
       if (decision === 'edited') {
         sets = `, original_title = title, original_detail = detail, original_category = category,
-                  title = COALESCE(:title, title), detail = COALESCE(:detail, detail), category = COALESCE(:category, category)`;
+                  title = COALESCE(:title, title), detail = COALESCE(:detail, detail), category = COALESCE(:category, category),
+                  conclusion = CASE WHEN COALESCE(:category, category) <> category THEN NULL ELSE conclusion END`;
+        // UAT 11: kesimpulan AI tidak lagi cocok bila HR mengubah kategori; rujukan tetap
         rep.title = title != null ? await enc(tenantId, title) : null;
         rep.detail = detail != null ? await enc(tenantId, detail) : null;
         rep.category = category || null;
@@ -1188,7 +1250,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
      */
     async reclassifyFinding(tenantId, id, { category, reviewerId }) {
       const row = await insert(`UPDATE lna_findings f
-                                   SET original_category = COALESCE(f.original_category, f.category), category = :category,
+                                   SET original_category = COALESCE(f.original_category, f.category), category = :category, conclusion = NULL,
                                        review_status = 'edited', reviewed_by = :reviewerId, reviewed_at = now()
                                  WHERE f.tenant_id = :tenantId AND f.id = :id AND f.review_status IN ${REVIEWED_SQL}
                                    AND f.category <> :category AND f.improvement_handoff_at IS NULL AND f.status = 'open' AND ${notFrozen('f')}
@@ -1442,9 +1504,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async listPlanItems(tenantId, scope, { excludeFrozen = false } = {}) {
       const rep = { tenantId };
       const frozenSql = excludeFrozen ? ` AND NOT ${planFrozen('p')}` : '';
-      const sql = `SELECT ${PLAN_COLS}, f.title AS "findingTitle", ci.url AS "catalogItemUrl", cc.status AS "courseStatus", cc.score::float AS "courseScore"
+      const sql = `SELECT ${PLAN_COLS}, f.title AS "findingTitle", ci.url AS "catalogItemUrl", cc.status AS "courseStatus", cc.score::float AS "courseScore",
+                          p.score_before::float AS "scoreBefore", p.score_after::float AS "scoreAfter", (f.status = 'resolved' AND p.status = 'completed') AS "findingResolved"
                      FROM lna_training_plan_items p
-                     JOIN users u ON u.id = p.user_id AND u.tenant_id = p.tenant_id LEFT JOIN lna_findings f ON f.id = p.finding_id
+                     JOIN users u ON u.id = p.user_id AND u.tenant_id = p.tenant_id LEFT JOIN lna_findings f ON f.id = p.finding_id AND f.tenant_id = p.tenant_id
                      LEFT JOIN lna_catalog_items ci ON ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
                      LEFT JOIN lna_catalog_completions cc ON cc.tenant_id = p.tenant_id AND cc.catalog_item_id = ci.id AND cc.user_id = p.user_id
                     WHERE p.tenant_id = :tenantId${frozenSql}${scopeSql('p.user_id', scope, rep)} ORDER BY p.created_at DESC`;
@@ -1540,7 +1603,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
       { tenantId, source, competencyId, tier: tier ?? null });
     },
     /**
-     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
+     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari katalog course", beserta modul Library yang menautkannya.
      * related = modul itu terhubung ke kompetensi bernama sama dengan salah satu `competencyIds` (kompetensi gap). Urut: related, punya modul,
      * judul. Maks `limit` baris (jumlah penuh: countForReview).
      */
@@ -1969,7 +2032,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async saveTna(tenantId, job, session, findings, { onlySecond = 0, aiMeta = null } = {}) {
       const rows = [];
       for (const f of findings) {
-        rows.push({ ...f, titleEnc: await enc(tenantId, f.title), detailEnc: await enc(tenantId, f.detail) });
+        rows.push({
+          ...f, titleEnc: await enc(tenantId, f.title), detailEnc: await enc(tenantId, f.detail),
+          // UAT 11: dasar temuan (flag tna.finding_basis); kosong bila penilaian pertama tidak memuatnya
+          conclusionEnc: f.conclusion ? await enc(tenantId, f.conclusion) : null,
+          reasonEnc: f.confidenceReason ? await enc(tenantId, f.confidenceReason) : null,
+          refs: Array.isArray(f.references) ? JSON.stringify(f.references) : null,
+        });
       }
       return sequelize.transaction(async (transaction) => {
         if (!(await analysis.lockOwned(job, transaction))) return { skipped: true };
@@ -1979,15 +2048,17 @@ function createLnaStores(sequelize, { cipher } = {}) {
           const [[row]] = await sequelize.query(
             `INSERT INTO lna_findings (tenant_id, project_id, user_id, competency_id, session_id, category, title, detail,
                                        performance_record_id, linked_finding_id, confidence, scoring_agreement, review_status,
-                                       analysis_job_id, finding_seq)
+                                       analysis_job_id, finding_seq, conclusion, confidence_reason, source_refs)
              VALUES (:tenantId, :projectId, :userId, :competencyId, :sessionId, :category, :title, :detail,
-                     :performanceRecordId, :linkedFindingId, :confidence, :agreement, 'draft', :jobId, :seq)
+                     :performanceRecordId, :linkedFindingId, :confidence, :agreement, 'draft', :jobId, :seq,
+                     :conclusion, :reason, CAST(:refs AS jsonb))
              RETURNING id`,
             { replacements: {
               tenantId, projectId: session.projectId, userId: session.intervieweeId, sessionId: session.id, category: f.category,
               title: f.titleEnc, detail: f.detailEnc ?? null, competencyId: f.competencyId || null, performanceRecordId: f.performanceRecordId || null,
               linkedFindingId: f.category === 'non_training' && lastTraining ? lastTraining : null,
               confidence: f.confidence ?? null, agreement: f.agreement ?? null, jobId: job.id, seq,
+              conclusion: f.conclusionEnc, reason: f.reasonEnc, refs: f.refs,
             }, transaction },
           );
           if (f.category === 'training') lastTraining = row.id;

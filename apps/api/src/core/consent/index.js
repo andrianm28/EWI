@@ -15,6 +15,8 @@ const isAcceptedConsentVersion = (submodule, version) => (CONSENT_VERSIONS[submo
 // daftarkan setiap kodenya di sini, satu per kalimat lokasi AI, misalnya lim-v2.1 dan lim-v2.2.
 const PROMOTION_USE_CONSENT_VERSIONS = Object.freeze({
   lim: Object.freeze([]),
+  // Teks dna-pareto-v1 menulis bahwa hasil yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi
+  'dna-pareto': Object.freeze(['dna-pareto-v1.1', 'dna-pareto-v1.2', 'dna-pareto-v1.3', 'dna-pareto-v1.4']),
 });
 /** true bila teks persetujuan versi ini mengizinkan hasil wawancara submodul dipakai untuk keputusan promosi. */
 const consentPermitsPromotionUse = (submodule, version) => (PROMOTION_USE_CONSENT_VERSIONS[submodule] || []).includes(version);

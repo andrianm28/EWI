@@ -3,6 +3,7 @@
 // Spek: docs/designs/b15-impact-measurement.md. Insight dan kesimpulan dihitung API dengan aturan tetap, bukan AI.
 import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import UiTentang from '@/ui/UiTentang.vue'
 import { ApiError } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
 import { EMPTY, UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiField, UiNote, UiTabs, type UiColumn } from '@/ui'
@@ -130,7 +131,7 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
     <!-- POC30 B1 (X-3, mockup 1014) -->
     <UiBreadcrumb :items="[{ label: 'Learning Impact Measurement' }]" />
     <h1 class="el-h1">Learning Impact Measurement</h1>
-    <p class="el-muted">Dari aktivitas belajar sampai hasil bisnis, sebagai satu rantai bukti: mulai dari masalah bisnis, pilih metrik sesuai tujuan, dan jangan berhenti di data kehadiran.</p>
+    <UiTentang><p class="el-muted">Dari aktivitas belajar sampai hasil bisnis, sebagai satu rantai bukti: mulai dari masalah bisnis, pilih metrik sesuai tujuan, dan jangan berhenti di data kehadiran.</p></UiTentang>
     <UiNote v-if="error" tone="critical" data-testid="galat">{{ error }}</UiNote>
     <UiNote v-if="notice" tone="success" data-testid="info">{{ notice }}</UiNote>
 
@@ -179,7 +180,7 @@ const chainLabel = (r: Record<string, unknown>) => `${r.level} · ${r.label}`
           <UiNote tone="warning" class="lim-gap" data-testid="insight"><b>Insight dari data pengukuran:</b> {{ data.insight.text }}</UiNote>
         </UiCard>
         <div class="el-grid el-grid-2 lim-gap">
-          <UiCard as="section" aria-label="Dua jebakan yang dihindari"><h2 class="el-h3">Dua jebakan yang dihindari</h2><p class="el-muted">{{ PITFALLS }}</p></UiCard>
+          <UiTentang judul="Dua jebakan membaca dampak"><UiCard as="section" aria-label="Dua jebakan yang dihindari"><h2 class="el-h3">Dua jebakan yang dihindari</h2><p class="el-muted">{{ PITFALLS }}</p></UiCard></UiTentang>
           <UiCard as="section" aria-label="Prinsip pelaporan"><h2 class="el-h3">Prinsip pelaporan</h2><p class="el-muted">{{ PRINCIPLE }}</p></UiCard>
         </div>
       </div>

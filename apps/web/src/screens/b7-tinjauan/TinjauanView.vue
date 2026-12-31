@@ -5,6 +5,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import DasarTemuan from '@/components/DasarTemuan.vue'
 import { ApiError } from '@/api/client'
 import { lna, TIER_LABEL, type ReviewCatalogItem, type ReviewClassification, type ReviewGapQuery, type ReviewItem, type ReviewSolutions } from '@/api/lna'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiField, UiNote, UiSegmented } from '@/ui'
@@ -224,12 +225,24 @@ async function classify(f: ReviewItem, key: string) {
   } finally { if (!stale(at)) setPending(f.id, false) }
 }
 
+// UAT 11: wawancara ulang untuk temuan di bawah batas keyakinan; temuan ditahan (tetap draf) sampai hasil baru masuk
+async function reinterview(f: ReviewItem) {
+  if (busy.value || pendingIds.value.has(f.id)) return
+  errors.value = []; setPending(f.id, true)
+  try {
+    const out = (await lna.reinterviewFinding(f.id)).data.finding
+    items.value = items.value.map((x) => (x.id === f.id ? out : x))
+  } catch (e) {
+    errors.value = [{ message: message(e, 'Wawancara ulang gagal diminta') }]
+  } finally { setPending(f.id, false) }
+}
+
 // --- Solusi pelatihan (mockup `modRec`, `sendEM`) ---
 // PK-U6: semua turunan memakai temuan/solusi karyawan terpilih (`uid`; ALL = seluruh gap)
 const trainingOf = (uid: string) => scope(items.value, solutions.value, uid).training
 const training = computed(() => scoped.value.training)
 const delivery = computed(() => solutions.value?.delivery ?? null)
-// PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto", per kompetensi; hanya di layar sampai tombol utama ditekan
+// PK-U1: course pilihan HR dari dialog "Ambil dari katalog course", per kompetensi; hanya di layar sampai tombol utama ditekan
 const picks = ref(new Map<string, ReviewCatalogItem>())
 /** Course per temuan di gap ini. Kartu dan tombol solusi memakai hasil yang sama: yang ditugaskan = yang tampil. */
 const courses = computed(() => coursesFor(solutions.value?.training ?? [], picks.value, !!solutions.value?.fallback))
@@ -483,6 +496,10 @@ async function handoff() {
           <li v-for="f in scoped.items" :key="f.id" class="b7-finding">
             <div class="b7-finding__text">
               {{ f.title }}<span class="el-muted b7-small">{{ pct(f.confidence) }}</span>
+              <DasarTemuan
+                v-if="f.basis" :basis="f.basis" :confidence-min="f.confidenceMin" :below-confidence-min="f.belowConfidenceMin"
+                :reinterview="f.reinterview" :busy="busy || pendingIds.has(f.id)" @reinterview="reinterview(f)"
+              />
             </div>
             <UiSegmented
               :model-value="shown(f)" :options="optionsFor(f)" variant="chips" :label="`Klasifikasi: ${f.title}`"
@@ -517,7 +534,7 @@ async function handoff() {
               </div>
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
                 <template v-if="fallback.catalogCount > 0">
-                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari modul Pareto: ${u.label}` : 'Ambil dari modul Pareto' }}</UiButton>
+                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari katalog course: ${u.label}` : 'Ambil dari katalog course' }}</UiButton>
                 </template>
                 <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
                 <template v-for="b in buildOptions" :key="`buat-${b.key}`">

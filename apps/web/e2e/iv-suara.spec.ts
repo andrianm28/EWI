@@ -82,7 +82,7 @@ function penangan(teks: () => ConsentText | null, teksSuara: () => ConsentText |
 }
 
 /** Gateway suara tiruan: setelah auth mengirim ready, sapaan AI, dan menjawab end_turn dengan giliran (juga tersimpan di sesi). */
-async function gateway(page: Page, st: { turns: Record<string, unknown>[] }, { gagal = false, pesanAuth, disela = false, ganda = false }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean } = {}) {
+async function gateway(page: Page, st: { turns: Record<string, unknown>[] }, { gagal = false, pesanAuth, disela = false }: { gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean } = {}) {
   let sisaGagal = gagal ? 1 : 0 // hanya sambungan pertama yang gagal
   const diterima: Record<string, unknown>[] = []
   let soket: WebSocketRoute | null = null
@@ -100,12 +100,6 @@ async function gateway(page: Page, st: { turns: Record<string, unknown>[] }, { g
         if (pesanAuth) { kirim(pesanAuth as { type: string }); return }
         kirim({ type: 'ready' })
         kirim({ type: 'caption', speaker: 'ai', text: 'Halo, apa kendala' })
-        if (ganda) {
-          // dua potong giliran AI tak disela berturut-turut (satu pertanyaan) = satu
-          kirim({ type: 'turn', turn: { id: 1, speaker: 'ai', text: 'Halo, terima kasih sudah bersedia.', at: '', mode: 'voice', interrupted: false, corrected: false } })
-          kirim({ type: 'turn', turn: { id: 2, speaker: 'ai', text: 'Apa kendala terbesar Anda bulan ini?', at: '', mode: 'voice', interrupted: false, corrected: false } })
-          return
-        }
         if (disela) {
           // UAT E-12: suara masuk memotong AI, giliran AI tersimpan dengan tanda interrupted
           kirim({ type: 'turn', turn: { id: 1, speaker: 'ai', text: 'Halo, apa kendala terbesar (disela)', at: '', mode: 'voice', interrupted: true, corrected: false } })
@@ -129,7 +123,7 @@ async function gateway(page: Page, st: { turns: Record<string, unknown>[] }, { g
 }
 
 interface Opsi {
-  gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean; ganda?: boolean
+  gagal?: boolean; pesanAuth?: Record<string, unknown>; disela?: boolean
   teks?: () => ConsentText | null; teksSuara?: () => ConsentText | null; tahanSetuju?: Promise<void>; mulai?: string; flags?: Record<string, boolean>
 }
 async function setup(page: Page, izin: Izin = 'boleh', { teks = () => teksPersetujuan('tna'), teksSuara = () => teksPersetujuan('tna-suara'), tahanSetuju, mulai = '/iv/s1', flags = FLAGS, ...opsi }: Opsi = {}) {
@@ -721,21 +715,13 @@ test('galat keadaan (batas waktu) -> teks tanpa Kembali ke suara', async ({ page
   expect(terkirim.filter((t) => t.path === 'switch').map((t) => t.body)).toEqual([{ to: 'text' }])
 })
 
-// poc30-pa A2 (UAT E-12): penghitung naik per giliran pertanyaan AI di mode suara, walau giliran AI disela.
-// Rangkaian AI berturut-turut sebelum jawaban (mengulang pertanyaan yang disela) dihitung satu.
-test('A2: Pertanyaan n dari 5 naik per giliran pertanyaan AI walau AI disela', async ({ page }) => {
+// poc30-pa A2 (UAT E-12) digantikan MoM UAT 23 Des butir 6: karyawan tidak diberi tahu jumlah atau urutan pertanyaan,
+// juga di mode suara (giliran AI yang disela tetap tampil di percakapan).
+test('MoM UAT 23 Des: mode suara tidak menampilkan penanda pertanyaan walau AI disela', async ({ page }) => {
   await setup(page, 'boleh', { disela: true })
   await setujuSuara(page)
   await expect(page.getByTestId('turn-ai')).toHaveCount(2)
-  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
   await page.getByTestId('panel-suara').getByRole('button', { name: 'Selesai menjawab' }).click()
   await expect(page.getByTestId('turn-ai')).toHaveCount(3)
-  await expect(page.getByText('Pertanyaan ke-2', { exact: true })).toBeVisible()
-})
-
-test('A2: dua giliran AI tak disela berturut-turut tanpa jawaban dihitung satu pertanyaan', async ({ page }) => {
-  await setup(page, 'boleh', { ganda: true })
-  await setujuSuara(page)
-  await expect(page.getByTestId('turn-ai')).toHaveCount(2)
-  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Pertanyaan ke-/)).toHaveCount(0)
 })

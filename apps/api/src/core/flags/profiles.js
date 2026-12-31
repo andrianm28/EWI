@@ -18,6 +18,7 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'promotion.recommendation': ['module.dna'], // router /dna/career (modules/dna/index.js)
   'dna.dacum_package': ['dna.development'],
   'dna.interview': ['dna.development'],
+  'dna.pareto': ['dna.development'],
   'dna.dacum_agent': ['dna.dacum_package'],
   'tna.review_per_employee': ['tna.review_workspace'],
   'ina.dashboard': ['module.ina'],
@@ -29,6 +30,8 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'lim.reinterview': ['module.lim'],
   'em.module_start': ['em.lti'],
   'tna.new_module_options': ['tna.catalog_fallback', 'module.li'],
+  'dashboard.people_first': ['dashboard.main'],
+  'em.gap_mentor': ['em.module_start'],
 });
 
 /** Prasyarat flag: flag dna.* / tna.* butuh modulnya, ditambah daftar khusus. */

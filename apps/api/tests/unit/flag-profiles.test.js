@@ -10,7 +10,9 @@ const SEBELAS = [
 const TAMBAHAN_UJI_ULANG = [
   'tna.review_workspace', 'tna.review_per_employee', 'tna.catalog_fallback', 'module.li',
   'module.ina', 'ina.dashboard', 'ina.workflow', 'ina.evidence_file', 'ina.impact_interview',
-  'em.lti', 'module.ld', 'promotion.recommendation', 'assistant',
+  'em.lti', 'module.ld', 'promotion.recommendation', 'assistant', 'ui.alur_modul', 'dashboard.people_first',
+  'dna.certifications', 'tna.finding_basis',
+  'dna.pareto', // UAT ketiga: wawancara kompetensi Pareto (spek pareto-wawancara-kompetensi.md)
 ];
 const menyala = (p) => Object.keys(p.flag).filter((k) => p.flag[k].nilai).sort();
 const known = Object.values(FLAGS);
@@ -27,7 +29,7 @@ describe('profil di repo', () => {
     expect(menyala(loadProfile('tahap-ukur'))).toEqual([...SEBELAS].sort());
   });
 
-  test('uji ulang = tahap ukur ditambah flag fungsi 6 sampai 9 (24 flag)', () => {
+  test('uji ulang = tahap ukur ditambah flag fungsi 6 sampai 9 dan perbaikan UAT ketiga (29 flag)', () => {
     expect(menyala(loadProfile('uji-ulang'))).toEqual([...SEBELAS, ...TAMBAHAN_UJI_ULANG].sort());
   });
 
@@ -98,6 +100,11 @@ describe('validateProfile', () => {
     expect(validateProfile(profilUji({ 'module.tna': { nilai: true }, 'tna.new_module_options': { nilai: true } }))).toEqual([
       'tna.new_module_options butuh tna.catalog_fallback menyala', 'tna.new_module_options butuh module.li menyala',
     ]);
+  });
+
+  test('em.gap_mentor butuh em.lti dan em.module_start: gap dan pretest dibaca saat mentor membuka modul (em-gap-pretest.md E1)', () => {
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.gap_mentor': { nilai: true } }))).toEqual(['em.gap_mentor butuh em.module_start menyala']);
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true }, 'em.gap_mentor': { nilai: true } }))).toEqual([]);
   });
 });
 

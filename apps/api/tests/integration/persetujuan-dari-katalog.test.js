@@ -106,7 +106,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
 
     it.each(KETIK)('semua jenis wawancara ketik berlaku di server %s dan menyebut tepat %j', async (nama, lokasi) => {
       const teks = await teksBerlaku(server[nama], 'text');
-      const JENIS = ['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'lim'];
+      const JENIS = ['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'dna-pareto', 'lim'];
       expect(Object.entries(teks).map(([kind, t]) => [kind, tempat(t)])).toEqual(JENIS.map((kind) => [kind, lokasi]));
     });
 
@@ -232,7 +232,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
     });
 
     it('pengaturan AI tanpa kalimat lokasi: satu baris untuk tiap jenis, tanpa jenis latihan', async () => {
-      expect(await catatan(server.tanpaKalimat)).toEqual(['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'lim'].map((kind) => (
+      expect(await catatan(server.tanpaKalimat)).toEqual(['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'dna-pareto', 'lim'].map((kind) => (
         `Teks persetujuan ${kind}: tidak ada kalimat lokasi untuk pengaturan AI server ini (in-region:eu-west-1). Wawancaranya tertutup ${PASANG}`)));
       expect(await catatan(server.suaraTanpaKalimat)).toEqual([
         `Teks persetujuan tna-suara: tidak ada kalimat lokasi untuk pengaturan AI server ini (europe-west1). Pilihan Suara tidak ditawarkan ${PASANG}`]);
@@ -240,7 +240,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
 
     it('katalog kosong', async () => {
       const baris = await catatan(denganIsi(async () => []));
-      expect(baris).toHaveLength(8);
+      expect(baris).toHaveLength(9);
       expect(baris).toEqual(expect.arrayContaining([
         `Teks persetujuan tna: belum ada versi. Wawancaranya tertutup ${PASANG}`,
         `Teks persetujuan tna-suara: belum ada versi. Pilihan Suara tidak ditawarkan ${PASANG}`,

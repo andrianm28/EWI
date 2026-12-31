@@ -3,6 +3,7 @@
 // Fungsi murni tanpa DB.
 const { isExpired } = require('./invitation');
 const { isImpactLabel } = require('./focus-impact');
+const { basisOf } = require('../tna/finding-basis');
 
 const MAX_RESTARTS = 2;
 const SHORT_SESSION_QUESTIONS = 5; // durasi 15 menit (A10)
@@ -38,11 +39,15 @@ function questionLimit(session, aiConfig = {}) {
 }
 
 /** Temuan untuk layar karyawan: judul, rincian, kategori, keyakinan. ID kompetensi/target tidak ikut (A3). */
-function publicSummary(findings) {
-  return (findings || []).map((f) => ({
-    title: f.title, detail: f.detail ?? null, category: f.category,
-    confidence: typeof f.confidence === 'number' && Number.isFinite(f.confidence) ? f.confidence : null,
-  }));
+function publicSummary(findings, { basis = false } = {}) {
+  return (findings || []).map((f) => {
+    const out = {
+      title: f.title, detail: f.detail ?? null, category: f.category,
+      confidence: typeof f.confidence === 'number' && Number.isFinite(f.confidence) ? f.confidence : null,
+    };
+    // UAT 11: karyawan melihat dasar temuan yang sama dengan HR; batas keyakinan hanya untuk HR
+    return basis ? { ...out, basis: basisOf(f) } : out;
+  });
 }
 
 // A11: daftar putih kolom sesi untuk semua peran yang boleh melihat sesi. Kolom baru di store tidak ikut otomatis.

@@ -22,7 +22,7 @@ Paket S (jalur ringan `egm-lite`) dari rencana perbaikan review 24 Des. Ditumpuk
 
    Catatan yang tidak valid tetap ditolak di form sebelum dialog terbuka.
 
-2. **Penanda pertanyaan.** Chip menjadi "Pertanyaan ke-n", dan di bawah judul Percakapan ada kalimat "AI bertanya paling banyak M pertanyaan dan bisa selesai lebih cepat." Batas n tetap `min(n, M)`. Chip tidak tampil sebelum ada pertanyaan, dan kalimat batas hanya tampil selama karyawan masih bisa menjawab. Contoh HR (`IvContohView`) dan transkrip read-only tidak mengirim batas, jadi keduanya tidak menampilkan penanda.
+2. **Penanda pertanyaan (diganti 31 Des, lihat bagian MoM UAT 23 Des di bawah).** Chip menjadi "Pertanyaan ke-n", dan di bawah judul Percakapan ada kalimat "AI bertanya paling banyak M pertanyaan dan bisa selesai lebih cepat." Batas n tetap `min(n, M)`. Chip tidak tampil sebelum ada pertanyaan, dan kalimat batas hanya tampil selama karyawan masih bisa menjawab. Contoh HR (`IvContohView`) dan transkrip read-only tidak mengirim batas, jadi keduanya tidak menampilkan penanda.
 
 3. **Pesan selesai sesudah jawaban terakhir.** Test S1 menemukan bug. Sesudah halaman dimuat ulang saat pertanyaan terakhir (pertanyaan ke-batas) masih menunggu jawaban, layar menganggap AI sudah selesai. Akibatnya kotak jawaban hilang dan pesan "AI sudah selesai bertanya" tampil sebelum jawaban terakhir. Penyebabnya, `load()` menandai selesai bila jumlah giliran AI **mencapai** batas, padahal server (`nextQuestion` di `apps/api/src/modules/interviews/index.js`) mengajukan pertanyaan ke-batas lalu menunggu jawabannya. Sekarang tanda selesai di mode teks dipasang bila giliran terakhir milik karyawan, atau bila giliran AI yang tidak disela **melewati** batas. Kasus kedua hanya penjaga untuk data lama (test triase P7); jalur teks yang sekarang tidak menghasilkannya. Pesan selesai baru tampil sesudah jawaban terakhir.
 
@@ -53,12 +53,12 @@ Review independen PR #97 (25 Des, head 2cd4ca2), triase:
 - [x] K1 "Sesuai, kirim ke HR" membuka dialog; Batal tidak mengirim apa pun; fokus awal di Batal; "Kirim ke HR" mengirim; fokus pindah ke judul.
 - [x] K2 "Ulangi wawancara" membuka dialog yang menyebut jawaban akan dihapus; Esc menutup tanpa permintaan; "Hapus dan ulangi" mengulang.
 - [x] K3 "Kirim ringkasan dengan catatan" dan "Selesai dan kirim" (flag mati) baru mengirim sesudah dikonfirmasi.
-- [x] P1 chip "Pertanyaan ke-1" dan kalimat batas "paling banyak 5 pertanyaan"; teks "dari 5" tidak ada lagi.
+- [x] P1 (diganti 31 Des) tidak ada "Pertanyaan ke-n", "n dari M", atau "paling banyak M pertanyaan".
 - [x] S1 sesi dibuka saat pertanyaan ke-batas: kotak jawaban masih ada; sesudah jawaban terakhir kotak hilang dan pesan "AI sudah selesai bertanya" tampil. Merah di kode lama.
 
 - [x] PR97-2 fokus tetap di galat saat 409; pesan sukses di `role="status"`.
 - [x] PR97-3 deskripsi dialog ulangi menyebut jawaban akan dihapus.
-- [x] PR97-5/7 flag mati: dialog "Kirim hasil wawancara ke HR?" dengan teks baru; chip dan kalimat batas disembunyikan pada saatnya.
+- [x] PR97-5/7 flag mati: dialog "Kirim hasil wawancara ke HR?" dengan teks baru; chip dan kalimat batas disembunyikan pada saatnya (diganti 31 Des: tidak pernah tampil).
 
 Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi disesuaikan.
 
@@ -66,8 +66,36 @@ Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi dis
 
 - [x] `apps/web/src/screens/b6-iv/IvSessionView.vue`
 - [x] `apps/web/src/ui/UiDialog.vue` (prop `describedby`)
-- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas)
+- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas dihapus; `.iv-next` 31 Des)
 - [x] `apps/web/e2e/iv.spec.ts`, `iv-suara.spec.ts`, `alur/jalur-utama.spec.ts`, `poc-dna-tna.spec.ts`
 - [x] `tests/regresi/kasus-uat-11des.mjs` (UAT-4 menekan Kirim ke HR di dialog)
 
 Panduan UAT di luar repo ikut berubah (langkah konfirmasi dan teks penanda). Pembaruannya dikerjakan thread panduan (RV-1.25), bukan paket ini.
+
+## Perubahan 31 Des: MoM UAT 23 Des butir 6
+
+Sumber: transkrip UAT 23 Des [143:42]-[144:16] (elgos-eksekusi/uat-23des). Pak Eji: "Harusnya nggak usah lah. Baru
+bingung ... Jadi interviewee-nya nggak usah tahu sebenarnya ada berapa tanya." Andrian: "jumlah pertanyaan di take all".
+Penguji: tombol Lihat ringkasan "harus geser ... ke bawah ... ketutupan".
+
+1. **Penanda pertanyaan dihapus seluruhnya.** Chip "Pertanyaan ke-n" dan kalimat "AI bertanya paling banyak M
+   pertanyaan" tidak tampil lagi, di mode teks maupun suara. Urutan pertanyaan juga ikut hilang karena tetap memberi tahu
+   karyawan sudah berapa pertanyaan, dan MoM meminta jumlah pertanyaan dihapus. Kuota tetap dihitung server; layar tetap
+   memakai `questionLimit` dari API hanya untuk menentukan AI selesai (penjaga data lama). Prop `questionLimit` di
+   `PercakapanWawancara` dan `turns.ts` (`questionTurnCount`, hanya dipakai chip) dihapus.
+2. **Langkah berikutnya terlihat tanpa menggulir.** Sesudah jawaban terakhir terkirim (respons `done`) atau AI menutup
+   sesi suara (`ended: done`), wadah tombol langkah berikutnya (`.iv-next`) digulir ke layar dengan
+   `scrollIntoView({ block: 'nearest' })`, halus kecuali pengguna memilih gerak dikurangi. Hanya di jalur sukses itu:
+   tidak digulir saat halaman dimuat atau sesudah galat (ringkasan galat memegang fokus, temuan review egm). Fokus tidak
+   dipindah. `scroll-margin-block` 24px memberi ruang tanpa mengubah tampilan. Tinggi kotak percakapan tidak diubah.
+   Catatan 31 Des: versi ea0605cb sempat membuang gulir ini karena test lokal tampak lulus tanpanya; ternyata test itu
+   berjalan terhadap server preview basi. Diuji ulang terhadap build bersih: tanpa gulir test laptop merah.
+
+Test: `iv.spec.ts` "MoM UAT 23 Des: layar wawancara tidak menampilkan ..." dan "... di layar laptop pesan selesai dan
+tombol ringkasan terlihat tanpa menggulir" (1366x768, merah di kode lama: tombol 81-99% di layar), `iv-suara.spec.ts`
+"MoM UAT 23 Des: mode suara tidak menampilkan penanda pertanyaan". Test A2 poc30-pa (penghitung mode suara) dihapus
+karena perilakunya dicabut MoM.
+
+Tidak berubah: kuota pertanyaan server, dialog konfirmasi RV-1.17, pesan selesai, teks dialog.
+Panduan pengguna (RV-1.25): kalimat "Tulisan 'Pertanyaan 2 dari 8' menjadi 'Pertanyaan ke-2'" di 01-karyawan harus
+diganti "Jumlah pertanyaan tidak ditampilkan".

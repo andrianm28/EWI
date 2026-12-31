@@ -72,6 +72,11 @@
       "alasan": "Wawancara AI DNA dua tahap di luar skrip UAT",
       "pemilik": "Pak Eji"
     },
+    "dna.pareto": {
+      "nilai": false,
+      "alasan": "Wawancara kompetensi Pareto belum di skrip tahap ukur; daftar Pareto belum disetujui (PE-14)",
+      "pemilik": "Pak Eji"
+    },
     "em.gaps_autosend": {
       "nilai": false,
       "alasan": "Kirim gap otomatis ke EliteMentor di luar skrip",
@@ -85,6 +90,11 @@
     "em.module_start": {
       "nilai": false,
       "alasan": "Mendarat langsung di modul (PR #95) belum diuji dengan peluncuran sungguhan, dan pasangannya di EliteMentor belum terpasang. Butuh em.lti",
+      "pemilik": "Andrian"
+    },
+    "em.gap_mentor": {
+      "nilai": false,
+      "alasan": "Mentor menyebut gap + pretest (UAT butir 13, PR #95) menunggu DPIA dan pasangannya di EliteMentor. Butuh em.module_start",
       "pemilik": "Andrian"
     },
     "em.sso": {
@@ -222,6 +232,11 @@
       "alasan": "Fungsi 5 lewat antrean lama; layar tinjauan per gap dan tombol solusi mati (Fable P0-6)",
       "pemilik": "Pak Eji"
     },
+    "tna.finding_basis": {
+      "nilai": false,
+      "alasan": "Kesimpulan, rujukan, dan batas keyakinan temuan dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
+    },
     "tna.stage_lag": {
       "nilai": false,
       "alasan": "Gap per tahap (B5b) di luar skrip UAT",
@@ -241,6 +256,21 @@
       "nilai": false,
       "alasan": "Suara mati (LEG-11)",
       "pemilik": "Andrian"
+    },
+    "ui.alur_modul": {
+      "nilai": false,
+      "alasan": "Tampilan baru dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "dashboard.people_first": {
+      "nilai": false,
+      "alasan": "Angka per karyawan dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "dna.certifications": {
+      "nilai": false,
+      "alasan": "Sertifikat ke pemenuhan kompetensi (MoM UAT 23 Des butir 10, cadence 30 Des) di luar skrip tahap ukur",
+      "pemilik": "Pak Eji"
     }
   }
 }

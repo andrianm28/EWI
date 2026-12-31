@@ -1,7 +1,7 @@
 'use strict';
 // Penyedia AI tiruan yang deterministik (tanpa LLM). Bawaan untuk test dan di luar produksi (PK-06).
 // Skor yang dihasilkan selalu ber-confidence rendah dan wajib dinilai ulang.
-const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion, DNA_THEMES, dnaDefaultQuestion } = require('./prompts');
+const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion, DNA_THEMES, dnaDefaultQuestion, paretoDefaultQuestion } = require('./prompts');
 const { AI_ERRORS } = require('./errors');
 
 const STUB_NOTE = 'Skor sementara dari penyedia AI tiruan (stub); perlu dinilai ulang.';
@@ -28,6 +28,8 @@ function bestMatch(text, competencies) {
   return best;
 }
 
+// kata umum di judul sertifikat yang tidak menunjuk kompetensi tertentu
+const CERT_GENERIC = ['certified', 'certificate', 'certification', 'sertifikat', 'sertifikasi', 'professional', 'associate', 'foundation', 'fundamentals', 'practitioner', 'expert', 'specialist', 'level'];
 const usage = (operation) => [{ operation, provider: 'stub', model: 'stub', inputTokens: 0, outputTokens: 0, latencyMs: 0 }];
 
 function question(submodule, askedCount, context) {
@@ -95,6 +97,17 @@ function stubAssistantReply({ facts, pages, question }) {
   return { answer: say(facts[key], facts), page: page && keys.includes(page) ? page : null, refused: false };
 }
 
+function stubBasis(finding, competencies) {
+  const comp = finding.competencyId ? competencies.find((c) => c.id === finding.competencyId) : null;
+  return {
+    conclusion: finding.category === 'training'
+      ? (comp ? `Perlu pelatihan ${comp.name}` : 'Perlu pelatihan untuk pekerjaan ini')
+      : 'Perlu perbaikan SOP, tools, atau sistem di luar pelatihan',
+    references: comp ? [{ competencyId: comp.id, name: comp.name, indicator: null }] : [],
+    confidenceReason: STUB_NOTE,
+  };
+}
+
 function createStubProvider() {
   return {
     name: 'stub',
@@ -116,7 +129,7 @@ function createStubProvider() {
       return { results, usage: usage('assess_competencies') };
     },
 
-    async analyzeTna({ transcript, triggers, competencies, focus = null }) {
+    async analyzeTna({ transcript, triggers, competencies, focus = null, basis = false }) {
       const text = humanText(transcript);
       const findings = triggers.map((t) => {
         const comp = bestMatch(text, competencies);
@@ -147,6 +160,8 @@ function createStubProvider() {
         // BT-23: temuan non-training direkam sebagai item tertaut
         findings.push({ category: 'non_training', title: 'Kendala non-training disebut (SOP/tools/sistem)', detail: STUB_NOTE, confidence: 0.2 });
       }
+      // UAT 11: dasar temuan tiruan, hanya bila diminta (flag tna.finding_basis)
+      if (basis) for (const f of findings) Object.assign(f, stubBasis(f, competencies));
       return { findings, usage: usage('analyze_tna'), meta: { model: 'stub', promptVersion: 'stub', temperature: null, extraFields: null } };
     },
 
@@ -173,15 +188,17 @@ function createStubProvider() {
     },
 
     // DN-1: pertanyaan bawaan per tema dengan nama jabatan; konteks tanpa data orang
-    async dnaQuestion({ tier, theme, jobRole }) {
+    async dnaQuestion({ tier, theme, jobRole, competency }) {
+      if (tier === 'pareto') return { question: paretoDefaultQuestion(competency, jobRole), usage: usage('dna_question') };
       return { question: dnaDefaultQuestion(tier, theme, jobRole), usage: usage('dna_question') };
     },
 
     // Ringkasan = potongan jawaban per tema. Tier leader: satu "change" (target +1) untuk kompetensi pertama yang
     // disebut, dan satu "add" bila jawaban memuat "tambah <nama>". Deterministik untuk test.
-    async summarizeDna({ tier, turns, competencies }) {
+    async summarizeDna({ tier, turns, competencies, themes: paretoList }) {
       const answers = turns.filter((t) => t.role === 'participant');
-      const themes = DNA_THEMES[tier].map((theme) => {
+      const order = tier === 'pareto' ? (paretoList || []).map((t) => t.theme) : DNA_THEMES[tier];
+      const themes = order.map((theme) => {
         const q = turns.find((t) => t.role === 'ai' && t.theme === theme);
         const a = answers.find((x) => x.theme === theme);
         return { theme, question: q ? q.text : null, answer: a ? a.text.slice(0, 200) : null };
@@ -215,6 +232,15 @@ function createStubProvider() {
 
     // PK-U3: stub tidak mengubah DACUM; jalur ETA (tanpa AI) tetap berjalan
     async convertDacum() { throw AI_ERRORS.unavailable(); },
+    // Sertifikat: kata judul (lebih dari 3 huruf, tanpa kata umum sertifikat) yang muncul di nama atau definisi kompetensi
+    async suggestCertificationCompetencies({ title, competencies }) {
+      const keys = words(title).filter((w) => !CERT_GENERIC.includes(w));
+      const suggestions = (competencies || []).filter((c) => {
+        const text = `${c.name} ${c.definition || ''}`.toLowerCase();
+        return keys.some((w) => text.includes(w));
+      }).slice(0, 10).map((c) => ({ competencyId: c.id, reason: 'Saran sementara dari penyedia AI tiruan (stub): kata judul sertifikat cocok dengan kompetensi ini.', confidence: 0.5 }));
+      return { suggestions, usage: usage('suggest_certification') };
+    },
 
     async assistantReply(args) {
       return { ...stubAssistantReply(args), usage: usage('assistant_reply') };
