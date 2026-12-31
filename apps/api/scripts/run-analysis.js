@@ -10,10 +10,11 @@ const { createStores } = require('../src/db/stores');
 const { createAiProvider } = require('../src/ai');
 const { createConsentTextCatalog, serverScopesOf } = require('../src/core/consent-texts');
 const { createAnalysisRunner } = require('../src/modules/interviews/analysis');
+const { createFlagService } = require('../src/core/flags');
 
 /** Aturannya sama dengan di server API. Katalognya hanya dibaca: lokasi AI yang disetujui karyawan diperiksa sebelum AI dipanggil. */
 const buildRunner = ({ config, stores, ai }) => createAnalysisRunner({
-  stores, ai, aiConfig: config.ai,
+  stores, ai, aiConfig: config.ai, flags: createFlagService(stores.flags),
   consentTexts: createConsentTextCatalog({ store: stores.consentTexts, serverScopes: serverScopesOf(config) }),
 });
 

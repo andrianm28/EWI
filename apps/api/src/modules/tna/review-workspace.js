@@ -17,6 +17,7 @@ const { parseGapQuery } = require('./assignment');
 const { inferCategory, ruleSuggestion } = require('../ina/domain');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { createPlanAssigner, frozenError } = require('./plan-assign');
+const { withBasis } = require('./finding-basis');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_HANDOFF = 200;
@@ -29,7 +30,8 @@ const omit = (fields) => (row) => Object.fromEntries(Object.entries(row).filter(
 // Kolom internal pencocokan gap (gaps.js GAP_MATCH_COLUMNS, dipilih lna-stores); tidak dikirim ke klien
 const withoutGapFields = omit(Object.keys(GAP_MATCH_COLUMNS));
 // Layar tinjauan per gap tanpa rincian temuan maupun catatan ringkasan karyawan (PO-6 A); rincian di antrean lama
-const GAP_HIDDEN_FIELDS = ['detail', 'originalDetail', 'summaryNote'];
+// UAT 11: alasan keyakinan AI menggambarkan isi jawaban karyawan, jadi ikut disembunyikan
+const GAP_HIDDEN_FIELDS = ['detail', 'originalDetail', 'summaryNote', 'confidenceReason'];
 const withoutDetail = omit(GAP_HIDDEN_FIELDS);
 
 /** Permintaan membawa filter gap (`kind` terisi). Dipakai juga gerbang flag GET /review di index.js. */
@@ -64,6 +66,14 @@ function projectIdOf(req) {
   return v;
 }
 
+/** UAT 11: opsi dasar temuan untuk tenant ini (flag tna.finding_basis + setting tna.confidenceMin). */
+async function basisOptions(flags, tenantId, conf) {
+  return { enabled: await flags.isEnabled(tenantId, FLAGS.TNA_FINDING_BASIS), confidenceMin: conf.tna.confidenceMin };
+}
+
+/** Butir layar tinjauan per gap/per karyawan: tanpa rincian, catatan ringkasan, dan alasan keyakinan (PO-6 A). */
+const gapItem = (item, basis) => withBasis(withoutDetail(item), { ...basis, withReason: false });
+
 /** Bentuk satu butir antrean tinjauan: field tahan, saran klasifikasi, dan batas tinjauan. */
 function toReviewItem(row, targetDays, now = new Date()) {
   const { sessionEndedAt, ...item } = withoutGapFields(row);
@@ -87,7 +97,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
 
   // --- Klasifikasi tiga tombol ---
   // Hanya dipakai layar tinjauan per gap, jadi respons tanpa rincian dan catatan ringkasan (PO-6 A, P9 CD-3)
-  const classifiedItem = (row, conf) => withoutDetail(toReviewItem(row, conf.tna.reviewTargetDays));
+  const classifiedItem = async (row, conf, tenantId) => gapItem(toReviewItem(row, conf.tna.reviewTargetDays), await basisOptions(flags, tenantId, conf));
   r.post('/findings/:id/classify', hr, flag, wrap(async (req, res) => {
     const { classification, note, confirmSuggestion } = req.body || {};
     if (!CLASSIFICATIONS.includes(classification)) throw badRequest(`classification harus ${CLASSIFICATIONS.join(', ')}`);
@@ -121,7 +131,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
       throw reviewed;
     } else {
       const category = categoryFor(classification);
-      if (category === current.category) return res.json({ data: classifiedItem(current, conf) });
+      if (category === current.category) return res.json({ data: await classifiedItem(current, conf, req.tenantId) });
       if (confirmSuggestion) throw reviewed;
       out = await stores.tna.reclassifyFinding(req.tenantId, current.id, { category, reviewerId: base.reviewerId });
       if (!out) throw conflict('ALREADY_ACTIONED', 'Temuan ini sudah ditindaklanjuti, klasifikasinya tidak bisa diubah lagi');
@@ -130,7 +140,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     await audit.record(req, 'update', 'tna.finding_review', {
       employeeIds: [current.userId], objectType: 'tna_finding', objectIds: [current.id], decision, classification, from: current.category, confidence: current.confidence,
     });
-    return res.json({ data: classifiedItem(out, conf) });
+    return res.json({ data: await classifiedItem(out, conf, req.tenantId) });
   }));
 
   /**
@@ -267,4 +277,4 @@ function assertNotWithdrawn(item) {
   if (item && item.consentWithdrawnAt) throw frozenError();
 }
 
-module.exports = { reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError };
+module.exports = { reviewWorkspaceRouter, toReviewItem, withoutDetail, gapItem, basisOptions, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError };

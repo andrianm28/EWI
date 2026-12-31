@@ -4,6 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import DasarTemuan from '@/components/DasarTemuan.vue'
 import { ApiError } from '@/api/client'
 import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDialog, UiErrorSummary, UiField, UiNote, UiStatus, UiStepper } from '@/ui'
 import { useSessionStore } from '@/stores/session'
@@ -355,6 +356,7 @@ const audit = computed(() => {
                 <div class="iv-finding__title">{{ f.title }}</div>
                 <div v-if="f.detail" class="el-muted">{{ f.detail }}</div>
                 <span v-if="confidence(f.confidence) !== null" class="el-muted iv-small">Keyakinan AI: {{ confidence(f.confidence) }}%</span>
+                <DasarTemuan v-if="f.basis" :basis="f.basis" />
               </div>
               <div class="iv-finding__chips">
                 <UiChip :tone="f.category === 'training' ? 'training' : 'improvement'">{{ CLASSIFICATION_LABEL[f.category] }}</UiChip>

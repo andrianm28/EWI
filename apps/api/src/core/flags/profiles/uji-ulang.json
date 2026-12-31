@@ -63,6 +63,11 @@
       "alasan": "Fungsi 5: pilihan bila tidak ada modul yang cocok (UAT U-18), dipakai uji ulang 15 Des",
       "pemilik": "Pak Eji"
     },
+    "tna.finding_basis": {
+      "nilai": true,
+      "alasan": "UAT ketiga: kesimpulan, rujukan, dan batas keyakinan 80% di temuan wawancara (MoM UAT 23 Des butir 11)",
+      "pemilik": "Pak Eji"
+    },
     "tna.review_per_employee": {
       "nilai": true,
       "alasan": "Fungsi 5: tinjauan HR per karyawan (UAT U-17), dipakai uji ulang 15 Des",

@@ -23,10 +23,16 @@ function codes(context) {
   return { competencies, triggers };
 }
 
-function competencyBlock(competencies) {
+// UAT 11: indikator bernomor (K2.1, K2.2, ...) supaya temuan bisa merujuk indikator tertentu di model kompetensi.
+function numberedIndicators(c) {
+  return Array.isArray(c.indicators) ? c.indicators.map((x, i) => ({ code: `${c.code}.${i + 1}`, text: clip(x, 200) })).filter((x) => x.text) : [];
+}
+
+function competencyBlock(competencies, { numbered = false } = {}) {
   if (!competencies.length) return '(Tidak ada kamus kompetensi untuk jabatan ini.)';
   return competencies.map((c) => {
-    const indicators = Array.isArray(c.indicators) && c.indicators.length ? ` Indikator: ${c.indicators.map((x) => clip(x, 200)).join('; ')}.` : '';
+    let indicators = Array.isArray(c.indicators) && c.indicators.length ? ` Indikator: ${c.indicators.map((x) => clip(x, 200)).join('; ')}.` : '';
+    if (numbered) indicators = numberedIndicators(c).map((x) => `\n  - ${x.code}: ${x.text}`).join('');
     const def = c.definition ? ` ${clip(c.definition, 400)}` : '';
     const req = c.requiredScore !== undefined && c.requiredScore !== null ? ` Skor yang diharapkan: ${c.requiredScore}.` : '';
     return `- ${c.code}: ${clip(c.name, 200)}.${def}${indicators}${req}`;
@@ -204,7 +210,18 @@ function focusCompetencyCode(focus, competencies) {
   return byName ? byName.code : null;
 }
 
-function analyzeTnaPrompt({ transcript, triggers, competencies, focus = null }) {
+// UAT 11 (MoM 23 Des 4.5): kesimpulan konkret, rujukan ke model kompetensi, dan alasan keyakinan. Hanya dipakai
+// bila flag tna.finding_basis menyala; tanpa opsi ini prompt sama persis dengan versi RV-1.5.
+const BASIS_RULES = `
+- "kesimpulan": satu kalimat tindakan konkret untuk karyawan ini, paling banyak 200 karakter. Untuk training sebut
+  materi atau keterampilan yang perlu dilatih (mis. "Perlu pelatihan metode Five Whys untuk analisis insiden").
+  Untuk non_training sebut apa yang perlu dibuat atau diubah di luar pelatihan (SOP, alat, akses, atau ketentuan kerja).
+- "rujukan": paling banyak 3 kode dari daftar kompetensi di atas, berupa kode kompetensi (K1) atau kode indikator (K1.2).
+  Isi [] bila tidak ada yang cocok. Jangan menyebut SOP atau praktik terbaik yang tidak ada di daftar kompetensi.
+- "alasan_keyakinan": satu kalimat, paling banyak 160 karakter, mengapa nilai "confidence" sebesar itu
+  (mis. seberapa sering dan seberapa jelas karyawan menyebutnya).`;
+
+function analyzeTnaPrompt({ transcript, triggers, competencies, focus = null, basis = false }) {
   const c = codes({ triggers, competencies });
   const topic = analysisFocus(c.triggers, focus);
   const topicCode = focusCompetencyCode(topic, c.competencies);
@@ -219,7 +236,7 @@ ${heading}
 ${triggerBlock(c.triggers, topic)}${topicRule}
 
 Kompetensi jabatan:
-${competencyBlock(c.competencies)}
+${competencyBlock(c.competencies, { numbered: basis })}
 
 Aturan temuan:
 - category "training": penyebab berupa kurang pengetahuan atau keterampilan yang bisa diatasi dengan pelatihan.
@@ -229,10 +246,12 @@ Aturan temuan:
 - "kompetensi" diisi kode K yang paling relevan, atau null. "target" diisi kode T yang terkait, atau null.
 - "confidence" 0 sampai 1: seberapa kuat bukti di transkrip.
 - "title" paling banyak 120 karakter; "detail" 1 sampai 3 kalimat yang menyebut bukti dari transkrip.
-- Jangan menyebut data karyawan lain atau data pribadi sensitif.
+- Jangan menyebut data karyawan lain atau data pribadi sensitif.${basis ? BASIS_RULES : ''}
 
 Balas hanya dengan JSON tanpa teks lain, dengan bentuk:
-{"findings":[{"category":"training","title":"...","detail":"...","kompetensi":"K1","target":"T1","confidence":0.7}]}`;
+${basis
+    ? '{"findings":[{"category":"training","title":"...","detail":"...","kompetensi":"K1","target":"T1","confidence":0.7,"kesimpulan":"...","rujukan":["K1.2"],"alasan_keyakinan":"..."}]}'
+    : '{"findings":[{"category":"training","title":"...","detail":"...","kompetensi":"K1","target":"T1","confidence":0.7}]}'}`;
   return { system, user: transcriptBlock(transcript), codes: c };
 }
 
@@ -246,7 +265,7 @@ const VERSION_SAMPLE = Object.freeze({
   trigger: { id: 't-1', metricType: 'kpi', name: 'Target contoh', target: 90, actual: 70, period: '2026-01', direction: 'lower', unit: '%' },
   triggerHigher: { id: 't-2', metricType: 'okr', name: 'Target lain', target: 80, actual: 60, period: '2026-01', direction: 'higher' },
 });
-function analyzeTnaPromptVersion(render = analyzeTnaPrompt) {
+function analyzeTnaPromptVersion(render = analyzeTnaPrompt, { basis = false } = {}) {
   const { transcript, competencies, trigger, triggerHigher } = VERSION_SAMPLE;
   const cases = [
     { triggers: [trigger, triggerHigher], focus: null },
@@ -256,10 +275,11 @@ function analyzeTnaPromptVersion(render = analyzeTnaPrompt) {
     { triggers: [], focus: { kind: 'competency', label: 'Kompetensi contoh', impact: true } },
     { triggers: [], focus: null },
   ];
-  const text = cases.map((x) => { const p = render({ transcript, competencies, ...x }); return `${p.system}\n---\n${p.user}`; }).join('\n===\n');
+  const text = cases.map((x) => { const p = render({ transcript, competencies, ...x, ...(basis ? { basis } : {}) }); return `${p.system}\n---\n${p.user}`; }).join('\n===\n');
   return `tna-${crypto.createHash('sha256').update(text).digest('hex').slice(0, 12)}`;
 }
 const ANALYZE_TNA_PROMPT_VERSION = analyzeTnaPromptVersion();
+const ANALYZE_TNA_BASIS_PROMPT_VERSION = analyzeTnaPromptVersion(analyzeTnaPrompt, { basis: true });
 
 function assessCompetenciesPrompt({ transcript, competencies }) {
   const c = codes({ competencies });
@@ -292,24 +312,58 @@ const confidenceOf = (v) => {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : null;
 };
 
+const MAX_REFERENCES = 3;
+const BASIS_KEYS = ['kesimpulan', 'rujukan', 'alasan_keyakinan'];
+
+/** UAT 11: peta kode rujukan (K2 dan K2.1) ke salinan kamus saat analisis. Kode di luar prompt tidak dikenal. */
+function referenceMap(competencies) {
+  const map = new Map();
+  for (const c of competencies) {
+    const name = clip(c.name, 200);
+    map.set(c.code, { competencyId: c.id, name, indicator: null });
+    for (const x of numberedIndicators(c)) map.set(x.code, { competencyId: c.id, name, indicator: x.text });
+  }
+  return map;
+}
+
+function parseReferences(raw, refs) {
+  const out = []; const seen = new Set();
+  for (const code of Array.isArray(raw) ? raw : []) {
+    const key = String(code || '').trim().toUpperCase();
+    const ref = refs.get(key);
+    if (!ref || seen.has(key)) continue;
+    seen.add(key); out.push({ ...ref });
+    if (out.length === MAX_REFERENCES) break;
+  }
+  return out;
+}
+
 function parseTnaFindings(raw, c) {
   const data = extractJson(raw);
   if (!data || !Array.isArray(data.findings)) throw new Error('findings bukan array');
   const byK = new Map(c.competencies.map((x) => [x.code, x.id]));
   const byT = new Map(c.triggers.map((x) => [x.code, x.id]));
+  const refs = referenceMap(c.competencies);
   const out = [];
   for (const f of data.findings.slice(0, MAX_FINDINGS)) {
     if (!f || !['training', 'non_training'].includes(f.category)) continue;
     const title = clip(f.title, 200);
     if (!title) continue;
-    out.push({
+    const finding = {
       category: f.category,
       title,
       detail: clip(f.detail, 2000) || null,
       competencyId: byK.get(String(f.kompetensi || '').toUpperCase()) || null,
       performanceRecordId: byT.get(String(f.target || '').toUpperCase()) || null,
       confidence: confidenceOf(f.confidence),
-    });
+    };
+    // UAT 11: isian dasar temuan hanya ada bila model diminta (prompt basis) dan mengisinya
+    if (BASIS_KEYS.some((k) => k in f)) {
+      finding.conclusion = clip(f.kesimpulan, 200) || null;
+      finding.references = parseReferences(f.rujukan, refs);
+      finding.confidenceReason = clip(f.alasan_keyakinan, 160) || null;
+    }
+    out.push(finding);
   }
   return out;
 }
@@ -994,6 +1048,7 @@ module.exports = {
   parseQuestion,
   analyzeTnaPrompt,
   analyzeTnaPromptVersion,
+  ANALYZE_TNA_BASIS_PROMPT_VERSION,
   ANALYZE_TNA_PROMPT_VERSION,
   assessCompetenciesPrompt,
   parseTnaFindings,

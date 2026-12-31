@@ -3,6 +3,7 @@ import { api } from '@/api/client'
 import type { ConsentText, SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 export { afterTurnIdOf } from '@/api/lna'
+import type { FindingBasis } from '@/api/lna'
 
 export type Step = 'expired' | 'consent' | 'chat' | 'summary' | 'done' | 'closed'
 export type SummaryState = 'confirmed' | 'disputed' | 'unchecked' | 'pending' | 'not_applicable'
@@ -31,7 +32,11 @@ export interface SessionView extends SessionConsent {
   /** B19 wawancara suara */
   mode?: Mode; aiDone?: boolean; hasVoiceConsent?: boolean; voiceAvailable?: boolean
 }
-export interface SummaryFinding { title: string; detail: string | null; category: 'training' | 'non_training'; confidence: number | null }
+export interface SummaryFinding {
+  title: string; detail: string | null; category: 'training' | 'non_training'; confidence: number | null
+  /** UAT 11 (flag tna.finding_basis) */
+  basis?: FindingBasis
+}
 export interface Summary { findings: SummaryFinding[]; createdAt: string; confirmedAt: string | null; state: SummaryState }
 
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(`/tna/sessions${path}`, init, useSessionStore().token)

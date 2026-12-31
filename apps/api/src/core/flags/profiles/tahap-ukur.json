@@ -232,6 +232,11 @@
       "alasan": "Fungsi 5 lewat antrean lama; layar tinjauan per gap dan tombol solusi mati (Fable P0-6)",
       "pemilik": "Pak Eji"
     },
+    "tna.finding_basis": {
+      "nilai": false,
+      "alasan": "Kesimpulan, rujukan, dan batas keyakinan temuan dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
+    },
     "tna.stage_lag": {
       "nilai": false,
       "alasan": "Gap per tahap (B5b) di luar skrip UAT",
