@@ -81,7 +81,7 @@ export type RouteGate = 'open' | 'plan' | 'plan_off' | 'off' | 'uji' | 'hidden'
  */
 export const UJI_TERKUNCI = ['req', 'ld', 'lib', 'prog']
 const ujiLocked = (name: unknown, session: Session) =>
-  session.access?.flags['uji.menu_terkunci'] === true && typeof name === 'string' && UJI_TERKUNCI.includes(name)
+  session.access?.flags['uji.menu_terkunci'] === true && session.access.flags['ui.alur_modul'] === true && typeof name === 'string' && UJI_TERKUNCI.includes(name)
 
 /** Satu sumber aturan gerbang (spek ui-alur-modul 4.1): dipakai penjaga rute, menu, dan layar modul terkunci. */
 function gateOf(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session, view?: ViewKey): RouteGate {

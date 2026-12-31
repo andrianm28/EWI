@@ -16,7 +16,12 @@ skrip **tampil terkunci**. Dibangun di atas tampilan terkunci `ui.alur_modul` (b
   Organisasi) menampilkan butir dengan gembok dan "(terkunci)" untuk pembaca layar; tautannya ke `/modul/:key`.
 - Alamat langsung (`/req`, `/ld`, `/lib`, `/prog`) dibelokkan penjaga rute ke `/modul/:key`.
 - Layar terkunci: "Tidak dipakai di uji ini. Menu ini dibuka lagi setelah uji selesai." (tidak menyebut plan).
-- Rute `modul-terkunci` kini juga boleh untuk tampilan Admin Organisasi.
+- Rute `modul-terkunci` kini juga boleh untuk tampilan Admin Organisasi. Kunci hanya berlaku bila `ui.alur_modul` juga
+  menyala (layar terkunci ada di balik flag itu), supaya tidak ada butir bergembok yang memantul ke Beranda.
+- Tinjauan HR (PK-U1, tidak ada modul yang cocok): selama uji, "Pesan ke vendor" (ke Library) dan "Buat modul dengan
+  ELGOS" (ke Permintaan & pengembangan atau rancangan `req-draf`) tidak ditawarkan; "Ambil dari modul Pareto" dan "Unduh
+  daftar gap" tetap (review egm). `req-draf` sendiri tidak dikunci karena tidak lagi bisa dicapai dari skrip.
+- Kartu LI dan LD di Dashboard tetap tanpa tombol Buka (perilaku lama saat rute tertutup).
 - API tidak berubah: endpoint tetap diputus entitlement dan flag modul.
 
 ## Mengganti ke sembunyi
