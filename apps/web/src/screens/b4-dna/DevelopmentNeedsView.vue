@@ -7,6 +7,8 @@ import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
 import { useRoute } from 'vue-router'
 import DictionaryProposals from './DictionaryProposals.vue'
+import ParetoListEditor from './ParetoListEditor.vue'
+import ParetoModules from './ParetoModules.vue'
 import ScoreProposals from './ScoreProposals.vue'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type PlanModule, type Stage } from './api'
@@ -205,6 +207,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
           <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
+          <ParetoListEditor v-if="jobId" :job-role-id="jobId" :editable="isHr" style="margin-bottom:16px" />
           <div v-if="dictionary" class="dn-kamus">
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
@@ -292,6 +295,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   </div>
                 </UiCard>
               </div>
+              <ParetoModules :user-id="plan.person.id" :can-order="isHr" />
             </UiCard>
           </template>
         </div>
