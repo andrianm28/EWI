@@ -24,7 +24,7 @@ export interface Dictionary {
 }
 export interface Curriculum { jobRole: { id: string; name: string }; untiered: number; tiers: { tier: Tier; count: number; modules: { id: string; code: string | null; name: string; stream: string | null }[] }[] }
 export interface EmployeeNeed { id: string; name: string | null; stage: Stage; met: number; assessed: number; total: number; focus: string[] }
-export interface ParetoItem { competencyId: string; code: string | null; name: string; rank: number }
+export interface ParetoItem { competencyId: string; code: string | null; name: string; programTier: Tier | null; requiredScore: number | null; rank: number }
 export interface PlanModule { competencyId: string; code: string | null; name: string; stream: string | null; score: number | null; target: number; status: 'met' | 'develop' | 'locked' | 'not_assessed'; mastery: 'mastered' | 'partial' | 'not_yet' | null }
 export interface DevelopmentPlan {
   person: { id: string; name: string | null; jobRoleId: string | null; jobRoleName: string | null }

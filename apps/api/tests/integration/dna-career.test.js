@@ -481,4 +481,54 @@ run('B16 Career & Promotion (Postgres)', () => {
 
     expect(await modulPromosi()).toEqual(sebelum);
   });
+
+  // Kompetensi Pareto §6.6 (keputusan user 31 Des): "Pareto terpenuhi dan OKR di atas ambang" menggantikan kelulusan program
+  describe('promosi berbasis Pareto (flag dna.pareto)', () => {
+    const flagOn = (key, on) => q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, :on)
+                                   ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = EXCLUDED.enabled`, { t: tenant.id, key, on });
+    const score = (who, code, value) => q(`INSERT INTO lna_assessments (tenant_id, user_id, competency_id, score, source, assessor, assessed_at)
+      SELECT :t, :u, id, :value, 'manual_interview', 'HR', now() FROM lna_competencies WHERE tenant_id = :t AND job_role_id = :r AND code = :code`,
+    { t: tenant.id, u: u[who], value, r: role.id, code });
+    const setRank = (code, rank) => q('UPDATE lna_competencies SET pareto_rank = :rank WHERE tenant_id = :t AND job_role_id = :r AND code = :code', { rank, t: tenant.id, r: role.id, code });
+    const byName = async () => { const r = await get('/map', 'hr'); if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return byNameOf(r); };
+    const byNameOf = (r) => Object.fromEntries(r.body.data.employees.map((e) => [e.name, e]));
+    beforeAll(async () => {
+      await flagOn('dna.development', true);
+      await score('ani', 'ST-B1', 3); await score('ani', 'TC-I1', 4);
+      await score('budi', 'ST-B1', 3); await score('budi', 'TC-I1', 3);
+      await score('cici', 'ST-B1', 3); await score('cici', 'TC-I1', 1);
+    });
+    afterAll(() => flagOn('dna.pareto', false));
+
+    it('daftar Pareto kosong: tidak ada jalur promosi berbasis Pareto', async () => {
+      await flagOn('dna.pareto', true);
+      const by = await byName();
+      expect(by.ani).toMatchObject({ status: 'no_path', pareto: null });
+    });
+
+    it('Pareto terpenuhi dan OKR di atas ambang = memenuhi syarat; kelulusan program tidak lagi dipakai', async () => {
+      await setRank('ST-B1', 1); await setRank('TC-I1', 2);
+      const by = await byName();
+      expect(by.ani).toMatchObject({ status: 'eligible', paretoMet: true, pareto: { total: 2, met: 2 } });
+      expect(by.budi).toMatchObject({ status: 'program_passed_okr_low', paretoMet: true });
+      expect(by.cici).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 1 } });
+      // dedi lulus kedua program tetapi belum punya asesmen Pareto: belum calon
+      expect(by.dedi).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 0 } });
+      const ev = (await get(`/employees/${u.ani}/evidence`, 'hr')).body.data;
+      expect(ev).toMatchObject({ status: 'eligible', paretoMet: true, pareto: { total: 2, met: 2 } });
+    });
+
+    it('skor terbaru yang turun membatalkan Pareto terpenuhi', async () => {
+      await q('UPDATE lna_assessments SET assessed_at = now() - interval \'1 day\' WHERE tenant_id = :t AND user_id = :u', { t: tenant.id, u: u.ani });
+      await score('ani', 'TC-I1', 2);
+      expect((await byName()).ani).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 1 } });
+    });
+
+    it('flag mati: aturan B16 lama, tanpa kunci Pareto', async () => {
+      await flagOn('dna.pareto', false);
+      const by = await byName();
+      expect(by.dedi.status).toBe('next_no_requirement'); // dedi sudah Senior (test keputusan di atas); aturan lama tanpa syarat program
+      expect(by.dedi.pareto).toBeUndefined();
+    });
+  });
 });

@@ -24,8 +24,8 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
-// Usulan skor juga datang dari wawancara Pareto (dna.pareto), yang bisa menyala tanpa dna.interview
-const scoreProposalsOpen = computed(() => proposalsOpen.value || (isHr.value && session.activeView === 'hr' && session.hasFlag('dna.pareto')))
+// Kompetensi Pareto: skor wawancara Pareto juga diputus HR di usulan skor, walau dna.interview (DN-1) mati
+const scoreProposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && (session.hasFlag('dna.interview') || session.hasFlag('dna.pareto')))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },
@@ -60,14 +60,17 @@ const paretoModules = computed(() => {
   return paretoList.value.map((p) => ({ ...p, module: all.get(p.competencyId) ?? null }))
 })
 const paretoMet = computed(() => paretoModules.value.filter((p) => p.module?.status === 'met').length)
-const paretoUnassessed = computed(() => paretoModules.value.filter((p) => !p.module || p.module.score == null).length)
+const paretoUnassessed = computed(() => paretoModules.value.filter((p) => p.module && p.module.score == null).length)
+const paretoMissing = computed(() => paretoModules.value.filter((p) => !p.module).length)
 const showPareto = computed(() => paretoOn.value && paretoList.value.length > 0)
 // Hak akses bisa tiba sesudah layar dipasang, jadi daftar dimuat ulang saat flag, jabatan, atau tab berubah
 async function loadPareto() {
   const id = jobId.value
   if (!paretoOn.value || !id || tab.value !== 'peg') return
-  const list = await guard(() => dnaApi.pareto(id))
-  if (id === jobId.value) paretoList.value = list ?? []
+  // Penolakan atau galat tidak memunculkan galat halaman: layar kembali ke tampilan biasa (spek RV-1.32)
+  let list: ParetoItem[] = []
+  try { list = await dnaApi.pareto(id) } catch { list = [] }
+  if (id === jobId.value) paretoList.value = list
 }
 const approvedMessage = ref('')
 const approvedEl = ref<HTMLElement | null>(null)
@@ -109,6 +112,7 @@ async function pickJob(id: string) {
 let planSeq = 0
 async function openPlan(userId: string) {
   const seq = ++planSeq
+  fullCurriculum.value = false
   const data = await guard(() => dnaApi.plan(userId))
   if (data && seq === planSeq) plan.value = data
 }
@@ -236,7 +240,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
           <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { approvedMessage = ''; loadOverview(jobId); loadDictionary() }" />
-          <ParetoListEditor v-if="jobId" :job-role-id="jobId" :editable="isHr" style="margin-bottom:16px" />
+          <ParetoListEditor v-if="paretoOn && jobId" :job-role-id="jobId" :editable="isHr" style="margin-bottom:16px" />
           <div v-if="dictionary" class="dn-kamus">
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
@@ -307,7 +311,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
             >
               <template #cell-name="{ row }"><button type="button" class="dn-pick" :aria-current="row.id === plan?.person.id ? 'true' : undefined" @click="openPlan(String(row.id))">{{ row.name ?? '(tanpa nama)' }}</button></template>
               <template #cell-stage="{ row }"><UiChip :tone="stageTone(row.stage)">{{ STAGE_LABEL[row.stage] }}</UiChip></template>
-              <template #cell-met="{ row }">{{ row.met }} / {{ row.assessed }}<span class="el-sr-only"> modul yang dinilai</span><span v-if="row.assessed < row.total" class="el-muted" style="display:block;font-size:12px">dinilai {{ row.assessed }} dari {{ row.total }}</span></template>
+              <template #cell-met="{ row }">{{ row.met }} / {{ row.assessed }}<span class="el-sr-only">{{ showPareto ? ' kompetensi yang dinilai' : ' modul yang dinilai' }}</span><span v-if="row.assessed < row.total" class="el-muted" style="display:block;font-size:12px">dinilai {{ row.assessed }} dari {{ row.total }}</span></template>
               <template #cell-focus="{ row }"><span class="dn-chips" style="margin:0"><UiChip v-for="f in row.focus" :key="f" tone="review">{{ f }}</UiChip></span></template>
             </UiDataTable>
             <UiCard v-if="plan" style="margin-top:16px" data-testid="dn-plan">
@@ -318,10 +322,10 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
               <UiNote tone="info" style="margin:12px 0">{{ plan.advice }} <span v-if="plan.assessed < plan.total">Baru {{ plan.assessed }} dari {{ plan.total }} modul yang dinilai.</span></UiNote>
               <section v-if="showPareto" data-testid="dn-pareto" aria-labelledby="dn-pareto-h" style="margin-bottom:12px">
                 <h3 id="dn-pareto-h" class="el-h3">Modul Pareto</h3>
-                <p style="margin:0 0 8px">{{ paretoMet }} dari {{ paretoModules.length }} modul Pareto terpenuhi<template v-if="paretoUnassessed">, {{ paretoUnassessed }} belum dinilai</template>.</p>
-                <ul class="dn-pareto">
+                <p style="margin:0 0 8px">{{ paretoMet }} dari {{ paretoModules.length }} modul Pareto terpenuhi<template v-if="paretoUnassessed">, {{ paretoUnassessed }} belum dinilai</template><template v-if="paretoMissing">, {{ paretoMissing }} tidak ada di rencana</template>.</p>
+                <ul class="dn-pareto" role="list">
                   <li v-for="p in paretoModules" :key="p.competencyId" class="dn-mod">
-                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? moduleChip(p.module).tone : 'neutral'">{{ p.module ? moduleChip(p.module).label : 'Belum dinilai' }}</UiChip></span>
+                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? moduleChip(p.module).tone : 'neutral'">{{ p.module ? moduleChip(p.module).label : 'Tidak ada di rencana' }}</UiChip></span>
                     <span style="font-weight:500">{{ p.name }}</span>
                     <span v-if="p.module" class="el-mono el-muted" style="font-size:12px">{{ p.module.score ?? '–' }} / {{ p.module.target }}</span>
                   </li>
@@ -340,7 +344,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   </div>
                 </UiCard>
               </div>
-              <ParetoModules :user-id="plan.person.id" :can-order="isHr" />
+              <ParetoModules v-if="paretoOn" :user-id="plan.person.id" :can-order="isHr" />
             </UiCard>
           </template>
         </div>
