@@ -49,7 +49,7 @@ Flag baru `dna.certifications` (`FLAGS.DNA_CERTIFICATIONS`), default mati. Menga
 
 ## 6. Data dan migrasi
 
-Migrasi `20261231000100-dna-sertifikat.js` (raw SQL, schema `ewi`, dengan `down`):
+Migrasi `20261231000200-dna-sertifikat.js` (raw SQL, schema `ewi`, dengan `down`):
 
 ```sql
 CREATE TABLE lna_certifications (
@@ -188,7 +188,7 @@ PR B:
 ## 10. Daftar perubahan
 
 PR A
-- [ ] `migrations/20261231000100-dna-sertifikat.js` + guard di `db/undo-guard.js`
+- [ ] `migrations/20261231000200-dna-sertifikat.js` + guard di `db/undo-guard.js`
 - [ ] `core/flags` `DNA_CERTIFICATIONS`
 - [ ] `db/certification-stores.js`, pasang di `db/stores.js`
 - [ ] `imports/kinds/certifications.js`, `kinds/index.js`, `tenant-admin/import-steps.js`

@@ -84,7 +84,7 @@ const GUARDS = {
   ]),
   // turun = sertifikat karyawan, keputusan atasan/HR, dan skor kompetensi dari sertifikat hilang tanpa jejak
   // (docs/designs/sertifikat-kompetensi.md bagian 6). Alasan saran dan alasan penolakan terenkripsi ikut tertahan di sini.
-  '20261231000100-dna-sertifikat.js': rowsCheck([
+  '20261231000200-dna-sertifikat.js': rowsCheck([
     ['sertifikat karyawan', 'SELECT count(*)::int AS n FROM lna_certifications'],
   ]),
 };
