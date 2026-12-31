@@ -15,20 +15,25 @@ const omitRaw = (item) => Object.fromEntries(Object.entries(item).filter(([k]) =
  * - confidenceMin: setting tenant 0..1; 0 = tanpa tanda. Keyakinan kosong dihitung di bawah batas.
  * - withReason: false untuk layar per gap/per karyawan (alasan keyakinan bisa mengutip jawaban karyawan, PO-6 A).
  */
-function withBasis(item, { enabled, confidenceMin, withReason = true }) {
-  const out = omitRaw(item);
-  if (!enabled) return out;
+/** Dasar satu temuan (antrean HR, tinjauan, dan ringkasan karyawan). */
+function basisOf(item, { withReason = true } = {}) {
   const references = Array.isArray(item.references) ? item.references : [];
-  out.basis = {
+  return {
     conclusion: item.conclusion || null,
     references,
     noModelBasis: item.category === 'training' && references.length === 0,
     confidenceReason: withReason ? item.confidenceReason || null : null,
     combinedNote: item.scoringAgreement === false ? COMBINED_NOTE : null,
   };
+}
+
+function withBasis(item, { enabled, confidenceMin, withReason = true }) {
+  const out = omitRaw(item);
+  if (!enabled) return out;
+  out.basis = basisOf(item, { withReason });
   out.confidenceMin = confidenceMin;
   out.belowConfidenceMin = confidenceMin > 0 && (item.confidence == null || item.confidence < confidenceMin);
   return out;
 }
 
-module.exports = { withBasis, COMBINED_NOTE };
+module.exports = { withBasis, basisOf, COMBINED_NOTE };

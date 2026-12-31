@@ -79,6 +79,9 @@ run('UAT 11 dasar temuan AI (Postgres)', () => {
     const [[c]] = await db.query(`INSERT INTO lna_competencies (tenant_id, kind, name, indicators) VALUES (:t, 'core', 'Root Cause Analysis', CAST(:ind AS jsonb)) RETURNING id`,
       { replacements: { t: t.id, ind: JSON.stringify(['Memakai metode Five Whys']) } });
     compId = c.id;
+    // Kompetensi inti tanpa jabatan ikut konteks wawancara karyawan yang punya jabatan
+    const [[jr]] = await db.query(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'SD L1') RETURNING id`, { replacements: { t: t.id } });
+    await db.query('UPDATE users SET job_role_id = :jr WHERE tenant_id = :t', { replacements: { t: t.id, jr: jr.id } });
   });
 
   afterAll(async () => {
@@ -152,6 +155,12 @@ run('UAT 11 dasar temuan AI (Postgres)', () => {
     const sid = await analysed(app, 'dedi');
     const items = await queue(app, sid);
     expect(items.every((f) => f.basis.combinedNote === 'Dua penilaian AI berbeda, jadi keyakinan dibagi dua.')).toBe(true);
+    // "Ubah" tanpa mengganti kategori mempertahankan kesimpulan; mengganti kategori mengosongkannya
+    const [t, n] = ['training', 'non_training'].map((c) => items.find((f) => f.category === c));
+    const kept = await request(app).post(`/api/tna/findings/${t.id}/review`).set(as('hr')).send({ decision: 'edit', title: 'Judul baru' }).expect(200);
+    expect(kept.body.data.basis.conclusion).toBe(t.basis.conclusion);
+    const moved = await request(app).post(`/api/tna/findings/${n.id}/review`).set(as('hr')).send({ decision: 'edit', category: 'training' }).expect(200);
+    expect(moved.body.data.basis.conclusion).toBeNull();
   });
 
   it('ringkasan dibuat saat flag mati, job saat flag menyala: isian ikut penilaian pertama (kosong)', async () => {
@@ -177,7 +186,7 @@ run('UAT 11 dasar temuan AI (Postgres)', () => {
       expect(f.basis.conclusion).toEqual(expect.any(String));
     }
     const training = (await queue(app, sid)).find((f) => f.category === 'training');
-    const classified = await request(app).post(`/api/tna/findings/${training.id}/classify`).set(as('hr')).send({ classification: 'non_training' }).expect(200);
+    const classified = await request(app).post(`/api/tna/findings/${training.id}/classify`).set(as('hr')).send({ classification: 'improvement' }).expect(200);
     expect(classified.body.data.basis).toMatchObject({ conclusion: null, confidenceReason: null, references: training.basis.references });
     const [row] = await q('SELECT conclusion FROM lna_findings WHERE id = :id', { id: training.id });
     expect(row.conclusion).toBeNull();

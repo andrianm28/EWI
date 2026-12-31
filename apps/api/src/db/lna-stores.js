@@ -77,7 +77,7 @@ const REVIEW_COLS = `f.id, f.project_id AS "projectId", f.session_id AS "session
   f.confidence::float AS confidence, f.scoring_agreement AS "scoringAgreement", f.review_status AS "reviewStatus",
   f.reviewed_by AS "reviewedBy", r.name AS "reviewedByName", f.reviewed_at AS "reviewedAt", f.review_note AS "reviewNote",
   f.original_title AS "originalTitle", f.original_detail AS "originalDetail", f.original_category AS "originalCategory",
-  f.created_at AS "createdAt",
+  f.created_at AS "createdAt", f.conclusion, f.confidence_reason AS "confidenceReason", f.source_refs AS "references",
   f.review_hold_at AS "heldAt", hb.name AS "heldByName", f.review_hold_note AS "holdNote",
   f.improvement_handoff_at AS "handedOffAt", s.ended_at AS "sessionEndedAt", s.consent_withdrawn_at AS "consentWithdrawnAt",
   s.status AS "sessionStatus", s.summary_at AS "summaryAt", s.summary_confirmed_at AS "summaryConfirmedAt",
@@ -99,7 +99,7 @@ const REVIEW_FROM = `FROM lna_findings f
                    LEFT JOIN lna_interview_sessions s ON s.id = f.session_id AND s.tenant_id = f.tenant_id
                    LEFT JOIN lna_competencies c ON c.id = f.competency_id AND c.tenant_id = f.tenant_id
                    LEFT JOIN lna_performance_records pr ON pr.id = f.performance_record_id AND pr.tenant_id = f.tenant_id`;
-const REVIEW_ENC = ['title', 'detail', 'reviewNote', 'originalTitle', 'originalDetail', 'holdNote', 'summaryNote'];
+const REVIEW_ENC = ['title', 'detail', 'reviewNote', 'originalTitle', 'originalDetail', 'holdNote', 'summaryNote', 'conclusion', 'confidenceReason'];
 
 /** B6 (A9): kolom sesi mentah diganti satu tanda `summaryState` (+ catatan karyawan bila ada). */
 function withSummaryState(row) {
@@ -1131,7 +1131,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
       let sets = '';
       if (decision === 'edited') {
         sets = `, original_title = title, original_detail = detail, original_category = category,
-                  title = COALESCE(:title, title), detail = COALESCE(:detail, detail), category = COALESCE(:category, category)`;
+                  title = COALESCE(:title, title), detail = COALESCE(:detail, detail), category = COALESCE(:category, category),
+                  conclusion = CASE WHEN COALESCE(:category, category) <> category THEN NULL ELSE conclusion END`;
+        // UAT 11: kesimpulan AI tidak lagi cocok bila HR mengubah kategori; rujukan tetap
         rep.title = title != null ? await enc(tenantId, title) : null;
         rep.detail = detail != null ? await enc(tenantId, detail) : null;
         rep.category = category || null;
@@ -1162,7 +1164,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
      */
     async reclassifyFinding(tenantId, id, { category, reviewerId }) {
       const row = await insert(`UPDATE lna_findings f
-                                   SET original_category = COALESCE(f.original_category, f.category), category = :category,
+                                   SET original_category = COALESCE(f.original_category, f.category), category = :category, conclusion = NULL,
                                        review_status = 'edited', reviewed_by = :reviewerId, reviewed_at = now()
                                  WHERE f.tenant_id = :tenantId AND f.id = :id AND f.review_status IN ${REVIEWED_SQL}
                                    AND f.category <> :category AND f.improvement_handoff_at IS NULL AND f.status = 'open' AND ${notFrozen('f')}
@@ -1909,7 +1911,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async saveTna(tenantId, job, session, findings, { onlySecond = 0, aiMeta = null } = {}) {
       const rows = [];
       for (const f of findings) {
-        rows.push({ ...f, titleEnc: await enc(tenantId, f.title), detailEnc: await enc(tenantId, f.detail) });
+        rows.push({
+          ...f, titleEnc: await enc(tenantId, f.title), detailEnc: await enc(tenantId, f.detail),
+          // UAT 11: dasar temuan (flag tna.finding_basis); kosong bila penilaian pertama tidak memuatnya
+          conclusionEnc: f.conclusion ? await enc(tenantId, f.conclusion) : null,
+          reasonEnc: f.confidenceReason ? await enc(tenantId, f.confidenceReason) : null,
+          refs: Array.isArray(f.references) ? JSON.stringify(f.references) : null,
+        });
       }
       return sequelize.transaction(async (transaction) => {
         if (!(await analysis.lockOwned(job, transaction))) return { skipped: true };
@@ -1919,15 +1927,17 @@ function createLnaStores(sequelize, { cipher } = {}) {
           const [[row]] = await sequelize.query(
             `INSERT INTO lna_findings (tenant_id, project_id, user_id, competency_id, session_id, category, title, detail,
                                        performance_record_id, linked_finding_id, confidence, scoring_agreement, review_status,
-                                       analysis_job_id, finding_seq)
+                                       analysis_job_id, finding_seq, conclusion, confidence_reason, source_refs)
              VALUES (:tenantId, :projectId, :userId, :competencyId, :sessionId, :category, :title, :detail,
-                     :performanceRecordId, :linkedFindingId, :confidence, :agreement, 'draft', :jobId, :seq)
+                     :performanceRecordId, :linkedFindingId, :confidence, :agreement, 'draft', :jobId, :seq,
+                     :conclusion, :reason, CAST(:refs AS jsonb))
              RETURNING id`,
             { replacements: {
               tenantId, projectId: session.projectId, userId: session.intervieweeId, sessionId: session.id, category: f.category,
               title: f.titleEnc, detail: f.detailEnc ?? null, competencyId: f.competencyId || null, performanceRecordId: f.performanceRecordId || null,
               linkedFindingId: f.category === 'non_training' && lastTraining ? lastTraining : null,
               confidence: f.confidence ?? null, agreement: f.agreement ?? null, jobId: job.id, seq,
+              conclusion: f.conclusionEnc, reason: f.reasonEnc, refs: f.refs,
             }, transaction },
           );
           if (f.category === 'training') lastTraining = row.id;
