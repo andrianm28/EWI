@@ -4,9 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const { KINDS, prepare, textsOf, locationWarnings } = require('../../src/core/consent-texts/document');
 const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+const { DRAFT_HASH } = require('../../migrations/20261231000400-teks-persetujuan-dna-pareto.js');
 
 const FOLDER = path.join(__dirname, '../../migrations/20261225010410-consent-text-drafts');
-const teksAwal = fs.readdirSync(FOLDER).map((nama) => [nama, JSON.parse(fs.readFileSync(path.join(FOLDER, nama), 'utf8'))]);
+// Teks awal jenis yang datang belakangan punya migrasinya sendiri
+const FOLDER_PARETO = path.join(__dirname, '../../migrations/20261231000400-teks-persetujuan-dna-pareto');
+const HASH_AWAL = { ...DRAFT_HASHES, 'dna-pareto': DRAFT_HASH };
+const teksAwal = [FOLDER, FOLDER_PARETO].flatMap((folder) => fs.readdirSync(folder).map((nama) => [nama, JSON.parse(fs.readFileSync(path.join(folder, nama), 'utf8'))]));
 // Pengaturan AI yang punya kalimat lokasi sejak rilis ini (spek 3.7)
 const CAKUPAN = {
   text: ['in-region:ap-southeast-1', 'in-region:ap-southeast-3', 'cross-region:apac', 'cross-region:global'],
@@ -16,16 +20,16 @@ const CAKUPAN = {
 describe('RV-1.4 teks persetujuan awal', () => {
   it('tiap jenis yang dipakai layar punya tepat satu teks awal, dan jenis latihan tidak', () => {
     expect(teksAwal.map(([nama]) => nama).sort()).toEqual([
-      'cca-karyawan-v1.json', 'cca-pimpinan-v1.json', 'dna-posisi-v1.json', 'dna-validasi-v1.json',
+      'cca-karyawan-v1.json', 'cca-pimpinan-v1.json', 'dna-pareto-v1.json', 'dna-posisi-v1.json', 'dna-validasi-v1.json',
       'lim-v1.json', 'tna-dampak-v1.json', 'tna-suara-v1.json', 'tna-v1.json',
     ]);
     const jenis = teksAwal.map(([, doc]) => doc.kind).sort();
     expect(Object.keys(KINDS).filter((kind) => !KINDS[kind].practice).sort()).toEqual(jenis);
-    expect(Object.keys(DRAFT_HASHES).sort()).toEqual(jenis);
+    expect(Object.keys(HASH_AWAL).sort()).toEqual(jenis);
   });
 
   it.each(teksAwal)('%s sah, berstatus draf, dan isinya sama dengan hash yang dikunci migrasi', (nama, doc) => {
-    expect(prepare(doc)).toMatchObject({ kind: doc.kind, sequence: 1, legalStatus: 'draft', legalReference: null, hash: DRAFT_HASHES[doc.kind] });
+    expect(prepare(doc)).toMatchObject({ kind: doc.kind, sequence: 1, legalStatus: 'draft', legalReference: null, hash: HASH_AWAL[doc.kind] });
     expect(nama).toBe(`${doc.kind}-v1.json`);
   });
 

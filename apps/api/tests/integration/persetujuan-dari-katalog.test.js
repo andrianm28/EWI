@@ -232,7 +232,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
     });
 
     it('pengaturan AI tanpa kalimat lokasi: satu baris untuk tiap jenis, tanpa jenis latihan', async () => {
-      expect(await catatan(server.tanpaKalimat)).toEqual(['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'lim'].map((kind) => (
+      expect(await catatan(server.tanpaKalimat)).toEqual(['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'dna-pareto', 'lim'].map((kind) => (
         `Teks persetujuan ${kind}: tidak ada kalimat lokasi untuk pengaturan AI server ini (in-region:eu-west-1). Wawancaranya tertutup ${PASANG}`)));
       expect(await catatan(server.suaraTanpaKalimat)).toEqual([
         `Teks persetujuan tna-suara: tidak ada kalimat lokasi untuk pengaturan AI server ini (europe-west1). Pilihan Suara tidak ditawarkan ${PASANG}`]);

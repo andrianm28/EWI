@@ -102,6 +102,7 @@ describe('PK-07 / R-3 pengaman turun migrasi enkripsi', () => {
       '20261225010400-consent-texts.js', '20261225010410-consent-text-drafts.js',
       '20261225010500-rv-1-5-versi-analisis.js',
       '20261231000200-dna-sertifikat.js',
+      '20261231000400-teks-persetujuan-dna-pareto.js',
     ]);
   });
 
@@ -131,6 +132,7 @@ describe('Audit 24 Nov: pengaman turun migrasi yang menghapus data hukum/akses',
     ['20261225010400-consent-texts.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
     ['20261225010410-consent-text-drafts.js', { 'sequence > 1': 1 }, /1 versi teks persetujuan selain teks awal/],
     ['20261225010410-consent-text-drafts.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
+    ['20261231000400-teks-persetujuan-dna-pareto.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
     ['20261225010500-rv-1-5-versi-analisis.js', { summary_ai_meta: 2 }, /catatan versi analisis/],
     ['20261225010500-rv-1-5-versi-analisis.js', { 'ai_meta IS NOT NULL': 1 }, /catatan versi analisis/],
   ];

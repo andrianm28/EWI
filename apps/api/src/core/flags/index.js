@@ -24,6 +24,9 @@ const FLAGS = Object.freeze({
   // Sertifikat (MoM UAT 23 Des + cadence 30 Des): impor 5.4, unggah karyawan, saran AI kompetensi, persetujuan atasan/HR
   // (docs/designs/sertifikat-kompetensi.md)
   DNA_CERTIFICATIONS: 'dna.certifications',
+  // Kompetensi Pareto (31 Des, MoM UAT 23 Des + cadence 30 Des): daftar Pareto per jabatan, wawancara tier pareto, penugasan
+  // modul Pareto, temuan di luar Pareto, promosi = Pareto terpenuhi. Butuh dna.development (docs/designs/pareto-wawancara-kompetensi.md)
+  DNA_PARETO: 'dna.pareto',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',

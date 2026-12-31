@@ -229,7 +229,7 @@ async function classify(f: ReviewItem, key: string) {
 const trainingOf = (uid: string) => scope(items.value, solutions.value, uid).training
 const training = computed(() => scoped.value.training)
 const delivery = computed(() => solutions.value?.delivery ?? null)
-// PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto", per kompetensi; hanya di layar sampai tombol utama ditekan
+// PK-U1: course pilihan HR dari dialog "Ambil dari katalog course", per kompetensi; hanya di layar sampai tombol utama ditekan
 const picks = ref(new Map<string, ReviewCatalogItem>())
 /** Course per temuan di gap ini. Kartu dan tombol solusi memakai hasil yang sama: yang ditugaskan = yang tampil. */
 const courses = computed(() => coursesFor(solutions.value?.training ?? [], picks.value, !!solutions.value?.fallback))
@@ -517,7 +517,7 @@ async function handoff() {
               </div>
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
                 <template v-if="fallback.catalogCount > 0">
-                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari modul Pareto: ${u.label}` : 'Ambil dari modul Pareto' }}</UiButton>
+                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari katalog course: ${u.label}` : 'Ambil dari katalog course' }}</UiButton>
                 </template>
                 <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
                 <template v-for="b in buildOptions" :key="`buat-${b.key}`">

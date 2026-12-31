@@ -72,6 +72,11 @@
       "alasan": "Wawancara AI DNA dua tahap di luar skrip UAT",
       "pemilik": "Pak Eji"
     },
+    "dna.pareto": {
+      "nilai": false,
+      "alasan": "Wawancara kompetensi Pareto belum di skrip tahap ukur; daftar Pareto belum disetujui (PE-14)",
+      "pemilik": "Pak Eji"
+    },
     "em.gaps_autosend": {
       "nilai": false,
       "alasan": "Kirim gap otomatis ke EliteMentor di luar skrip",

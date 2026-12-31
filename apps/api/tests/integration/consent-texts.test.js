@@ -132,7 +132,7 @@ run('RV-1.4 katalog teks persetujuan (Postgres)', () => {
 
     it('belum ada versi sama sekali: tiap jenis no_version', async () => {
       const kosong = createApp({ config: cfg(), stores: { ...stores, consentTexts: { ...stores.consentTexts, list: async () => [] } } });
-      const JENIS = ['tna', 'tna-dampak', 'tna-suara', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'lim', 'uji', 'uji-suara'];
+      const JENIS = ['tna', 'tna-dampak', 'tna-suara', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'dna-pareto', 'lim', 'uji', 'uji-suara'];
       expect(await ringkasan(kosong)).toMatchObject({ versions: [], kinds: JENIS.map((kind) => ({ kind, status: 'no_version', currentCode: null })) });
     });
 

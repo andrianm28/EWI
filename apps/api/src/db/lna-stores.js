@@ -376,6 +376,61 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
     },
+    /** Kompetensi Pareto (spek pareto-wawancara-kompetensi.md §6.1): daftar Pareto satu jabatan, urut peringkat. */
+    async paretoList(tenantId, jobRoleId, opts) {
+      return select(`SELECT c.id AS "competencyId", c.code, c.name, c.program_tier AS "programTier",
+                            c.required_score AS "requiredScore", c.pareto_rank AS rank
+                       FROM lna_competencies c
+                      WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
+                        AND c.retired_at IS NULL AND c.pareto_rank IS NOT NULL
+                      ORDER BY c.pareto_rank`, { tenantId, jobRoleId }, opts && opts.transaction);
+    },
+    /**
+     * Ganti seluruh daftar Pareto jabatan dalam satu transaksi. Kunci advisory sama dengan keputusan usulan kamus DN-1,
+     * jadi pensiun kompetensi dan perubahan daftar tidak saling menimpa. Validasi id di pemanggil.
+     */
+    async setParetoList(tenantId, jobRoleId, competencyIds) {
+      return sequelize.transaction(async (transaction) => {
+        const q = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
+        await q(`SELECT pg_advisory_xact_lock(hashtext('dna-dictionary:' || :tenantId || ':' || :jobRoleId))`, { tenantId, jobRoleId });
+        await q(`UPDATE lna_competencies SET pareto_rank = NULL
+                  WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND pareto_rank IS NOT NULL`, { tenantId, jobRoleId });
+        for (const [i, id] of competencyIds.entries()) {
+          await q(`UPDATE lna_competencies SET pareto_rank = :rank
+                    WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND id = :id`, { tenantId, jobRoleId, id, rank: i + 1 });
+        }
+        return dna.paretoList(tenantId, jobRoleId, { transaction });
+      });
+    },
+    /** Kompetensi Pareto §6.4: rencana belajar karyawan yang masih terbuka (semua asal) dan rencana Pareto-nya. */
+    async planItemsForUser(tenantId, userId) {
+      return select(`SELECT ${PLAN_COLS}, p.competency_id AS "competencyId", p.li_module_id AS "liModuleId"
+                       FROM lna_training_plan_items p JOIN users u ON u.id = p.user_id AND u.tenant_id = p.tenant_id
+                      WHERE p.tenant_id = :tenantId AND p.user_id = :userId AND p.status IN ('requested','new','in_progress')
+                      ORDER BY p.created_at DESC, p.id`, { tenantId, userId });
+    },
+    /** Rencana Pareto baru; null bila sudah ada rencana Pareto terbuka untuk karyawan × kompetensi (indeks unik). */
+    async insertParetoPlan(tenantId, p) {
+      const row = await one(`INSERT INTO lna_training_plan_items (tenant_id, finding_id, user_id, origin, status, program_tier, catalog_source,
+                                                                  catalog_item_ref, catalog_item_title, requested_by, competency_id, li_module_id)
+                             VALUES (:tenantId, NULL, :userId, 'pareto', 'new', :programTier, :catalogSource, :catalogItemRef, :catalogItemTitle,
+                                     :requestedBy, :competencyId, :liModuleId)
+                             ON CONFLICT (tenant_id, user_id, competency_id) WHERE origin = 'pareto' AND status IN ('requested','new','in_progress') DO NOTHING
+                             RETURNING id`, withNulls({ tenantId, ...p }, ['programTier', 'liModuleId']));
+      if (!row) return null;
+      return (await dna.planItemsForUser(tenantId, p.userId)).find((x) => x.id === row.id) || null;
+    },
+    /** Modul Library tertaut ke kompetensi (kode terkecil), dengan data status B13. */
+    async liModuleForCompetency(tenantId, competencyId) {
+      return one(`SELECT m.id, m.code, m.catalog_item_id AS "catalogItemId",
+                         (SELECT json_build_object('status', r.status) FROM li_module_requests r
+                           WHERE r.module_id = m.id AND r.tenant_id = m.tenant_id AND r.status <> 'cancelled') AS request,
+                         (SELECT json_build_object('status', d.status) FROM li_module_drafts d
+                           WHERE d.module_id = m.id AND d.tenant_id = m.tenant_id) AS draft
+                    FROM li_modules m JOIN li_module_competencies mc ON mc.module_id = m.id AND mc.tenant_id = m.tenant_id
+                   WHERE m.tenant_id = :tenantId AND mc.competency_id = :competencyId
+                   ORDER BY m.code LIMIT 1`, { tenantId, competencyId });
+    },
     /** B4: kamus satu jabatan = kompetensi jabatan (kind 'job') dari semua jenjang karier, urut kode lalu nama. */
     async listJobCompetencies(tenantId, jobRoleId) {
       return select(`SELECT ${COMPETENCY_COLS} FROM lna_competencies c
@@ -1545,7 +1600,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
       { tenantId, source, competencyId, tier: tier ?? null });
     },
     /**
-     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
+     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari katalog course", beserta modul Library yang menautkannya.
      * related = modul itu terhubung ke kompetensi bernama sama dengan salah satu `competencyIds` (kompetensi gap). Urut: related, punya modul,
      * judul. Maks `limit` baris (jumlah penuh: countForReview).
      */

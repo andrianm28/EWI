@@ -164,16 +164,17 @@ function createBedrockProvider(config, { client } = {}) {
     },
 
     // DN-1: pertanyaan dan ringkasan wawancara Developmental Needs
-    async dnaQuestion({ tier, theme, position, jobRole, competencies, turns }) {
-      const p = P.dnaQuestionPrompt({ tier, theme, position, jobRole, competencies, turns });
+    async dnaQuestion({ tier, theme, position, total, jobRole, competencies, competency, turns }) {
+      const p = P.dnaQuestionPrompt({ tier, theme, position, total, jobRole, competencies, competency, turns });
       const { value, usage } = await converseParsed('dna_question', p, P.parseDnaQuestion, 'pertanyaan');
-      return { question: value, usage };
+      // wawancara Pareto: pertanyaan terbuka; pilihan dari model dibuang
+      return { question: tier === 'pareto' ? { ...value, options: [] } : value, usage };
     },
 
-    async summarizeDna({ tier, turns, competencies }) {
-      const p = P.dnaSummaryPrompt({ tier, turns, competencies });
+    async summarizeDna({ tier, turns, competencies, themes }) {
+      const p = P.dnaSummaryPrompt({ tier, turns, competencies, themes });
       const { value, usage } = await converseParsed('summarize_dna', { system: p.system, messages: [{ role: 'user', text: p.user }] },
-        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes }), 'ringkasan wawancara');
+        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes, themes }), 'ringkasan wawancara');
       return { ...value, usage };
     },
 

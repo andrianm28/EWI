@@ -19,6 +19,7 @@ const { validateRows, commitRows } = require('../imports/engine');
 const { developmentRoutes, isUuid, orConflict, b4Flag } = require('./development-routes');
 const { dnaInterviewRouter } = require('./interview');
 const { certificationRouter } = require('./certifications');
+const { paretoRoutes } = require('./pareto-routes');
 
 const TIERS = ['basic', 'intermediate', 'advanced'];
 const KINDS = ['core', 'job'];
@@ -102,7 +103,7 @@ async function canSeePromotion(req, flags, settings) {
 module.exports = {
   key: 'dna',
   title: 'Development Need Analysis',
-  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring, consentTexts, storage = null } = {}) {
+  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring, consentTexts, storage = null, catalog, assignments, ltiAssignments } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -190,6 +191,8 @@ module.exports = {
 
     // B4: kamus per job function, kurikulum BIA, tahap dan rencana pengembangan
     developmentRoutes(r, { stores, audit, flags });
+    // Kompetensi Pareto (flag dna.development + dna.pareto)
+    paretoRoutes(r, { stores, audit, flags, settings, catalog, assignments, ltiAssignments });
 
     // RG-1c terbuka: wawancara SME -> DACUM belum dibangun.
     r.post('/dacum/sessions', hr, (_req, _res, next) => next(new HttpError(501, 'DECISION_PENDING',
@@ -299,7 +302,7 @@ module.exports = {
     if (stores.certifications) r.use('/certifications', certificationRouter({ stores, flags, audit, ai, aiConfig, settings, storage }));
 
     // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview)
-    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring, consentTexts }));
+    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring, consentTexts, settings }));
 
     r.use('/sessions', requireFlag(flags, FLAGS.DNA_AI_INTERVIEW, 'Wawancara AI DNA belum diaktifkan; gunakan impor hasil wawancara manual'),
       interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis, consentTexts }));

@@ -3,7 +3,7 @@
 import type { ReviewCatalogItem, TrainingSolution } from '@/api/lna'
 
 export interface ShownCourse { source: string | null; code: string; name: string; tier: string | null; catalogItemId?: string; picked?: boolean; borrowed?: boolean }
-/** Pilihan HR di dialog "Ambil dari modul Pareto", per kompetensi (`competencyKey`). */
+/** Pilihan HR di dialog "Ambil dari katalog course", per kompetensi (`competencyKey`). */
 export type Picks = ReadonlyMap<string, ReviewCatalogItem>
 
 /** Sama dengan normalisasi nama kompetensi di server; temuan tanpa kompetensi berbagi kunci kosong. */

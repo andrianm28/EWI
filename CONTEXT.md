@@ -243,9 +243,35 @@ _Avoid_: cabut consent, hapus wawancara
 Permintaan karyawan atas datanya sendiri yang harus ditindaklanjuti HR: tarik persetujuan atau hapus data.
 _Avoid_: tiket privasi, request DSR
 
-**Modul Pareto**:
-Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
-_Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul Library
+**Katalog course**:
+Course tenant yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari katalog course" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
+_Avoid_: modul Pareto (itu kompetensi pilihan HR, lihat Kompetensi Pareto), prioritas Pareto
+
+### Kompetensi Pareto
+
+**Kompetensi Pareto**:
+Kompetensi kamus jabatan yang dipilih HR sebagai modul utama jabatan itu, dengan peringkat. Di layar disebut modul Pareto, karena satu kompetensi DACUM adalah satu modul.
+_Avoid_: prioritas Pareto (urutan 80% gap terbesar di TNA), Katalog course
+
+**Daftar Pareto**:
+Semua Kompetensi Pareto satu jabatan, urut peringkat, paling banyak sepuluh. Kosong berarti belum diatur.
+_Avoid_: kamus Pareto, top 10
+
+**Wawancara Pareto**:
+Wawancara AI yang menanyakan cara karyawan menjalankan setiap kompetensi di Daftar Pareto jabatannya; skornya menjadi usulan yang diputus HR.
+_Avoid_: wawancara DNA karyawan (empat tema tetap), wawancara CCA
+
+**Rencana Pareto**:
+Satu modul EliteMentor yang ditugaskan atasan atau HR untuk menutup gap satu Kompetensi Pareto; hanya bila modulnya sudah tersedia.
+_Avoid_: rencana dari temuan, pesan modul
+
+**Di luar Pareto**:
+Temuan training yang kompetensinya tidak ada di Daftar Pareto jabatan karyawan; disimpan sebagai masukan tanpa modul.
+_Avoid_: temuan ditolak, non-training
+
+**Pareto terpenuhi**:
+Setiap Kompetensi Pareto jabatan karyawan punya asesmen terbaru yang mencapai target; menggantikan "lulus program" sebagai syarat rekomendasi promosi.
+_Avoid_: lulus Pareto, lulus program
 
 ### Sertifikat
 
