@@ -3,6 +3,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import KartuKaryawan from '@/components/KartuKaryawan.vue'
+import { useRingkas } from '@/shell/ringkas'
 import { EMPTY, formatNumber, formatPercent, UiButton, UiCard, UiChip, UiKpiCard, UiNote, UiProgressBar } from '@/ui'
 import { ApiError } from '@/api/client'
 import { routeOpen } from '@/router'
@@ -27,6 +29,10 @@ onMounted(async () => {
 // Label dan kartu mengikuti cakupan data yang benar-benar dikirim API (peran utama), bukan tampilan aktif:
 // pengguna multi-peran di tampilan Atasan bisa saja menerima data seluruh tenant (spek B3 bagian 4).
 const isTeam = computed(() => (data.value ? data.value.scope === 'team' : session.activeView === 'atasan'))
+// UAT 23 Des butir 8: dashboard dimulai dari karyawan bila API mengirim workforce (flag dashboard.people_first)
+const workforce = computed(() => data.value?.workforce ?? null)
+const ringkas = useRingkas()
+const karyawanOpen = computed(() => session.hasFlag('tna.gap_board') && routeOpen('tna', session.activeView, session))
 const OFF = 'Modul belum aktif'
 const num = (n: number | null) => (n == null ? EMPTY : formatNumber(n))
 
@@ -38,8 +44,11 @@ const kpis = computed(() => {
   const tnaOn = k.okrGaps != null
   const gapNote = tnaOn ? `${k.competencyGaps == null ? '' : 'dan '}${k.okrGaps} target KPI/OKR meleset` : (k.competencyGaps == null ? OFF : 'kompetensi di bawah standar jabatan')
   const cards = [
-    { label: 'Pegawai dianalisis', value: num(k.employeesAnalyzed), note: k.employeesAnalyzed == null ? OFF : `dari ${num(d.people)} pegawai` },
-    { label: 'Gap kompetensi aktif', value: num(k.competencyGaps), note: gapNote },
+    ...(workforce.value ? [] : [{ label: 'Pegawai dianalisis', value: num(k.employeesAnalyzed), note: k.employeesAnalyzed == null ? OFF : `dari ${num(d.people)} pegawai` }]),
+    workforce.value
+      // Satuannya kompetensi, bukan orang: angkanya bisa 0 walau ada karyawan yang punya gap
+      ? { label: 'Kompetensi di bawah target', value: num(k.competencyGaps), note: [k.competencyGaps == null ? '' : 'dari rata-rata skor, bukan jumlah orang', tnaOn ? `${k.okrGaps} target KPI/OKR meleset` : ''].filter(Boolean).join(' · ') || OFF }
+      : { label: 'Gap kompetensi aktif', value: num(k.competencyGaps), note: gapNote },
   ]
   if (isTeam.value) return cards
   const ag = k.aiHrAgreement
@@ -137,16 +146,18 @@ const modules = computed(() => {
 <template>
   <AppShell>
     <h1 class="el-h1">{{ isTeam ? 'Dashboard tim' : 'Dashboard utama' }}</h1>
-    <p class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
+    <p v-if="!ringkas || isTeam" class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
     <p v-if="loading" class="el-muted">Memuat…</p>
     <UiNote v-else-if="error" tone="critical" data-testid="dash-galat">Dashboard tidak bisa dimuat. {{ error }}</UiNote>
-    <div v-if="data" :class="['el-grid', isTeam ? 'el-grid-2' : 'el-grid-4']">
+    <KartuKaryawan v-if="workforce" :workforce="workforce" :tautan="karyawanOpen" class="dash-orang" />
+    <div v-if="data" :class="['el-grid', isTeam ? 'el-grid-2' : workforce ? 'el-grid-3' : 'el-grid-4']">
       <UiKpiCard v-for="k in kpis" :key="k.label" data-testid="kpi" :label="k.label" :value="k.value" :note="k.note" />
     </div>
 
     <template v-if="data">
-      <h2 class="el-h2 dash-section">Status modul</h2>
-      <div class="el-grid el-grid-3 dash-mods">
+      <!-- Menu alur modul sudah menampilkan modul mana yang terbuka dan terkunci -->
+      <h2 v-if="!ringkas" class="el-h2 dash-section">Status modul</h2>
+      <div v-if="!ringkas" class="el-grid el-grid-3 dash-mods">
         <UiCard v-for="m in modules" :key="m.key" data-testid="modul" class="dash-mod">
           <div class="dash-row">
             <UiChip :tone="m.active ? 'success' : 'neutral'">{{ m.active ? 'Aktif' : 'Belum aktif' }}</UiChip>
@@ -203,6 +214,8 @@ const modules = computed(() => {
 </template>
 
 <style>
+.dash-orang { margin-bottom: 16px; }
+.el-h1 + .el-grid { margin-top: 12px; }
 .dash-sub { margin: 0 0 20px; }
 .dash-section { margin-top: 28px; }
 .dash-mods { grid-auto-rows: 1fr; }

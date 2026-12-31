@@ -67,6 +67,16 @@
       "nilai": true,
       "alasan": "Fungsi 5 lengkap dan prasyarat fungsi 6: tinjauan per gap, tombol solusi, dan serah temuan ke Improvement Needs",
       "pemilik": "Pak Eji"
+    },
+    "ui.alur_modul": {
+      "nilai": true,
+      "alasan": "Permintaan Pak Eji 30 Des: alur modul di menu dan modul terkunci tetap tampil; ikut uji ulang ketiga",
+      "pemilik": "Pak Eji"
+    },
+    "dashboard.people_first": {
+      "nilai": true,
+      "alasan": "Butir 8 dan 9 UAT 23 Des: dashboard dan Training Needs dimulai dari karyawan",
+      "pemilik": "Pak Eji"
     }
   }
 }

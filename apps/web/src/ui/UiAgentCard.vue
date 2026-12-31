@@ -3,6 +3,7 @@
 // Tombol hanya ada bila pemanggil memberi `action` dan `to` (pemanggil memeriksa rute/flag dengan routeOpen).
 // Slot `action` untuk tombol yang bukan tautan rute (mis. menggulir ke bagian di halaman yang sama).
 import type { RouteLocationRaw } from 'vue-router'
+import UiTentang from './UiTentang.vue'
 import UiButton from './UiButton.vue'
 import UiChip from './UiChip.vue'
 
@@ -20,7 +21,7 @@ defineProps<{
         <h2 class="el-agent__title">Agen AI · {{ title }}</h2>
         <UiChip tone="review">Pilot</UiChip>
       </div>
-      <div class="el-muted el-agent__body"><slot /></div>
+      <UiTentang judul="Cara kerja"><div class="el-muted el-agent__body"><slot /></div></UiTentang>
     </div>
     <slot name="action"><UiButton v-if="action && to" variant="tonal" size="sm" :to="to">{{ action }}</UiButton></slot>
   </div>
@@ -32,5 +33,6 @@ defineProps<{
 .el-agent__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .el-agent__title { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; }
 .el-agent__body { margin-top: 4px; }
+.el-agent .tentang { margin: 0; }
 @media (max-width: 600px) { .el-agent { flex-direction: column; align-items: flex-start; } }
 </style>

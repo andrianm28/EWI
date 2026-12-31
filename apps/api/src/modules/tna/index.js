@@ -152,7 +152,7 @@ module.exports = {
     }));
 
     // B5: papan gap dan penugasan wawancara akar masalah (flag tna.gap_board, tna.interview_assignment)
-    r.use(gapRouter({ stores, flags, audit }));
+    r.use(gapRouter({ stores, flags, entitlements, audit }));
 
     r.use('/sessions', interviewRouter({ submodule: 'tna', stores, ai, aiConfig, audit, analysis, flags, voice, consentTexts }));
 

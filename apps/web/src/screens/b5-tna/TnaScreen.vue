@@ -5,11 +5,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import UiTentang from '@/ui/UiTentang.vue'
+import { useRingkas } from '@/shell/ringkas'
 import { ApiError } from '@/api/client'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiTabs, formatScore, gapFill, gapTone, type UiColumn } from '@/ui'
 import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import { lna, type Session } from '@/api/lna'
+import TnaKaryawan from './TnaKaryawan.vue'
 import TnaMySessions from './TnaMySessions.vue'
 import TnaPengelolaan from './TnaPengelolaan.vue'
 import TnaTahapPanel from './TnaTahapPanel.vue'
@@ -28,9 +31,14 @@ const showBoard = useShowBoard()
 // Triase P5 M1: banner temuan AI menunggu review ikut pindah ke Kelola TNA, jadi HR diberi catatan ringkas di papan
 const { count: reviewPending } = useReviewPending(() => showBoard.value && session.hasActiveRole(HR_ROLES))
 
-const TABS = [{ key: 'ringkasan', label: 'Ringkasan' }, { key: 'kompetensi', label: 'Gap kompetensi' }, { key: 'okr', label: 'Gap OKR' }]
+const ringkas = useRingkas()
+// UAT 23 Des butir 9: tab pertama dan bawaan = Karyawan bila flag menyala
+const TABS = [
+  ...(session.hasFlag('dashboard.people_first') ? [{ key: 'karyawan', label: 'Karyawan' }] : []),
+  { key: 'ringkasan', label: 'Ringkasan' }, { key: 'kompetensi', label: 'Gap kompetensi' }, { key: 'okr', label: 'Gap OKR' },
+]
 const tab = computed({
-  get: () => (TABS.some((t) => t.key === route.query.tab) ? (route.query.tab as string) : 'ringkasan'),
+  get: () => (TABS.some((t) => t.key === route.query.tab) ? (route.query.tab as string) : TABS[0]!.key),
   set: (v: string) => { router.replace({ query: { ...route.query, tab: v } }) },
 })
 const summary = ref<GapSummary | null>(null)
@@ -115,7 +123,7 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       <UiAgentCard title="Wawancara akar masalah" action="Contoh wawancara" :to="ivTo" data-testid="tna-agen">
         Setiap gap kompetensi diwawancarai AI untuk mencari akar masalah, lalu diklasifikasikan ke Training Needs atau Improvement Needs. Penugasan wawancara mengikuti alur HR, atasan, karyawan.
       </UiAgentCard>
-      <p class="el-muted">Reaktif: setiap gap adalah masalah yang bisa diwawancarai untuk menemukan akar penyebab, lalu diberi solusi pelatihan atau perbaikan.</p>
+      <UiTentang><p class="el-muted">Reaktif: setiap gap adalah masalah yang bisa diwawancarai untuk menemukan akar penyebab, lalu diberi solusi pelatihan atau perbaikan.</p></UiTentang>
       <UiErrorSummary :errors="error ? [{ message: error }] : []" />
       <UiNote v-if="reviewPending" tone="warning" class="tna-gap-b" data-testid="tna-review-ringkas">
         <div class="tna-row">
@@ -125,7 +133,9 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       </UiNote>
       <UiTabs id="tna-tab" v-model="tab" :tabs="TABS" label="Bagian Training Needs" />
 
-      <div v-if="tab === 'ringkasan'" id="tna-tab-panel-ringkasan" role="tabpanel" aria-labelledby="tna-tab-tab-ringkasan" class="tna-panel">
+      <div v-if="tab === 'karyawan'" id="tna-tab-panel-karyawan" role="tabpanel" aria-labelledby="tna-tab-tab-karyawan" class="tna-panel"><TnaKaryawan /></div>
+
+      <div v-else-if="tab === 'ringkasan'" id="tna-tab-panel-ringkasan" role="tabpanel" aria-labelledby="tna-tab-tab-ringkasan" class="tna-panel">
         <div class="el-grid el-grid-4">
           <UiKpiCard v-for="k in kpis" :key="k.label" :label="k.label" :value="k.value" :note="k.note" />
         </div>
@@ -141,7 +151,8 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
             </div>
             <p class="el-muted tna-small">Gap non-pelatihan diteruskan ke Improvement Needs agar tidak berakhir sebagai pelatihan yang tidak menyelesaikan masalah.</p>
           </UiCard>
-          <UiCard>
+          <!-- Alurnya sudah terlihat di menu kiri pada tampilan ringkas -->
+          <UiCard v-if="!ringkas">
             <h2 class="tna-h2">Alur dari gap ke solusi</h2>
             <ol class="tna-flow">
               <li>Gap terdeteksi (kompetensi atau OKR)</li><li>Wawancara AI untuk akar masalah</li><li>HR meninjau dan mengklasifikasi</li>
@@ -154,7 +165,7 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       </div>
 
       <div v-else-if="tab === 'kompetensi'" id="tna-tab-panel-kompetensi" role="tabpanel" aria-labelledby="tna-tab-tab-kompetensi" class="tna-panel">
-        <UiNote class="tna-gap-b"><b>Gap kompetensi</b> = kesenjangan skor pegawai terhadap <b>Job Competency Model</b> jabatan (DACUM Tool 1). Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya. Klik baris untuk membuka detail dan menugaskan wawancara akar masalah.</UiNote>
+        <UiTentang judul="Arti gap kompetensi dan cara menugaskan wawancara"><UiNote class="tna-gap-b"><b>Gap kompetensi</b> = kesenjangan skor pegawai terhadap <b>Job Competency Model</b> jabatan (DACUM Tool 1). Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya. Klik baris untuk membuka detail dan menugaskan wawancara akar masalah.</UiNote></UiTentang>
         <UiDataTable :columns="compCols" :rows="comps" row-key="key" caption="Gap kompetensi" caption-hidden empty-text="Belum ada gap. Impor data asesmen atau kinerja lebih dulu." :row-to="detailLink" row-link-key="name">
           <template #cell-name="{ row }"><span class="tna-link">{{ row.name }}</span></template>
           <!-- P8 R4 (TN-8): skor 0-100 tanpa "%", desimal koma -->
@@ -170,7 +181,7 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       </div>
 
       <div v-else id="tna-tab-panel-okr" role="tabpanel" aria-labelledby="tna-tab-tab-okr" class="tna-panel">
-        <UiNote class="tna-gap-b"><b>Gap OKR</b> = kesenjangan terhadap <b>pencapaian OKR</b> operasional. Diperlakukan sama seperti gap kompetensi: dapat diwawancarai dan diberi solusi.</UiNote>
+        <UiTentang judul="Arti gap OKR"><UiNote class="tna-gap-b"><b>Gap OKR</b> = kesenjangan terhadap <b>pencapaian OKR</b> operasional. Diperlakukan sama seperti gap kompetensi: dapat diwawancarai dan diberi solusi.</UiNote></UiTentang>
         <label v-if="summary?.periods.length" class="tna-period">Periode
           <select v-model="period" class="el-input tna-period__select">
             <option v-for="p in summary.periods" :key="p" :value="p">{{ p }}</option>
