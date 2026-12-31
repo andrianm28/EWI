@@ -228,6 +228,8 @@ const paretoOnly = computed(() => !session.hasFlag('dna.interview') && session.h
                 </template>
               </UiDataTable>
             </UiCard>
+            </template>
+            <!-- di luar blok DN-1: wawancara Pareto yang gagal dinilai AI juga dinilai ulang di sini (dna.interview boleh mati) -->
             <UiCard v-if="unscored.length" data-testid="dn-aiv-unscored">
               <h2 class="el-h3">Belum dinilai AI</h2>
               <p class="el-muted cc-cardsub">Wawancara karyawan yang sudah selesai tetapi penilaian AI-nya gagal. Jalankan ulang penilaiannya.</p>
@@ -238,7 +240,6 @@ const paretoOnly = computed(() => !session.hasFlag('dna.interview') && session.h
                 </li>
               </ul>
             </UiCard>
-            </template>
             <div class="cc-actions">
               <UiButton v-if="!paretoOnly" variant="outlined" :to="{ name: 'dna', query: { tab: 'kamus' } }">Tinjau usulan kamus</UiButton>
               <UiButton variant="outlined" :to="{ name: 'dna', query: { tab: 'peg' } }">Tinjau usulan skor</UiButton>
@@ -314,7 +315,7 @@ const paretoOnly = computed(() => !session.hasFlag('dna.interview') && session.h
             <h2 class="el-h2" style="margin: 8px 0 4px">Wawancara kompetensi · {{ a.jobRoleName }}</h2>
             <ul class="cc-list">
               <li>Ceritakan cara Anda menjalankan pekerjaan sehari-hari, sekitar {{ a.durationMinutes }} menit. Batas waktu {{ fmtDate(a.dueDate) }}.</li>
-              <li>Dipakai untuk rencana belajar.</li>
+              <li>Dipakai untuk rencana belajar. Skor yang disetujui HR juga dapat menjadi salah satu dasar rekomendasi promosi, yang tetap diputus atasan dan HR.</li>
             </ul>
             <UiButton v-if="ACTION[a.status]" :to="sessionTo(a)">{{ ACTION[a.status] }}</UiButton>
           </UiCard>
