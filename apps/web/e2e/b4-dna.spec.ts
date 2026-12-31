@@ -64,7 +64,11 @@ async function mockDna(page: Page) {
     }
     if (cocok(req, 'POST /dna/job-roles/jr1/dictionary/approve')) { state.approved = true; return data({ approved: 2 }) }
     if (cocok(req, 'GET /dna/job-roles/jr1/curriculum')) return data(CURRICULUM)
-    if (cocok(req, 'GET /dna/job-roles/jr1/pareto')) return state.paretoStatus === 200 ? data(state.pareto) : { status: state.paretoStatus, json: { error: { code: 'FORBIDDEN', message: 'Kompetensi Pareto belum diaktifkan untuk organisasi Anda' } } }
+    const tolakPareto = { status: state.paretoStatus, json: { error: { code: 'FORBIDDEN', message: 'Kompetensi Pareto belum diaktifkan untuk organisasi Anda' } } }
+    if (cocok(req, 'GET /dna/job-roles/jr1/pareto')) return state.paretoStatus === 200 ? data(state.pareto) : tolakPareto
+    // Blok penugasan Pareto dan usulan skor ikut dimuat saat dna.pareto menyala
+    if (cocok(req, 'GET /dna/employees/:id/pareto-plan')) return state.paretoStatus === 200 ? data({ competencies: [] }) : tolakPareto
+    if (cocok(req, 'GET /dna/interview/score-proposals')) return data([])
     if (cocok(req, 'GET /dna/development/employees')) return data(EMPLOYEES)
     const p = cocok(req, 'GET /dna/employees/:id/development-plan')
     if (p && PLANS[p.id]) return data(PLANS[p.id])
