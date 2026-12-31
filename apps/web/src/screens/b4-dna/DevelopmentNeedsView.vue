@@ -58,6 +58,9 @@ const paretoModules = computed(() => {
   const all = new Map((plan.value?.tiers ?? []).flatMap((t) => t.modules).map((m) => [m.competencyId, m]))
   return paretoList.value.map((p) => ({ ...p, module: all.get(p.competencyId) ?? null }))
 })
+// Review gabungan 31 Des: di bagian Modul Pareto, modul yang terkunci urutan tingkat tetap "Perlu dikembangkan", karena
+// penugasan modul Pareto (PR #108) tidak menunggu urutan Basic, Intermediate, Advanced. Kurikulum lengkap tetap "Belum dibuka".
+const paretoChip = (m: PlanModule) => (m.status === 'locked' ? { tone: 'review' as const, label: 'Perlu dikembangkan' } : moduleChip(m))
 const paretoMet = computed(() => paretoModules.value.filter((p) => p.module?.status === 'met').length)
 const paretoUnassessed = computed(() => paretoModules.value.filter((p) => p.module && p.module.score == null).length)
 const paretoMissing = computed(() => paretoModules.value.filter((p) => !p.module).length)
@@ -316,7 +319,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 <p style="margin:0 0 8px">{{ paretoMet }} dari {{ paretoModules.length }} modul Pareto terpenuhi<template v-if="paretoUnassessed">, {{ paretoUnassessed }} belum dinilai</template><template v-if="paretoMissing">, {{ paretoMissing }} tidak ada di rencana</template>.</p>
                 <ul class="dn-pareto-ringkas" role="list">
                   <li v-for="p in paretoModules" :key="p.competencyId" class="dn-mod">
-                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? moduleChip(p.module).tone : 'neutral'">{{ p.module ? moduleChip(p.module).label : 'Tidak ada di rencana' }}</UiChip></span>
+                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? paretoChip(p.module).tone : 'neutral'">{{ p.module ? paretoChip(p.module).label : 'Tidak ada di rencana' }}</UiChip></span>
                     <span style="font-weight:500">{{ p.name }}</span>
                     <span v-if="p.module" class="el-mono el-muted" style="font-size:12px">{{ p.module.score ?? '–' }} / {{ p.module.target }}</span>
                   </li>
