@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Sesi wawancara akar masalah (mockup layar `iv`): Undangan → Persetujuan → Wawancara → Ringkasan → Selesai.
 // Spek: docs/designs/b6-wawancara-akar-masalah.md bagian 4 (aturan A2–A12) dan 15 (kontrak layar).
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
@@ -214,6 +214,16 @@ const askRestart = () => {
 // Sesudah aksi berhasil, fokus dipindah ke judul halaman supaya pembaca layar mulai dari langkah yang baru. Bila server
 // menolak, ringkasan galat yang memegang fokus (PR97-2).
 const heading = ref<HTMLElement | null>(null)
+// MoM UAT 23 Des butir 6: begitu AI selesai, pesan selesai dan tombol langkah berikutnya digulir ke layar supaya tidak
+// tertutup di laptop. Hanya saat berubah ke selesai; fokus tetap di tempatnya (pesan diumumkan lewat wilayah status).
+const nextAction = ref<HTMLElement | null>(null)
+watch(aiDone, (done, before) => {
+  if (!done || before) return
+  nextTick(() => {
+    const motion = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    nextAction.value?.scrollIntoView({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' })
+  })
+})
 const askDescId = 'iv-konfirmasi-isi'
 async function doAsk() {
   const a = ask.value
@@ -265,7 +275,7 @@ const audit = computed(() => {
 
         <template v-else-if="step === 'chat'">
           <PercakapanWawancara
-            :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
+            :turns="turns" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
             @send="send" @edit="editTurn"
           >
             <template #masukan-suara>
@@ -290,7 +300,7 @@ const audit = computed(() => {
           <div v-if="mode === 'text' && !aiDone && s.voiceAvailable && s.hasVoiceConsent && canReturnToVoice" class="iv-actions iv-mt">
             <UiButton variant="outlined" :disabled="busy" @click="backToVoice">Kembali ke suara</UiButton>
           </div>
-          <div class="iv-actions iv-mt">
+          <div ref="nextAction" class="iv-actions iv-mt iv-next">
             <template v-if="summaryOn">
               <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="askSummary">Lihat ringkasan temuan</UiButton>
             </template>
