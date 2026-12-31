@@ -10,7 +10,7 @@ const SEBELAS = [
 const TAMBAHAN_UJI_ULANG = [
   'tna.review_workspace', 'tna.review_per_employee', 'tna.catalog_fallback', 'module.li',
   'module.ina', 'ina.dashboard', 'ina.workflow', 'ina.evidence_file', 'ina.impact_interview',
-  'em.lti', 'module.ld', 'promotion.recommendation', 'assistant', 'ui.alur_modul', 'dashboard.people_first',
+  'em.lti', 'module.ld', 'promotion.recommendation', 'assistant', 'ui.alur_modul', 'uji.menu_terkunci', 'dashboard.people_first',
   'dna.certifications', 'tna.finding_basis',
   'dna.pareto', // UAT ketiga: wawancara kompetensi Pareto (spek pareto-wawancara-kompetensi.md)
 ];
@@ -29,7 +29,7 @@ describe('profil di repo', () => {
     expect(menyala(loadProfile('tahap-ukur'))).toEqual([...SEBELAS].sort());
   });
 
-  test('uji ulang = tahap ukur ditambah flag fungsi 6 sampai 9 dan perbaikan UAT ketiga (29 flag)', () => {
+  test('uji ulang = tahap ukur ditambah flag fungsi 6 sampai 9 dan perbaikan UAT ketiga (30 flag)', () => {
     expect(menyala(loadProfile('uji-ulang'))).toEqual([...SEBELAS, ...TAMBAHAN_UJI_ULANG].sort());
   });
 

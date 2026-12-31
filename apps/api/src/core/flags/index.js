@@ -102,6 +102,8 @@ const FLAGS = Object.freeze({
   DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
   // 31 Des (em-gap-pretest.md, UAT butir 13): mentor menyebut gap kompetensi + pretest, skor sebelum/sesudah. Butuh em.module_start; menunggu DPIA
   EM_GAP_MENTOR: 'em.gap_mentor',
+  // RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): menu di luar skrip uji tampil terkunci walau modulnya menyala. Hanya web
+  UJI_MENU_TERKUNCI: 'uji.menu_terkunci',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

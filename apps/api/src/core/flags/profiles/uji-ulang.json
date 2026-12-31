@@ -92,6 +92,11 @@
       "nilai": true,
       "alasan": "UAT ketiga: impor dan unggah sertifikat, disetujui atasan dan HR (MoM UAT 23 Des butir 10, cadence 30 Des). Butuh EWI_UPLOAD_DIR",
       "pemilik": "Pak Eji"
+    },
+    "uji.menu_terkunci": {
+      "nilai": true,
+      "alasan": "MoM UAT 23 Des butir 1 dan pilihan pengguna 31 Des: menu di luar skrip uji (Permintaan & pengembangan, Learning Delivery, Library, Program & Course) tampil terkunci, module.li dan module.ld tetap menyala untuk impor DACUM dan nilai EliteMentor",
+      "pemilik": "Pak Eji"
     }
   }
 }
