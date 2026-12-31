@@ -21,6 +21,9 @@ const FLAGS = Object.freeze({
   DNA_DACUM_AGENT: 'dna.dacum_agent',
   // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
   DNA_INTERVIEW: 'dna.interview',
+  // Sertifikat (MoM UAT 23 Des + cadence 30 Des): impor 5.4, unggah karyawan, saran AI kompetensi, persetujuan atasan/HR
+  // (docs/designs/sertifikat-kompetensi.md)
+  DNA_CERTIFICATIONS: 'dna.certifications',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',

@@ -544,7 +544,7 @@ test('RV-1.19 E2: kartu 5 menyebut skor kompetensi, tidak lagi "DNA manual"', as
     langkah('5.1', 'dna_results', 'dna', 'Skor kompetensi karyawan', { description: 'Skor 0-4 per karyawan per kompetensi dari wawancara manual, dasar gap kompetensi. Bukan untuk data KPI atau OKR.' }),
   ] }))
   const kartu = page.getByTestId('cfg-hasil')
-  await expect(kartu).toContainText('Skor kompetensi dari wawancara manual dan status lulus program atau course.')
+  await expect(kartu).toContainText('Skor kompetensi dari wawancara manual, status lulus program atau course, dan sertifikat karyawan.')
   await expect(kartu.getByRole('heading', { name: '5.1 Skor kompetensi karyawan' })).toBeVisible()
   await expect(kartu).toContainText('Bukan untuk data KPI atau OKR.')
   await expect(page.locator('body')).not.toContainText(/hasil DNA/i)

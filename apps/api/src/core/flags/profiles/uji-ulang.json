@@ -77,6 +77,11 @@
       "nilai": true,
       "alasan": "Butir 8 dan 9 UAT 23 Des: dashboard dan Training Needs dimulai dari karyawan",
       "pemilik": "Pak Eji"
+    },
+    "dna.certifications": {
+      "nilai": true,
+      "alasan": "UAT ketiga: impor dan unggah sertifikat, disetujui atasan dan HR (MoM UAT 23 Des butir 10, cadence 30 Des). Butuh EWI_UPLOAD_DIR",
+      "pemilik": "Pak Eji"
     }
   }
 }

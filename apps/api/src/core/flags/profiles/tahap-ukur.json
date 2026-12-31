@@ -256,6 +256,11 @@
       "nilai": false,
       "alasan": "Angka per karyawan dipasang bersama uji ulang ketiga, bukan tahap ukur",
       "pemilik": "Pak Eji"
+    },
+    "dna.certifications": {
+      "nilai": false,
+      "alasan": "Sertifikat ke pemenuhan kompetensi (MoM UAT 23 Des butir 10, cadence 30 Des) di luar skrip tahap ukur",
+      "pemilik": "Pak Eji"
     }
   }
 }

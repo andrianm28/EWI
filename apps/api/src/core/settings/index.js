@@ -22,6 +22,9 @@ const DEFAULTS = Object.freeze({
     // B16 C2: ambang pencapaian kinerja (persen) dan jenis metrik yang dihitung. Keputusan user 10 Des (temuan UAT T6):
     // OKR, KPI, dan SLA (rata-rata baris periode terakhir; arah "lebih rendah lebih baik" dihitung terbalik)
     promotion: { okrMin: 80, metricTypes: ['okr', 'kpi', 'sla'] },
+    // Sertifikat (spek docs/designs/sertifikat-kompetensi.md K1): atasan DAN HR, diputuskan pengguna 31 Des 2026
+    // (komentar Pak Eji di MoM UAT 23 Des). 'supervisor_or_hr' (rapat cadence) tetap bisa dipilih HR di layar.
+    certificationApproval: 'supervisor_and_hr',
   },
   lms: {
     // K-1 terbuka: EliteMentor jalur default (adapter masih kosong). PK-18: katalog statis 'moodle' (hasil impor
@@ -60,12 +63,13 @@ function merge(base, override) {
 }
 
 const DELIVERIES = Object.freeze(['elitementor', 'lms_export']);
+const CERTIFICATION_APPROVALS = Object.freeze(['supervisor_and_hr', 'supervisor_or_hr']);
 
 /** Nilai setting yang tidak valid jatuh ke default, supaya salah isi di tenants.settings tidak mematahkan endpoint. */
 function normalize(raw) {
   // tenants.settings bisa berisi bentuk yang salah (mis. "lms": null); bagian itu memakai default seutuhnya
   const conf = { ...raw };
-  for (const key of ['tna', 'lms', 'assistant']) if (!isPlainObject(conf[key])) conf[key] = DEFAULTS[key];
+  for (const key of ['tna', 'dna', 'lms', 'assistant']) if (!isPlainObject(conf[key])) conf[key] = DEFAULTS[key];
   const days = conf.tna.reviewTargetDays;
   const name = typeof conf.lms.lmsName === 'string' ? conf.lms.lmsName.trim() : '';
   const org = conf.lms.elitementorOrganizationId;
@@ -78,6 +82,10 @@ function normalize(raw) {
       delivery: DELIVERIES.includes(conf.lms.delivery) ? conf.lms.delivery : DEFAULTS.lms.delivery,
       lmsName: name || DEFAULTS.lms.lmsName,
       elitementorOrganizationId: org == null || String(org).trim() === '' ? null : String(org).trim(),
+    },
+    dna: {
+      ...conf.dna,
+      certificationApproval: CERTIFICATION_APPROVALS.includes(conf.dna.certificationApproval) ? conf.dna.certificationApproval : DEFAULTS.dna.certificationApproval,
     },
     assistant: { ...conf.assistant, retentionDays: Number.isInteger(retention) && retention >= 1 && retention <= 365 ? retention : DEFAULTS.assistant.retentionDays },
   };
@@ -112,4 +120,4 @@ function createSettingsService(store) {
   };
 }
 
-module.exports = { DEFAULTS, INTERVIEW_SCOPES, DELIVERIES, merge, normalize, deliveryFor, allowedSources, createSettingsService };
+module.exports = { DEFAULTS, INTERVIEW_SCOPES, DELIVERIES, CERTIFICATION_APPROVALS, merge, normalize, deliveryFor, allowedSources, createSettingsService };
