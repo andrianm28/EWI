@@ -82,7 +82,7 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
 
 | Jenis | Jadwal | Lokal | S3 `elgos-backup-<akun>` |
 |---|---|---|---|
-| hourly (prod) | Sen–Jum tiap jam 08.05–18.05 WIB | 7 hari | 7 hari |
+| hourly | prod Sen–Jum, staging Sen–Sab (selama pilot) tiap jam 08.05–18.05 WIB | 7 hari | 7 hari |
 | nightly | prod 02.15 WIB, staging 02.45 WIB | 30 hari | 30 hari |
 | pre-deploy | setiap deploy | 30 hari | – |
 | manual | `ops/backup.sh manual` | 30 hari | 30 hari |
@@ -95,8 +95,13 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
 - `ops/restore.sh uji <s3://… | berkas>`: pulihkan ke Postgres sementara tanpa jaringan, hitung baris
   per tabel, catat lama pemulihan di `/srv/elgos-restore-uji.log`, lalu hapus. Data prod tidak pernah
   masuk staging. Diuji lokal: 16 tabel, 4 detik.
-- `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan (prod butuh `KONFIRMASI=prod`), didahului
-  backup pengaman. Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
+- `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan, butuh `KONFIRMASI=<env>` (staging juga),
+  didahului backup pengaman. `TANPA_PENGAMAN=1` melewati backup pengaman bila database kosong atau
+  rusak; `BERHENTI_SEBELUM_APP=1` membiarkan api dan web mati (deploy.sh ikut ditahan lewat
+  `.tahan-app`) sampai `ops/restore.sh nyalakan <env>` dijalankan. Nama backup harus diawali
+  `elgos-<env>-`, jadi backup prod tidak bisa dipulihkan ke staging. Selama `.tahan-app` ada, job
+  terjadwal (`run-job.sh`) juga dilewati.
+  Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
 
 ## Pemantauan (PK-21)
 
@@ -146,7 +151,9 @@ hanya dengan `GCP_KEY_PROD=1` sampai ada project GCP produksi. Dev per worktree 
 ini (elgos-dev tidak bisa membaca `/etc/elgos`).
 
 Uji asap staging 24 Nov: `.env` staging `VOICE_PROVIDER=gemini-vertex` (bawaan `fake`), `VOICE_MODEL`,
-`VOICE_LOCATION=asia-southeast1`. WebSocket `/api/voice/sessions/:id/stream` diteruskan Caddy apa
+`VOICE_LOCATION=asia-southeast1` (catatan 25 Des: lokasi itu tidak didukung; staging kini `asia-south1`).
+Lokasi atau profil yang tidak punya kalimat di katalog menutup wawancara atau menyembunyikan pilihan Suara. Pasang teksnya dulu (docs/ewi/teks-persetujuan.md).
+`BEDROCK_REGION` dikunci di `docker-compose.yml`, jadi mengubah `.env` saja tidak mengganti lokasi AI teks. WebSocket `/api/voice/sessions/:id/stream` diteruskan Caddy apa
 adanya dan nginx web (`location /api/voice/`, timeout 1 jam). Keluar ke
 `asia-southeast1-aiplatform.googleapis.com:443` diizinkan (ufw hanya membatasi masuk).
 

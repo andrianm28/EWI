@@ -79,6 +79,8 @@ locals {
   account    = data.aws_caller_identity.current.account_id
   arn_prefix = "arn:aws"
   oidc_arn   = "${local.arn_prefix}:iam::${local.account}:oidc-provider/token.actions.githubusercontent.com"
+  # Role layanan DR di infra/live/shared/dr.tf; role apply hanya boleh mengelola nama-nama ini.
+  dr_roles = ["elgos-backup-replikasi", "elgos-backup-kesegaran", "elgos-dr-imagebuilder", "elgos-dr-imagebuilder-siklus"]
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -207,6 +209,57 @@ resource "aws_iam_role_policy" "tf_apply" {
         Effect   = "Allow"
         Action   = ["sns:CreateTopic", "sns:DeleteTopic", "sns:SetTopicAttributes", "sns:Subscribe", "sns:Unsubscribe", "sns:TagResource"]
         Resource = ["${local.arn_prefix}:sns:*:${local.account}:elgos-*"]
+      },
+      {
+        # DR staging (infra/live/shared/dr.tf): role layanan elgos-* untuk replikasi S3, Lambda kesegaran
+        # backup dan Image Builder. PassRole hanya ke layanan tersebut.
+        Sid    = "DrIamRole"
+        Effect = "Allow"
+        Action = ["iam:CreateRole", "iam:DeleteRole", "iam:TagRole", "iam:UntagRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:AttachRolePolicy", "iam:DetachRolePolicy", "iam:CreateInstanceProfile", "iam:DeleteInstanceProfile", "iam:TagInstanceProfile", "iam:AddRoleToInstanceProfile", "iam:RemoveRoleFromInstanceProfile"]
+        # Nama ditulis satu per satu: pola role/elgos-* juga mencakup role apply ini sendiri.
+        Resource = concat(
+          [for r in local.dr_roles : "${local.arn_prefix}:iam::${local.account}:role/${r}"],
+          ["${local.arn_prefix}:iam::${local.account}:instance-profile/elgos-dr-imagebuilder"],
+        )
+      },
+      {
+        Sid      = "TolakUbahRoleTerraform"
+        Effect   = "Deny"
+        Action   = ["iam:Put*", "iam:Attach*", "iam:Detach*", "iam:Delete*", "iam:Update*", "iam:Create*", "iam:Tag*", "iam:Untag*", "iam:PassRole"]
+        Resource = "${local.arn_prefix}:iam::${local.account}:role/elgos-terraform-*"
+      },
+      {
+        Sid       = "DrPassRole"
+        Effect    = "Allow"
+        Action    = ["iam:PassRole"]
+        Resource  = [for r in local.dr_roles : "${local.arn_prefix}:iam::${local.account}:role/${r}"]
+        Condition = { StringEquals = { "iam:PassedToService" = ["s3.amazonaws.com", "lambda.amazonaws.com", "imagebuilder.amazonaws.com", "ec2.amazonaws.com"] } }
+      },
+      {
+        Sid       = "DrServiceLinkedRole"
+        Effect    = "Allow"
+        Action    = ["iam:CreateServiceLinkedRole"]
+        Resource  = "*"
+        Condition = { StringLike = { "iam:AWSServiceName" = ["imagebuilder.amazonaws.com"] } }
+      },
+      {
+        Sid    = "DrLayananElgos"
+        Effect = "Allow"
+        Action = ["lambda:*", "events:*", "logs:CreateLogGroup", "logs:DeleteLogGroup", "logs:PutRetentionPolicy", "logs:TagResource", "logs:TagLogGroup", "logs:ListTagsForResource", "logs:ListTagsLogGroup", "ecr:*", "imagebuilder:*"]
+        Resource = [
+          "${local.arn_prefix}:lambda:*:${local.account}:function:elgos-*",
+          "${local.arn_prefix}:events:*:${local.account}:rule/elgos-*",
+          "${local.arn_prefix}:logs:*:${local.account}:log-group:/aws/lambda/elgos-*",
+          "${local.arn_prefix}:ecr:*:${local.account}:repository/elgos-*",
+          "${local.arn_prefix}:imagebuilder:*:${local.account}:*/elgos-*",
+        ]
+      },
+      {
+        # Aksi yang tidak bisa dibatasi per ARN (daftar/baca dan token ECR).
+        Sid      = "DrBacaGlobal"
+        Effect   = "Allow"
+        Action   = ["logs:DescribeLogGroups", "ecr:GetAuthorizationToken", "imagebuilder:List*", "imagebuilder:Get*", "lambda:List*", "lambda:GetAccountSettings", "ssm:GetParameter", "ec2:Describe*"]
+        Resource = "*"
       },
       {
         Sid      = "PemantauanEmailAnggaran"

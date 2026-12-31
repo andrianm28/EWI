@@ -1,7 +1,7 @@
 # Sumber daya AWS bersama ELGOS (akun ELGOS, ap-southeast-1):
 #   - identitas domain SES (email dari staging + prod di etavm2)
-#   - PK-12 / PD-20 opsi A: bucket backup terenkripsi (kunci KMS sendiri, versioning, lifecycle
-#     per jam 7 hari, malam 30 hari), user ops etavm2 (hanya unggah backup + kirim peringatan),
+#   - PK-12 / PD-20 opsi A: bucket backup terenkripsi Singapura (sejak 25 Des menjadi salinan terkunci;
+#     bucket utama di Jakarta, dr.tf), user ops etavm2 (hanya unggah backup + kirim peringatan),
 #     user restore (baca backup; access key hanya dibuat saat pemulihan)
 #   - PK-21: topik peringatan SNS + email, uptime dari luar (Route 53 health check /api/ready),
 #     alarm anggaran AWS (PO-10 opsi A: US$150 per bulan)
@@ -11,7 +11,8 @@
 terraform {
   required_version = ">= 1.10"
   required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 6.0" }
+    aws     = { source = "hashicorp/aws", version = "~> 6.0" }
+    archive = { source = "hashicorp/archive", version = "~> 2.7" }
   }
   backend "s3" {
     key          = "shared/terraform.tfstate"
@@ -57,8 +58,17 @@ variable "monthly_budget_usd" {
 }
 
 variable "health_check_hosts" {
-  type    = map(string)
+  type = map(string)
+  # Sama dengan yang terpasang sejak 23 Nov. Menghapus satu host di sini menghapus health check dan
+  # alarmnya saat apply.
   default = { prod = "elgos.eliteacademy.id", staging = "stg-elgos.eliteacademy.id" }
+}
+
+variable "uptime_alarm_muted" {
+  type = list(string)
+  # Host yang alarm "mati"-nya tidak mengirim email (alarm tetap ada). Prod belum dipasang, jadi
+  # alarmnya selalu ALARM; hapus "prod" dari sini saat produksi live.
+  default = ["prod"]
 }
 
 data "aws_caller_identity" "this" {}
@@ -121,19 +131,20 @@ resource "aws_s3_bucket_ownership_controls" "backup" {
   rule { object_ownership = "BucketOwnerEnforced" }
 }
 
-# Retensi (masukan PK-17): per jam 7 hari, malam dan manual 30 hari. Versi lama (tertimpa/terhapus)
-# dibuang 7 hari kemudian.
+# Sejak 25 Des bucket ini SALINAN terkunci (utama di Jakarta, dr.tf). Salinan hanya perlu menutup masa
+# kunci: per jam/malam/manual dibuang setelah 16 hari, versi lama 15 hari kemudian (total <= 31 hari,
+# sesuai janji simpan 30 hari); mingguan 84 hari. Awalan lain (mis. tmp/) tidak disentuh.
 resource "aws_s3_bucket_lifecycle_configuration" "backup" {
   bucket     = aws_s3_bucket.backup.id
   depends_on = [aws_s3_bucket_versioning.backup]
   dynamic "rule" {
-    for_each = { for p in setproduct(["prod", "staging"], ["hourly", "nightly", "manual"]) : "${p[0]}-${p[1]}" => p }
+    for_each = { for p in setproduct(["prod", "staging"], ["hourly", "nightly", "weekly", "manual"]) : "${p[0]}-${p[1]}" => p }
     content {
       id     = rule.key
       status = "Enabled"
       filter { prefix = "${rule.value[0]}/${rule.value[1]}/" }
-      expiration { days = rule.value[1] == "hourly" ? 7 : 30 }
-      noncurrent_version_expiration { noncurrent_days = 7 }
+      expiration { days = rule.value[1] == "weekly" ? 84 : var.dr_lock_days + 2 }
+      noncurrent_version_expiration { noncurrent_days = var.dr_lock_days + 1 }
       abort_incomplete_multipart_upload { days_after_initiation = 1 }
     }
   }
@@ -176,18 +187,21 @@ resource "aws_iam_user_policy" "ops" {
     Version = "2012-10-17"
     Statement = [
       {
+        # Host hanya menulis ke bucket utama Jakarta (dr.tf); salinan Singapura tidak bisa disentuh host.
         Sid       = "UnggahBackup"
         Effect    = "Allow"
         Action    = ["s3:PutObject"]
-        Resource  = ["${aws_s3_bucket.backup.arn}/prod/*", "${aws_s3_bucket.backup.arn}/staging/*"]
+        Resource  = ["${aws_s3_bucket.backup_jkt.arn}/prod/*", "${aws_s3_bucket.backup_jkt.arn}/staging/*"]
         Condition = local.dari_etavm2
       },
       {
+        # KMS dipanggil oleh S3 atas nama user, jadi aws:SourceIp di sini adalah alamat layanan AWS.
+        # Batas IP tetap ada di s3:PutObject; KMS hanya boleh lewat S3 Jakarta.
         Sid       = "EnkripsiBackup"
         Effect    = "Allow"
         Action    = ["kms:GenerateDataKey"]
-        Resource  = aws_kms_key.backup.arn
-        Condition = local.dari_etavm2
+        Resource  = aws_kms_key.backup_jkt.arn
+        Condition = { StringEquals = { "kms:ViaService" = "s3.ap-southeast-3.amazonaws.com" } }
       },
       {
         Sid       = "KirimPeringatan"
@@ -289,6 +303,7 @@ resource "aws_cloudwatch_metric_alarm" "uptime" {
   treat_missing_data  = "breaching"
   alarm_actions       = [aws_sns_topic.alerts_use1.arn]
   ok_actions          = [aws_sns_topic.alerts_use1.arn]
+  actions_enabled     = !contains(var.uptime_alarm_muted, each.key)
 }
 
 resource "aws_budgets_budget" "monthly" {
@@ -323,7 +338,11 @@ output "dkim_cname_records" {
   }]
 }
 
-output "backup_bucket" { value = aws_s3_bucket.backup.bucket }
+# Nilai untuk /etc/elgos/ops.env: BACKUP_BUCKET, BACKUP_KMS_KEY_ARN, BACKUP_REGION.
+output "backup_bucket" { value = aws_s3_bucket.backup_jkt.bucket }
+output "backup_kms_key_arn" { value = aws_kms_key.backup_jkt.arn }
+output "backup_region" { value = "ap-southeast-3" }
+output "backup_replica_bucket" { value = aws_s3_bucket.backup.bucket }
 output "alert_topic_arn" { value = aws_sns_topic.alerts.arn }
 output "ops_user_name" { value = aws_iam_user.ops.name }
 output "restore_user_name" { value = aws_iam_user.restore.name }
