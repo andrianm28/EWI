@@ -19,7 +19,7 @@ Keadaan sekarang:
 
 ## Aturan baru
 
-Satu fungsi bersama di `apps/web/src/ui/format.ts`:
+Fungsi bersama di `apps/web/src/ui/format.ts` (`gapFill` untuk isi batang, `gapTone` untuk warna, dan konstanta `GAP_CRITICAL` yang dipindah dari `api/cca.ts`; `api/cca.ts` mengekspor ulang supaya pemakai lama tidak berubah):
 
 ```
 gapFill(gap) -> number | null
@@ -34,12 +34,12 @@ Dipakai di dua layar:
 
 | Layar | Nilai batang | Label aksesibel | Warna |
 | --- | --- | --- | --- |
-| Training Needs, tab Gap kompetensi (HR dan atasan, langkah 2-2 dan 2-5) | `gapFill(gapPct)`; `gapPct` adalah selisih target dan aktual dalam skor 0 sampai 100 yang sudah dibulatkan API | `Terpenuhi <nama kompetensi>` | merah bila gap `GAP_CRITICAL` (20) atau lebih, ambang tidak berubah |
-| Core Competencies, tabel persyaratan (VM dan Values) | `gapFill(gap)` | `Terpenuhi <nama>` | sama |
+| Training Needs, tab Gap kompetensi (HR dan atasan, langkah 2-2 dan 2-5) | `gapFill(gapPct)`; `gapPct` adalah selisih target dan aktual dalam skor 0 sampai 100 yang sudah dibulatkan API | `Terpenuhi <nama kompetensi>, gap <angka>` | `gapTone`: merah bila gap `GAP_CRITICAL` (20) atau lebih, ambang tidak berubah |
+| Core Competencies, tabel persyaratan (VM dan Values) | `gapFill(gap)` | `Terpenuhi <nama>, gap <angka>` | sama |
 
 - Judul kolom tetap `Gap`, dan angka gap di samping batang tetap tampil (`−19`). Kolom tetap diurutkan menurut gap.
 - Catatan di atas tabel Training Needs ditambah satu kalimat: "Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya." Arti batang tidak hanya bergantung pada warna atau bentuk.
-- Merah tetap berarti "gap 20 atau lebih" (`GAP_CRITICAL` dari `api/cca.ts`, sekarang juga dipakai Training Needs menggantikan angka 20 tertulis langsung). Batang merah yang hampir penuh tidak terjadi: gap 20 berarti batang paling panjang 80.
+- Merah tetap berarti "gap 20 atau lebih" (`gapTone`, dipakai kedua layar menggantikan angka 20 tertulis langsung di Training Needs dan `gapHot` di Core Competencies). Batang merah yang hampir penuh tidak terjadi: gap 20 berarti batang paling panjang 80.
 - Aktual sama dengan atau di atas target: API sudah membatasi gap ke 0 (`modules/tna/gaps.js`, `modules/cca/readiness.js`), jadi batang penuh.
 - Baris Core Competencies yang belum punya nilai aktual tetap menulis "-" tanpa batang.
 
@@ -63,16 +63,16 @@ Mockup Pak Eji memakai batang gap (TN-9, CC-5). Pemilik mockup sendiri yang memi
 
 E2E (Playwright, API mock), ditulis merah dulu. Web belum punya runner unit test, jadi `gapFill` diuji lewat e2e: gap biasa, gap 0, dan target berbeda antarbaris.
 
-- [ ] `tna-gap.spec.ts` (ubah test TN-9 baris 276-289): batang `Terpenuhi Analisis insiden` bernilai 81 (gap 19), bukan 100. Angka `−19` tetap tampil, catatan baru tampil.
-- [ ] `tna-gap.spec.ts` (baru): tiga baris dengan target berbeda: gap 30 (target 100), gap 10 (target 50), gap 0. Nilai batang 70, 90, 100, dan gap 30 merah.
-- [ ] `core-competencies.spec.ts` (ubah test CC-5 baris 294-302 dan baris 320): `Terpenuhi Arsitektur public cloud` bernilai 83 (gap 17), `Terpenuhi Serah terima rapi` bernilai 80 dan tetap merah (gap 20).
+- [x] `tna-gap.spec.ts` (ubah test TN-9 baris 276-289): batang `Terpenuhi Analisis insiden` bernilai 81 (gap 19), bukan 100. Angka `−19` tetap tampil, catatan baru tampil.
+- [x] `tna-gap.spec.ts` (baru): tiga baris dengan target berbeda: gap 30 (target 100), gap 10 (target 50), gap 0. Nilai batang 70, 90, 100, dan gap 30 merah.
+- [x] `core-competencies.spec.ts` (ubah test CC-5 baris 294-302 dan baris 320): `Terpenuhi Arsitektur public cloud` bernilai 83 (gap 17), `Terpenuhi Serah terima rapi` bernilai 80 dan tetap merah (gap 20).
 
 ## Daftar perubahan file
 
-- [ ] `apps/web/src/ui/format.ts` dan `apps/web/src/ui/index.ts`: `gapFill`.
-- [ ] `apps/web/src/screens/b5-tna/TnaScreen.vue`: batang, label, catatan, `GAP_CRITICAL`, komentar TN-9.
-- [ ] `apps/web/src/screens/b10-core-competencies/RequirementsTab.vue`: batang, label, komentar CC-5.
-- [ ] `apps/web/e2e/tna-gap.spec.ts`, `apps/web/e2e/core-competencies.spec.ts`.
+- [x] `apps/web/src/ui/format.ts` dan `apps/web/src/ui/index.ts`: `gapFill`, `gapTone`, `GAP_CRITICAL`; `apps/web/src/api/cca.ts` mengekspor ulang `GAP_CRITICAL`.
+- [x] `apps/web/src/screens/b5-tna/TnaScreen.vue`: batang, label, catatan, `GAP_CRITICAL`, komentar TN-9.
+- [x] `apps/web/src/screens/b10-core-competencies/RequirementsTab.vue`: batang, label, komentar CC-5.
+- [x] `apps/web/e2e/tna-gap.spec.ts`, `apps/web/e2e/core-competencies.spec.ts`.
 
 ## Dampak ke panduan UAT
 
@@ -93,3 +93,20 @@ Satu review ikan mas, empat lensa. Triase:
 | 7 | Unit test `gapFill` | Tolak sebagian: web tidak punya runner unit; kasus tepi dicakup e2e |
 | 8 | Nilai null menjadi batang kosong | Perbaiki: `v-if` |
 | 9 | Rujukan di luar repo, pembicara, persetujuan pengecualian flag | Perbaiki; persetujuan flag jadi butir checklist PR |
+
+## Review diff (31 Des)
+
+`mattpocock-skills:code-review`, dua sumbu dengan titik tetap `origin/claude/project-thread-e9ajwy`. Triase:
+
+| Sumbu | Temuan | Keputusan |
+| --- | --- | --- |
+| Standards | Tanpa flag (aturan 3) dan kode bersama `ui/` (aturan 7): perlu Andrian | Diterima: butir checklist PR |
+| Standards | Aturan merah terulang di dua layar dan TNA mengimpor konstanta dari `api/cca` | Perbaiki: `gapTone` dan `GAP_CRITICAL` di `ui/format.ts` |
+| Standards | Label aksesibel hanya menyebut "Terpenuhi", angkanya bisa disalahpahami | Perbaiki: label ditambah "gap N" |
+| Standards | Judul test Core Competencies masih menyebut CC-5 | Perbaiki |
+| Standards | Gerbang null di Core Competencies beda dengan TNA | Perbaiki: keduanya memakai `gapFill(...) !== null` |
+| Standards | `gapFill` dipanggil dua kali di satu sel karena template tidak membawa penyempitan tipe | Tolak: biaya kecil, tidak ada efek samping |
+| Standards | `SynthesisCard.vue` masih menulis 20 langsung | Tunda: di luar diff, tidak menyangkut arah batang |
+| Spec | Angka −19 di tabel tidak diuji | Perbaiki: test ditambah |
+
+Tidak ada drift: kode akhir sama dengan spek di atas.

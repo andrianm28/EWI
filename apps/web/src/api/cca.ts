@@ -152,8 +152,8 @@ export const THEME_LABEL: Record<ThemeKey, string> = {
   support: 'Dukungan',
 }
 
-/** Gap persyaratan bernada merah (bar tabel CC-5 dan KPI Detail gap): gap 20 atau lebih. */
-export const GAP_CRITICAL = 20
+/** Gap persyaratan bernada merah (batang tabel dan KPI Detail gap): satu sumber di ui/format (RV-1.18). */
+export { GAP_CRITICAL } from '@/ui/format'
 
 export const CLASS_LABEL: Record<Classification, string> = {
   dalam_batas: 'Dalam batas',

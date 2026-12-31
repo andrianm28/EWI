@@ -288,6 +288,8 @@ test('P5 TN-3/TN-5/TN-10/TN-12 + RV-1.18: copy KPI dan note mockup, tombol Lihat
   const bar = page.getByRole('progressbar', { name: 'Terpenuhi Analisis insiden' })
   await expect(bar).not.toHaveClass(/el-bar--critical/)
   await expect(bar).toHaveAttribute('aria-valuenow', '81')
+  await expect(bar).toHaveAccessibleName('Terpenuhi Analisis insiden, gap 19')
+  await expect(page.getByRole('table', { name: 'Gap kompetensi' }).getByRole('row', { name: /Analisis insiden/ })).toContainText('−19')
   await expect(page.getByRole('note')).toContainText('Batang penuh berarti kompetensi terpenuhi')
   await page.getByRole('tab', { name: 'Gap OKR' }).click()
   await expect(page.getByRole('note')).toContainText('pencapaian OKR operasional')

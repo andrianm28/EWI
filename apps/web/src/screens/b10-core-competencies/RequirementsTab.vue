@@ -2,8 +2,8 @@
 // Persyaratan kompetensi per sumber (visi dan misi, atau nilai korporasi): KPI kesiapan, tabel gap, dan kelola oleh HR.
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { cca, CLASS_LABEL, CLASS_TONE, fmt, GAP_CRITICAL, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
-import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar, gapFill, type UiColumn } from '@/ui'
+import { cca, CLASS_LABEL, CLASS_TONE, fmt, type GroupKey, type Overview, type OverviewGroup, type OverviewRow, type SourceKind } from '@/api/cca'
+import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiKpiCard, UiNote, UiProgressBar, gapFill, gapTone, type UiColumn } from '@/ui'
 
 const props = defineProps<{ group: GroupKey }>()
 const isVm = computed(() => props.group === 'vm')
@@ -61,7 +61,6 @@ const columns = computed<UiColumn[]>(() => [
 ])
 // RV-1.18 (menggantikan skala gap/35 mockup CC-5, permintaan Pak Eji UAT 23 Des [113:28]): batang penuh = terpenuhi,
 // bagian kosong = gap pada skala 0-100. Merah tetap bila gap 20 atau lebih.
-const gapHot = (r: OverviewRow) => r.gap !== null && r.gap >= GAP_CRITICAL
 // Baris yang sedang diubah, untuk status validasi dan tombol Validasi/Tolak di panel (P5 CC-3)
 const editingRow = computed(() => (editor.id ? data.value?.groups.flatMap((g) => g.rows).find((r) => r.id === editor.id) ?? null : null))
 const asRow = (r: Record<string, unknown>) => r as unknown as OverviewRow
@@ -160,8 +159,8 @@ const setStatus = (r: OverviewRow, status: 'validated' | 'rejected') =>
           <template #cell-name="{ row }"><span class="cc-name">{{ row.name }}</span></template>
           <template #cell-actualScore="{ row }">{{ fmt(asRow(row).actualScore) }}</template>
           <template #cell-gap="{ row }">
-            <div v-if="asRow(row).gap !== null" class="cc-gapcell">
-              <UiProgressBar :value="gapFill(asRow(row).gap) ?? 0" :label="`Terpenuhi ${row.name}`" :tone="gapHot(asRow(row)) ? 'critical' : 'primary'" />
+            <div v-if="gapFill(asRow(row).gap) !== null" class="cc-gapcell">
+              <UiProgressBar :value="gapFill(asRow(row).gap) ?? 0" :label="`Terpenuhi ${row.name}, gap ${fmt(asRow(row).gap)}`" :tone="gapTone(asRow(row).gap)" />
               <span class="el-mono cc-gapnum">−{{ fmt(asRow(row).gap) }}</span>
             </div>
             <span v-else class="el-muted">-</span>

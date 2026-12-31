@@ -291,7 +291,7 @@ test('P3 review: Batal dan "Ubah persyaratan" baris lain menjaga ?ubah selaras d
 const fitsWidth = (page: Page, scope: ReturnType<Page['getByTestId']>) =>
   scope.locator('.el-table__scroll').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
 
-test('P5 CC-3/CC-5 + RV-1.18: tabel VM muat di 1280 tanpa gulir; batang terpenuhi = 100 − gap, merah hanya bila gap 20 atau lebih', async ({ page }) => {
+test('P5 CC-3 + RV-1.18: tabel VM muat di 1280 tanpa gulir; batang terpenuhi = 100 − gap, merah hanya bila gap 20 atau lebih', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await loginAs(page)
   await page.goto('/cc')

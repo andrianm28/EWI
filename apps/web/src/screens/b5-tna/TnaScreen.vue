@@ -6,11 +6,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
-import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiTabs, formatScore, gapFill, type UiColumn } from '@/ui'
+import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiTabs, formatScore, gapFill, gapTone, type UiColumn } from '@/ui'
 import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import { lna, type Session } from '@/api/lna'
-import { GAP_CRITICAL } from '@/api/cca'
 import TnaMySessions from './TnaMySessions.vue'
 import TnaPengelolaan from './TnaPengelolaan.vue'
 import TnaTahapPanel from './TnaTahapPanel.vue'
@@ -101,7 +100,7 @@ const okrCols: UiColumn[] = [
   { key: 'classification', label: 'Klasifikasi' },
 ]
 // RV-1.18 (menggantikan TN-9 mockup atas permintaan Pak Eji, UAT 23 Des [113:28]): batang penuh = terpenuhi,
-// bagian kosong = gap, skala tetap 0-100. Merah tetap hanya bila gap GAP_CRITICAL atau lebih (aturan `hot` mockup).
+// bagian kosong = gap, skala tetap 0-100. Merah tetap hanya bila gap 20 atau lebih (gapTone, aturan `hot` mockup).
 const detailLink = (row: CompetencyGap | OkrGap) => ({ name: 'tna-gap', query: { ...gapRefOf(row), tab: tab.value } })
 // Regresi 8 Des T-04: contoh wawancara statis, bukan daftar wawancara milik pengguna (kosong untuk HR)
 const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session) ? { name: 'iv-contoh' } : null))
@@ -162,7 +161,7 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
           <template #cell-targetPct="{ row }">{{ formatScore(row.targetPct) }}</template>
           <template #cell-actualPct="{ row }">{{ formatScore(row.actualPct) }}</template>
           <template #cell-gapPct="{ row }">
-            <div class="tna-row"><UiProgressBar v-if="gapFill(row.gapPct) !== null" :value="gapFill(row.gapPct) ?? 0" :tone="row.gapPct >= GAP_CRITICAL ? 'critical' : 'primary'" :label="`Terpenuhi ${row.name}`" class="tna-bar" /><span class="el-mono">{{ gapScore(row.gapPct) }}</span></div>
+            <div class="tna-row"><UiProgressBar v-if="gapFill(row.gapPct) !== null" :value="gapFill(row.gapPct) ?? 0" :tone="gapTone(row.gapPct)" :label="`Terpenuhi ${row.name}, gap ${formatScore(row.gapPct)}`" class="tna-bar" /><span class="el-mono">{{ gapScore(row.gapPct) }}</span></div>
           </template>
           <template #cell-people="{ row }">{{ row.peopleWithGap }} dari {{ row.assessed }}</template>
           <template #cell-status="{ row }">{{ interviewStatus(row) }}</template>

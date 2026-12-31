@@ -28,3 +28,9 @@ export const formatPercent = (n: number | null | undefined, empty = EMPTY) => (n
  */
 export const gapFill = (gap: number | null | undefined): number | null =>
   gap === null || gap === undefined || !Number.isFinite(gap) ? null : Math.min(100, Math.max(0, 100 - gap))
+
+/** Gap bernada merah (aturan `hot` mockup): gap 20 atau lebih. Dipakai batang gap TNA dan Core Competencies. */
+export const GAP_CRITICAL = 20
+
+/** Warna batang gap: merah hanya bila gap GAP_CRITICAL atau lebih. */
+export const gapTone = (gap: number | null | undefined): 'critical' | 'primary' => (gap != null && gap >= GAP_CRITICAL ? 'critical' : 'primary')
