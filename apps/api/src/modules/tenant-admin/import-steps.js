@@ -13,6 +13,7 @@ const IMPORT_STEPS = Object.freeze([
   { no: '5.1', key: 'dna_results', areas: ['dna'] },
   { no: '5.2', key: 'dna_completions', areas: ['dna'] },
   { no: '5.3', key: 'catalog_completions', areas: ['tna', 'dna'] },
+  { no: '5.4', key: 'dna_certifications', areas: ['dna'] },
   { no: '6.1', key: 'cca_program_results', areas: ['cca'] },
   { no: '6.2', key: 'lim_measurements', areas: ['lim'] },
 ]);
