@@ -273,7 +273,7 @@ test('P5 TN-2: papan mati, pengelolaan tetap di /tna tanpa gaya Tailwind', async
   expect(tailwind).toEqual([])
 })
 
-test('P5 TN-3/TN-5/TN-9/TN-10/TN-12: copy KPI dan note mockup, tombol Lihat gap kompetensi, bar gap di bawah 20 tidak merah', async ({ page }) => {
+test('P5 TN-3/TN-5/TN-10/TN-12 + RV-1.18: copy KPI dan note mockup, tombol Lihat gap kompetensi, batang terpenuhi bila gap di bawah 20 tidak merah', async ({ page }) => {
   await setup(page, { flags: BOARD })
   await page.goto('/tna')
   await expect(page.getByText('terhadap Job Competency Model', { exact: true })).toBeVisible()
@@ -284,11 +284,30 @@ test('P5 TN-3/TN-5/TN-9/TN-10/TN-12: copy KPI dan note mockup, tombol Lihat gap 
   await expect(page.getByRole('tab', { name: 'Gap kompetensi' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('note')).toContainText('Job Competency Model')
   await expect(page.getByRole('note')).toContainText('Klik baris untuk membuka detail')
-  const bar = page.getByRole('progressbar', { name: 'Gap Analisis insiden' })
+  // RV-1.18: batang penuh = kompetensi terpenuhi; bagian kosong = gap (UAT 23 Des [113:28])
+  const bar = page.getByRole('progressbar', { name: 'Terpenuhi Analisis insiden' })
   await expect(bar).not.toHaveClass(/el-bar--critical/)
-  await expect(bar).toHaveAttribute('aria-valuenow', '100')
+  await expect(bar).toHaveAttribute('aria-valuenow', '81')
+  await expect(page.getByRole('note')).toContainText('Batang penuh berarti kompetensi terpenuhi')
   await page.getByRole('tab', { name: 'Gap OKR' }).click()
   await expect(page.getByRole('note')).toContainText('pencapaian OKR operasional')
+})
+
+test('RV-1.18: panjang batang = 100 − gap pada skala tetap, jadi urutannya sama dengan gap walau target berbeda', async ({ page }) => {
+  await setup(page, { flags: BOARD })
+  const baris = (code: string, name: string, targetPct: number, actualPct: number) =>
+    ({ ...COMP, key: `c:${code}`, competencyId: code, code, name, targetPct, actualPct, gapPct: Math.max(0, targetPct - actualPct) })
+  await mockApi(page, (req) => (cocok(req, 'GET /tna/gaps/competencies')
+    ? responsData({ rows: [baris('A', 'Gap besar', 100, 70), baris('B', 'Gap kecil', 50, 40), baris('C', 'Sudah terpenuhi', 60, 75)], unapprovedCompetencies: 0 })
+    : undefined))
+  await page.goto('/tna?tab=kompetensi')
+  const tabel = page.getByRole('table', { name: 'Gap kompetensi' })
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap besar' })).toHaveAttribute('aria-valuenow', '70')
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap besar' })).toHaveClass(/el-bar--critical/)
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap kecil' })).toHaveAttribute('aria-valuenow', '90')
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap kecil' })).not.toHaveClass(/el-bar--critical/)
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Sudah terpenuhi' })).toHaveAttribute('aria-valuenow', '100')
+  await expect(tabel.getByRole('columnheader', { name: /^Gap/ })).toBeVisible()
 })
 
 // Triase review independen P5 (p5-code-review.md, bagian "Review independen")

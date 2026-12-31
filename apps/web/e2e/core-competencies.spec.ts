@@ -291,15 +291,15 @@ test('P3 review: Batal dan "Ubah persyaratan" baris lain menjaga ?ubah selaras d
 const fitsWidth = (page: Page, scope: ReturnType<Page['getByTestId']>) =>
   scope.locator('.el-table__scroll').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
 
-test('P5 CC-3/CC-5: tabel VM muat di 1280 tanpa gulir; bar gap merah hanya bila gap 20 atau lebih, lebar gap/35', async ({ page }) => {
+test('P5 CC-3/CC-5 + RV-1.18: tabel VM muat di 1280 tanpa gulir; batang terpenuhi = 100 − gap, merah hanya bila gap 20 atau lebih', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await loginAs(page)
   await page.goto('/cc')
   const vision = page.getByTestId('cc-sumber-vision')
   await expect(vision.getByRole('row', { name: /Arsitektur public cloud/ })).toBeVisible()
   expect(await fitsWidth(page, vision)).toBe(true)
-  const bar = vision.getByRole('progressbar', { name: 'Gap Arsitektur public cloud' })
-  await expect(bar).toHaveAttribute('aria-valuenow', '49')
+  const bar = vision.getByRole('progressbar', { name: 'Terpenuhi Arsitektur public cloud' })
+  await expect(bar).toHaveAttribute('aria-valuenow', '83')
   await expect(bar).not.toHaveClass(/el-bar--critical/)
   // KPI kesiapan kartu sumber tanpa bingkai (CC-4); note KPI (CC-6)
   await expect(vision.getByTestId('cc-kesiapan')).not.toHaveClass(/el-card/)
@@ -317,7 +317,8 @@ test('P5 CV-7..CV-10: Values tiga KPI, label Kesiapan, bar kesiapan hijau bila 8
   await expect(values.getByRole('progressbar', { name: 'Kesiapan Committed' })).toHaveClass(/el-bar--critical/)
   await expect(page.getByTestId('cc-sumber-value').first().getByTestId('cc-kesiapan')).toHaveText(/^Kesiapan\s*90%$/)
   const committed = page.getByTestId('cc-sumber-value').filter({ hasText: 'Committed' })
-  await expect(committed.getByRole('progressbar', { name: 'Gap Serah terima rapi' })).toHaveClass(/el-bar--critical/)
+  await expect(committed.getByRole('progressbar', { name: 'Terpenuhi Serah terima rapi' })).toHaveClass(/el-bar--critical/)
+  await expect(committed.getByRole('progressbar', { name: 'Terpenuhi Serah terima rapi' })).toHaveAttribute('aria-valuenow', '80')
 })
 
 test('P5 AA-1..AA-6: Wawancara AI atasan dengan breadcrumb, chip Perlu wawancara, tanggal singkat, status tim berupa teks', async ({ page }) => {
