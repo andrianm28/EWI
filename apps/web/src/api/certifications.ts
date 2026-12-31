@@ -19,7 +19,7 @@ export interface Certification {
   source: 'import' | 'upload'; fileName: string | null; hasFile: boolean; suggestedAt: string | null; claims: CertificationClaim[]
 }
 export interface QueueItem extends CertificationClaim {
-  employeeName: string; certificationTitle: string; certificationIssuer: string; passedAt: string; expiresAt: string | null; hasFile: boolean
+  employeeName: string; certificationTitle: string; certificationIssuer: string; passedAt: string; expiresAt: string | null; hasFile: boolean; fileName: string | null
 }
 export interface CertificationInput { title: string; issuer: string; passedAt: string; expiresAt: string | null; userId?: string }
 

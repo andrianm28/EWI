@@ -256,6 +256,55 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     expect((await post('/suggest-pending', {}, 'hr')).body.data).toMatchObject({ processed: 0, remaining: 0 });
   });
 
+  it('review: kedaluwarsa tidak bisa disetujui (tolak tetap bisa); klaim yang macet karena atasan dihapus kembali ke antrean HR', async () => {
+    const c = (await post('', { title: 'Cloud Engineer Bootcamp', issuer: 'Dicoding', passedAt: '2026-01-01', expiresAt: '2027-01-01' }, 'robby')).body.data;
+    await putFile(c.id, PDF, 'robby');
+    const k = (await post(`/${c.id}/suggest`, {}, 'robby')).body.data.claims[0];
+    await db.query("UPDATE lna_certifications SET expires_at = '2026-02-01' WHERE id = :c", { replacements: { c: c.id } });
+    expect(kode(await post(`/claims/${k.id}/decision`, { decision: 'approve' }, 'hr'))).toBe('EXPIRED');
+    expect((await post(`/claims/${k.id}/decision`, { decision: 'reject', note: 'Sertifikat sudah tidak berlaku.' }, 'hr')).body.data.status).toBe('rejected');
+
+    const c2 = (await post('', { title: 'Cloud Fundamentals', issuer: 'Coursera', passedAt: '2026-03-01' }, 'robby')).body.data;
+    await putFile(c2.id, PDF, 'robby');
+    const k2 = (await post(`/${c2.id}/suggest`, {}, 'robby')).body.data.claims[0];
+    expect((await post(`/claims/${k2.id}/decision`, { decision: 'approve' }, 'hr')).body.data.status).toBe('suggested');
+    expect((await get('/queue', 'hr')).body.data.pending.map((x) => x.id)).not.toContain(k2.id);
+    await db.query('UPDATE users SET supervisor_id = NULL WHERE id = :u', { replacements: { u: id.robby } });
+    const q = (await get('/queue', 'hr')).body.data.pending;
+    expect(q.map((x) => x.id)).toContain(k2.id);
+    expect(q.find((x) => x.id === k2.id).fileName).toBe('sertifikat AWS.pdf');
+    expect((await post(`/claims/${k2.id}/decision`, { decision: 'approve' }, 'hr')).body.data.status).toBe('approved');
+    await db.query('UPDATE users SET supervisor_id = :s WHERE id = :u', { replacements: { s: id.spv, u: id.robby } });
+  });
+
+  it('review: dua sertifikat untuk kompetensi yang sama; satu ditolak, skor tetap dari yang lain. Karyawan tidak bisa menghapus sertifikat yang sudah diputus', async () => {
+    await db.query("DELETE FROM lna_assessments WHERE tenant_id = :t AND user_id = :u", { replacements: { t: A.id, u: id.yatim } });
+    const mk = async (title) => {
+      const c = (await post('', { title, issuer: 'Amazon Web Services', passedAt: '2026-02-01' }, 'yatim')).body.data;
+      await putFile(c.id, PDF, 'yatim');
+      const k = (await post(`/${c.id}/suggest`, {}, 'yatim')).body.data.claims.find((x) => x.competencyId === id.cloud);
+      expect((await post(`/claims/${k.id}/decision`, { decision: 'approve' }, 'hr')).body.data.status).toBe('approved');
+      return { c, k };
+    };
+    const first = await mk('AWS Cloud Practitioner Essentials');
+    const second = await mk('AWS Cloud Technical Essentials');
+    expect(await gapOf('hr', id.yatim, id.cloud)).toMatchObject({ status: 'met', source: 'certification' });
+    await post(`/claims/${first.k.id}/decision`, { decision: 'reject', note: 'Sertifikat pertama tidak sah.' }, 'hr');
+    expect(await gapOf('hr', id.yatim, id.cloud)).toMatchObject({ status: 'met', source: 'certification' });
+    expect(kode(await request(app).delete(`${BASE}/${first.c.id}`).set(as('yatim')))).toBe('DECIDED');
+    expect((await request(app).delete(`${BASE}/${second.c.id}`).set(as('hr'))).status).toBe(200);
+    // sertifikat AWS Cloud Architect yang disetujui di test sebelumnya kini memberi skornya
+    expect(await gapOf('hr', id.yatim, id.cloud)).toMatchObject({ status: 'met', source: 'certification' });
+  });
+
+  it('review: berkas lebih dari 10 MB ditolak 413 sebelum disimpan', async () => {
+    const c = (await post('', { title: 'Cloud Besar', issuer: 'X', passedAt: '2026-02-01' }, 'robby')).body.data;
+    const big = Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]);
+    const res = await putFile(c.id, big, 'robby');
+    expect(res.status).toBe(413);
+    expect((await get('', 'robby')).body.data.find((x) => x.id === c.id).hasFile).toBe(false);
+  });
+
   it('karyawan hanya menghapus sertifikat tanpa saran yang disetujui; HR menghapus beserta skor dan berkasnya', async () => {
     expect(kode(await request(app).delete(`${BASE}/${id.cert}`).set(as('aji')))).toBe('DECIDED');
     const key = (await db.query('SELECT file_key AS k FROM lna_certifications WHERE id = :c', { replacements: { c: id.cert }, type: 'SELECT' }))[0].k;

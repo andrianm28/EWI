@@ -107,7 +107,7 @@ const tone = (s: string) => (s === 'approved' ? 'success' : s === 'rejected' ? '
       <!-- tidak dinonaktifkan saat sibuk: tombol ini menerima fokus kembali saat dialog ditutup -->
       <UiButton size="sm" variant="outlined" @click="openForm">Tambah sertifikat</UiButton>
     </div>
-    <p class="el-muted b8-small">AI hanya menyarankan kompetensi dari judul dan penyelenggara sertifikat. Atasan dan HR yang memutuskan.</p>
+    <p class="el-muted b8-small">AI hanya menyarankan kompetensi dari judul dan penyelenggara sertifikat. Atasan dan HR yang memutuskan, sesuai aturan organisasi.</p>
     <p class="b8-status" role="status" aria-live="polite">{{ status }}</p>
     <UiErrorSummary v-if="loadError" :errors="[{ message: loadError }]" />
     <p v-else-if="!certs.length" class="el-muted">Belum ada sertifikat.</p>

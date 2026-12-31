@@ -10,7 +10,8 @@ const { HttpError, badRequest, notFound } = require('../../core/errors');
 const { estimateCost } = require('../../ai');
 const { detectType, safeFilename, newKey } = require('../../integrations/storage');
 const { wrap } = require('../interviews');
-const { isUuid } = require('./development-routes');
+const { isUuid, isUniqueViolation } = require('./development-routes');
+const { todayWib } = require('../ina/domain');
 const { POLICIES, DecisionError, decide, evaluate } = require('./certification-domain');
 
 const FILE_MIMES = Object.freeze(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
@@ -23,14 +24,12 @@ const MAX_SUGGESTIONS = 10;
 const MAX_COMPETENCIES = 60;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const todayWib = (now = new Date()) => new Date(now.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 const validDate = (s) => typeof s === 'string' && DATE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))
   && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 const isExpired = (cert, today) => Boolean(cert.expiresAt) && cert.expiresAt < today;
 
 const forbid = (code, msg) => new HttpError(403, code, msg);
 const clash = (code, msg) => new HttpError(409, code, msg);
-const isUnique = (e) => e && (e.name === 'SequelizeUniqueConstraintError' || (e.parent && e.parent.code === '23505'));
 
 /** Isian sertifikat dari body. Pesan galat bahasa Indonesia, sama dengan impor 5.4. */
 function readCertBody(b, today) {
@@ -120,7 +119,9 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     const seen = new Set();
     const suggestions = (out.suggestions || []).filter((s) => s && allowed.has(s.competencyId) && !seen.has(s.competencyId) && seen.add(s.competencyId))
       .slice(0, MAX_SUGGESTIONS).map((s) => ({ competencyId: s.competencyId, reason: typeof s.reason === 'string' ? s.reason.slice(0, MAX_TEXT) : null }));
-    return db.replaceSuggestions(req.tenantId, cert.id, suggestions);
+    const saved = await db.replaceSuggestions(req.tenantId, cert.id, suggestions);
+    if (!saved) throw notFound('Sertifikat tidak ditemukan');
+    return saved;
   }
 
   // --- Aturan persetujuan (K1). Diletakkan sebelum rute /:id. ---
@@ -132,7 +133,7 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     if (!isHr(req)) throw forbid('ROLE_FORBIDDEN', 'Hanya HR yang bisa mengubah aturan persetujuan');
     const approval = (req.body || {}).approval;
     if (!POLICIES.includes(approval)) throw badRequest(`approval harus salah satu: ${POLICIES.join(', ')}`);
-    const reevaluated = await db.setApprovalPolicy(req.tenantId, approval, (claim) => evaluate(claim, approval, claim.currentSupervisorId));
+    const reevaluated = await db.setApprovalPolicy(req.tenantId, approval, (claim) => evaluate(claim, approval, claim.currentSupervisorId), { today: todayWib() });
     await audit.record(req, 'update', 'dna.certification_settings', { approval, reevaluated });
     res.json({ data: { approval, options: [...POLICIES], reevaluated } });
   }));
@@ -168,12 +169,15 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     try {
       saved = await db.decide(req.tenantId, claim.id, (locked) => {
         if (kind === 'supervisor' && locked.currentSupervisorId !== req.user.id) throw new DecisionError('NOT_SUPERVISOR', 'Anda bukan lagi atasan langsung karyawan ini');
+        // K6: sertifikat kedaluwarsa tidak bisa dipakai untuk kompetensi; menolak tetap boleh
+        if (decision === 'approve' && isExpired(locked, todayWib())) throw new DecisionError('EXPIRED', 'Sertifikat ini sudah kedaluwarsa, jadi tidak bisa disetujui');
         return decide({ claim: locked, actor, decision, policy, currentSupervisorId: locked.currentSupervisorId });
       }, { rejectNote: decision === 'reject' ? rejectNote : null });
     } catch (e) {
       if (e instanceof DecisionError) throw clash(e.code, e.message);
       throw e;
     }
+    if (!saved) throw notFound('Saran tidak ditemukan');
     // alasan penolakan tidak masuk audit (bisa memuat penilaian tentang karyawan)
     await audit.record(req, 'update', 'dna.certification_claim', {
       employeeIds: [claim.userId], objectType: 'certification_claim', objectIds: [claim.id], decision, actor: kind, status: saved.status,
@@ -197,17 +201,24 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     if (!isHr(req)) throw forbid('ROLE_FORBIDDEN', 'Hanya HR yang bisa meminta saran untuk sertifikat impor');
     const { ids } = await db.pendingImports(req.tenantId, { limit: PENDING_BATCH, today: todayWib() });
     let processed = 0; let failed = 0;
-    for (const id of ids) {
-      const cert = await db.get(req.tenantId, id);
-      try { await suggestFor(req, cert); processed += 1; } catch (e) {
-        if (!(e instanceof HttpError) || e.status >= 500) throw e;
-        // jabatan tanpa kamus: tandai sudah dicoba supaya tidak diulang terus; HR bisa meminta ulang per sertifikat
-        await db.replaceSuggestions(req.tenantId, id, []); failed += 1;
+    const done = [];
+    try {
+      for (const id of ids) {
+        const cert = await db.get(req.tenantId, id);
+        if (!cert) continue;
+        try { await suggestFor(req, cert); processed += 1; } catch (e) {
+          if (!(e instanceof HttpError) || e.status >= 500) throw e;
+          // jabatan tanpa kamus: tandai sudah dicoba supaya tidak diulang terus; HR bisa meminta ulang per sertifikat
+          await db.replaceSuggestions(req.tenantId, id, []); failed += 1;
+        }
+        done.push(id);
       }
+    } finally {
+      // juga saat AI gagal di tengah batch: saran yang sudah tersimpan tetap tercatat
+      if (done.length) await audit.record(req, 'update', 'dna.certification_suggestions', { processed, skipped: failed, objectType: 'certification', objectIds: done });
     }
     const { total } = await db.pendingImports(req.tenantId, { limit: 0, today: todayWib() });
-    await audit.record(req, 'update', 'dna.certification_suggestions', { processed, skipped: failed, objectType: 'certification', objectIds: ids });
-    res.json({ data: { processed: processed + failed, skipped: failed, remaining: total } });
+    res.json({ data: { processed, skipped: failed, remaining: total } });
   }));
 
   // --- Sertifikat ---
@@ -236,7 +247,7 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
     try {
       cert = await db.create(req.tenantId, { ...fields, userId, createdBy: req.user.id });
     } catch (e) {
-      if (isUnique(e)) throw clash('DUPLICATE', 'Sertifikat dengan judul dan penyelenggara yang sama sudah ada');
+      if (isUniqueViolation(e)) throw clash('DUPLICATE', 'Sertifikat dengan judul dan penyelenggara yang sama sudah ada');
       throw e;
     }
     if (!cert) throw notFound('Karyawan tidak ditemukan');
