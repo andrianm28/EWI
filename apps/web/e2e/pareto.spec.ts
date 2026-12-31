@@ -119,3 +119,30 @@ test('HR, hanya dna.pareto: kartu "Belum dinilai AI" tampil dan Nilai ulang menj
   await expect.poll(() => tulis.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /dna/interview/assignments/a-9/score'])
   await expect(page.getByTestId('dn-aiv-kpi')).toHaveCount(0) // KPI DN-1 tetap tersembunyi
 })
+
+// MoM UAT butir 6: sesudah jawaban Pareto terakhir, AI menutup dengan pesan (diumumkan ke pembaca layar), tanpa penanda jumlah
+test('karyawan, wawancara Pareto: pesan penutup sesudah jawaban terakhir, tanpa "Pertanyaan n dari N"', async ({ page }) => {
+  const turns = KOMP.flatMap((k, i) => [
+    { role: 'ai', theme: `p${i + 1}`, text: `Bagaimana Anda menjalankan ${k.name}?`, options: [] },
+    { role: 'participant', theme: `p${i + 1}`, text: 'Cerita saya.', options: null },
+  ])
+  await mockApi(page, (req) => {
+    const data = (d: unknown) => ({ json: { data: d } })
+    if (cocok(req, 'GET /dna/interview/assignments/:id/session')) {
+      return data({
+        assignment: { id: 'a-p', tier: 'pareto', jobRoleId: JR.id, jobRoleName: JR.name, status: 'in_progress', dueDate: '2027-01-07', durationMinutes: 15, completedAt: null, restartsLeft: 1 },
+        step: 'chat', consentVersionRequired: 'dna-pareto-consent-id-v1.0', turns, answerCount: 2, questionCount: 2,
+        competencies: { covered: 2, total: 2 }, summary: null,
+        themes: KOMP.map((k, i) => ({ theme: `p${i + 1}`, label: k.name })),
+      })
+    }
+    return undefined
+  })
+  await loginSebagai(page, 'karyawan', { flags: FLAGS })
+  await page.goto('/dna/wawancara/a-p')
+  const sesi = page.getByTestId('dn-sesi')
+  await expect(sesi.getByRole('status').filter({ hasText: 'AI sudah selesai bertanya.' }))
+    .toHaveText('AI sudah selesai bertanya. Klik Buat ringkasan untuk memeriksa jawaban Anda, lalu kirim ke HR.')
+  await expect(sesi.getByRole('button', { name: 'Buat ringkasan' })).toBeVisible()
+  await expect(sesi).not.toContainText(/Pertanyaan \d+ dari \d+/)
+})
