@@ -302,4 +302,83 @@ run('Kompetensi Pareto (Postgres)', () => {
       } finally { await flag('dna.pareto'); }
     });
   });
+
+  describe('penugasan modul Pareto (§6.4)', () => {
+    const plan = (who, userId = u.ani) => get(`/employees/${userId}/pareto-plan`, who);
+    const assignModule = (who, competencyId, userId = u.ani) => send('post', `/employees/${userId}/pareto-plan`, { competencyId }, who);
+    let gapCode; let metCode;
+
+    beforeAll(async () => {
+      await flag('module.li');
+      // skor ani: satu kompetensi Pareto di bawah target, satu memenuhi (asesmen HR manual, sumber hr)
+      gapCode = 'ST-B2'; metCode = 'ST-B1';
+      for (const [code, score] of [[gapCode, 1], [metCode, 3]]) {
+        await db.query(`INSERT INTO lna_assessments (tenant_id, user_id, competency_id, score, source, assessor, assessed_at)
+                        VALUES (:t, :u, :c, :s, 'manual_interview', 'HR', now() + interval '1 minute')`, { replacements: { t: tenant.id, u: u.ani, c: c[code].id, s: score } });
+      }
+    });
+
+    it('atasan melihat kompetensi Pareto bawahan dengan status, gap %, dan modul belum tersedia', async () => {
+      const r = await plan('spv');
+      expect(r.status).toBe(200);
+      expect(r.body.data.competencies.map((x) => [x.code, x.status, x.gapPercent, x.course])).toEqual([
+        [metCode, 'met', 0, null], [gapCode, 'gap', 67, null],
+      ]);
+      expect((await plan('spv2')).status).toBe(404);
+      expect((await plan('ani')).status).toBe(403);
+    });
+
+    it('modul belum ada di EliteMentor: 409 MODULE_NOT_READY tanpa baris rencana', async () => {
+      const r = await assignModule('spv', c[gapCode].id);
+      expect(r.status).toBe(409);
+      expect(r.body.error.code).toBe('MODULE_NOT_READY');
+      const [[{ n }]] = await db.query(`SELECT count(*)::int AS n FROM lna_training_plan_items WHERE user_id = :u`, { replacements: { u: u.ani } });
+      expect(n).toBe(0);
+    });
+
+    it('bukan Pareto, tanpa gap, belum dinilai: 409 dengan kode masing-masing', async () => {
+      expect((await assignModule('hr', c['ST-A1'].id)).body.error.code).toBe('NOT_PARETO');
+      expect((await assignModule('hr', c[metCode].id)).body.error.code).toBe('NO_GAP');
+      expect((await assignModule('hr', c[gapCode].id, u.budi)).body.error.code).toBe('NOT_ASSESSED');
+    });
+
+    it('course Moodle saja tidak cukup; course EliteMentor membuat rencana Pareto (belum terkirim tanpa EliteMentor)', async () => {
+      const course = async (source, ref) => {
+        const [[row]] = await db.query(`INSERT INTO lna_catalog_items (tenant_id, source, external_ref, title, active) VALUES (:t, :s, :r, :title, true) RETURNING id`,
+          { replacements: { t: tenant.id, s: source, r: ref, title: `Course ${ref}` } });
+        await db.query('INSERT INTO lna_catalog_item_competencies (tenant_id, catalog_item_id, competency_id) VALUES (:t, :i, :c)', { replacements: { t: tenant.id, i: row.id, c: c[gapCode].id } });
+      };
+      await course('moodle', 'MD-1');
+      expect((await assignModule('spv', c[gapCode].id)).body.error.code).toBe('MODULE_NOT_READY');
+      await course('elitementor', 'EM-1');
+      const r = await assignModule('spv', c[gapCode].id);
+      expect(r.status).toBe(201);
+      expect(r.body.data.plan).toMatchObject({ origin: 'pareto', status: 'new', competencyId: c[gapCode].id, catalogItemRef: 'EM-1' });
+      expect(r.body.data.assignment).toMatchObject({ status: 'not_sent', code: 'ASSIGN_UNAVAILABLE' });
+      const again = await assignModule('hr', c[gapCode].id);
+      expect(again.status).toBe(409);
+      expect(again.body.error.code).toBe('ALREADY_PLANNED');
+      const view = await plan('hr');
+      expect(view.body.data.competencies.find((x) => x.code === gapCode).plan).toMatchObject({ status: 'new', active: false });
+      const resend = await send('post', `/employees/${u.ani}/pareto-plan/${r.body.data.plan.id}/send`, {}, 'hr');
+      expect(resend.status).toBe(200);
+      expect(resend.body.data.assignment.status).toBe('not_sent');
+    });
+
+    it('skor baru ≥ target disetujui HR menyelesaikan rencana Pareto', async () => {
+      const [[a]] = await db.query(`SELECT id FROM dna_assignments WHERE assignee_id = :u AND tier = 'pareto' LIMIT 1`, { replacements: { u: u.ani } });
+      await db.query(`UPDATE dna_assignments SET completed_at = now() + interval '2 minutes' WHERE id = :a`, { replacements: { a: a.id } });
+      // usulan wawancara ulang: dibuka lagi dengan skor 3 (setara wawancara Pareto baru setelah belajar)
+      await db.query(`UPDATE dna_score_proposals SET status = 'pending', score = 3, assessment_id = NULL, decided_by = NULL, decided_at = NULL
+                       WHERE assignment_id = :a AND competency_id = :c`, { replacements: { a: a.id, c: c[gapCode].id } });
+      const pending = (await get(`/interview/score-proposals?jobRoleId=${role.id}`, 'hr')).body.data.filter((p) => p.user.id === u.ani);
+      expect((await send('post', '/interview/score-proposals/decision', { decision: 'approve', ids: pending.map((p) => p.id) }, 'hr')).status).toBe(200);
+      const view = await plan('hr');
+      const row = view.body.data.competencies.find((x) => x.code === gapCode);
+      expect(row.status).toBe('met');
+      expect(row.plan).toBeNull();
+      const [[p]] = await db.query(`SELECT status FROM lna_training_plan_items WHERE user_id = :u AND origin = 'pareto'`, { replacements: { u: u.ani } });
+      expect(p.status).toBe('completed');
+    });
+  });
 });

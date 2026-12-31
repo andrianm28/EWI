@@ -423,6 +423,14 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
           `INSERT INTO lna_assessments (tenant_id, user_id, competency_id, session_id, score, confidence, evidence, source, assessor, assessed_at)
            VALUES (:tenantId, :userId, :competencyId, NULL, :score, :confidence, :evidence, 'ai_interview', :assessor, :assessedAt) RETURNING id`,
           { tenantId, userId: p.userId, competencyId: p.competencyId, score: p.score, confidence: p.confidence, evidence: p.evidence, assessor, assessedAt: p.completedAt }, t);
+        // Kompetensi Pareto §6.4.5: skor yang mencapai target menyelesaikan rencana Pareto terbuka kompetensi itu
+        await sequelize.query(
+          `UPDATE lna_training_plan_items p SET status = 'completed', updated_at = now()
+             FROM lna_competencies c
+            WHERE p.tenant_id = :tenantId AND p.user_id = :userId AND p.competency_id = :competencyId AND p.origin = 'pareto'
+              AND p.status IN ('requested','new','in_progress') AND c.id = p.competency_id AND c.tenant_id = p.tenant_id
+              AND :score >= COALESCE(c.required_score, 3)`,
+          { replacements: { tenantId, userId: p.userId, competencyId: p.competencyId, score: p.score }, transaction: t });
         await sequelize.query(
           `UPDATE dna_score_proposals SET status = 'approved', assessment_id = :aid, decided_by = :userId, decided_at = now()
             WHERE tenant_id = :tenantId AND id = :id`, { replacements: { tenantId, id, aid: a.id, userId }, transaction: t });
