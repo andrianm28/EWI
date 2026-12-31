@@ -19,14 +19,18 @@ const errors = ref<{ message: string }[]>([])
 const notice = ref('')
 
 async function load() {
-  errors.value = []
+  // jabatan berganti: keadaan lama dibuang dan jawaban jabatan sebelumnya yang datang terlambat diabaikan
+  const jobRoleId = props.jobRoleId
+  errors.value = []; notice.value = ''; loaded.value = false; enabled.value = true; chosen.value = []
   try {
-    const [l, c] = await Promise.all([paretoApi.list(props.jobRoleId), props.editable ? paretoApi.competencies(props.jobRoleId) : Promise.resolve([])])
+    const [l, c] = await Promise.all([paretoApi.list(jobRoleId), props.editable ? paretoApi.competencies(jobRoleId) : Promise.resolve([])])
+    if (jobRoleId !== props.jobRoleId) return
     list.value = l
     comps.value = c.filter((x) => x.kind === 'job' && x.programTier)
     chosen.value = l.map((x) => x.competencyId)
     loaded.value = true
   } catch (e) {
+    if (jobRoleId !== props.jobRoleId) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) enabled.value = false
     else errors.value = [{ message: (e as Error).message }]
   }

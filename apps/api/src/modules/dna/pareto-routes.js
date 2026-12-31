@@ -13,6 +13,7 @@ const { badRequest, notFound } = require('../../core/errors');
 const { wrap } = require('../interviews');
 const { isUuid, orConflict, b4Flag } = require('./development-routes');
 const { MAX_PARETO, gapPercent } = require('./pareto');
+const { latestByCompetency } = require('./gap');
 
 const LEADERS = [ROLES.SUPERVISOR, ROLES.PIMPINAN, ROLES.ROLE_LEADER];
 
@@ -85,13 +86,8 @@ function paretoRoutes(r, { stores, audit, flags, settings, catalog, assignments,
     const m = await stores.dna.liModuleForCompetency(req.tenantId, competencyId);
     return m ? { id: m.id, code: m.code, status: moduleStatus({ request: m.request, draft: m.draft, catalogItemId: m.catalogItemId }) } : null;
   }
-  const latestScores = (assessments) => {
-    const out = new Map();
-    for (const a of [...assessments].sort((x, y) => new Date(y.assessedAt || y.createdAt) - new Date(x.assessedAt || x.createdAt))) {
-      if (!out.has(a.competencyId)) out.set(a.competencyId, Number(a.score));
-    }
-    return out;
-  };
+  // asesmen terbaru per kompetensi dengan aturan yang sama dengan rencana B4 (gap.latestByCompetency)
+  const latestScores = (assessments) => new Map([...latestByCompetency(assessments)].map(([k, a]) => [k, Number(a.score)]));
   const planView = (p, active) => (p ? { id: p.id, status: p.status, assignmentStatus: p.assignmentStatus, active: Boolean(active && active.id === p.id) } : null);
 
   r.get('/employees/:userId/pareto-plan', ...on, reader, wrap(async (req, res) => {

@@ -372,7 +372,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
                             c.required_score AS "requiredScore", c.pareto_rank AS rank
                        FROM lna_competencies c
                       WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
-                        AND c.retired_at IS NULL AND c.pareto_rank IS NOT NULL
+                        AND c.retired_at IS NULL AND c.pareto_rank IS NOT NULL AND c.program_tier IS NOT NULL
                       ORDER BY c.pareto_rank`, { tenantId, jobRoleId }, opts && opts.transaction);
     },
     /**
@@ -400,17 +400,23 @@ function createLnaStores(sequelize, { cipher } = {}) {
       if (!userIds.length) return [];
       return select(`SELECT u.id AS "userId", c.id AS "competencyId", c.required_score AS "requiredScore", cur.score
                     FROM users u JOIN lna_competencies c ON c.tenant_id = u.tenant_id AND c.job_role_id = u.job_role_id
-                                 AND c.pareto_rank IS NOT NULL AND c.retired_at IS NULL
+                                 AND c.pareto_rank IS NOT NULL AND c.retired_at IS NULL AND c.program_tier IS NOT NULL
                     LEFT JOIN LATERAL (SELECT x.score FROM lna_assessments x
                                         WHERE x.tenant_id = u.tenant_id AND x.user_id = u.id AND x.competency_id = c.id
                                         ORDER BY COALESCE(x.assessed_at, x.created_at) DESC, x.created_at DESC, x.id DESC LIMIT 1) cur ON true
                    WHERE u.tenant_id = :tenantId AND u.id IN (:userIds)`, { tenantId, userIds });
     },
+    /** Kompetensi Pareto §6.5: true bila jabatan karyawan userId punya daftar Pareto (tidak kosong). */
+    async hasParetoListFor(tenantId, userId) {
+      return Boolean(await one(`SELECT 1 AS x FROM users u JOIN lna_competencies c ON c.tenant_id = u.tenant_id AND c.job_role_id = u.job_role_id
+                                 WHERE u.tenant_id = :tenantId AND u.id = :userId AND c.pareto_rank IS NOT NULL
+                                   AND c.retired_at IS NULL AND c.program_tier IS NOT NULL LIMIT 1`, { tenantId, userId }));
+    },
     /** Kompetensi Pareto §6.5: true bila competencyId adalah kompetensi Pareto aktif jabatan karyawan userId. */
     async isParetoCompetencyFor(tenantId, userId, competencyId) {
       return Boolean(await one(`SELECT 1 AS x FROM users u JOIN lna_competencies c ON c.tenant_id = u.tenant_id AND c.job_role_id = u.job_role_id
                                  WHERE u.tenant_id = :tenantId AND u.id = :userId AND c.id = :competencyId
-                                   AND c.pareto_rank IS NOT NULL AND c.retired_at IS NULL`, { tenantId, userId, competencyId }));
+                                   AND c.pareto_rank IS NOT NULL AND c.retired_at IS NULL AND c.program_tier IS NOT NULL`, { tenantId, userId, competencyId }));
     },
     /** Kompetensi Pareto §6.4: rencana belajar karyawan yang masih terbuka (semua asal) dan rencana Pareto-nya. */
     async planItemsForUser(tenantId, userId) {

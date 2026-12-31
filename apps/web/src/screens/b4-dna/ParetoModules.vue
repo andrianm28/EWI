@@ -14,7 +14,12 @@ const errors = ref<{ message: string }[]>([])
 const notice = ref('')
 
 async function load() {
-  try { rows.value = (await paretoApi.plan(props.userId)).competencies } catch (e) {
+  const userId = props.userId
+  try {
+    const data = await paretoApi.plan(userId)
+    if (userId === props.userId) { rows.value = data.competencies; enabled.value = true }
+  } catch (e) {
+    if (userId !== props.userId) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) enabled.value = false
     else errors.value = [{ message: (e as Error).message }]
   }
