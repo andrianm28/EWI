@@ -20,3 +20,11 @@ export const formatScore = (n: number | null | undefined, empty = EMPTY) => (n =
 
 /** Persentase sungguhan (sudah 0–100) dengan "%", mis. 87.5 → "87,5%"; null → `empty`. */
 export const formatPercent = (n: number | null | undefined, empty = EMPTY) => (n === null || n === undefined || !Number.isFinite(n) ? empty : `${formatNumber(n)}%`)
+
+/**
+ * RV-1.18: isi batang gap pada skala skor tetap 0 sampai 100. Batang penuh = kompetensi terpenuhi, bagian kosong = gap
+ * (UAT 23 Des [113:28]). Skala tetap, bukan aktual/target, supaya urutan panjang batang sama dengan urutan gap.
+ * `null` berarti belum ada nilai: pemanggil tidak menggambar batang.
+ */
+export const gapFill = (gap: number | null | undefined): number | null =>
+  gap === null || gap === undefined || !Number.isFinite(gap) ? null : Math.min(100, Math.max(0, 100 - gap))
