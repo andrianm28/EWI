@@ -24,6 +24,8 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
+// Usulan skor juga datang dari wawancara Pareto (dna.pareto), yang bisa menyala tanpa dna.interview
+const scoreProposalsOpen = computed(() => proposalsOpen.value || (isHr.value && session.activeView === 'hr' && session.hasFlag('dna.pareto')))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },
@@ -292,7 +294,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         </div>
 
         <div v-else id="dn-panel-peg" role="tabpanel" aria-labelledby="dn-tab-peg" data-testid="dn-peg">
-          <ScoreProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="loadTab" />
+          <ScoreProposals v-if="scoreProposalsOpen && jobId" :job-role-id="jobId" @changed="loadTab" />
           <template v-if="employees">
             <p class="el-muted" style="margin:0 0 12px">Apa yang perlu dikembangkan pada setiap {{ job.name }}, berdasarkan kamus kompetensi dan tahap BIA. Klik baris untuk melihat rencana lengkap.</p>
             <!-- Temuan UAT 10 Des (T1): tanpa Level Program semua pegawai tampil "Belum dinilai"; jelaskan sebabnya, bukan diam -->

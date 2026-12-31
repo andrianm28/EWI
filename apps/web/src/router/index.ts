@@ -20,6 +20,8 @@ declare module 'vue-router' {
     flag?: string
     /** Flag tambahan yang semuanya harus menyala (mis. modul + fitur di dalamnya). */
     flags?: string[]
+    /** Kompetensi Pareto: minimal satu flag ini menyala (mis. dna.interview atau dna.pareto) */
+    anyFlags?: string[]
     /** Submodul yang harus dimiliki dan menyala. */
     submodule?: SubmoduleKey
     /** Modul 2–5: produk entitlement yang harus dimiliki tenant (mis. 'full_suite'), sama dengan pemeriksaan API-nya. */
@@ -84,7 +86,8 @@ function gateOf(meta: RouteLocationNormalized['meta'], params: RouteLocationNorm
   // Gagal-tertutup: API lama tanpa `products` berarti produk tidak diketahui, jadi modulnya disembunyikan
   const owned = (!key || !!session.access?.submodules.includes(key)) && (!meta.entitlement || !!session.access?.products?.includes(meta.entitlement))
   const needed = [meta.flag, ...(meta.flags ?? []), key && `module.${key}`].filter((f): f is string => !!f)
-  const on = needed.every((f) => session.access?.flags[f] === true)
+  const menyala = (f: string) => session.access?.flags[f] === true
+  const on = needed.every(menyala) && (!meta.anyFlags || meta.anyFlags.some(menyala))
   if (owned) return on ? 'open' : 'off'
   return on ? 'plan' : 'plan_off'
 }
