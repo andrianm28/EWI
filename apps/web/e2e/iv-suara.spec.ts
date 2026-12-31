@@ -207,21 +207,13 @@ test('galat keadaan (batas waktu) -> teks tanpa Kembali ke suara', async ({ page
   expect(terkirim.filter((t) => t.path === 'switch').map((t) => t.body)).toEqual([{ to: 'text' }])
 })
 
-// poc30-pa A2 (UAT E-12): penghitung naik per giliran pertanyaan AI di mode suara, walau giliran AI disela.
-// Rangkaian AI berturut-turut sebelum jawaban (mengulang pertanyaan yang disela) dihitung satu.
-test('A2: Pertanyaan n dari 5 naik per giliran pertanyaan AI walau AI disela', async ({ page }) => {
+// poc30-pa A2 (UAT E-12) digantikan MoM UAT 23 Des butir 6: karyawan tidak diberi tahu jumlah atau urutan pertanyaan,
+// juga di mode suara (giliran AI yang disela tetap tampil di percakapan).
+test('MoM UAT 23 Des: mode suara tidak menampilkan penanda pertanyaan walau AI disela', async ({ page }) => {
   await setup(page, 'boleh', { disela: true })
   await setujuSuara(page)
   await expect(page.getByTestId('turn-ai')).toHaveCount(2)
-  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
   await page.getByTestId('panel-suara').getByRole('button', { name: 'Selesai menjawab' }).click()
   await expect(page.getByTestId('turn-ai')).toHaveCount(3)
-  await expect(page.getByText('Pertanyaan ke-2', { exact: true })).toBeVisible()
-})
-
-test('A2: dua giliran AI tak disela berturut-turut tanpa jawaban dihitung satu pertanyaan', async ({ page }) => {
-  await setup(page, 'boleh', { ganda: true })
-  await setujuSuara(page)
-  await expect(page.getByTestId('turn-ai')).toHaveCount(2)
-  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Pertanyaan ke-/)).toHaveCount(0)
 })
