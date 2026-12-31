@@ -87,6 +87,9 @@ const GUARDS = {
     ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
     ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
   ]),
+  '20261231000900-uat11-dasar-temuan.js': rowsCheck([
+    ['temuan dengan dasar temuan', 'SELECT count(*)::int AS n FROM lna_findings WHERE conclusion IS NOT NULL OR confidence_reason IS NOT NULL OR source_refs IS NOT NULL'],
+  ]),
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */

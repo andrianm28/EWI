@@ -225,8 +225,9 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     const mustOwnSummary = (req, s) => {
       if (!isInterviewee(req, s)) throw forbidden('SUMMARY_PRIVATE', 'Ringkasan temuan hanya bisa dibaca karyawan yang diwawancarai');
     };
-    const present = (sum) => ({
-      findings: publicSummary(sum.findings), createdAt: sum.summaryAt, confirmedAt: sum.summaryConfirmedAt || null, state: summaryStateOf(sum),
+    const basisOn = (tenantId) => flags.isEnabled(tenantId, FLAGS.TNA_FINDING_BASIS);
+    const present = (sum, basis) => ({
+      findings: publicSummary(sum.findings, { basis }), createdAt: sum.summaryAt, confirmedAt: sum.summaryConfirmedAt || null, state: summaryStateOf(sum),
     });
     const readAudit = (req, s) => audit.readIndividual(req, RESOURCE, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id] });
 
@@ -238,7 +239,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const existing = await stores.interviews.getSummary(req.tenantId, s.id);
       if (existing) {
         await readAudit(req, s);
-        return res.json({ data: present(existing) });
+        return res.json({ data: present(existing, await basisOn(req.tenantId)) });
       }
       // B19 (UAT 25 Nov): hentikan sesi suara yang masih berjalan sebelum transkrip dibaca. Giliran terbukanya disimpan,
       // dan tidak ada giliran baru selama AI meringkas (beberapa detik di Bedrock), jadi penjaga turnCount tidak gagal.
@@ -246,8 +247,9 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const transcript = await stores.interviews.turns(req.tenantId, s.id);
       if (!transcript.some((t) => t.speaker === 'human')) throw badRequest('Belum ada jawaban di sesi ini');
       const ctx = aiContext(await buildContext(stores, req.tenantId, s), s);
+      const basis = await basisOn(req.tenantId);
       const out = await callAi({ stores, aiConfig, tenantId: req.tenantId, session: s },
-        () => ai.analyzeTna({ transcript, triggers: ctx.triggers, competencies: ctx.competencies, focus: ctx.focus, pass: 1 }));
+        () => ai.analyzeTna({ transcript, triggers: ctx.triggers, competencies: ctx.competencies, focus: ctx.focus, pass: 1, basis }));
       const saved = await stores.interviews.saveSummary(req.tenantId, s.id, out.findings, {
         restartCount: s.restartCount, turnCount: transcript.length, editedAt: s.transcriptEditedAt || null, aiMeta: out.meta || null,
       });
@@ -261,7 +263,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
         await audit.record(req, 'create', RESOURCE, { employeeIds: [s.intervieweeId], objectType: 'interview_session', objectIds: [s.id], findings: out.findings.length });
       }
       await readAudit(req, s);
-      return res.status(saved ? 201 : 200).json({ data: present(stored) });
+      return res.status(saved ? 201 : 200).json({ data: present(stored, basis) });
     }));
 
     r.get('/:id/summary', summaryFlag, wrap(async (req, res) => {
@@ -270,7 +272,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
       const sum = await stores.interviews.getSummary(req.tenantId, s.id);
       if (!sum) throw notFound('Ringkasan belum dibuat untuk sesi ini');
       await readAudit(req, s);
-      res.json({ data: present(sum) });
+      res.json({ data: present(sum, await basisOn(req.tenantId)) });
     }));
 
     // A5/A5b: "Sesuai, kirim ke HR", atau kirim dengan catatan bila karyawan menilai ringkasan tidak sesuai

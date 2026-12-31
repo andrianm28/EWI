@@ -6,6 +6,7 @@
 // - Model dinilai dua kali. Kesepakatan kedua penilaian menjadi dasar angka keyakinan.
 // - Temuan TNA disimpan sebagai draf dan baru terlihat setelah direview HR (PD-14 ★A, PM-5 ★A).
 const { buildContext, aiContext, callAi } = require('./ai-calls');
+const { FLAGS } = require('../../core/flags');
 
 const DEFAULT_CONFIDENCE = 0.5;
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -43,7 +44,7 @@ const combineAssessments = (a, b) => combineRuns(a, b, (r) => r.competencyId, (x
  * stores: interviews, people, dna, tna, aiUsage, analysis.
  * Pemanggil (route) memakai enqueue + kick; server dan skrip memakai sweep untuk job yang tertinggal atau gagal.
  */
-function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, maxAttempts = 3, leaseSeconds = 600 }) {
+function createAnalysisRunner({ stores, ai, aiConfig = {}, flags = null, logger = console, maxAttempts = 3, leaseSeconds = 600 }) {
   const inflight = new Set();
 
   /** Kompetensi/target yang sudah tidak ada di tenant ini dilepas dari temuan, supaya FK tidak menggagalkan job. */
@@ -72,7 +73,9 @@ function createAnalysisRunner({ stores, ai, aiConfig = {}, logger = console, max
       const { items, onlySecond } = combineAssessments(r1.results, r2.results);
       return stores.analysis.saveDna(tenantId, job, session, items, { onlySecond });
     }
-    const call = (pass) => callAi(env, () => ai.analyzeTna({ transcript, triggers: safe.triggers, competencies: safe.competencies, focus: safe.focus, pass }));
+    // UAT 11: dasar temuan diminta bila flag menyala; penilaian pertama dari ringkasan membawa isiannya sendiri
+    const basis = Boolean(flags) && (await flags.isEnabled(tenantId, FLAGS.TNA_FINDING_BASIS));
+    const call = (pass) => callAi(env, () => ai.analyzeTna({ transcript, triggers: safe.triggers, competencies: safe.competencies, focus: safe.focus, pass, basis }));
     // B6 (A8): ringkasan yang dikonfirmasi karyawan adalah penilaian pertama, jadi temuan yang sampai ke HR
     // sama dengan yang dilihat karyawan. Model hanya dipanggil untuk penilaian kedua.
     const confirmed = await stores.interviews.summaryForAnalysis(tenantId, session.id);

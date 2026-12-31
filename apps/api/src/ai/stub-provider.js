@@ -95,6 +95,17 @@ function stubAssistantReply({ facts, pages, question }) {
   return { answer: say(facts[key], facts), page: page && keys.includes(page) ? page : null, refused: false };
 }
 
+function stubBasis(finding, competencies) {
+  const comp = finding.competencyId ? competencies.find((c) => c.id === finding.competencyId) : null;
+  return {
+    conclusion: finding.category === 'training'
+      ? (comp ? `Perlu pelatihan ${comp.name}` : 'Perlu pelatihan untuk pekerjaan ini')
+      : 'Perlu perbaikan SOP, tools, atau sistem di luar pelatihan',
+    references: comp ? [{ competencyId: comp.id, name: comp.name, indicator: null }] : [],
+    confidenceReason: STUB_NOTE,
+  };
+}
+
 function createStubProvider() {
   return {
     name: 'stub',
@@ -116,7 +127,7 @@ function createStubProvider() {
       return { results, usage: usage('assess_competencies') };
     },
 
-    async analyzeTna({ transcript, triggers, competencies, focus = null }) {
+    async analyzeTna({ transcript, triggers, competencies, focus = null, basis = false }) {
       const text = humanText(transcript);
       const findings = triggers.map((t) => {
         const comp = bestMatch(text, competencies);
@@ -147,6 +158,8 @@ function createStubProvider() {
         // BT-23: temuan non-training direkam sebagai item tertaut
         findings.push({ category: 'non_training', title: 'Kendala non-training disebut (SOP/tools/sistem)', detail: STUB_NOTE, confidence: 0.2 });
       }
+      // UAT 11: dasar temuan tiruan, hanya bila diminta (flag tna.finding_basis)
+      if (basis) for (const f of findings) Object.assign(f, stubBasis(f, competencies));
       return { findings, usage: usage('analyze_tna'), meta: { model: 'stub', promptVersion: 'stub', temperature: null, extraFields: null } };
     },
 

@@ -117,7 +117,7 @@ function createApp({ config, stores, ai, catalog, mailer, rateLimits, readiness,
   deps.lti = lti;
   deps.ltiAssignments = lti ? ltiAssignmentAdapter({ stores, service: lti }) : null;
   // PK-14: analisis wawancara berjalan di latar. app.locals.analysis dipakai server (penyapu) dan test (drain).
-  deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig });
+  deps.analysis = createAnalysisRunner({ stores, ai: deps.ai, aiConfig: deps.aiConfig, flags });
   app.locals.analysis = deps.analysis;
   // DN-1: penilaian wawancara DNA karyawan di latar; app.locals.dnaInterview.drain() dipakai test, sweep() oleh server
   deps.dnaScoring = stores.dnaInterview ? createDnaScoring({ stores, ai: deps.ai, aiConfig: deps.aiConfig, flags }) : null;

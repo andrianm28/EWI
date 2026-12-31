@@ -9,6 +9,7 @@ const { createDb } = require('../src/db');
 const { createStores } = require('../src/db/stores');
 const { createAiProvider } = require('../src/ai');
 const { createAnalysisRunner } = require('../src/modules/interviews/analysis');
+const { createFlagService } = require('../src/core/flags');
 
 async function main() {
   const args = process.argv.slice(2);
@@ -18,7 +19,8 @@ async function main() {
   try {
     const ai = createAiProvider(config.ai);
     await ai.verify();
-    const runner = createAnalysisRunner({ stores: createStores(db, { encryption: config.encryption }), ai, aiConfig: config.ai });
+    const stores = createStores(db, { encryption: config.encryption });
+    const runner = createAnalysisRunner({ stores, ai, aiConfig: config.ai, flags: createFlagService(stores.flags) });
     const ran = await runner.sweep({ limit });
     console.log(`Job analisis dijalankan: ${ran}`);
   } finally {
