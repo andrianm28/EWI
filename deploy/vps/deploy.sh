@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Deploy ELGOS staging/prod di etavm2 dengan image GHCR. Dipanggil oleh .github/workflows/deploy.yml
-# (runner self-hosted etavm2), bisa juga manual oleh user elgos-deploy:
+# Deploy ELGOS staging/prod di etavm2 dengan image GHCR (staging juga: image yang dibangun di host ini).
+# Dipanggil oleh .github/workflows/deploy.yml (runner self-hosted etavm2), bisa juga manual oleh user elgos-deploy:
 #   ELGOS_ENV=staging deploy/vps/deploy.sh <sha>
 #
-# Tahap: cek konfigurasi -> image (lokal, atau pull) -> backup DB (+ verifikasi) -> migrasi (pemilik skema) ->
+# Tahap: cek konfigurasi -> image -> backup DB (+ verifikasi) -> migrasi (pemilik skema) ->
 # role aplikasi -> ganti container -> kesiapan (/api/ready) lokal + publik.
 # Gagal setelah backup dan sebelum siap lokal = rollback otomatis: image sebelumnya dipasang lagi.
-# Staging: schema ewi dipulihkan dari backup bila migrasi sempat jalan dan backup terverifikasi (N-5).
-# Prod: schema TIDAK pernah dipulihkan otomatis (audit 3-2); image lama jalan di atas skema baru dan
-# restore manual lewat ops/restore.sh (docs/infra/runbook-insiden.md). ROLLBACK_RESTORE_DB=1 memaksa
-# restore otomatis di prod, hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
-# Gagal cek publik sesudah siap lokal tidak memicu rollback.
+# Schema TIDAK dipulihkan otomatis, di staging maupun prod (audit 3-2, RV-1.3): image lama jalan di atas
+# skema baru, dan restore manual lewat ops/restore.sh (docs/infra/runbook-insiden.md). ROLLBACK_RESTORE_DB=1
+# memaksa restore otomatis, hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
+# Gagal cek publik sesudah siap lokal tidak memicu rollback: versi baru tetap terpasang (current.env).
 # Aturan migrasi (I-1): tambah dulu, hapus di rilis berikutnya, supaya image lama tetap jalan
 # di atas skema baru. Lihat docs/infra/alur-rilis.md.
 #
@@ -190,10 +189,14 @@ rollback() {
 
 log "Mulai deploy $TAG (sebelumnya $OLD_SHA)"
 
-# 1. Siapkan image dulu: bila gagal, belum ada yang berubah. Image yang dibangun di host ini (staging)
-#    tidak ada di registry, jadi pull hanya bila belum ada di sini. Tag selalu SHA, isinya tidak berganti.
+# 1. Siapkan image dulu: bila gagal, belum ada yang berubah. Image yang dibangun di host ini tidak ada di
+#    registry, jadi staging memakainya langsung. Prod selalu pull: hanya image buatan CI yang terpasang.
 for image in "$NEW_API" "$NEW_WEB"; do
-  docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
+  if [ "$ENV" = staging ] && docker image inspect "$image" >/dev/null 2>&1; then
+    log "Image sudah ada di host ini, tidak di-pull: $image"
+  else
+    docker pull -q "$image" >/dev/null
+  fi
 done
 export ELGOS_API_IMAGE="$NEW_API" ELGOS_WEB_IMAGE="$NEW_WEB"
 

@@ -53,7 +53,7 @@ uji asap staging ──> Actions > "Deploy staging/prod" > Run workflow (branch 
   deploy produksi dan `terraform apply`. Penggantinya harus dipilih sebelum repo dijadikan privat:
   jalankan deploy prod dan apply hanya dari `workflow_dispatch` yang memeriksa `github.actor` terhadap
   daftar penyetuju, di atas branch `main` yang terlindungi (PR + review CODEOWNERS); atau jalur produksi
-  terpisah (PD-11 opsi C); atau paket Enterprise. Pengaman 1, 2, 4, dan 5 tetap berlaku tanpa paket berbayar.
+  terpisah (PD-11 opsi C); atau paket Enterprise. Pengaman 1, 2, 5, dan 6 tetap berlaku tanpa paket berbayar.
 
 ## Aturan migrasi (I-1)
 
