@@ -233,9 +233,13 @@ function createLnaStores(sequelize, { cipher } = {}) {
         );
         if (!person || ['hr_admin', 'eta_admin'].includes(person.role)) return null;
         const scrubbed = await imports.scrubEmployee(tenantId, person, { transaction });
+        // Sertifikat: berkas di storage tidak ikut cascade DB; kuncinya dikembalikan agar rute menghapusnya sesudah commit
+        const files = await sequelize.query(
+          'SELECT file_key AS key FROM lna_certifications WHERE tenant_id = :tenantId AND user_id = :userId AND file_key IS NOT NULL FOR UPDATE',
+          { replacements: { tenantId, userId }, type: QueryTypes.SELECT, transaction });
         await sequelize.query('DELETE FROM users WHERE tenant_id = :tenantId AND id = :userId',
           { replacements: { tenantId, userId }, transaction });
-        return { id: person.id, scrubbedImportRows: scrubbed };
+        return { id: person.id, scrubbedImportRows: scrubbed, fileKeys: files.map((f) => f.key) };
       });
     },
     async setPosition(tenantId, userId, { jobRoleId, careerLevelId }) {

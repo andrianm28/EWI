@@ -8,6 +8,7 @@ const { createInaStores } = require('./ina-stores');
 const { createCcaStores } = require('./cca-stores');
 const { createDnaInterviewStores } = require('./dna-interview-stores');
 const { createLtiStores } = require('./lti-stores');
+const { createCertificationStores } = require('./certification-stores');
 const { createFieldCipher, createProvider } = require('../core/crypto');
 const { PRIVILEGED_ROLES, ROLES } = require('../core/rbac/roles');
 
@@ -215,6 +216,8 @@ function createStores(sequelize, { encryption } = {}) {
     ...createDnaInterviewStores(sequelize, { cipher }),
     // EM-LTI (ADR 0003): ELGOS sebagai LTI 1.3 Platform
     ...createLtiStores(sequelize),
+    // Sertifikat dan pemenuhan kompetensi (docs/designs/sertifikat-kompetensi.md)
+    ...createCertificationStores(sequelize, { cipher }),
     users: {
       async listActiveTenants() {
         return q(`SELECT slug, name FROM tenants WHERE status = 'active' ORDER BY name`);

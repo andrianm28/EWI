@@ -28,6 +28,8 @@ function bestMatch(text, competencies) {
   return best;
 }
 
+// kata umum di judul sertifikat yang tidak menunjuk kompetensi tertentu
+const CERT_GENERIC = ['certified', 'certificate', 'certification', 'sertifikat', 'sertifikasi', 'professional', 'associate', 'foundation', 'fundamentals', 'practitioner', 'expert', 'specialist', 'level'];
 const usage = (operation) => [{ operation, provider: 'stub', model: 'stub', inputTokens: 0, outputTokens: 0, latencyMs: 0 }];
 
 function question(submodule, askedCount, context) {
@@ -215,6 +217,15 @@ function createStubProvider() {
 
     // PK-U3: stub tidak mengubah DACUM; jalur ETA (tanpa AI) tetap berjalan
     async convertDacum() { throw AI_ERRORS.unavailable(); },
+    // Sertifikat: kata judul (lebih dari 3 huruf, tanpa kata umum sertifikat) yang muncul di nama atau definisi kompetensi
+    async suggestCertificationCompetencies({ title, competencies }) {
+      const keys = words(title).filter((w) => !CERT_GENERIC.includes(w));
+      const suggestions = (competencies || []).filter((c) => {
+        const text = `${c.name} ${c.definition || ''}`.toLowerCase();
+        return keys.some((w) => text.includes(w));
+      }).slice(0, 10).map((c) => ({ competencyId: c.id, reason: 'Saran sementara dari penyedia AI tiruan (stub): kata judul sertifikat cocok dengan kompetensi ini.', confidence: 0.5 }));
+      return { suggestions, usage: usage('suggest_certification') };
+    },
 
     async assistantReply(args) {
       return { ...stubAssistantReply(args), usage: usage('assistant_reply') };
