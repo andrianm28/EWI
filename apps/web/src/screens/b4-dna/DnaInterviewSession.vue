@@ -35,6 +35,11 @@ async function act(fn: () => Promise<unknown>, onError?: (e: unknown) => string 
 }
 
 const isLeader = computed(() => s.value?.assignment.tier === 'leader')
+const isPareto = computed(() => s.value?.assignment.tier === 'pareto')
+/** Label tema: nama kompetensi untuk wawancara Pareto, label tetap DN-1 untuk tier lain. */
+const themeLabel = (theme: string) => (isPareto.value
+  ? s.value?.themes?.find((t) => t.theme === theme)?.label || 'Kompetensi'
+  : DNA_THEME_LABEL[theme as keyof typeof DNA_THEME_LABEL])
 const last = computed(() => (s.value?.turns.length ? s.value.turns[s.value.turns.length - 1] : null))
 const pending = computed(() => (s.value && last.value?.role === 'ai' && s.value.answerCount < s.value.questionCount ? last.value : null))
 const needQuestion = computed(() => !!s.value && s.value.step === 'chat' && !pending.value && s.value.answerCount < s.value.questionCount)
@@ -87,16 +92,17 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
       </div>
       <div class="iv-chat" role="log" aria-live="polite" aria-label="Percakapan wawancara">
         <div v-for="(t, i) in s.turns" :key="i" :class="['iv-msg', t.role === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`dn-turn-${t.role}`">
-          <small>{{ t.role === 'ai' ? `${AI_NAME} · ${DNA_THEME_LABEL[t.theme]}` : 'Anda' }}</small>{{ t.text }}
+          <small>{{ t.role === 'ai' ? `${AI_NAME} · ${themeLabel(t.theme)}` : 'Anda' }}</small>{{ t.text }}
         </div>
       </div>
       <template v-if="pending">
         <div v-if="pending.options?.length" class="iv-acs" role="group" aria-label="Pilihan jawaban">
           <button v-for="o in pending.options" :key="o" type="button" class="iv-ac" :disabled="busy" @click="answer(o)">{{ o }}</button>
         </div>
+        <p v-if="isPareto" id="dn-topic" class="el-muted iv-small">Topik: {{ themeLabel(pending.theme) }}</p>
         <form class="iv-answer" @submit.prevent="answer(text)">
           <label class="el-sr-only" for="dn-answer">Jawaban</label>
-          <input id="dn-answer" v-model="text" type="text" autocomplete="off" maxlength="2000" class="el-input iv-grow" :placeholder="pending.options?.length ? 'Atau ketik jawaban Anda sendiri' : 'Ketik jawaban Anda'" />
+          <input id="dn-answer" :aria-describedby="isPareto ? 'dn-topic' : undefined" v-model="text" type="text" autocomplete="off" maxlength="2000" class="el-input iv-grow" :placeholder="pending.options?.length ? 'Atau ketik jawaban Anda sendiri' : 'Ketik jawaban Anda'" />
           <UiButton type="submit" :disabled="busy">Kirim</UiButton>
         </form>
       </template>
@@ -115,7 +121,7 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
       <UiNote v-if="s.step === 'summary'">Periksa ringkasan ini sebelum dianggap final.</UiNote>
       <div data-testid="dn-ringkasan">
         <div v-for="(t, i) in s.summary.themes" :key="i" class="cc-mod">
-          <div class="cc-mod__q">{{ DNA_THEME_LABEL[t.theme] }}</div>
+          <div class="cc-mod__q">{{ themeLabel(t.theme) }}</div>
           <div class="cc-mod__a">{{ t.answer ?? 'Tidak ada ringkasan untuk tema ini.' }}</div>
         </div>
       </div>

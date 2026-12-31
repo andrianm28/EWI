@@ -11,7 +11,7 @@ const FILE = path.join(__dirname, '20261231000400-teks-persetujuan-dna-pareto', 
 const KIND = 'dna-pareto';
 
 // jq -cjS '{kind, text}' <berkas> | sha256sum. Perbaikan teks dipasang sebagai versi baru, bukan dengan mengubah berkasnya.
-const DRAFT_HASH = '687425dbf0803f6ec9c66cc3492ab6b90f9d8e12390998f08526bab8e508f292';
+const DRAFT_HASH = '195efb0d0b17cb3ffaa6d8cd2b84fc0255d580080ada0907d205e1ffad61f2ea';
 
 /** Salinan beku dari core/consent-texts/document.js, supaya migrasi ini tidak ikut berubah bersama kode aplikasi. */
 function canonicalJson(value) {

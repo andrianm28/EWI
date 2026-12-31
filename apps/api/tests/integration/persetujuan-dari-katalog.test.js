@@ -106,7 +106,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
 
     it.each(KETIK)('semua jenis wawancara ketik berlaku di server %s dan menyebut tepat %j', async (nama, lokasi) => {
       const teks = await teksBerlaku(server[nama], 'text');
-      const JENIS = ['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'lim'];
+      const JENIS = ['tna', 'tna-dampak', 'cca-pimpinan', 'cca-karyawan', 'dna-validasi', 'dna-posisi', 'dna-pareto', 'lim'];
       expect(Object.entries(teks).map(([kind, t]) => [kind, tempat(t)])).toEqual(JENIS.map((kind) => [kind, lokasi]));
     });
 
