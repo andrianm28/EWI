@@ -18,6 +18,7 @@ const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { developmentRoutes, isUuid, orConflict, b4Flag } = require('./development-routes');
 const { dnaInterviewRouter } = require('./interview');
+const { paretoRoutes } = require('./pareto-routes');
 
 const TIERS = ['basic', 'intermediate', 'advanced'];
 const KINDS = ['core', 'job'];
@@ -189,6 +190,8 @@ module.exports = {
 
     // B4: kamus per job function, kurikulum BIA, tahap dan rencana pengembangan
     developmentRoutes(r, { stores, audit, flags });
+    // Kompetensi Pareto (flag dna.development + dna.pareto)
+    paretoRoutes(r, { stores, audit, flags });
 
     // RG-1c terbuka: wawancara SME -> DACUM belum dibangun.
     r.post('/dacum/sessions', hr, (_req, _res, next) => next(new HttpError(501, 'DECISION_PENDING',

@@ -366,6 +366,32 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
     },
+    /** Kompetensi Pareto (spek pareto-wawancara-kompetensi.md §6.1): daftar Pareto satu jabatan, urut peringkat. */
+    async paretoList(tenantId, jobRoleId, opts) {
+      return select(`SELECT c.id AS "competencyId", c.code, c.name, c.program_tier AS "programTier",
+                            c.required_score AS "requiredScore", c.pareto_rank AS rank
+                       FROM lna_competencies c
+                      WHERE c.tenant_id = :tenantId AND c.job_role_id = :jobRoleId AND c.kind = 'job'
+                        AND c.retired_at IS NULL AND c.pareto_rank IS NOT NULL
+                      ORDER BY c.pareto_rank`, { tenantId, jobRoleId }, opts && opts.transaction);
+    },
+    /**
+     * Ganti seluruh daftar Pareto jabatan dalam satu transaksi. Kunci advisory sama dengan keputusan usulan kamus DN-1,
+     * jadi pensiun kompetensi dan perubahan daftar tidak saling menimpa. Validasi id di pemanggil.
+     */
+    async setParetoList(tenantId, jobRoleId, competencyIds) {
+      return sequelize.transaction(async (transaction) => {
+        const q = (sql, replacements) => sequelize.query(sql, { replacements, transaction });
+        await q(`SELECT pg_advisory_xact_lock(hashtext('dna-dictionary:' || :tenantId || ':' || :jobRoleId))`, { tenantId, jobRoleId });
+        await q(`UPDATE lna_competencies SET pareto_rank = NULL
+                  WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND pareto_rank IS NOT NULL`, { tenantId, jobRoleId });
+        for (const [i, id] of competencyIds.entries()) {
+          await q(`UPDATE lna_competencies SET pareto_rank = :rank
+                    WHERE tenant_id = :tenantId AND job_role_id = :jobRoleId AND id = :id`, { tenantId, jobRoleId, id, rank: i + 1 });
+        }
+        return dna.paretoList(tenantId, jobRoleId, { transaction });
+      });
+    },
     /** B4: kamus satu jabatan = kompetensi jabatan (kind 'job') dari semua jenjang karier, urut kode lalu nama. */
     async listJobCompetencies(tenantId, jobRoleId) {
       return select(`SELECT ${COMPETENCY_COLS} FROM lna_competencies c

@@ -21,6 +21,9 @@ const FLAGS = Object.freeze({
   DNA_DACUM_AGENT: 'dna.dacum_agent',
   // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
   DNA_INTERVIEW: 'dna.interview',
+  // Kompetensi Pareto (31 Des, MoM UAT 23 Des + cadence 30 Des): daftar Pareto per jabatan, wawancara tier pareto, penugasan
+  // modul Pareto, temuan di luar Pareto, promosi = Pareto terpenuhi. Butuh dna.development (docs/designs/pareto-wawancara-kompetensi.md)
+  DNA_PARETO: 'dna.pareto',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',
