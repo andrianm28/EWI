@@ -148,6 +148,8 @@ const FLOW = [
   { t: 'HR menyetujui skor', d: 'Skor yang disetujui masuk rencana pengembangan' },
 ]
 const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
+// Kompetensi Pareto: tanpa dna.interview (DN-1) hanya wawancara Pareto yang menyala; teks dan langkah validasi kamus disembunyikan
+const paretoOnly = computed(() => !session.hasFlag('dna.interview') && session.hasFlag('dna.pareto'))
 </script>
 
 <template>
@@ -159,7 +161,8 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
         <UiChip tone="review">Pilot</UiChip>
       </div>
       <p class="el-muted cc-sub">
-        <template v-if="session.activeView === 'hr'">AI mewawancarai atasan pemilik jabatan untuk memvalidasi kamus kompetensi, lalu karyawan jabatan itu untuk memetakan posisi Basic, Intermediate, Advanced.</template>
+        <template v-if="paretoOnly && session.activeView !== 'karyawan'">AI mewawancarai karyawan tentang cara mereka menjalankan setiap modul Pareto jabatannya. Skor diusulkan ke HR, lalu gap per modul menjadi dasar penugasan modul.</template>
+        <template v-else-if="session.activeView === 'hr'">AI mewawancarai atasan pemilik jabatan untuk memvalidasi kamus kompetensi, lalu karyawan jabatan itu untuk memetakan posisi Basic, Intermediate, Advanced.</template>
         <template v-else-if="session.activeView === 'atasan'">Anda memvalidasi kamus kompetensi jabatan tim Anda bersama AI, lalu menugaskan wawancara ke anggota tim.</template>
         <template v-else>AI menanyakan pengalaman Anda pada modul jabatan untuk menyusun rencana belajar. Ditugaskan oleh atasan Anda.</template>
       </p>
@@ -170,7 +173,7 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
       <UiNote v-else-if="disabled" tone="warning">Wawancara AI Developmental Needs belum diaktifkan untuk organisasi Anda.</UiNote>
 
       <template v-else>
-        <ol class="el-grid el-grid-4 cc-flow" aria-label="Alur wawancara AI Developmental Needs">
+        <ol v-if="!paretoOnly" class="el-grid el-grid-4 cc-flow" aria-label="Alur wawancara AI Developmental Needs">
           <UiCard v-for="(s, i) in FLOW" :key="s.t" as="li" :tonal="i + 1 !== flowActive" :aria-current="i + 1 === flowActive ? 'step' : undefined">
             <UiChip :tone="i + 1 === flowActive ? 'training' : 'neutral'">Langkah {{ i + 1 }}</UiChip>
             <div style="font-weight: 500; margin-top: 8px">{{ s.t }}</div>
@@ -237,7 +240,7 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
             </UiCard>
             </template>
             <div class="cc-actions">
-              <UiButton variant="outlined" :to="{ name: 'dna', query: { tab: 'kamus' } }">Tinjau usulan kamus</UiButton>
+              <UiButton v-if="!paretoOnly" variant="outlined" :to="{ name: 'dna', query: { tab: 'kamus' } }">Tinjau usulan kamus</UiButton>
               <UiButton variant="outlined" :to="{ name: 'dna', query: { tab: 'peg' } }">Tinjau usulan skor</UiButton>
             </div>
           </template>

@@ -122,7 +122,8 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
     <template v-else-if="s.step === 'chat'">
       <div class="iv-chat-head">
         <h2 class="iv-h2">Percakapan</h2>
-        <UiChip>Pertanyaan {{ Math.min(s.answerCount + 1, s.questionCount) }} dari {{ s.questionCount }}</UiChip>
+        <!-- MoM UAT butir 6: wawancara Pareto tidak menampilkan penanda jumlah pertanyaan -->
+        <UiChip v-if="!isPareto">Pertanyaan {{ Math.min(s.answerCount + 1, s.questionCount) }} dari {{ s.questionCount }}</UiChip>
       </div>
       <div class="iv-chat" role="log" aria-live="polite" aria-label="Percakapan wawancara">
         <div v-for="(t, i) in s.turns" :key="i" :class="['iv-msg', t.role === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`dn-turn-${t.role}`">

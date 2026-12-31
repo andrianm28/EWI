@@ -13,6 +13,8 @@ const list = ref<ParetoItem[]>([])
 const comps = ref<JobCompetency[]>([])
 const chosen = ref<string[]>([])
 const busy = ref(false)
+// daftar kompetensi belum termuat: simpan dinonaktifkan supaya daftar tidak tersimpan kosong
+const loaded = ref(false)
 const errors = ref<{ message: string }[]>([])
 const notice = ref('')
 
@@ -23,6 +25,7 @@ async function load() {
     list.value = l
     comps.value = c.filter((x) => x.kind === 'job' && x.programTier)
     chosen.value = l.map((x) => x.competencyId)
+    loaded.value = true
   } catch (e) {
     if (e instanceof ApiError && [403, 404].includes(e.status)) enabled.value = false
     else errors.value = [{ message: (e as Error).message }]
@@ -63,7 +66,7 @@ async function save() {
         </label>
       </fieldset>
       <p v-if="!comps.length" class="el-muted">Belum ada modul berlevel di kamus jabatan ini.</p>
-      <div class="cc-actions"><UiButton size="sm" :disabled="busy" @click="save">Simpan daftar Pareto</UiButton></div>
+      <div class="cc-actions"><UiButton size="sm" :disabled="busy || !loaded" @click="save">Simpan daftar Pareto</UiButton></div>
     </template>
     <template v-else>
       <ol v-if="list.length" class="cc-list"><li v-for="c in list" :key="c.competencyId">{{ c.name }}</li></ol>
