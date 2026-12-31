@@ -9,12 +9,9 @@ const COMBINED_NOTE = 'Dua penilaian AI berbeda, jadi keyakinan dibagi dua.';
 
 const omitRaw = (item) => Object.fromEntries(Object.entries(item).filter(([k]) => !RAW_FIELDS.includes(k)));
 
-/**
- * Bentuk dasar temuan satu butir tinjauan.
- * - enabled: flag tna.finding_basis. Mati = isian dasar dibuang (tampilan lama).
- * - confidenceMin: setting tenant 0..1; 0 = tanpa tanda. Keyakinan kosong dihitung di bawah batas.
- * - withReason: false untuk layar per gap/per karyawan (alasan keyakinan bisa mengutip jawaban karyawan, PO-6 A).
- */
+/** Keyakinan di bawah batas tenant; keyakinan kosong dihitung di bawah. Batas 0 = tanpa tanda. */
+const isBelowConfidenceMin = (item, confidenceMin) => confidenceMin > 0 && (item.confidence == null || item.confidence < confidenceMin);
+
 /** Dasar satu temuan (antrean HR, tinjauan, dan ringkasan karyawan). */
 function basisOf(item, { withReason = true } = {}) {
   const references = Array.isArray(item.references) ? item.references : [];
@@ -27,13 +24,19 @@ function basisOf(item, { withReason = true } = {}) {
   };
 }
 
+/**
+ * Bentuk dasar temuan satu butir tinjauan.
+ * - enabled: flag tna.finding_basis. Mati = isian dasar dibuang (tampilan lama).
+ * - confidenceMin: setting tenant 0..1; 0 = tanpa tanda. Keyakinan kosong dihitung di bawah batas.
+ * - withReason: false untuk layar per gap/per karyawan (alasan keyakinan bisa mengutip jawaban karyawan, PO-6 A).
+ */
 function withBasis(item, { enabled, confidenceMin, withReason = true }) {
   const out = omitRaw(item);
   if (!enabled) return out;
   out.basis = basisOf(item, { withReason });
   out.confidenceMin = confidenceMin;
-  out.belowConfidenceMin = confidenceMin > 0 && (item.confidence == null || item.confidence < confidenceMin);
+  out.belowConfidenceMin = isBelowConfidenceMin(item, confidenceMin);
   return out;
 }
 
-module.exports = { withBasis, basisOf, COMBINED_NOTE };
+module.exports = { withBasis, basisOf, isBelowConfidenceMin, COMBINED_NOTE };

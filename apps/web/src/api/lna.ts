@@ -41,9 +41,11 @@ export interface ReviewItem {
   // B7: tanda "Perlu ditinjau HR", saran klasifikasi, dan batas tinjauan (hari kerja)
   held: boolean; heldAt: string | null; heldByName: string | null; holdNote: string | null
   suggestedClassification: ReviewClassification; reviewDueAt: string | null; overdue: boolean; handedOffAt: string | null
-  basis?: FindingBasis; confidenceMin?: number; belowConfidenceMin?: boolean
+  basis?: FindingBasis; confidenceMin?: number; belowConfidenceMin?: boolean; reinterview?: ReinterviewInfo
 }
 export type ReviewCounts = Record<ReviewStatus, number> & { held: number; overdue: number }
+/** UAT 11: sisa wawancara untuk gap temuan ini (batas per karyawan per gap). */
+export interface ReinterviewInfo { runsLeft: number; limit: number }
 /** UAT 11 (flag tna.finding_basis): dasar temuan AI. Rujukan = salinan kamus kompetensi saat analisis. */
 export interface FindingBasis {
   conclusion: string | null
@@ -146,6 +148,8 @@ export const lna = {
   },
   handoffImprovement: (findingIds: string[]) => post<{ data: { handedOff: string[]; already: string[]; skipped: string[]; actionsCreated?: number } }>('/tna/review/improvement-handoff', { findingIds }),
   reviewFinding: (id: string, body: ReviewDecision) => post<{ data: ReviewItem }>(`/tna/findings/${id}/review`, body),
+  /** UAT 11: wawancara ulang untuk temuan di bawah batas keyakinan; temuan ditahan sampai hasil baru masuk */
+  reinterviewFinding: (id: string) => post<{ data: { finding: ReviewItem; sessionId: string; inviteExpiresAt: string } }>(`/tna/findings/${id}/reinterview`, {}),
   myResults: () => call<{ data: MyResults }>('/my/results'),
   myLearningPlan: () => call<{ data: LearningCard[]; delivery: LearningDelivery }>('/my/learning-plan'),
   /** EM-LTI: URL login EliteMentor (OIDC); API juga memasang cookie pengikat untuk langkah authorize. */

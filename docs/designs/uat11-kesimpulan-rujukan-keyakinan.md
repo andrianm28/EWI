@@ -38,7 +38,7 @@ Bila flag menyala untuk tenant:
 3. **Penyimpanan.** `lna_findings`: `conclusion` (terenkripsi, karena disusun dari jawaban karyawan), `confidence_reason`
    (terenkripsi), `source_refs jsonb` (salinan kamus, bukan data pribadi). Ringkasan di sesi (`summary_findings`, sudah
    terenkripsi utuh) ikut memuat ketiganya, jadi temuan HR tetap sama dengan yang dikonfirmasi karyawan (B6 A8).
-   Migrasi `20261231000100-uat11-dasar-temuan.js`, hanya menambah kolom boleh kosong, terdaftar di `GUARDS`.
+   Migrasi `20261231000900-uat11-dasar-temuan.js`, hanya menambah kolom boleh kosong, terdaftar di `GUARDS`.
 4. **Tampilan** (komponen baru `DasarTemuan.vue`, dipakai di tiga layar):
    - Karyawan, ringkasan wawancara (`IvSessionView`): kesimpulan, rujukan, dan alasan keyakinan. Karyawan yang tidak
      setuju memakai "Kirim dengan catatan" yang sudah ada (seluruh ringkasan); penolakan per temuan tidak dibangun.
@@ -59,10 +59,30 @@ Bila flag menyala untuk tenant:
    permintaan Pak Eji; 0 mematikan tanda. Nilai di luar 0 sampai 1 jatuh ke bawaan. Diubah di `tenants.settings`
    (belum ada layar pengaturan tenant). Hanya berlaku saat flag menyala. Temuan dengan keyakinan di bawah batas
    (atau tanpa angka keyakinan) mendapat `belowConfidenceMin: true` di antrean HR dan tinjauan, dan layar menampilkan
-   "Di bawah batas keyakinan {batas}%: periksa lebih teliti", dengan angka dari setting. HR tetap bisa menyetujui, mengubah, atau menolak. **Ini pilihan A KP-10 (c), saran bawaan
+   "Belum cukup yakin: keyakinan AI di bawah batas {batas}%...", dengan angka dari setting. HR tetap bisa menyetujui, mengubah, atau menolak. Pilihan HR di bawah batas (wawancara ulang atau terima) mengikuti keputusan pengguna 31 Des, lihat bagian berikut.
    rencana.** Pilihan B (wawancara diulang otomatis) belum dibangun; lihat "Keputusan terbuka".
 
-## Keputusan terbuka (untuk Pak Eji, KP-10 (c), paling lambat 15 Jan 2027)
+## Keputusan pengguna 31 Des 2026 (KP-10 (c)): HR memilih ulang atau terima
+
+Pilihan di kartu keputusan: "Hasil ditandai belum cukup yakin. HR meminta wawancara ulang atau menerimanya setelah
+diperiksa." Yang dibangun (masih di balik flag `tna.finding_basis`):
+
+- Tanda di bawah batas menjadi "Belum cukup yakin: keyakinan AI di bawah batas {batas}%. Minta wawancara ulang, atau
+  terima setelah diperiksa."
+- Butir draf di bawah batas yang belum ditahan dan berasal dari wawancara satu gap membawa `reinterview: { runsLeft, limit }`
+  di antrean HR dan tinjauan per gap. Tombol "Minta wawancara ulang (sisa n)".
+- `POST /tna/findings/:id/reinterview` (HR, flag): menugaskan wawancara baru untuk karyawan dan gap yang sama
+  (undangan 7 hari, durasi sesi asal), lalu menahan temuan dengan catatan "Wawancara ulang diminta". Temuan tetap draf,
+  jadi HR masih bisa menerimanya. Galat 409: `ABOVE_CONFIDENCE_MIN`, `NO_GAP_FOCUS`, `OPEN_SESSION`, `INTERVIEW_LIMIT`,
+  `PROJECT_CLOSED`, `ALREADY_REVIEWED`. Penugasan dicatat di audit (`tna.interview_assignment`, alasan `below_confidence_min`).
+- **Batas tiga wawancara habis:** tombol hilang, layar menulis "Batas 3 wawancara untuk gap ini sudah habis. Periksa
+  temuan ini lalu setujui, ubah, atau tolak." HR memutuskan sendiri; tidak ada wawancara keempat.
+- "Terima setelah diperiksa" memakai tombol yang sudah ada (Setujui/Ubah, atau klasifikasi tiga tombol). Tidak ada
+  langkah konfirmasi tambahan.
+
+Tabel pilihan di bawah dipertahankan sebagai catatan; pilihan C (gabungan) yang diambil.
+
+## Pilihan yang ditimbang (KP-10 (c))
 
 | Pilihan | Apa yang terjadi di bawah batas | Akibat |
 | --- | --- | --- |
@@ -115,3 +135,16 @@ Semua 12 temuan diterima dan diterapkan di atas: tampilan per gap dan per karyaw
 tidak dikirim, versi prompt terpisah, batas token dan panjang isian, tulisan "tanpa dasar" hanya untuk training,
 kesimpulan dikosongkan saat kategori berubah, posisi terhadap RV-3.24, batas bawaan 0.8, penolakan per temuan tidak
 dibangun, jaminan rujukan diperjelas, dan test tambahan.
+
+## Triase code review (mattpocock-skills:code-review, dua sumbu)
+
+Standar (CLAUDE.md): tidak ada pelanggaran keras. Diperbaiki: komentar dok `withBasis` salah tempat. Tidak diubah:
+tiga titik baca flag (`interviews/index.js`, `analysis.js`, `review-workspace.js`) karena konteksnya berbeda (rute
+karyawan, job latar, rute HR); nama `basis` untuk opsi prompt dan isian respons dibiarkan, sudah dibedakan oleh tipe.
+Andrian wajib me-review (migrasi dan kode bersama, CLAUDE.md aturan 7).
+
+Spek: diperbaiki: kalimat non-training di prompt sekarang meminta apa yang dibuat atau diubah (SOP, alat, akses,
+ketentuan kerja); layar per gap tidak lagi memberi label "Alasan keyakinan" pada kalimat gabungan (label "Catatan
+keyakinan"). Diterima apa adanya: test komponen web digantikan e2e (repo belum punya runner test komponen);
+karyawan ikut melihat "Tidak ada dasar di model kompetensi" (sinyal yang sama dengan HR, bukan data orang lain);
+temuan lama dengan `scoringAgreement` kosong tidak diberi kalimat gabungan.

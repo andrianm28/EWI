@@ -204,7 +204,7 @@ function focusCompetencyCode(focus, competencies) {
 const BASIS_RULES = `
 - "kesimpulan": satu kalimat tindakan konkret untuk karyawan ini, paling banyak 200 karakter. Untuk training sebut
   materi atau keterampilan yang perlu dilatih (mis. "Perlu pelatihan metode Five Whys untuk analisis insiden").
-  Untuk non_training sebut perbaikan di luar pelatihan.
+  Untuk non_training sebut apa yang perlu dibuat atau diubah di luar pelatihan (SOP, alat, akses, atau ketentuan kerja).
 - "rujukan": paling banyak 3 kode dari daftar kompetensi di atas, berupa kode kompetensi (K1) atau kode indikator (K1.2).
   Isi [] bila tidak ada yang cocok. Jangan menyebut SOP atau praktik terbaik yang tidak ada di daftar kompetensi.
 - "alasan_keyakinan": satu kalimat, paling banyak 160 karakter, mengapa nilai "confidence" sebesar itu

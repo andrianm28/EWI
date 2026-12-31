@@ -73,7 +73,7 @@ run('UAT 11 dasar temuan AI (Postgres)', () => {
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t: t.id } });
     for (const k of ['module.tna', 'tna.interview_summary', 'tna.review_workspace']) await flag(k, true);
     await addUser('hr', 'hr_admin');
-    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani']) await addUser(k, 'learner');
+    for (const k of ['ani', 'beni', 'cici', 'dedi', 'eka', 'fani', 'gita', 'hadi']) await addUser(k, 'learner');
     const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'UAT11') RETURNING id`, { replacements: { t: t.id } });
     projectId = p.id;
     const [[c]] = await db.query(`INSERT INTO lna_competencies (tenant_id, kind, name, indicators) VALUES (:t, 'core', 'Root Cause Analysis', CAST(:ind AS jsonb)) RETURNING id`,
@@ -173,6 +173,48 @@ run('UAT 11 dasar temuan AI (Postgres)', () => {
     await app.locals.analysis.drain();
     const training = (await queue(app, sid)).find((f) => f.category === 'training');
     expect(training.basis).toMatchObject({ conclusion: null, references: [], noModelBasis: true, confidenceReason: null });
+  });
+
+  it('di bawah batas: HR meminta wawancara ulang untuk gap yang sama; temuan ditahan; batas tiga wawancara berlaku', async () => {
+    const app = createApp({ config, stores, ai: ai() });
+    const sid = await analysed(app, 'gita');
+    const [f] = await queue(app, sid);
+    expect(f.reinterview).toEqual({ runsLeft: 2, limit: 3 });
+    const res = await request(app).post(`/api/tna/findings/${f.id}/reinterview`).set(as('hr')).expect(201);
+    expect(res.body.data.finding).toMatchObject({ id: f.id, held: true, reviewStatus: 'draft', holdNote: 'Wawancara ulang diminta' });
+    const [s2] = await q(`SELECT interviewee_id AS who, status, focus_kind AS kind, focus_competency_id AS comp, assigned_by AS by
+                            FROM lna_interview_sessions WHERE id = :id`, { id: res.body.data.sessionId });
+    expect(s2).toEqual({ who: u.gita, status: 'scheduled', kind: 'competency', comp: compId, by: u.hr });
+    // sesi terbuka: permintaan kedua ditolak, tidak membuat sesi ganda
+    const again = await request(app).post(`/api/tna/findings/${f.id}/reinterview`).set(as('hr')).expect(409);
+    expect(again.body.error.code).toBe('OPEN_SESSION');
+
+    // batas habis: tidak bisa diulang lagi, HR memutuskan sendiri
+    await db.query('UPDATE lna_interview_sessions SET restart_count = 2 WHERE id = :id', { replacements: { id: sid } });
+    await db.query("UPDATE lna_interview_sessions SET status = 'abandoned' WHERE id = :id", { replacements: { id: res.body.data.sessionId } });
+    // temuan yang ditahan tidak menawarkan wawancara ulang lagi; dilepas di sini untuk memeriksa sisa batas
+    expect((await queue(app, sid)).find((x) => x.id === f.id)).not.toHaveProperty('reinterview');
+    await db.query('UPDATE lna_findings SET review_hold_at = NULL WHERE id = :id', { replacements: { id: f.id } });
+    expect((await queue(app, sid)).find((x) => x.id === f.id).reinterview).toEqual({ runsLeft: 0, limit: 3 });
+    const full = await request(app).post(`/api/tna/findings/${f.id}/reinterview`).set(as('hr')).expect(409);
+    expect(full.body.error.code).toBe('INTERVIEW_LIMIT');
+    expect(full.body.error.message).toMatch(/setujui, ubah, atau tolak/);
+    // tetap bisa diterima setelah diperiksa
+    await request(app).post(`/api/tna/findings/${f.id}/review`).set(as('hr')).send({ decision: 'approve' }).expect(200);
+  });
+
+  it('wawancara ulang hanya untuk temuan draf di bawah batas, dengan flag menyala', async () => {
+    const app = createApp({ config, stores, ai: ai() });
+    const sid = await analysed(app, 'hadi');
+    const [f] = await queue(app, sid);
+    await setting({ confidenceMin: 0.1 });
+    expect((await queue(app, sid))[0]).not.toHaveProperty('reinterview');
+    expect((await request(app).post(`/api/tna/findings/${f.id}/reinterview`).set(as('hr')).expect(409)).body.error.code).toBe('ABOVE_CONFIDENCE_MIN');
+    await setting({});
+    await flag('tna.finding_basis', false);
+    expect((await request(app).post(`/api/tna/findings/${f.id}/reinterview`).set(as('hr')).expect(403)).body.error.code).toBe('FEATURE_DISABLED');
+    await flag('tna.finding_basis', true);
+    expect((await request(app).post(`/api/tna/findings/${f.id}/reinterview`).set(as('hadi')).expect(403)).status).toBe(403);
   });
 
   it('tinjauan per gap tanpa alasan keyakinan; ubah kategori mengosongkan kesimpulan', async () => {
