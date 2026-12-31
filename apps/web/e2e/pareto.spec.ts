@@ -77,14 +77,18 @@ test('HR: usulan skor Pareto menampilkan gap perkiraan dan chip Pareto; modul Pa
   expect(tulis[0]!.body).toEqual({ competencyId: 'c1' })
 })
 
-// RV-1.31 (MoM UAT 23 Des butir 1): selama uji, Library terkunci, jadi tautan yang membukanya tidak ditawarkan
-for (const kunci of [false, true]) {
-  test(`modul belum tersedia: "Pesan atau kembangkan" ${kunci ? 'tidak ditawarkan selama Library terkunci untuk uji' : 'membuka Library'}`, async ({ page }) => {
+// Spek Pareto §7: tautannya untuk HR bila Library terbuka. RV-1.31 (MoM UAT 23 Des butir 1): selama uji, Library terkunci
+for (const [keadaan, flags, jumlah] of [
+  ['membuka Library', { 'module.li': true }, 1],
+  ['tidak ditawarkan selama Library terkunci untuk uji', { 'module.li': true, 'ui.alur_modul': true, 'uji.menu_terkunci': true }, 0],
+  ['tidak ditawarkan bila modul Library mati', { 'module.li': false }, 0],
+] as const) {
+  test(`modul belum tersedia: "Pesan atau kembangkan" ${keadaan}`, async ({ page }) => {
     await mock(page, { adaCourse: false })
-    await loginSebagai(page, 'hr', { flags: { ...FLAGS, 'module.li': true, 'ui.alur_modul': kunci, 'uji.menu_terkunci': kunci } })
+    await loginSebagai(page, 'hr', { flags: { ...FLAGS, ...flags } })
     await page.goto('/dna?tab=peg')
     const modul = page.getByTestId('dn-pareto-modules')
     await expect(modul).toContainText('Modul belum tersedia')
-    await expect(modul.getByRole('link', { name: /Pesan atau kembangkan/ })).toHaveCount(kunci ? 0 : 1)
+    await expect(modul.getByRole('link', { name: /Pesan atau kembangkan/ })).toHaveCount(jumlah)
   })
 }

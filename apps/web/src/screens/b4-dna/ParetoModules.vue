@@ -3,15 +3,15 @@
 // kompetensi Pareto yang masih gap; modul yang belum tersedia tidak bisa ditugaskan (pesan atau kembangkan dulu).
 import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
-import { routeGate } from '@/router'
+import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import { UiButton, UiChip, UiErrorSummary } from '@/ui'
 import { paretoApi, type ParetoPlanRow } from './pareto-api'
 
 const props = defineProps<{ userId: string; canOrder: boolean }>()
 const session = useSessionStore()
-// RV-1.31: selama uji, Library terkunci, jadi tautan yang membukanya tidak ditawarkan
-const orderOpen = computed(() => props.canOrder && routeGate('lib', session.activeView, session) !== 'uji')
+// Tautannya hanya ditawarkan bila Library memang bisa dibuka: modulnya menyala dan tidak terkunci (RV-1.31: terkunci selama uji)
+const orderOpen = computed(() => props.canOrder && routeOpen('lib', session.activeView, session))
 const rows = ref<ParetoPlanRow[] | null>(null)
 const enabled = ref(true)
 const busy = ref(false)
