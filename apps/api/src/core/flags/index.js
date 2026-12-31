@@ -84,6 +84,8 @@ const FLAGS = Object.freeze({
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
   // Cadence 30 Des (docs/designs/ui-alur-modul.md): menu alur modul, modul terkunci tetap tampil, isi tengah ringkas. Hanya web
   UI_ALUR_MODUL: 'ui.alur_modul',
+  // RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): menu di luar skrip uji tampil terkunci walau modulnya menyala. Hanya web
+  UJI_MENU_TERKUNCI: 'uji.menu_terkunci',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

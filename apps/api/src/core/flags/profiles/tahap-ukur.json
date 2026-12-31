@@ -236,6 +236,11 @@
       "nilai": false,
       "alasan": "Tampilan baru dipasang bersama uji ulang ketiga, bukan tahap ukur",
       "pemilik": "Pak Eji"
+    },
+    "uji.menu_terkunci": {
+      "nilai": false,
+      "alasan": "Hanya untuk uji ulang ketiga; tahap ukur tidak memakai menu di luar skrip",
+      "pemilik": "Pak Eji"
     }
   }
 }

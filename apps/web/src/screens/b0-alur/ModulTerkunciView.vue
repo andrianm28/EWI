@@ -40,8 +40,14 @@ watch(key, async (k) => {
       <p v-if="gate === 'plan' || gate === 'plan_off'" class="kunci__sebab">
         Belum termasuk plan organisasi Anda.<template v-if="gate === 'plan'"> Modul ini langsung terbuka setelah plan di-upgrade.</template>
       </p>
-      <p v-else class="kunci__sebab">Belum aktif untuk organisasi Anda.</p>
-      <p>Hubungi Admin Platform ELGOS.</p>
+      <template v-else-if="gate === 'uji'">
+        <p class="kunci__sebab">Tidak dipakai di uji ini.</p>
+        <p>Menu ini dibuka lagi setelah uji selesai.</p>
+      </template>
+      <template v-else>
+        <p class="kunci__sebab">Belum aktif untuk organisasi Anda.</p>
+        <p>Hubungi Admin Platform ELGOS.</p>
+      </template>
     </UiCard>
   </AppShell>
 </template>
