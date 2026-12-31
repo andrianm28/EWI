@@ -65,6 +65,8 @@ export interface ScoreProposal {
   id: string; user: { id: string; name: string | null }; competency: { id: string; code: string | null; name: string; programTier: Tier | null }
   score: number; scoreSecond: number | null; agreement: boolean; confidence: number | null; evidence: string | null
   current: { score: number; source: string; assessedAt: string } | null; completedAt: string
+  /** Kompetensi Pareto §6.3: hanya ada bila flag dna.pareto menyala; gap dari skor usulan (perkiraan). */
+  gapPercent?: number | null; paretoRank?: number | null
 }
 export interface Unscored { id: string; user: { id: string; name: string | null }; completedAt: string; scoringError: string | null }
 

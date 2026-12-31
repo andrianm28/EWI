@@ -9,6 +9,8 @@ import { TIER_LABEL } from './api'
 const props = defineProps<{ jobRoleId: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const rows = ref<ScoreProposal[]>([])
+// Kompetensi Pareto §6.3: kolom gap hanya bila API mengirim gapPercent (flag dna.pareto menyala)
+const withGap = computed(() => rows.value.some((r) => r.gapPercent !== undefined))
 const picked = ref<string[]>([])
 const busy = ref(false)
 const status = ref('')
@@ -54,15 +56,17 @@ async function decide(decision: 'approve' | 'reject') {
         <thead>
           <tr>
             <th scope="col"><input id="dn-skor-semua" v-model="allPicked" type="checkbox"><label class="el-sr-only" for="dn-skor-semua">Pilih semua usulan skor</label></th>
-            <th scope="col">Pegawai</th><th scope="col">Kompetensi</th><th scope="col">Skor sekarang → usulan</th><th scope="col">Dua penilaian</th><th scope="col">Alasan</th>
+            <th scope="col">Pegawai</th><th scope="col">Kompetensi</th><th scope="col">Skor sekarang → usulan</th><th v-if="withGap" scope="col">Gap (perkiraan)</th><th scope="col">Dua penilaian</th><th scope="col">Alasan</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="r in rows" :key="r.id">
             <td><input :id="`dn-skor-${r.id}`" v-model="picked" type="checkbox" :value="r.id"><label class="el-sr-only" :for="`dn-skor-${r.id}`">Pilih usulan {{ r.user.name }} untuk {{ r.competency.name }}</label></td>
             <th scope="row" class="dn-rowh">{{ r.user.name ?? '(tanpa nama)' }}</th>
-            <td>{{ r.competency.name }} <span v-if="r.competency.programTier" class="el-muted" style="font-size:12px">{{ TIER_LABEL[r.competency.programTier] }}</span></td>
+            <td>{{ r.competency.name }} <span v-if="r.competency.programTier" class="el-muted" style="font-size:12px">{{ TIER_LABEL[r.competency.programTier] }}</span>
+              <UiChip v-if="r.paretoRank" tone="neutral">Pareto</UiChip></td>
             <td class="el-mono">{{ r.current ? r.current.score : '–' }} → {{ r.score }}</td>
+            <td v-if="withGap" class="el-mono">{{ r.gapPercent == null ? '–' : `${r.gapPercent}%` }}</td>
             <td><UiChip :tone="r.agreement ? 'success' : 'review'">{{ r.agreement ? 'Sepakat' : `Tidak sepakat (${r.scoreSecond ?? '–'})` }}</UiChip></td>
             <td class="el-muted" style="font-size:13px">{{ r.evidence ?? '–' }}</td>
           </tr>
