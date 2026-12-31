@@ -51,7 +51,7 @@ const PLANS: Record<string, unknown> = { e1: plan('e1', 'Ani', 'basic', 1), e2: 
 
 /** Mock API B4 lewat support/ (B18). `state.overview` boleh diganti test; `calls` mencatat query kamus. */
 async function mockDna(page: Page) {
-  const state = { calls: [] as string[], approved: false, overview: OVERVIEW as Record<string, unknown>, dict: {} as Record<string, unknown> }
+  const state = { calls: [] as string[], approved: false, overview: OVERVIEW as Record<string, unknown>, dict: {} as Record<string, unknown>, pareto: [] as unknown[], paretoStatus: 200 }
   const dictStatus = () => status({ ...(state.approved ? { approvedCount: 3, approved: true } : {}), ...state.dict })
   await mockApi(page, (req) => {
     const data = (d: unknown) => ({ json: { data: d } })
@@ -64,6 +64,7 @@ async function mockDna(page: Page) {
     }
     if (cocok(req, 'POST /dna/job-roles/jr1/dictionary/approve')) { state.approved = true; return data({ approved: 2 }) }
     if (cocok(req, 'GET /dna/job-roles/jr1/curriculum')) return data(CURRICULUM)
+    if (cocok(req, 'GET /dna/job-roles/jr1/pareto')) return state.paretoStatus === 200 ? data(state.pareto) : { status: state.paretoStatus, json: { error: { code: 'FORBIDDEN', message: 'Kompetensi Pareto belum diaktifkan untuk organisasi Anda' } } }
     if (cocok(req, 'GET /dna/development/employees')) return data(EMPLOYEES)
     const p = cocok(req, 'GET /dna/employees/:id/development-plan')
     if (p && PLANS[p.id]) return data(PLANS[p.id])
@@ -327,3 +328,97 @@ test('temuan UAT 10 Des (T1): kamus tanpa Level Program memberi catatan di tab p
   await expect(page.getByTestId('dn-tanpa-level')).toHaveCount(0)
 })
 
+
+// RV-1.32 (MoM UAT 23 Des butir 7): dengan dna.pareto, rencana pegawai membuka modul Pareto lebih dulu dengan hitungan
+// "n dari N modul Pareto terpenuhi"; kurikulum lengkap dibuka lewat satu tombol di halaman yang sama. Daftar Pareto dari API
+// (PR #108), tidak ditulis di kode.
+const PARETO = [
+  { competencyId: 'c1', code: 'ST-B1', name: 'Fondasi layanan', programTier: 'basic', requiredScore: 3, rank: 1 },
+  { competencyId: 'c2', code: 'TC-I1', name: 'Automation', programTier: 'intermediate', requiredScore: 3, rank: 2 },
+]
+test('RV-1.32: rencana pegawai membuka modul Pareto dulu, hitungan Pareto, dan tombol kurikulum lengkap', async ({ page }) => {
+  const state = await mockDna(page)
+  state.pareto = PARETO
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'dna.pareto': true } })
+  await page.goto('/dna?tab=peg')
+  const planCard = page.getByTestId('dn-plan')
+  await expect(planCard).toContainText('Rencana pengembangan: Ani')
+  const pareto = planCard.getByTestId('dn-pareto')
+  await expect(pareto.getByRole('heading', { name: 'Modul Pareto' })).toBeVisible()
+  await expect(pareto).toContainText('0 dari 2 modul Pareto terpenuhi')
+  await expect(pareto).toContainText('1 belum dinilai')
+  await expect(pareto.getByRole('listitem')).toHaveCount(2)
+  await expect(pareto.getByRole('listitem').first()).toContainText('ST-B1')
+  await expect(pareto.getByRole('listitem').first()).toContainText('Perlu dikembangkan')
+  await expect(pareto.getByRole('listitem').nth(1)).toContainText('Belum dinilai')
+  const toggle = planCard.getByRole('button', { name: 'Tampilkan kurikulum lengkap' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(planCard.getByRole('heading', { name: 'Basic', exact: true })).toHaveCount(0)
+  await toggle.click()
+  await expect(planCard.getByRole('button', { name: 'Sembunyikan kurikulum lengkap' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(planCard.getByRole('heading', { name: 'Basic', exact: true })).toBeVisible()
+  // Kolom tabel diperjelas: hitungannya semua kompetensi yang sudah dinilai, bukan modul Pareto
+  await expect(page.getByRole('columnheader', { name: /Kompetensi terpenuhi/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Budi', exact: true }).click()
+  await expect(planCard.getByTestId('dn-pareto')).toContainText('2 dari 2 modul Pareto terpenuhi')
+})
+
+test('RV-1.32: daftar Pareto kosong, rencana tampil seperti biasa', async ({ page }) => {
+  await mockDna(page)
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'dna.pareto': true } })
+  await page.goto('/dna?tab=peg')
+  await expect(page.getByTestId('dn-plan')).toContainText('Rencana pengembangan: Ani')
+  await expect(page.getByTestId('dn-pareto')).toHaveCount(0)
+  await expect(page.getByTestId('dn-plan').getByRole('heading', { name: 'Basic', exact: true })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: 'Modul tercapai' })).toBeVisible()
+})
+
+test('RV-1.32: flag dna.pareto mati, daftar tidak diminta dan rencana tampil seperti biasa', async ({ page }) => {
+  const state = await mockDna(page)
+  state.pareto = PARETO
+  const diminta: string[] = []
+  page.on('request', (r) => { if (/\/api\/dna\/job-roles\/[^/]+\/pareto$/.test(r.url())) diminta.push(r.url()) })
+  await loginSebagai(page, 'hr', B4)
+  await page.goto('/dna?tab=peg')
+  await expect(page.getByTestId('dn-plan').getByRole('heading', { name: 'Basic', exact: true })).toBeVisible()
+  await expect(page.getByTestId('dn-pareto')).toHaveCount(0)
+  expect(diminta).toEqual([])
+})
+
+test('RV-1.32: API Pareto menolak, tanpa galat halaman dan kurikulum tetap tampil', async ({ page }) => {
+  const state = await mockDna(page)
+  state.paretoStatus = 403
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'dna.pareto': true } })
+  await page.goto('/dna?tab=peg')
+  await expect(page.getByTestId('dn-plan').getByRole('heading', { name: 'Basic', exact: true })).toBeVisible()
+  await expect(page.getByTestId('dn-pareto')).toHaveCount(0)
+  await expect(page.getByRole('alert').filter({ hasText: /Pareto/ })).toHaveCount(0)
+  await expect(page.getByText('Kompetensi Pareto belum diaktifkan')).toHaveCount(0)
+})
+
+// Review gabungan 31 Des: modul Pareto berstatus locked (tingkat di atas tahap karyawan) tidak ditulis "Belum dibuka" di
+// bagian Modul Pareto, karena Penugasan modul Pareto (PR #108) tidak menunggu urutan tingkat
+test('RV-1.32: modul Pareto yang terkunci di kurikulum ditulis Perlu dikembangkan di bagian Modul Pareto', async ({ page }) => {
+  const state = await mockDna(page)
+  state.pareto = PARETO
+  const p = plan('e1', 'Ani', 'basic', 1) as { tiers: { modules: { status: string; score: number | null }[] }[] }
+  p.tiers[1]!.modules[0] = { ...p.tiers[1]!.modules[0]!, status: 'locked', score: 2 }
+  await page.route('**/api/dna/employees/e1/development-plan', (r) => r.fulfill({ json: { data: p } }))
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'dna.pareto': true } })
+  await page.goto('/dna?tab=peg')
+  const pareto = page.getByTestId('dn-pareto')
+  await expect(pareto.getByRole('listitem').nth(1)).toContainText('Perlu dikembangkan')
+  await expect(pareto).not.toContainText('Belum dibuka')
+  await page.getByRole('button', { name: 'Tampilkan kurikulum lengkap' }).click()
+  await expect(page.getByTestId('dn-plan')).toContainText('Belum dibuka')
+})
+
+test('RV-1.32: kompetensi Pareto yang tidak ada di rencana ditulis terpisah', async ({ page }) => {
+  const state = await mockDna(page)
+  state.pareto = [...PARETO, { competencyId: 'c9', code: 'ST-X9', name: 'Kompetensi lama', programTier: 'basic', requiredScore: 3, rank: 3 }]
+  await loginSebagai(page, 'hr', { flags: { ...B4.flags, 'dna.pareto': true } })
+  await page.goto('/dna?tab=peg')
+  const pareto = page.getByTestId('dn-pareto')
+  await expect(pareto).toContainText('0 dari 3 modul Pareto terpenuhi, 1 belum dinilai, 1 tidak ada di rencana')
+  await expect(pareto.getByRole('listitem').nth(2)).toContainText('Tidak ada di rencana')
+})
