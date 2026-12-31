@@ -25,6 +25,10 @@ const LEARNER_ROLE = 'http://purl.imsglobal.org/vocab/lis/v2/membership#Learner'
 const ID_TOKEN_TTL_SECONDS = 300;
 // [⚠️ BELUM TERVERIFIKASI] EliteMentor menghitung passing_score per kuis, tidak dikirim lewat AGS.
 const PASSING_SCORE = 70;
+// Ekstensi Score AGS dari EliteMentor: skor pretest/posttest modul yang sama (em-gap-pretest.md E4)
+const SCORE_PHASE = 'https://elgos.eliteacademy.id/lti/score_phase';
+const PHASES = ['pretest', 'posttest'];
+const MAX_GAP_NAME = 120;
 const ACTIVITY = ['Initialized', 'Started', 'InProgress', 'Submitted', 'Completed'];
 const GRADING = ['FullyGraded', 'Pending', 'PendingManual', 'Failed', 'NotReady'];
 
@@ -73,7 +77,16 @@ function validateAuthRequest(p) {
 }
 
 /** Payload id_token untuk satu peluncuran resource link. now dalam detik epoch. */
-function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, moduleStart = false, now = Math.floor(Date.now() / 1000) }) {
+/** Gap kompetensi dalam persen: (target − skor) / target, dibulatkan dan dijepit ke 100; null bila tidak ada gap (E2). */
+function gapPct({ required, current }) {
+  const r = Number(required); const c = Number(current);
+  if (required === null || required === undefined || current === null || current === undefined) return null;
+  if (!(Number.isFinite(r) && r > 0) || !Number.isFinite(c)) return null;
+  const pct = Math.round(((r - c) / r) * 100);
+  return pct >= 1 ? Math.min(pct, 100) : null;
+}
+
+function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, moduleStart = false, mentor = null, now = Math.floor(Date.now() / 1000) }) {
   const offline = link.kind === 'offline_training';
   const root = (base || '').replace(/\/+$/, '');
   const ags = `${root}/api/lti/ags/links/${link.id}`;
@@ -82,6 +95,11 @@ function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, 
   // em.module_start (docs/designs/em-mulai-modul.md): EliteMentor mendaratkan karyawan di modul berikutnya
   // yang belum dikuasai dan mentor membuka pelajaran. Ujian offline tidak berubah.
   if (moduleStart && !offline) custom.em_start = 'next_module';
+  // em.gap_mentor (em-gap-pretest.md E3): pretest sebelum belajar, gap bila diketahui
+  if (mentor && !offline) {
+    custom.em_pretest = '1';
+    if (mentor.gap) { custom.em_gap_competency = String(mentor.gap.competency).slice(0, MAX_GAP_NAME); custom.em_gap_pct = String(mentor.gap.pct); }
+  }
   return {
     iss: issuer, aud: tool.clientId, sub, nonce, iat: now, exp: now + ID_TOKEN_TTL_SECONDS,
     name: user.name, email: user.email,
@@ -142,6 +160,13 @@ function toSyncEvent({ link, score, user, now = new Date() }) {
     if (['Started', 'InProgress'].includes(s.activityProgress)) return { kind: 'attendance', occurredAt: at };
     return { kind: 'ignored' };
   }
+  const phase = s[SCORE_PHASE];
+  if (phase !== undefined) {
+    if (!PHASES.includes(phase)) return { error: 'fase skor tidak dikenal' };
+    const given = num(s.scoreGiven); const max = num(s.scoreMaximum);
+    if (!(Number.isFinite(max) && max > 0) || !(Number.isFinite(given) && given >= 0 && given <= max)) return { error: 'scoreGiven harus 0..scoreMaximum' };
+    return { kind: 'phase', phase, score: Math.round((given / max) * 100), occurredAt: at };
+  }
   if (s.activityProgress === 'Completed' || s.activityProgress === 'Submitted') {
     if (!graded) return { kind: 'ignored' };
     const passed = pct >= PASSING_SCORE;
@@ -154,5 +179,5 @@ function toSyncEvent({ link, score, user, now = new Date() }) {
 }
 
 module.exports = {
-  CLAIM, AGS_SCOPES, LEARNER_ROLE, PASSING_SCORE, ID_TOKEN_TTL_SECONDS, newSub, contextKeyOf, resolveUrl, loginUrl, validateAuthRequest, buildIdToken, parseScope, toSyncEvent,
+  CLAIM, AGS_SCOPES, LEARNER_ROLE, PASSING_SCORE, ID_TOKEN_TTL_SECONDS, newSub, contextKeyOf, resolveUrl, loginUrl, validateAuthRequest, buildIdToken, parseScope, toSyncEvent, gapPct, SCORE_PHASE,
 };

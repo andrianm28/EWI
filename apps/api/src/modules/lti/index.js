@@ -82,7 +82,10 @@ function createLtiService({ stores, flags, key, config, secret }) {
       const [link, user] = await Promise.all([stores.lti.getLink(t.tenantId, t.linkId), stores.lti.launchUser(t.tenantId, t.userId)]);
       if (!link || !user) return { error: 'link atau karyawan tidak ada' };
       const moduleStart = await flags.isEnabled(t.tenantId, FLAGS.EM_MODULE_START);
-      const payload = buildIdToken({ issuer, tool, link, user, sub, nonce: value.nonce, base, contextKey: contextKeyOf(secret, t.tenantId), moduleStart });
+      // em.gap_mentor (em-gap-pretest.md E3): hanya bersama em.module_start dan hanya untuk baris rencana
+      const gapMentor = moduleStart && link.kind === 'plan_item' && await flags.isEnabled(t.tenantId, FLAGS.EM_GAP_MENTOR);
+      const mentor = gapMentor ? { gap: await stores.lti.gapForPlanItem(t.tenantId, link.planItemId) } : null;
+      const payload = buildIdToken({ issuer, tool, link, user, sub, nonce: value.nonce, base, contextKey: contextKeyOf(secret, t.tenantId), moduleStart, mentor });
       return { redirectUri: value.redirect_uri, state: value.state, idToken: key.sign(payload), tenantId: t.tenantId, userId: t.userId, linkId: link.id };
     },
   };
@@ -197,6 +200,15 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
       if (tnaOpen && (!result.ld || result.ld.applied)) {
         await stores.lti.advancePlan(tenantId, link.planItemId, out.planStatus);
         if (out.completion) await stores.lti.recordCompletion(tenantId, { userId: user.id, courseRef: link.courseRef, status: out.completion, score: out.event.score, at: out.event.occurredAt });
+        if (out.completion === 'passed' && await flags.isEnabled(tenantId, FLAGS.EM_GAP_MENTOR)) await stores.lti.resolveFindingOfPlan(tenantId, link.planItemId);
+      }
+    } else if (out.kind === 'phase') {
+      // em-gap-pretest.md E5: skor sebelum/sesudah hanya ke baris rencana; tidak ke Learning Delivery
+      const on = link.kind === 'plan_item' && await submoduleActive({ entitlements, flags }, tenantId, 'tna') && await flags.isEnabled(tenantId, FLAGS.EM_GAP_MENTOR);
+      result.applied = Boolean(on);
+      if (on) {
+        await stores.lti.recordPhaseScore(tenantId, link.planItemId, out.phase, out.score);
+        if (out.phase === 'pretest') await stores.lti.advancePlan(tenantId, link.planItemId, 'in_progress');
       }
     } else if (out.kind === 'assessment' && ldOpen) {
       await stores.lti.markAttendance(tenantId, link.trainingId, user.id);
@@ -206,7 +218,7 @@ function ltiPublicRouter({ service, stores, flags, entitlements, key, jwksClient
       result.attended = await stores.lti.markAttendance(tenantId, link.trainingId, user.id);
     }
     await audit.record({ tenantId, user: null }, 'update', 'lti.score',
-      { employeeIds: [user.id], objectType: 'lti_resource_link', objectIds: [link.id], kind: out.kind, activityProgress: s.activityProgress, applied: result.ld ? result.ld.applied ?? null : null, reason: result.ld ? result.ld.reason ?? null : null });
+      { employeeIds: [user.id], objectType: 'lti_resource_link', objectIds: [link.id], kind: out.kind, activityProgress: s.activityProgress, phase: out.phase ?? null, applied: result.ld ? result.ld.applied ?? null : (result.applied ?? null), reason: result.ld ? result.ld.reason ?? null : null });
     return res.status(204).end();
   }));
 

@@ -87,6 +87,11 @@
       "alasan": "Mendarat langsung di modul (PR #95) belum diuji dengan peluncuran sungguhan, dan pasangannya di EliteMentor belum terpasang. Butuh em.lti",
       "pemilik": "Andrian"
     },
+    "em.gap_mentor": {
+      "nilai": false,
+      "alasan": "Mentor menyebut gap + pretest (UAT butir 13, PR #95) menunggu DPIA dan pasangannya di EliteMentor. Butuh em.module_start",
+      "pemilik": "Andrian"
+    },
     "em.sso": {
       "nilai": false,
       "alasan": "Lompat SSO ke EliteMentor di luar skrip",

@@ -84,6 +84,8 @@ const FLAGS = Object.freeze({
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
   // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
   EM_MODULE_START: 'em.module_start',
+  // 31 Des (em-gap-pretest.md, UAT butir 13): mentor menyebut gap kompetensi + pretest, skor sebelum/sesudah. Butuh em.module_start; menunggu DPIA
+  EM_GAP_MENTOR: 'em.gap_mentor',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

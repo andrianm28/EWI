@@ -93,6 +93,11 @@ describe('validateProfile', () => {
     expect(validateProfile(profilUji({ 'em.module_start': { nilai: true } }))).toEqual(['em.module_start butuh em.lti menyala']);
     expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true } }))).toEqual([]);
   });
+
+  test('em.gap_mentor butuh em.lti dan em.module_start: gap dan pretest dibaca saat mentor membuka modul (em-gap-pretest.md E1)', () => {
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.gap_mentor': { nilai: true } }))).toEqual(['em.gap_mentor butuh em.module_start menyala']);
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true }, 'em.gap_mentor': { nilai: true } }))).toEqual([]);
+  });
 });
 
 describe('compareProfile', () => {
