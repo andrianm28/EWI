@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { homeFor } from '@/router'
-import { menuLabel } from '@/shell/menu'
+import { lockableName, menuLabel } from '@/shell/menu'
 import { VIEW_LABEL, type ViewKey } from '@/shell/views'
 import { UiButton, UiIcon, UiSegmented } from '@/ui'
 
@@ -18,6 +18,7 @@ const router = useRouter()
 
 const title = computed(() => {
   if (route.meta.title) return route.meta.title
+  if (route.name === 'modul-terkunci') return lockableName(String(route.params.key)) ?? 'ELGOS'
   const key = route.meta.menuKey ?? String(route.name ?? '')
   return menuLabel(key, session.activeView) ?? 'ELGOS'
 })

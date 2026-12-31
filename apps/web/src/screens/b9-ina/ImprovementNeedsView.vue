@@ -4,6 +4,7 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import UiTentang from '@/ui/UiTentang.vue'
 import { ApiError } from '@/api/client'
 import {
   ina, CATEGORY_LABEL, STATUS_LABEL, NEXT_STATUS, VERIFICATION_LABEL, REPORTED_LABEL, IMPACT_LABEL, EVIDENCE_ACCEPT,
@@ -523,7 +524,7 @@ const REPORTED_TONE = { done: 'success', in_progress: 'info', blocked: 'critical
       AI menanyai pemilik tindakan perbaikan (atasan atau karyawan pada jabatan terkait) tentang hambatan dan status, lalu merangkum untuk HR.
       <template v-if="manage" #action><UiButton variant="tonal" size="sm" @click="toVerification">Buka wawancara AI</UiButton></template>
     </UiAgentCard>
-    <p class="el-muted ina__lead">Masalah non-pelatihan (SOP, alat, sistem, budaya) yang berjalan bersamaan dengan Training Needs agar solusi tepat sasaran.</p>
+    <UiTentang><p class="el-muted ina__lead">Masalah non-pelatihan (SOP, alat, sistem, budaya) yang berjalan bersamaan dengan Training Needs agar solusi tepat sasaran.</p></UiTentang>
 
     <!-- IN-11: tanpa akses bukan galat, jadi nada peringatan -->
     <UiNote v-if="loadError" :tone="noAccess ? 'warning' : 'critical'" data-testid="ina-galat">{{ loadError }}</UiNote>
