@@ -295,7 +295,7 @@ const audit = computed(() => {
 
         <template v-else-if="step === 'chat'">
           <PercakapanWawancara
-            v-model:answer="answer" :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
+            v-model:answer="answer" :turns="turns" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
             @send="send" @edit="editTurn"
           >
             <template #masukan-suara>
