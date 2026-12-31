@@ -94,7 +94,7 @@ Kompetensi yang dipensiunkan (DN-1 A5, `decideDictionaryProposal` di `dna-interv
 - Rencana Pareto (§6.4) juga butuh `module.li`, sama dengan rencana dari temuan (RV-1.14 bagian 14).
 - Setelan tenant `dna.pareto.assignBy` di `tenants.settings`: `'hr_or_leader'` (bawaan, pilihan draf koordinator 31 Des) atau `'leader_after_validation'` (aturan 8 Des K2/K6). Dibaca lewat `paretoSettings(conf.dna)` di `modules/dna/pareto.js`; nilai lain jatuh ke bawaan. Tidak ada layar untuk mengubahnya; diubah lewat `tenants.settings` (sama dengan setelan DNA lain). `'leader_after_validation'` butuh `dna.interview` menyala, karena wawancara validasi atasan adalah tier `leader`; bila `dna.interview` mati, gerbangnya selalu 409 `LEADER_INTERVIEW_REQUIRED` (tertulis di pesan galat).
 - Promosi: keputusan user 31 Des (kartu): dengan `dna.pareto` menyala, syarat program B16 diganti Pareto terpenuhi (§6.6). Tanpa setelan tambahan.
-- Teks persetujuan baru `dna_pareto: ['dna-pareto-consent-id-v1.0']` di `core/consent` dan `apps/web/src/content/consent.ts` (draf, menunggu legal, sama dengan teks DN-1). Isi: tujuan "mengetahui cara Anda menjalankan kompetensi utama jabatan untuk rencana belajar"; siapa melihat apa (transkrip hanya Anda; HR melihat usulan skor dan alasan singkat; skor yang disetujui HR terlihat atasan langsung); hasil yang disetujui **dapat menjadi salah satu dasar rekomendasi promosi, yang tetap diputus atasan dan HR**. Versi ini masuk `PROMOTION_USE_CONSENT_VERSIONS`. [⚠️ BELUM TERVERIFIKASI: teks draf menunggu legal; flag tetap mati untuk organisasi sungguhan sampai legal setuju.]
+- Teks persetujuan baru, jenis `dna-pareto` di katalog teks persetujuan (`20261231000400-teks-persetujuan-dna-pareto.js`, draf, menunggu legal, sama dengan teks DN-1). Isi: tujuan "mengetahui cara Anda menjalankan kompetensi utama jabatan untuk rencana belajar"; siapa melihat apa (transkrip hanya Anda; HR melihat usulan skor dan alasan singkat; skor yang disetujui HR terlihat atasan langsung); hasil yang disetujui **dapat menjadi salah satu dasar rekomendasi promosi, yang tetap diputus atasan dan HR**. Kodenya masuk `PROMOTION_USE_CONSENT_VERSIONS` setelah teks finalnya disahkan; daftar itu belum dibaca syarat promosi Pareto. [⚠️ BELUM TERVERIFIKASI: teks draf menunggu legal; flag tetap mati untuk organisasi sungguhan sampai legal setuju.]
 - Profil RV-1.14: `dna.pareto` **mati** di `tahap-ukur.json`, **menyala** di `uji-ulang.json` (alasan: alur wawancara Pareto untuk UAT ketiga, permintaan Pak Eji 30 Des). Prasyarat khusus: `dna.pareto` butuh `dna.development`.
 
 ## 6. Endpoint dan perilaku
@@ -137,7 +137,7 @@ Penugasan `POST /assignments` dengan `tier: 'pareto'`:
 
 Sesi peserta (path DN-1 §6.2), perbedaan tier `pareto`:
 
-- Persetujuan: kunci `dna_pareto` (§5).
+- Persetujuan: jenis `dna-pareto` (§5).
 - `POST /consent`: potret = daftar Pareto X saat itu (kompetensi belum pensiun, punya Level Program), urut `rank`. Kosong → 409 `PARETO_EMPTY`.
 - Jumlah pertanyaan `N` = panjang potret (`questionCount` di `GET /session`, sudah dibaca layar). Tema giliran = `p1`..`pN`. `GET /session` + `themes: [{ theme, label }]` dengan label = nama kompetensi, supaya layar bisa menulis topiknya.
 - AI, kontrak baru:
@@ -268,7 +268,7 @@ Semua mengikuti pola layar yang ada (komponen `Ui*`), dicek dengan modern-web-gu
   - PUT pareto: HR saja; jabatan lain / pensiun / tanpa level / duplikat / > 10 → 400; urutan tersimpan; mengosongkan; pensiun kompetensi mengosongkan peringkat;
   - tugaskan tier `pareto`: HR dan atasan; daftar kosong 409 `PARETO_EMPTY`; kamus belum sah 409 `DICTIONARY_NOT_APPROVED`; penugasan `employee` berjalan → skipped; `leader_after_validation`: HR 403, atasan tanpa validasi 409;
   - router: `dna.interview` mati + `dna.pareto` menyala → tier `pareto` jalan, tier `employee` 403;
-  - alur penuh: persetujuan `dna-pareto-consent-id-v1.0` → N pertanyaan (stub menerima nama kompetensi tema, `options` kosong), jawaban ke-(N+1) 409, ringkasan tema `p1..pN`, konfirmasi → `drain()` → usulan skor dengan `gapPercent` → HR setujui → rencana B4 menunjukkan `paretoRank` dan `gapPercent`;
+  - alur penuh: persetujuan `dna-pareto-v1.1` → N pertanyaan (stub menerima nama kompetensi tema, `options` kosong), jawaban ke-(N+1) 409, ringkasan tema `p1..pN`, konfirmasi → `drain()` → usulan skor dengan `gapPercent` → HR setujui → rencana B4 menunjukkan `paretoRank` dan `gapPercent`;
   - pareto-plan: atasan bawahan sendiri saja (lain dan dirinya 404); `NOT_PARETO`, `NOT_ASSESSED`, `NO_GAP`, `MODULE_NOT_READY` tanpa baris; course Moodle saja → `MODULE_NOT_READY`; sukses membuat baris `origin 'pareto'` dengan `competency_id` dan `li_module_id`; kedua kali 409 `ALREADY_PLANNED`; EliteMentor belum dikonfigurasi → 201 `not_sent`; kirim ulang; skor baru ≥ target disetujui → rencana `completed`;
   - temuan TNA di luar Pareto → 409 `OUTSIDE_PARETO` di plan, PATCH course, assign; `outsidePareto` di data tinjauan; flag mati → perilaku lama;
   - promosi: flag menyala → `eligible` bila Pareto terpenuhi dan OKR ≥ ambang, `on_track` bila belum, `no_path` bila daftar kosong; flag mati tidak berubah.
@@ -281,7 +281,7 @@ Semua mengikuti pola layar yang ada (komponen `Ui*`), dicek dengan modern-web-gu
 
 - [ ] `apps/api/migrations/20261231000100-pareto-kompetensi.js`
 - [ ] `apps/api/src/core/flags/index.js` (+ `DNA_PARETO`), `profiles/tahap-ukur.json`, `profiles/uji-ulang.json`, prasyarat
-- [ ] `apps/api/src/core/consent/index.js`, `apps/web/src/content/consent.ts` (`dna_pareto`)
+- [ ] `apps/api/src/core/consent-texts/document.js` (jenis `dna-pareto`) dan migrasi teksnya
 - [ ] `apps/api/src/modules/dna/pareto.js` (`gapPercent`, `paretoMet`, `paretoSettings`) dan `pareto-routes.js` (§6.1, §6.4)
 - [ ] `apps/api/src/modules/dna/index.js`, `apps/api/src/app.js` (dependensi router DNA)
 - [ ] `apps/api/src/modules/tna/plan-order.js`, `plan-assign.js`, `review-workspace.js`, `index.js` (§6.4.4, §6.5)
@@ -315,7 +315,7 @@ Empat reviewer goldfish (comprehension, zoom-out, implementation-readiness, desi
 | Istilah course / modul / modul Library / modul EliteMentor kabur; bentrok "Modul Pareto" di CONTEXT.md | Diterima: glosarium §3, istilah lama diganti "Katalog course" | §3, §7, CONTEXT.md |
 | Gerbang penilaian tier tersebar (sweep, POST /score, empat query store) | Diterima: lokasi ditulis eksplisit | §5, §6.2 |
 | Tema DNA_THEMES beku, jumlah pertanyaan tetap | Diterima: tema `p1..pN` dikirim eksplisit, `options` dipaksa kosong, label tema di GET /session | §6.2 |
-| Persetujuan DN-1 menyebut "bukan penilaian kinerja" padahal dipakai promosi | Diterima: teks persetujuan baru `dna_pareto` | §5 |
+| Persetujuan DN-1 menyebut "bukan penilaian kinerja" padahal dipakai promosi | Diterima: teks persetujuan baru `dna-pareto` | §5 |
 | Pencocokan katalog bisa memilih course Moodle | Diterima: target `['elitementor']` saja | §3, §6.4.1 |
 | Kirim ulang tidak ada di jalur DNA | Diterima: rute `/send` | §6.4.2 |
 | Siklus hidup rencana: siapa menutup | Diterima: persetujuan skor ≥ target menutup rencana | §6.4.5 |
