@@ -240,7 +240,7 @@ run('RV-1.4 persetujuan dari katalog (Postgres)', () => {
 
     it('katalog kosong', async () => {
       const baris = await catatan(denganIsi(async () => []));
-      expect(baris).toHaveLength(8);
+      expect(baris).toHaveLength(9);
       expect(baris).toEqual(expect.arrayContaining([
         `Teks persetujuan tna: belum ada versi. Wawancaranya tertutup ${PASANG}`,
         `Teks persetujuan tna-suara: belum ada versi. Pilihan Suara tidak ditawarkan ${PASANG}`,

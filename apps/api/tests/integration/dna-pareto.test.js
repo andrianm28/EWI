@@ -210,7 +210,7 @@ run('Kompetensi Pareto (Postgres)', () => {
 
     it('alur penuh: persetujuan Pareto, satu pertanyaan terbuka per kompetensi, ringkasan, usulan skor', async () => {
       const wrong = await send('post', iv(`/assignments/${aniAssignment}/consent`), { consentVersion: 'dna-posisi-v1.1' }, 'ani');
-      expect(wrong.status).toBe(400);
+      expect(wrong.status).toBe(409);
       const session0 = await get(iv(`/assignments/${aniAssignment}/session`), 'ani');
       expect(session0.body.data.consentText).toMatchObject({ kind: 'dna-pareto', code: 'dna-pareto-v1.1' });
       const consent = await send('post', iv(`/assignments/${aniAssignment}/consent`), { consentVersion: 'dna-pareto-v1.1' }, 'ani');

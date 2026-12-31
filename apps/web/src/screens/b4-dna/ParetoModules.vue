@@ -37,8 +37,8 @@ const resend = (r: ParetoPlanRow) => run(() => paretoApi.resend(props.userId, r.
 </script>
 
 <template>
-  <section v-if="enabled && rows && rows.length" class="dn-pareto" data-testid="dn-pareto-modules" aria-labelledby="dn-pareto-h">
-    <h3 id="dn-pareto-h" class="el-h3">Modul Pareto</h3>
+  <section v-if="enabled && rows && rows.length" class="dn-pareto" data-testid="dn-pareto-modules" aria-labelledby="dn-pareto-tugas-h">
+    <h3 id="dn-pareto-tugas-h" class="el-h3">Penugasan modul Pareto</h3>
     <UiErrorSummary v-if="errors.length" :errors="errors" />
     <p role="status" class="el-muted" :class="{ 'el-sr-only': !notice }">{{ notice }}</p>
     <ul class="dn-pareto-list">
