@@ -54,7 +54,7 @@ const resend = (r: ParetoPlanRow) => run(() => paretoApi.resend(props.userId, r.
     <ul class="dn-pareto-list">
       <li v-for="r in rows" :key="r.competencyId" class="dn-pareto-row">
         <span><span class="el-mono el-muted">{{ r.rank }}.</span> <span style="font-weight:500">{{ r.name }}</span>
-          <span class="el-mono el-muted"> {{ r.score ?? '–' }} / {{ r.target }}<template v-if="r.gapPercent != null"> · gap {{ r.gapPercent }}%</template></span></span>
+          {{ ' ' }}<span class="el-mono el-muted">{{ r.score ?? '–' }} / {{ r.target }}<template v-if="r.gapPercent != null"> · gap {{ r.gapPercent }}%</template></span></span>
         <span class="dn-pareto-act">
           <UiChip :tone="STATUS[r.status].tone">{{ STATUS[r.status].label }}</UiChip>
           <template v-if="r.status === 'gap'">
