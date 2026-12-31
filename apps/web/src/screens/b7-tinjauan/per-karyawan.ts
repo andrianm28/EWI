@@ -6,7 +6,8 @@ import type { ImprovementSolution, ReviewClassification, ReviewItem, ReviewSolut
 /** Nilai pemilih untuk "Semua karyawan" (perilaku lama, jalur massal). */
 export const ALL = 'semua'
 
-export interface Scoped { items: ReviewItem[]; training: TrainingSolution[]; improvement: ImprovementSolution[] }
+/** `training` = temuan pelatihan yang bisa diberi modul; `stored` = di luar Pareto (§6.5), disimpan tanpa modul. */
+export interface Scoped { items: ReviewItem[]; training: TrainingSolution[]; stored: TrainingSolution[]; improvement: ImprovementSolution[] }
 export type PersonStatus = { kind: 'pending'; count: number } | { kind: 'solution' } | { kind: 'done' }
 export interface Person { userId: string; name: string; label: string }
 
@@ -14,7 +15,8 @@ export interface Person { userId: string; name: string; label: string }
 export function scope(items: ReviewItem[], sol: ReviewSolutions | null, userId: string): Scoped {
   const all = userId === ALL
   const mine = <T extends { userId: string }>(xs: T[]) => (all ? xs : xs.filter((x) => x.userId === userId))
-  return { items: mine(items), training: mine(sol?.training ?? []), improvement: mine(sol?.improvement ?? []) }
+  const training = mine(sol?.training ?? [])
+  return { items: mine(items), training: training.filter((t) => !t.outsidePareto), stored: training.filter((t) => t.outsidePareto), improvement: mine(sol?.improvement ?? []) }
 }
 
 /** Draf yang belum diputus HR dan tidak ditahan, dengan saran AI `key` (dikonfirmasi oleh tombol solusi). */

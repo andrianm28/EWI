@@ -13,11 +13,15 @@ export interface MapRow {
   id: string; name: string | null; division: string | null; department?: string | null; jobRoleId: string | null; jobRoleName: string | null
   level: Ref | null; programs: { tier: Tier; passed: boolean }[]; okr: { achievement: number; period: string | null; count: number } | null
   status: CareerStatus; nextLevel: NextLevel | null; decisionState: DecisionState
+  /** Kompetensi Pareto §6.6: hanya ada bila flag dna.pareto menyala; syarat program diganti "Pareto terpenuhi". */
+  paretoMet?: boolean; pareto?: ParetoProgress | null
 }
+export interface ParetoProgress { met: number; total: number }
 export interface CareerMap { okrMin: number; kpi: { employees: number; divisions: number; eligible: number; awaitingDecision: number; belowCurrent: number }; divisions: string[]; employees: MapRow[] }
 export interface Evidence {
   person: { id: string; name: string | null; division: string | null; department?: string | null; jobRoleName: string | null; level: Ref | null }
   status: CareerStatus; nextLevel: NextLevel | null; programsPassed: Tier[]
+  paretoMet?: boolean; pareto?: ParetoProgress | null
   okr: { achievement: number; min: number; met: boolean; period: string | null; count: number } | null
   /** CP-7: ringkasan wawancara ulang LIM terbaru; khusus HR (atasan selalu null). */
   reinterview: { verdict: ReinterviewVerdict; completedAt: string } | null; supervisorRecommendation: { decision: 'recommend' | 'hold'; byName: string | null; at: string } | null

@@ -54,6 +54,8 @@ export interface TrainingSolution {
   // PK-U1: catalogItemId ada bila course dari katalog tenant (flag tna.catalog_fallback); dipasang lewat PATCH catalogItemId
   recommendation: { source: string; ref: string; title: string; url: string | null; programTier: string | null; catalogItemId?: string } | null
   planItem: SolutionPlanItem | null
+  /** Kompetensi Pareto §6.5 (flag dna.pareto): temuan di luar Pareto disimpan tanpa modul. Tidak ada bila flag mati. */
+  outsidePareto?: boolean
 }
 export interface ImprovementSolution { findingId: string; userId: string; userName: string | null; title: string; handedOffAt: string | null }
 export interface ReviewSolutions {
@@ -68,7 +70,7 @@ export interface ReviewFallback {
   /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor"; enabled = Learning Intervention aktif. */
   vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }
 }
-/** PK-U1: satu course di katalog modul Pareto. related = tertaut ke modul Library untuk kompetensi gap ini. */
+/** PK-U1: satu course di katalog course. related = tertaut ke modul Library untuk kompetensi gap ini. */
 export interface ReviewCatalogItem {
   id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean
 }

@@ -32,7 +32,9 @@ const CONSENT_VERSIONS = Object.freeze({
 // kosong dan bukti promosi tidak memuat hasil itu. Teks final yang mengizinkan (RV-2.3, RV-3.21) cukup ditambah di sini.
 const PROMOTION_USE_CONSENT_VERSIONS = Object.freeze({
   lim: Object.freeze([]),
-  dna_pareto: Object.freeze(['dna-pareto-consent-id-v1.0']),
+  // Kompetensi Pareto: teks dna-pareto-consent-id-v1.0 menyebut pemakaian untuk promosi, tetapi masih draf menunggu
+  // legal, jadi belum masuk daftar ini (aturan di atas: hanya teks final). Ditambah setelah legal mengesahkannya.
+  dna_pareto: Object.freeze([]),
 });
 /** true bila teks persetujuan versi ini mengizinkan hasil wawancara submodul dipakai untuk keputusan promosi. */
 const consentPermitsPromotionUse = (submodule, version) => (PROMOTION_USE_CONSENT_VERSIONS[submodule] || []).includes(version);

@@ -7,6 +7,8 @@ import { useSessionStore } from '@/stores/session'
 import { routeOpen } from '@/router'
 import { useRoute } from 'vue-router'
 import DictionaryProposals from './DictionaryProposals.vue'
+import ParetoListEditor from './ParetoListEditor.vue'
+import ParetoModules from './ParetoModules.vue'
 import ScoreProposals from './ScoreProposals.vue'
 import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { dnaApi, STAGE_LABEL, TIER_LABEL, type Curriculum, type DevelopmentPlan, type Dictionary, type EmployeeNeed, type Overview, type ParetoItem, type PlanModule, type Stage } from './api'
@@ -20,6 +22,10 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
+// Kompetensi Pareto: blok daftar Pareto dan modul Pareto hanya memanggil API bila flag dna.pareto menyala
+const paretoOn = computed(() => session.hasFlag('dna.pareto'))
+// Kompetensi Pareto: skor wawancara Pareto juga diputus HR di usulan skor, walau dna.interview (DN-1) mati
+const scoreProposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && (session.hasFlag('dna.interview') || session.hasFlag('dna.pareto')))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },
@@ -230,6 +236,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
 
         <div v-else-if="tab === 'kamus'" id="dn-panel-kamus" role="tabpanel" aria-labelledby="dn-tab-kamus" data-testid="dn-kamus">
           <DictionaryProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="() => { loadOverview(jobId); loadDictionary() }" />
+          <ParetoListEditor v-if="jobId && paretoOn" :job-role-id="jobId" :editable="isHr" style="margin-bottom:16px" />
           <div v-if="dictionary" class="dn-kamus">
             <UiCard>
               <h2 class="el-h3">Job function · {{ dictionary.jobRole.name }}</h2>
@@ -283,7 +290,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
         </div>
 
         <div v-else id="dn-panel-peg" role="tabpanel" aria-labelledby="dn-tab-peg" data-testid="dn-peg">
-          <ScoreProposals v-if="proposalsOpen && jobId" :job-role-id="jobId" @changed="loadTab" />
+          <ScoreProposals v-if="scoreProposalsOpen && jobId" :job-role-id="jobId" @changed="loadTab" />
           <template v-if="employees">
             <p class="el-muted" style="margin:0 0 12px">Apa yang perlu dikembangkan pada setiap {{ job.name }}, berdasarkan kamus kompetensi dan tahap BIA. Klik baris untuk melihat rencana lengkap.</p>
             <!-- Temuan UAT 10 Des (T1): tanpa Level Program semua pegawai tampil "Belum dinilai"; jelaskan sebabnya, bukan diam -->
@@ -329,6 +336,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                   </div>
                 </UiCard>
               </div>
+              <ParetoModules v-if="paretoOn" :user-id="plan.person.id" :can-order="isHr" />
             </UiCard>
           </template>
         </div>

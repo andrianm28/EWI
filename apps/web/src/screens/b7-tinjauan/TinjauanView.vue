@@ -61,7 +61,7 @@ onMounted(load)
 onUnmounted(() => { loadSeq += 1 })
 // PK-U6: hanya kunci gap yang memuat ulang; `userId` (pemilih karyawan) dan `tab` tidak (spek 4.2)
 const gapKey = computed(() => JSON.stringify(gapRef.value))
-// PK-U1: course pilihan HR (dialog modul Pareto) hanya berlaku untuk gap dan karyawan yang sedang tampil
+// PK-U1: course pilihan HR (dialog katalog course) hanya berlaku untuk gap dan karyawan yang sedang tampil
 watch(gapKey, () => { errors.value = []; handedCount.value = null; selected.value = null; chosen.value = null; load() })
 
 // --- PK-U6: tinjauan per karyawan (flag tna.review_per_employee; mati = seluruh gap seperti sebelumnya) ---
@@ -198,6 +198,8 @@ async function classify(f: ReviewItem, key: string) {
 // PK-U6: semua turunan memakai temuan/solusi karyawan terpilih (`uid`; ALL = seluruh gap)
 const trainingOf = (uid: string) => scope(items.value, solutions.value, uid).training
 const training = computed(() => scoped.value.training)
+// Kompetensi Pareto §6.5: temuan di luar Pareto tidak diberi modul, hanya dicatat
+const stored = computed(() => scoped.value.stored)
 const delivery = computed(() => solutions.value?.delivery ?? null)
 // PK-U1: course pilihan HR dari dialog "Ambil dari katalog course"; hanya di layar sampai tombol utama ditekan
 const chosen = ref<ReviewCatalogItem | null>(null)
@@ -217,7 +219,7 @@ function moduleIn(list: typeof training.value): ShownModule | null {
  * berkompetensi, dan fallback UAT E-02 di runTraining butuh modul supaya penugasan tidak ditolak NEEDS_MODULE.
  */
 function moduleFor(uid: string): ShownModule | null {
-  const m = moduleIn(trainingOf(uid)) ?? moduleIn(solutions.value?.training ?? [])
+  const m = moduleIn(trainingOf(uid)) ?? moduleIn(scope([], solutions.value, ALL).training)
   if (m) return m
   const c = chosen.value
   return c ? { source: c.source, code: c.ref, name: c.title, tier: null, competency: trainingOf(uid)[0]?.competencyName ?? null, catalogItemId: c.id, picked: true } : null
@@ -230,6 +232,7 @@ const moduleMeta = computed(() => {
 })
 const card = computed(() => cardState(scoped.value, solutions.value))
 const hasTraining = computed(() => training.value.length > 0 || unconfirmed('training').length > 0)
+const hasStored = computed(() => stored.value.length > 0)
 /** Kartu tanpa tombol pelatihan: semua terkirim (penugasan langsung) atau semua punya rencana (ekspor). Sama dengan status pemilih. */
 const trainingDone = computed(() => hasTraining.value && !card.value.trainingPending)
 const allSent = computed(() => !unconfirmed('training').length && training.value.length > 0 && training.value.every((t) => t.planItem?.assignmentStatus === 'sent'))
@@ -487,7 +490,15 @@ async function handoff() {
               </template>
             </template>
           </template>
-          <div v-else class="el-muted b7-gap-s">Belum ada temuan yang diklasifikasi sebagai pelatihan.</div>
+          <div v-else-if="!hasStored" class="el-muted b7-gap-s">Belum ada temuan yang diklasifikasi sebagai pelatihan.</div>
+          <template v-if="hasStored">
+            <ul class="b7-stored" aria-label="Temuan di luar Pareto">
+              <li v-for="t in stored" :key="t.findingId" class="b7-row b7-gap-xs">
+                <span>{{ t.title }}</span><UiChip tone="neutral">Di luar Pareto · disimpan</UiChip>
+              </li>
+            </ul>
+            <div class="el-muted b7-small b7-gap-s">Temuan di luar daftar Pareto disimpan sebagai masukan, tanpa modul.</div>
+          </template>
         </UiCard>
 
         <UiCard>

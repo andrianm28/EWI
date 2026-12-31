@@ -102,7 +102,7 @@ async function canSeePromotion(req, flags, settings) {
 module.exports = {
   key: 'dna',
   title: 'Development Need Analysis',
-  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring } = {}) {
+  router({ stores, ai, aiConfig, settings, flags, audit, analysis, entitlements, dnaScoring, catalog, assignments, ltiAssignments } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -191,7 +191,7 @@ module.exports = {
     // B4: kamus per job function, kurikulum BIA, tahap dan rencana pengembangan
     developmentRoutes(r, { stores, audit, flags });
     // Kompetensi Pareto (flag dna.development + dna.pareto)
-    paretoRoutes(r, { stores, audit, flags });
+    paretoRoutes(r, { stores, audit, flags, settings, catalog, assignments, ltiAssignments });
 
     // RG-1c terbuka: wawancara SME -> DACUM belum dibangun.
     r.post('/dacum/sessions', hr, (_req, _res, next) => next(new HttpError(501, 'DECISION_PENDING',
