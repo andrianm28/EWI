@@ -144,4 +144,125 @@ run('Kompetensi Pareto (Postgres)', () => {
       await send('put', paretoPath(), { competencyIds: [c['ST-B1'].id, c['ST-B2'].id] }, 'hr');
     });
   });
+
+  describe('wawancara Pareto (§6.2)', () => {
+    const iv = (path) => `/interview${path}`;
+    const future = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    const assign = (who, ids, extra = {}) => send('post', iv('/assignments'), { tier: 'pareto', jobRoleId: role.id, assigneeIds: ids, dueDate: future, ...extra }, who);
+    const drain = () => app.locals.dnaInterview.drain();
+    let aniAssignment;
+
+    it('dna.interview mati: tier employee 403, tier pareto jalan', async () => {
+      const emp = await send('post', iv('/assignments'), { tier: 'employee', jobRoleId: role.id, assigneeIds: [u.ani], dueDate: future }, 'spv');
+      expect(emp.status).toBe(403);
+      expect(emp.body.error.code).toBe('FEATURE_DISABLED');
+      expect((await get(iv('/dictionary-proposals?jobRoleId=' + role.id), 'hr')).status).toBe(403);
+    });
+
+    it('HR melihat daftar Pareto dan karyawan jabatan di GET /assignments', async () => {
+      const r = await get(iv(`/assignments?jobRoleId=${role.id}`), 'hr');
+      expect(r.status).toBe(200);
+      expect(r.body.data.leaders).toBeUndefined(); // bagian DN-1 hanya bila dna.interview menyala
+      expect(r.body.data.pareto).toMatchObject({
+        enabled: true, assignBy: 'hr_or_leader', dictionaryApproved: true,
+        list: [{ competencyId: c['ST-B1'].id, name: 'Fondasi layanan', rank: 1 }, { competencyId: c['ST-B2'].id, name: 'Penanganan insiden', rank: 2 }],
+      });
+      expect(r.body.data.pareto.employees.map((e) => e.userId).sort()).toEqual([u.ani, u.budi, u.dedi].sort());
+    });
+
+    it('HR menugaskan; bukan karyawan jabatan ini ditolak; durasi bawaan 15', async () => {
+      const r = await assign('hr', [u.ani, u.spv]);
+      expect(r.status).toBe(201);
+      expect(r.body.data.assigned).toHaveLength(1);
+      expect(r.body.data.assigned[0]).toMatchObject({ assigneeId: u.ani, tier: 'pareto', durationMinutes: 15 });
+      expect(r.body.data.rejected).toEqual([u.spv]);
+      aniAssignment = r.body.data.assigned[0].id;
+      expect((await assign('hr', [u.ani])).body.data.skipped).toHaveLength(1);
+    });
+
+    it('atasan menugaskan bawahan langsungnya saja', async () => {
+      const r = await assign('spv', [u.budi, u.dedi]);
+      expect(r.status).toBe(201);
+      expect(r.body.data.assigned.map((a) => a.assigneeId)).toEqual([u.budi]);
+      expect(r.body.data.rejected).toEqual([u.dedi]);
+      const list = await get(iv('/assignments'), 'spv');
+      const job = list.body.data.jobs.find((j) => j.jobRoleId === role.id);
+      expect(job.pareto).toMatchObject({ canAssign: true, blockedBy: null });
+      expect(job.pareto.team.find((m) => m.userId === u.budi).assignment).toMatchObject({ status: 'assigned' });
+    });
+
+    it('HR membatalkan penugasan Pareto siapa pun penugasnya; karyawan tidak bisa menugaskan', async () => {
+      const budi = (await get(iv(`/assignments?jobRoleId=${role.id}`), 'hr')).body.data.pareto.employees.find((e) => e.userId === u.budi);
+      const r = await send('patch', iv(`/assignments/${budi.assignment.id}`), { status: 'cancelled' }, 'hr');
+      expect(r.status).toBe(200);
+      expect((await assign('ani', [u.budi])).status).toBe(403);
+    });
+
+    it('daftar kosong 409 PARETO_EMPTY; kamus belum sah 409 DICTIONARY_NOT_APPROVED', async () => {
+      const empty = await send('post', iv('/assignments'), { tier: 'pareto', jobRoleId: role2.id, assigneeIds: [u.ani], dueDate: future }, 'hr');
+      expect(empty.status).toBe(409);
+      expect(empty.body.error.code).toBe('PARETO_EMPTY');
+      await send('put', `/job-roles/${role2.id}/pareto`, { competencyIds: [c['NE-01'].id] }, 'hr');
+      const notApproved = await send('post', iv('/assignments'), { tier: 'pareto', jobRoleId: role2.id, assigneeIds: [u.ani], dueDate: future }, 'hr');
+      expect(notApproved.status).toBe(409);
+      expect(notApproved.body.error.code).toBe('DICTIONARY_NOT_APPROVED');
+    });
+
+    it('alur penuh: persetujuan Pareto, satu pertanyaan terbuka per kompetensi, ringkasan, usulan skor', async () => {
+      const wrong = await send('post', iv(`/assignments/${aniAssignment}/consent`), { consentVersion: 'dna-posisi-consent-id-v1.0' }, 'ani');
+      expect(wrong.status).toBe(400);
+      const session0 = await get(iv(`/assignments/${aniAssignment}/session`), 'ani');
+      expect(session0.body.data.consentVersionRequired).toBe('dna-pareto-consent-id-v1.0');
+      const consent = await send('post', iv(`/assignments/${aniAssignment}/consent`), { consentVersion: 'dna-pareto-consent-id-v1.0' }, 'ani');
+      expect(consent.status).toBe(200);
+      expect(consent.body.data.question).toMatchObject({ position: 1, theme: 'p1', options: [] });
+      expect(consent.body.data.question.text).toContain('Fondasi layanan');
+      const q = calls.filter((x) => x.op === 'question').pop().args;
+      expect(q).toMatchObject({ tier: 'pareto', theme: 'p1', position: 1, total: 2, competency: { name: 'Fondasi layanan' } });
+
+      const t1 = await send('post', iv(`/assignments/${aniAssignment}/turns`), { text: 'Saya membuka tiket dan mencatat keluhan.' }, 'ani');
+      expect(t1.body.data.question).toMatchObject({ theme: 'p2', options: [] });
+      expect(t1.body.data.question.text).toContain('Penanganan insiden');
+      const t2 = await send('post', iv(`/assignments/${aniAssignment}/turns`), { text: 'Saya eskalasi ke L2 bila lewat 30 menit.' }, 'ani');
+      expect(t2.body.data).toEqual({ question: null, done: true });
+      expect((await send('post', iv(`/assignments/${aniAssignment}/turns`), { text: 'lagi' }, 'ani')).status).toBe(409);
+
+      const session = await get(iv(`/assignments/${aniAssignment}/session`), 'ani');
+      expect(session.body.data).toMatchObject({ questionCount: 2, answerCount: 2,
+        themes: [{ theme: 'p1', label: 'Fondasi layanan' }, { theme: 'p2', label: 'Penanganan insiden' }] });
+
+      const s = await send('post', iv(`/assignments/${aniAssignment}/summary`), {}, 'ani');
+      expect(s.status).toBe(201);
+      expect(s.body.data.themes.map((t) => t.theme)).toEqual(['p1', 'p2']);
+      expect(calls.filter((x) => x.op === 'summary').pop().args.themes).toEqual(session.body.data.themes);
+      expect((await send('post', iv(`/assignments/${aniAssignment}/summary/confirm`), {}, 'ani')).status).toBe(200);
+      await drain();
+
+      const props = await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'hr');
+      expect(props.status).toBe(200);
+      expect(props.body.data.filter((p) => p.user.id === u.ani).map((p) => p.competency.code).sort()).toEqual(['ST-B1', 'ST-B2']);
+    });
+
+    it('penugasan employee berjalan membuat penugasan Pareto dilewati', async () => {
+      await flag('dna.interview');
+      try {
+        await db.query(`INSERT INTO dna_assignments (tenant_id, job_role_id, assignee_id, assigned_by, tier, due_date)
+                        VALUES (:t, :j, :a, :b, 'employee', :d)`, { replacements: { t: tenant.id, j: role.id, a: u.budi, b: u.spv, d: future } });
+        const r = await assign('hr', [u.budi]);
+        expect(r.body.data.skipped.map((x) => x.userId)).toEqual([u.budi]);
+      } finally { await flag('dna.interview', false); }
+    });
+
+    it('assignBy leader_after_validation: HR 403, atasan tanpa validasi 409', async () => {
+      await db.query(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{dna}', COALESCE(settings->'dna', '{}'::jsonb) || '{"pareto":{"assignBy":"leader_after_validation"}}'::jsonb) WHERE id = :t`, { replacements: { t: tenant.id } });
+      try {
+        expect((await assign('hr', [u.dedi])).status).toBe(403);
+        const r = await assign('spv2', [u.dedi]);
+        expect(r.status).toBe(409);
+        expect(r.body.error.code).toBe('LEADER_INTERVIEW_REQUIRED');
+      } finally {
+        await db.query(`UPDATE tenants SET settings = settings #- '{dna,pareto}' WHERE id = :t`, { replacements: { t: tenant.id } });
+      }
+    });
+  });
 });

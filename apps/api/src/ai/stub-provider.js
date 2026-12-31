@@ -1,7 +1,7 @@
 'use strict';
 // Penyedia AI tiruan yang deterministik (tanpa LLM). Bawaan untuk test dan di luar produksi (PK-06).
 // Skor yang dihasilkan selalu ber-confidence rendah dan wajib dinilai ulang.
-const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion, DNA_THEMES, dnaDefaultQuestion } = require('./prompts');
+const { CCA_STANCES, ccaDefaultQuestion, limDefaultQuestion, DNA_THEMES, dnaDefaultQuestion, paretoDefaultQuestion } = require('./prompts');
 const { AI_ERRORS } = require('./errors');
 
 const STUB_NOTE = 'Skor sementara dari penyedia AI tiruan (stub); perlu dinilai ulang.';
@@ -173,15 +173,17 @@ function createStubProvider() {
     },
 
     // DN-1: pertanyaan bawaan per tema dengan nama jabatan; konteks tanpa data orang
-    async dnaQuestion({ tier, theme, jobRole }) {
+    async dnaQuestion({ tier, theme, jobRole, competency }) {
+      if (tier === 'pareto') return { question: paretoDefaultQuestion(competency, jobRole), usage: usage('dna_question') };
       return { question: dnaDefaultQuestion(tier, theme, jobRole), usage: usage('dna_question') };
     },
 
     // Ringkasan = potongan jawaban per tema. Tier leader: satu "change" (target +1) untuk kompetensi pertama yang
     // disebut, dan satu "add" bila jawaban memuat "tambah <nama>". Deterministik untuk test.
-    async summarizeDna({ tier, turns, competencies }) {
+    async summarizeDna({ tier, turns, competencies, themes: paretoList }) {
       const answers = turns.filter((t) => t.role === 'participant');
-      const themes = DNA_THEMES[tier].map((theme) => {
+      const order = tier === 'pareto' ? (paretoList || []).map((t) => t.theme) : DNA_THEMES[tier];
+      const themes = order.map((theme) => {
         const q = turns.find((t) => t.role === 'ai' && t.theme === theme);
         const a = answers.find((x) => x.theme === theme);
         return { theme, question: q ? q.text : null, answer: a ? a.text.slice(0, 200) : null };

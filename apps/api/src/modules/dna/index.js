@@ -298,7 +298,7 @@ module.exports = {
     }));
 
     // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview)
-    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring }));
+    if (stores.dnaInterview && dnaScoring) r.use('/interview', dnaInterviewRouter({ stores, flags, audit, ai, aiConfig, scoring: dnaScoring, settings }));
 
     r.use('/sessions', requireFlag(flags, FLAGS.DNA_AI_INTERVIEW, 'Wawancara AI DNA belum diaktifkan; gunakan impor hasil wawancara manual'),
       interviewRouter({ submodule: 'dna', stores, ai, aiConfig, audit, analysis }));
