@@ -244,6 +244,24 @@ run('Kompetensi Pareto (Postgres)', () => {
       expect(props.body.data.filter((p) => p.user.id === u.ani).map((p) => p.competency.code).sort()).toEqual(['ST-B1', 'ST-B2']);
     });
 
+    // Menjaga kalimat teks dna-pareto di docs/ewi/janji-persetujuan.md tentang siapa melihat apa
+    it('percakapannya hanya untuk pesertanya dan tersimpan terenkripsi; HR menerima skor dan alasannya, atasan hanya statusnya', async () => {
+      const percakapan = /membuka tiket dan mencatat keluhan|eskalasi ke L2 bila lewat/;
+      for (const who of ['hr', 'spv', 'luar']) expect((await get(iv(`/assignments/${aniAssignment}/session`), who)).status).toBe(404);
+
+      const usulan = await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'hr');
+      expect(usulan.body.data.filter((p) => p.user.id === u.ani).map((p) => typeof p.evidence)).toEqual(['string', 'string']);
+      expect((await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'spv')).status).toBe(403);
+      const { jobs } = (await get(iv('/assignments'), 'spv')).body.data;
+      expect(jobs.find((j) => j.jobRoleId === role.id).pareto.team.find((m) => m.userId === u.ani)).toEqual({
+        userId: u.ani, name: 'Nama ani', assignment: { id: aniAssignment, status: 'completed', dueDate: future } });
+
+      const [tersimpan] = await db.query(`SELECT text AS isi FROM dna_interview_turns WHERE assignment_id = :id
+        UNION ALL SELECT summary FROM dna_assignments WHERE id = :id`, { replacements: { id: aniAssignment } });
+      expect(tersimpan).toHaveLength(4 + 1);
+      expect(tersimpan.map((x) => x.isi).join('\n')).not.toMatch(percakapan);
+    });
+
     it('penugasan employee berjalan membuat penugasan Pareto dilewati', async () => {
       await flag('dna.interview');
       try {
@@ -391,6 +409,18 @@ run('Kompetensi Pareto (Postgres)', () => {
       const [logs] = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.plan_item' AND meta->>'via' = 'dna_score'`, { replacements: { t: tenant.id } });
       expect(logs).toHaveLength(1);
       expect(logs[0].meta).toMatchObject({ origin: 'pareto', status: 'completed' });
+    });
+
+    // Menjaga kalimat teks dna-pareto: "Skor yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi."
+    it('syarat promosi hanya menghitung skor yang sudah disetujui HR, bukan usulan yang masih menunggu', async () => {
+      await flag('promotion.recommendation');
+      const terpenuhi = async () => (await get('/career/map', 'hr')).body.data.employees.find((e) => e.id === u.ani).pareto;
+      expect(await terpenuhi()).toEqual({ total: 2, met: 2 });
+      const [[usulan]] = await db.query(`UPDATE dna_score_proposals SET status = 'pending', score = 1, assessment_id = NULL, decided_by = NULL, decided_at = NULL
+                                         WHERE user_id = :u AND competency_id = :c RETURNING id`, { replacements: { u: u.ani, c: c[metCode].id } });
+      expect(await terpenuhi()).toEqual({ total: 2, met: 2 });
+      expect((await send('post', '/interview/score-proposals/decision', { decision: 'approve', ids: [usulan.id] }, 'hr')).status).toBe(200);
+      expect(await terpenuhi()).toEqual({ total: 2, met: 1 });
     });
   });
 

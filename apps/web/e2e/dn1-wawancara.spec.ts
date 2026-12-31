@@ -124,7 +124,7 @@ test('HR menugaskan atasan lewat dialog (fokus kembali), menilai ulang, lalu men
  * Mock peserta: satu jabatan, sesi wawancara dengan state. Bawaan: atasan, validasi kamus. tertahan = wawancara karyawan yang
  * sudah selesai dengan teks lokasi Singapura, dan usulan skornya menunggu setuju ulang. pilihan = jawaban yang disarankan AI.
  */
-async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee'; teks?: () => ConsentText | null; competencies?: { covered: number; total: number }; tertahan?: boolean; pilihan?: string[] } = {}) {
+async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee' | 'pareto'; teks?: () => ConsentText | null; competencies?: { covered: number; total: number }; tertahan?: boolean; pilihan?: string[] } = {}) {
   const { tier = 'leader', teks = () => teksPersetujuan('dna-validasi'), competencies = { covered: 3, total: 3 }, tertahan = false, pilihan = [] } = o
   const kodeTerkirim: unknown[] = []
   const persetujuan = persetujuanTiruan(teks, tertahan ? teksPersetujuan('dna-posisi') : null)
@@ -193,6 +193,22 @@ for (const [tier, peran, jenis, competencies, fakta, khas] of [
     expect(kodeTerkirim).toEqual([{ consentVersion: `${jenis}-v1.1` }, { consentVersion: `${jenis}-v1.2` }])
   })
 }
+
+// MoM UAT 23 Des butir 6: jumlah pertanyaan tidak ditampilkan, juga tidak sebelum karyawan setuju. Daftar Pareto paling banyak
+// sepuluh, jadi hitungan modul kamus juga tidak berlaku.
+test('RV-1.4: persetujuan dna-pareto hanya menyebut jabatan dan lamanya, dan percakapannya tanpa hitungan', async ({ page }) => {
+  const berlaku: { teks: ConsentText | null } = { teks: null }
+  const kodeTerkirim = await mockPeserta(page, { tier: 'pareto', competencies: { covered: 60, total: 72 }, teks: () => berlaku.teks })
+  await loginSebagai(page, 'karyawan', { flags: { 'dna.development': true, 'dna.pareto': true } })
+  await ujiPersetujuan(page, {
+    jenis: 'dna-pareto', berlaku, layar: page.getByTestId('dn-persetujuan'), buka: async () => { await page.goto('/dna/wawancara/a-1') },
+    fakta: 'Jabatan: Service Desk L1. Wawancara ini sekitar 10 menit.',
+    khas: ['Skor yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi. Keputusannya tetap di tangan atasan dan HR.'],
+  })
+  await expect(page.getByTestId('dn-turn-ai')).toContainText('Pertanyaan 1?')
+  await expect(page.getByTestId('dn-sesi')).not.toContainText(/\d+ dari \d+/)
+  expect(kodeTerkirim).toEqual([{ consentVersion: 'dna-pareto-v1.1' }, { consentVersion: 'dna-pareto-v1.2' }])
+})
 
 test('RV-1.4: karyawan memilih jawaban yang disarankan, lalu menulis jawabannya sendiri', async ({ page }) => {
   await mockPeserta(page, { tier: 'employee', teks: () => teksPersetujuan('dna-posisi'), pilihan: ['Sering', 'Kadang', 'Belum pernah'] })

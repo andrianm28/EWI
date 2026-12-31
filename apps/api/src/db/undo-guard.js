@@ -64,6 +64,12 @@ const consentTextCheck = rowsCheck([
     ) c JOIN consent_texts t ON starts_with(c.code, t.kind || '-v' || t.sequence || '.')`],
 ]);
 
+// Turun = hanya teks awal dna-pareto yang hilang, jadi teks dan persetujuan jenis lain tidak menahannya.
+const paretoTextCheck = rowsCheck([
+  ['versi teks persetujuan dna-pareto selain teks awal', `SELECT count(*)::int AS n FROM consent_texts WHERE kind = 'dna-pareto' AND (sequence > 1 OR hash <> '${PARETO_HASH}')`],
+  ['persetujuan wawancara Pareto', "SELECT count(*)::int AS n FROM dna_assignments WHERE starts_with(consent_version, 'dna-pareto-v')"],
+]);
+
 /** Nama migrasi -> pemeriksaan async(query) yang mengembalikan alasan penolakan (string) atau null. */
 const GUARDS = {
   '20261113000008-tenant-keys.js': encryptedDataCheck,
@@ -101,7 +107,7 @@ const GUARDS = {
   ]),
   '20261225010400-consent-texts.js': consentTextCheck,
   '20261225010410-consent-text-drafts.js': consentTextCheck,
-  '20261231000400-teks-persetujuan-dna-pareto.js': consentTextCheck,
+  '20261231000400-teks-persetujuan-dna-pareto.js': paretoTextCheck,
   // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
   '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
     ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],

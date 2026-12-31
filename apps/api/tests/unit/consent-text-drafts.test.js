@@ -38,6 +38,13 @@ describe('RV-1.4 teks persetujuan awal', () => {
     expect(locationWarnings(doc.text)).toEqual([]);
   });
 
+  // docs/designs/pareto-wawancara-kompetensi.md bagian 5: skornya menjadi syarat promosi, jadi teksnya tidak boleh menyangkalnya
+  it('dna-pareto menyebut pemakaian untuk promosi dan tidak menulis "bukan penilaian kinerja"', () => {
+    const isi = JSON.stringify(teksAwal.find(([, doc]) => doc.kind === 'dna-pareto')[1].text);
+    expect(isi).toContain('Skor yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi. Keputusannya tetap di tangan atasan dan HR.');
+    expect(isi).not.toMatch(/bukan penilaian kinerja/);
+  });
+
   // HR bisa mengundang semua karyawan di satu jabatan, termasuk yang skornya sudah memenuhi target atau belum dinilai
   it.each([
     ['tna', 'Asisten AI memakai topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja Anda yang belum tercapai beserta angkanya.'],

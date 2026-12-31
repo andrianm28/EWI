@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { periksaJanji } = require('../pemeriksa-janji');
+const { KINDS } = require('../../src/core/consent-texts/document');
 
 const teks = (kind, paragraf, item, lokasi) => ({
   kind,
@@ -104,12 +105,15 @@ describe('aturan pemeriksa tabel janji', () => {
 describe('janji di teks persetujuan', () => {
   const ROOT = path.resolve(__dirname, '../../../..');
   const baca = (nama) => { try { return fs.readFileSync(path.join(ROOT, nama), 'utf8'); } catch { return null; } };
-  /** Versi 1 ikut migrasi; versi berikutnya disimpan di folder dokumentasi sebelum dipasang lewat API. */
-  const semuaTeks = ['apps/api/migrations/20261225010410-consent-text-drafts', 'docs/ewi/teks-persetujuan']
+  /** Versi 1 ikut migrasi, tiap migrasi teks punya foldernya; versi berikutnya disimpan di folder dokumentasi sebelum dipasang lewat API. */
+  const MIGRASI = 'apps/api/migrations';
+  const folderMigrasi = fs.readdirSync(path.join(ROOT, MIGRASI), { withFileTypes: true }).filter((f) => f.isDirectory()).map((f) => `${MIGRASI}/${f.name}`);
+  const semuaTeks = [...folderMigrasi, 'docs/ewi/teks-persetujuan']
     .flatMap((folder) => fs.readdirSync(path.join(ROOT, folder)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(baca(`${folder}/${f}`))));
 
   it('tiap kalimat yang dibaca karyawan punya penjaga yang ada', () => {
-    expect(semuaTeks.length).toBeGreaterThanOrEqual(8);
+    // jenis baru yang teksnya belum terbaca di sini tidak boleh lolos diam-diam
+    expect([...new Set(semuaTeks.map((t) => t.kind))].sort()).toEqual(Object.keys(KINDS).filter((k) => !KINDS[k].practice).sort());
     expect(periksaJanji({
       teks: semuaTeks,
       tabel: baca('docs/ewi/janji-persetujuan.md'),
