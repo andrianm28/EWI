@@ -46,7 +46,7 @@ Lihat `CONTEXT.md`: **Tool LTI**, **Resource link**, **Tiket peluncuran**, **AGS
 | `…/claim/roles` | `http://purl.imsglobal.org/vocab/lis/v2/membership#Learner` |
 | `…/claim/resource_link` | `{ id: linkId, title }` |
 | `…/claim/context` | `{ id: "<HMAC tenant 16 hex>:<courseRef>", label: courseRef, title }` (tanpa UUID tenant, review egm #7) |
-| `…/claim/custom` | `{ course_code, mode: "online"/"offline", session_code? (offline), training_title? }` |
+| `…/claim/custom` | `{ course_code, mode: "online"/"offline", session_code? (offline), training_title?, em_start? }`. `em_start = "next_module"` hanya pada launch online saat flag `em.module_start` menyala (25 Des, `em-mulai-modul.md`): EliteMentor mendaratkan karyawan di modul berikutnya yang belum lulus dan mentor membuka pelajaran |
 | `…/claim/launch_presentation` | `{ document_target: "window", return_url: APP_BASE_URL + "/li" }` |
 | `lti-ags/claim/endpoint` | `{ scope: [lineitem, score], lineitems: <base>/api/lti/ags/links/:id/lineitems, lineitem: <base>/api/lti/ags/links/:id/lineitem }` |
 

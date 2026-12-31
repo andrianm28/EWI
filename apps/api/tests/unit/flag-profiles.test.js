@@ -89,6 +89,11 @@ describe('validateProfile', () => {
     ]));
   });
 
+  test('em.module_start butuh em.lti: pendaratan di modul hanya ada di peluncuran EliteMentor lewat LTI', () => {
+    expect(validateProfile(profilUji({ 'em.module_start': { nilai: true } }))).toEqual(['em.module_start butuh em.lti menyala']);
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true } }))).toEqual([]);
+  });
+
   test('tna.new_module_options butuh tna.catalog_fallback dan module.li: tombolnya hanya ada di pilihan tanpa modul dan membuka Learning Intervention', () => {
     expect(validateProfile(profilUji({ 'module.tna': { nilai: true }, 'tna.new_module_options': { nilai: true } }))).toEqual([
       'tna.new_module_options butuh tna.catalog_fallback menyala', 'tna.new_module_options butuh module.li menyala',

@@ -85,6 +85,8 @@ const FLAGS = Object.freeze({
   // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
   // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
   TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
+  // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
+  EM_MODULE_START: 'em.module_start',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

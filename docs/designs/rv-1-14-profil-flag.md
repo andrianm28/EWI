@@ -63,9 +63,9 @@ Hasilnya 24 flag menyala: 30 flag organisasi pilot dikurangi `module.cca`, `cca.
   Learning Intervention", `modules/dacum/package.js`). Di tahap ukur, unggah Paket DACUM tanpa lembar Modul. Kode impor
   tidak diubah di paket ini karena itu keputusan produk.
 - [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Tidak ada langkah skrip yang membuka layarnya,
-  tetapi `module.li` memuat Library, dan `module.ld` mengubah jalur skor EliteMentor (`modules/lti/index.js`, skor ke
-  Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan keduanya menyala, jadi profil memakai nilai itu sampai
-  stack uji membuktikan sebaliknya.
+  tetapi `module.li` memuat Library dan "Buat modul dengan ELGOS" di pilihan tanpa modul (PK-U1), dan `module.ld` mengubah
+  jalur skor EliteMentor (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan
+  keduanya menyala, jadi profil memakai nilai itu sampai stack uji membuktikan sebaliknya.
 
 ## 4. Format berkas profil
 
@@ -96,9 +96,9 @@ Profil yang sudah diturunkan ditolak bila:
    `dna.dacum_agent` butuh `dna.dacum_package`; flag `tna.*` butuh `module.tna`; `tna.review_per_employee` butuh
    `tna.review_workspace`; `ina.dashboard` butuh `module.ina`; `ina.ai_verification` dan `ina.workflow` butuh
    `ina.dashboard`; `ina.impact_interview` dan `ina.evidence_file` butuh `ina.workflow`; `cca.interview` butuh
-   `module.cca`; `lim.reinterview` butuh `module.lim`; `tna.new_module_options` butuh `tna.catalog_fallback` dan
-   `module.li`. Syarat di luar flag tidak divalidasi di profil: `ina.evidence_file` butuh `EWI_UPLOAD_DIR` (skrip memberi
-   peringatan bila env itu kosong), dan modul butuh entitlement (bagian 6).
+   `module.cca`; `lim.reinterview` butuh `module.lim`; `em.module_start` butuh `em.lti`;
+   `tna.new_module_options` butuh `tna.catalog_fallback` dan `module.li`. Syarat di luar flag tidak divalidasi di profil: `ina.evidence_file` butuh `EWI_UPLOAD_DIR` (skrip memberi peringatan bila env itu kosong), dan
+   modul butuh entitlement (bagian 6).
 
 Test unit memastikan kedua profil di repo lolos validasi, sehingga flag baru yang ditambah ke `FLAGS` tanpa dicatat di
 profil membuat `npm test` merah.
