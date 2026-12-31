@@ -76,3 +76,30 @@ test('HR: usulan skor Pareto menampilkan gap perkiraan dan chip Pareto; modul Pa
   expect(tulis.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /dna/employees/e1/pareto-plan'])
   expect(tulis[0]!.body).toEqual({ competencyId: 'c1' })
 })
+
+// Review gabungan 31 Des: dengan hanya dna.pareto, HR tetap bisa menilai ulang wawancara Pareto yang gagal dinilai AI
+test('HR, hanya dna.pareto: kartu "Belum dinilai AI" tampil dan Nilai ulang menjalankan penilaian', async ({ page }) => {
+  const tulis: PermintaanApi[] = []
+  await mockApi(page, (req) => {
+    const data = (d: unknown, status = 200) => ({ status, json: { data: d } })
+    if (req.method !== 'GET' && req.path.startsWith('/dna/')) tulis.push(req)
+    if (cocok(req, 'GET /dna/development/overview')) return data(OVERVIEW)
+    if (cocok(req, 'GET /dna/interview/assignments')) {
+      return data({ role: 'hr', mine: [], jobRole: JR, pareto: {
+        enabled: true, assignBy: 'hr_or_leader', dictionaryApproved: true,
+        list: KOMP.map((k) => ({ competencyId: k.id, name: k.name, rank: k.rank })), employees: [],
+        kpis: { employees: 1, assigned: 1, completed: 1, scoreProposalsPending: 0 },
+      } })
+    }
+    if (cocok(req, 'GET /dna/interview/assignments/unscored')) return data([{ id: 'a-9', user: { id: 'e1', name: 'Ani' }, completedAt: '2026-12-31T02:00:00Z', scoringError: 'AI_UNAVAILABLE' }])
+    if (cocok(req, 'POST /dna/interview/assignments/:id/score')) return data({ queued: true }, 202)
+    return undefined
+  })
+  await loginSebagai(page, 'hr', { flags: FLAGS })
+  await page.goto('/dna/wawancara')
+  const kartu = page.getByTestId('dn-aiv-unscored')
+  await expect(kartu.getByRole('heading', { name: 'Belum dinilai AI' })).toBeVisible()
+  await kartu.getByRole('button', { name: 'Nilai ulang Ani' }).click()
+  await expect.poll(() => tulis.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /dna/interview/assignments/a-9/score'])
+  await expect(page.getByTestId('dn-aiv-kpi')).toHaveCount(0) // KPI DN-1 tetap tersembunyi
+})
