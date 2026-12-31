@@ -238,6 +238,8 @@ test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', asy
     { ...MAP.employees[0], ...pareto(10) },
     { ...MAP.employees[1], status: 'on_track', ...pareto(4) },
     { ...MAP.employees[2], ...pareto(10) },
+    { ...MAP.employees[0], id: 'e4', name: 'Dodi', ...pareto(10), decisionState: 'approved' },
+    { ...MAP.employees[1], id: 'e5', name: 'Eka', status: 'no_path', level: null, nextLevel: null, programs: [], noPathReason: 'no_level', ...pareto(0, 0), pareto: null },
   ] }
   await mockApi(page, (req) => {
     if (cocok(req, 'GET /dna/career/map')) return { json: { data: map } }
@@ -252,4 +254,8 @@ test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', asy
   await expect(m).toContainText('4 dari 10 modul Pareto terpenuhi')
   await expect(m).toContainText('Modul Pareto terpenuhi, kinerja belum 80%')
   await expect(m).not.toContainText('Perlu lulus')
+  // keputusan sudah tercatat: tidak lagi "menunggu keputusan"; tanpa jenjang: alasan yang benar
+  await expect(m.getByRole('row', { name: /Dodi/ })).toContainText('Promosi disetujui')
+  await expect(m.getByRole('row', { name: /Eka/ })).toContainText('Jenjang belum diatur')
+  await expect(m.getByRole('row', { name: /Eka/ })).not.toContainText('Daftar Pareto belum diatur')
 })

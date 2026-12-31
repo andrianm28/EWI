@@ -483,6 +483,14 @@ run('B16 Career & Promotion (Postgres)', () => {
       expect((await byName()).ani).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 1 } });
     });
 
+    it('tanpa jenjang: no_path dengan alasan no_level (undangan tanpa isian jenjang)', async () => {
+      await q('UPDATE users SET career_level_id = NULL WHERE id = :u', { u: u.cici });
+      try {
+        expect((await byName()).cici).toMatchObject({ status: 'no_path', noPathReason: 'no_level' });
+        expect((await byName()).gita).toMatchObject({ status: 'no_path', noPathReason: 'no_job_role' });
+      } finally { await place('cici', L.junior); }
+    });
+
     it('flag mati: aturan B16 lama, tanpa kunci Pareto', async () => {
       await flagOn('dna.pareto', false);
       const by = await byName();

@@ -45,7 +45,9 @@ const people = computed(() => (map.value?.employees ?? []).filter((p) => divisio
 
 /** Kompetensi Pareto §6.6: baris dari API dengan flag dna.pareto membawa kunci `pareto`. */
 const isPareto = (r: { pareto?: unknown }) => r.pareto !== undefined
-function statusText(s: CareerStatus, next: { name: string } | null, pareto = false): string {
+const NO_PATH_TEXT: Record<string, string> = { no_job_role: 'Jabatan belum diatur', no_level: 'Jenjang belum diatur' }
+function statusText(s: CareerStatus, next: { name: string } | null, pareto = false, noPathReason?: string | null): string {
+  if (s === 'no_path' && noPathReason && NO_PATH_TEXT[noPathReason]) return NO_PATH_TEXT[noPathReason]!
   if (pareto) {
     if (s === 'no_path') return 'Daftar Pareto belum diatur'
     if (s === 'program_passed_okr_low') return `Modul Pareto terpenuhi, kinerja belum ${okrMin.value}%`
@@ -64,7 +66,10 @@ function statusText(s: CareerStatus, next: { name: string } | null, pareto = fal
 }
 const statusTone = (s: CareerStatus): Tone => (s === 'eligible' ? 'success' : s === 'below_current' ? 'critical' : s.startsWith('program_passed') || s === 'on_track' ? 'review' : 'neutral')
 /** Sub status jenjang (CP-6, mockup `stOf`): apa yang kurang atau apa yang terjadi berikutnya. */
-function statusSub(r: Pick<MapRow, 'status' | 'programs' | 'okr' | 'level' | 'nextLevel' | 'pareto'>): string {
+function statusSub(r: Pick<MapRow, 'status' | 'programs' | 'okr' | 'level' | 'nextLevel' | 'pareto'> & { decisionState?: MapRow['decisionState'] }): string {
+  // keputusan sudah tercatat: jangan tulis "menunggu keputusan"
+  if (r.status === 'eligible' && r.decisionState === 'approved') return 'Promosi disetujui'
+  if (r.status === 'eligible' && r.decisionState === 'hold') return 'Promosi ditunda HR'
   if (isPareto(r)) {
     if (r.status === 'eligible') return 'Modul Pareto dan kinerja terpenuhi; menunggu keputusan'
     if (r.status === 'on_track' && r.pareto) return `${r.pareto.met} dari ${r.pareto.total} modul Pareto terpenuhi`
@@ -201,7 +206,7 @@ function ruleFor(i: number): string {
               <span v-else class="cp-row"><UiChip v-for="p in row.programs" :key="p.tier" :tone="p.passed ? 'success' : 'neutral'">{{ TIER_LABEL[p.tier] }}<span class="el-sr-only">{{ p.passed ? ' lulus' : ' belum lulus' }}</span></UiChip></span>
             </template>
             <template #cell-status="{ row }">
-              <UiChip :tone="statusTone(row.status)">{{ statusText(row.status, row.nextLevel, isPareto(row)) }}</UiChip>
+              <UiChip :tone="statusTone(row.status)">{{ statusText(row.status, row.nextLevel, isPareto(row), row.noPathReason) }}</UiChip>
               <div v-if="statusSub(row as unknown as MapRow)" class="el-muted" style="font-size:12px;margin-top:2px">{{ statusSub(row as unknown as MapRow) }}</div>
             </template>
           </UiDataTable>
@@ -212,7 +217,7 @@ function ruleFor(i: number): string {
                 <h2 class="el-h3" style="margin:0">Bukti untuk {{ evidence.person.name ?? '(tanpa nama)' }}</h2>
                 <div class="el-muted">{{ [evidence.person.division, evidence.person.department, evidence.person.jobRoleName, evidence.person.level?.name].filter(Boolean).join(' · ') }}</div>
               </div>
-              <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel, isPareto(evidence)) }}</UiChip>
+              <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel, isPareto(evidence), evidence.noPathReason) }}</UiChip>
             </div>
             <div class="el-grid el-grid-4" style="margin-top:12px">
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>

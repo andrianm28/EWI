@@ -24,6 +24,8 @@ const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name:
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
 // Kompetensi Pareto: blok daftar Pareto dan modul Pareto hanya memanggil API bila flag dna.pareto menyala
 const paretoOn = computed(() => session.hasFlag('dna.pareto'))
+// tanpa dna.interview (DN-1) tombol agen membuka wawancara Pareto, jadi kartunya menjelaskan wawancara Pareto
+const paretoOnlyInterview = computed(() => paretoOn.value && !session.hasFlag('dna.interview'))
 // Kompetensi Pareto: skor wawancara Pareto juga diputus HR di usulan skor, walau dna.interview (DN-1) mati
 const scoreProposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && (session.hasFlag('dna.interview') || session.hasFlag('dna.pareto')))
 
@@ -144,7 +146,10 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
     <h1 class="el-h1">Developmental Needs</h1>
     <p class="el-muted" style="margin:0 0 16px">Proaktif: kebutuhan pengembangan setiap jabatan berdasarkan kamus kompetensi dan tingkat Basic, Intermediate, Advanced (BIA).</p>
     <!-- Gap C7 25 Nov + DN-1 8 Des: tombol ke wawancara AI Developmental Needs; tanpa tombol bila rute/flag tertutup -->
-    <UiAgentCard title="Validasi kamus kompetensi" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
+    <UiAgentCard v-if="paretoOnlyInterview" title="Wawancara kompetensi Pareto" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
+      AI mewawancarai karyawan tentang cara mereka menjalankan setiap modul Pareto jabatannya. Skor diusulkan ke HR, lalu gap per modul menjadi dasar penugasan modul.
+    </UiAgentCard>
+    <UiAgentCard v-else title="Validasi kamus kompetensi" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
       AI mewawancarai atasan pemilik jabatan untuk memvalidasi hasil DACUM, lalu karyawan jabatan itu untuk menilai posisi mereka pada tingkat Basic, Intermediate, Advanced.
     </UiAgentCard>
 

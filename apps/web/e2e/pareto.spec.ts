@@ -69,7 +69,7 @@ test('HR: usulan skor Pareto menampilkan gap perkiraan dan chip Pareto; modul Pa
 
   const modul = page.getByTestId('dn-pareto-modules')
   await expect(modul.getByRole('heading', { name: 'Penugasan modul Pareto' })).toBeVisible()
-  await expect(modul).toContainText('2 / 3 · gap 33%')
+  await expect(modul).toContainText(`${KOMP[0]!.name} 2 / 3 · gap 33%`) // spasi antara nama dan skor
   await modul.getByRole('button', { name: `Tugaskan modul ${KOMP[0]!.name}` }).click()
   await expect(modul.getByRole('status')).toHaveText(`Modul ${KOMP[0]!.name} ditugaskan di EliteMentor.`)
   await expect(modul).toContainText('Sudah ditugaskan')

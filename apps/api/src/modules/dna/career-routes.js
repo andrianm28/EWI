@@ -62,7 +62,10 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
       const next = known ? career.nextLevel : null;
       const cycle = findCycle(decisions.filter((d) => d.userId === p.id), p.careerLevelId, next ? next.id : null);
       const passed = new Set(mine.filter((c) => c.status === 'passed').map((c) => c.programTier));
-      return { person: p, career, okr, ...state, known, next, cycle, passed, pareto };
+      // alasan tanpa jalur, supaya layar tidak menulis "belum ada kamus" untuk karyawan yang hanya belum punya jenjang
+      const noPathReason = known ? null : !p.jobRoleId ? 'no_job_role' : !p.careerLevelId || !career.currentLevel ? 'no_level'
+        : !withDictionary.has(p.jobRoleId) ? 'no_dictionary' : 'no_pareto';
+      return { person: p, career, okr, ...state, known, next, cycle, passed, pareto, noPathReason };
     });
     return { okrMin, rows, levels };
   }
@@ -77,6 +80,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     level: x.known ? level(x.career.currentLevel) : null,
     programs: x.known ? TIERS.map((tier) => ({ tier, passed: x.passed.has(tier) })) : [],
     okr: x.okr, status: x.status, nextLevel: x.next, decisionState: decisionState(x.cycle),
+    noPathReason: x.noPathReason,
     ...paretoView(x),
   });
 
@@ -157,7 +161,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     await audit.readIndividual(req, 'dna.career_evidence', { employeeIds: [x.person.id], objectType: 'promotion' });
     res.json({ data: {
       person: { ...personRef(x.person), level: x.known ? level(x.career.currentLevel) : null },
-      status: x.status, nextLevel: x.next,
+      status: x.status, nextLevel: x.next, noPathReason: x.noPathReason,
       programsPassed: x.known ? TIERS.filter((t) => x.passed.has(t)) : [],
       okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin, period: x.okr.period, count: x.okr.count } : null,
       reinterview: await reinterviewOf(req, x.person.id),
