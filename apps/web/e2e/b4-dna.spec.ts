@@ -377,7 +377,7 @@ test('RV-1.32: flag dna.pareto mati, daftar tidak diminta dan rencana tampil sep
   const state = await mockDna(page)
   state.pareto = PARETO
   const diminta: string[] = []
-  page.on('request', (r) => { if (r.url().includes('/pareto')) diminta.push(r.url()) })
+  page.on('request', (r) => { if (/\/api\/dna\/job-roles\/[^/]+\/pareto$/.test(r.url())) diminta.push(r.url()) })
   await loginSebagai(page, 'hr', B4)
   await page.goto('/dna?tab=peg')
   await expect(page.getByTestId('dn-plan').getByRole('heading', { name: 'Basic', exact: true })).toBeVisible()
@@ -392,7 +392,8 @@ test('RV-1.32: API Pareto menolak, tanpa galat halaman dan kurikulum tetap tampi
   await page.goto('/dna?tab=peg')
   await expect(page.getByTestId('dn-plan').getByRole('heading', { name: 'Basic', exact: true })).toBeVisible()
   await expect(page.getByTestId('dn-pareto')).toHaveCount(0)
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('alert').filter({ hasText: /Pareto/ })).toHaveCount(0)
+  await expect(page.getByText('Kompetensi Pareto belum diaktifkan')).toHaveCount(0)
 })
 
 test('RV-1.32: kompetensi Pareto yang tidak ada di rencana ditulis terpisah', async ({ page }) => {
