@@ -63,7 +63,7 @@ export interface ReviewSolutions {
   fallback?: ReviewFallback
 }
 export interface ReviewFallback {
-  /** Jumlah course di dialog "Ambil dari modul Pareto". */
+  /** Jumlah course di dialog "Ambil dari katalog course". */
   catalogCount: number
   /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor"; enabled = Learning Intervention aktif. */
   vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }

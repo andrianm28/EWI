@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// PK-U1: dialog "Ambil dari modul Pareto" (docs/designs/pk-u1-katalog-rencana-belajar.md 3.3). HR memilih satu course
+// PK-U1: dialog "Ambil dari katalog course" (docs/designs/pk-u1-katalog-rencana-belajar.md 3.3). HR memilih satu course
 // dari katalog modul Pareto bila tidak ada course yang cocok otomatis. Memilih radio tidak menyimpan apa pun; course
 // baru dipasang ke rencana saat HR menekan tombol utama kartu solusi (guide modern-web-guidance `forms`: tanpa auto-submit).
 import { computed, ref, watch } from 'vue'
@@ -46,7 +46,7 @@ function submit() {
 </script>
 
 <template>
-  <UiDialog :open="open" title="Ambil dari modul Pareto" @close="emit('close')">
+  <UiDialog :open="open" title="Ambil dari katalog course" @close="emit('close')">
     <form class="b7-chooser" @submit.prevent="submit">
       <search>
         <label for="b7-cari-course" class="b7-chooser__label">Cari course</label>

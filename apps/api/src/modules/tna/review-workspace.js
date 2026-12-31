@@ -198,7 +198,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     res.json({ data: { training, improvement, delivery, inaEnabled, ...(fallback ? { fallback } : {}) } });
   }));
 
-  // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari modul Pareto" (tanpa data individu) ---
+  // --- PK-U1: katalog modul Pareto untuk dialog "Ambil dari katalog course" (tanpa data individu) ---
   const fallbackFlag = requireFlag(flags, FLAGS.TNA_CATALOG_FALLBACK, 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
   r.get('/review/catalog', hr, flag, fallbackFlag, wrap(async (req, res) => {
     const gap = await gapFilterOf(req, stores);

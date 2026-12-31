@@ -199,7 +199,7 @@ async function classify(f: ReviewItem, key: string) {
 const trainingOf = (uid: string) => scope(items.value, solutions.value, uid).training
 const training = computed(() => scoped.value.training)
 const delivery = computed(() => solutions.value?.delivery ?? null)
-// PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto"; hanya di layar sampai tombol utama ditekan
+// PK-U1: course pilihan HR dari dialog "Ambil dari katalog course"; hanya di layar sampai tombol utama ditekan
 const chosen = ref<ReviewCatalogItem | null>(null)
 interface ShownModule { source: string | null; code: string; name: string; tier: string | null; competency: string | null; catalogItemId?: string; picked?: boolean }
 function moduleIn(list: typeof training.value): ShownModule | null {
@@ -446,7 +446,7 @@ async function handoff() {
                 <div v-if="allPlanned" class="el-muted b7-small b7-gap-xs">Rencana dibuat sebagai kebutuhan modul baru.</div>
               </div>
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
-                <UiButton v-if="fallback.catalogCount > 0" variant="outlined" :disabled="solutionBlocked" @click="chooserOpen = true">Ambil dari modul Pareto</UiButton>
+                <UiButton v-if="fallback.catalogCount > 0" variant="outlined" :disabled="solutionBlocked" @click="chooserOpen = true">Ambil dari katalog course</UiButton>
                 <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
                 <template v-for="b in buildOptions" :key="`buat-${b.key}`">
                   <UiButton v-if="b.moduleId" variant="outlined" :disabled="solutionBlocked || drafting !== null" @click="buildModule(b.moduleId)">{{ b.label }}</UiButton>

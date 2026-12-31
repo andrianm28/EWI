@@ -49,13 +49,17 @@ Di luar cakupan:
 
 ## 3. Istilah
 
-- **Kompetensi Pareto** = kompetensi kamus jabatan (`lna_competencies`, `kind = 'job'`, belum pensiun) yang punya `pareto_rank` (1 = paling atas). Di layar disebut **modul Pareto**, karena satu baris kamus DACUM adalah satu modul (kode seperti ST-B1). Menggantikan arti "Modul Pareto" di CONTEXT.md.
-- **Daftar Pareto jabatan X** = kompetensi Pareto jabatan X urut `pareto_rank`. Kosong = belum diatur.
-- **Wawancara Pareto** = penugasan DN-1 tier `pareto`: satu karyawan, satu jabatan, satu pertanyaan per kompetensi di potret.
-- **Gap %** = `round(100 × max(0, target − skor) / target)`, target = `required_score` (bawaan 3, B4 A3). Skor ≥ target → 0% (terpenuhi). Belum dinilai → null.
+- **Kompetensi Pareto** = kompetensi kamus jabatan (`lna_competencies`, `kind = 'job'`, belum pensiun, punya Level Program) yang punya `pareto_rank` (1 = paling atas). Di layar disebut **modul Pareto**, karena satu baris kamus DACUM adalah satu modul (kode seperti ST-B1). Istilah lama di CONTEXT.md ("Modul Pareto" = katalog course untuk tombol "Ambil dari modul Pareto") diganti menjadi **Katalog course**; teks tombol itu diganti "Ambil dari katalog course" di PR ini.
+- **Daftar Pareto jabatan X** = kompetensi Pareto jabatan X urut `pareto_rank`, paling banyak 10 (PE-14 menyebut sepuluh modul). Kosong = belum diatur.
+- **Wawancara Pareto** = penugasan wawancara DN-1 dengan tier `pareto`: satu karyawan, satu jabatan, satu pertanyaan per kompetensi di **potret** (daftar Pareto saat karyawan menyetujui teks persetujuan; perubahan daftar sesudahnya tidak mengubah wawancara itu).
+- **Dinilai dua kali** = DN-1 A6: jawaban dinilai AI dua kali, skor pertama dipakai, kesepakatan keduanya dicatat.
+- **Gap %** = `round(100 × max(0, target − skor) / target)`, target = `required_score` (bawaan 3, B4 A3). Hanya tampilan: status tahap B4 tetap memakai selisih tingkat (Q12/A3). Dengan skala 0 sampai 4 dan target 3, nilainya hanya 0, 33, 67, atau 100; contoh "50%" Pak Eji tidak akan muncul persis. Di usulan skor gap % dihitung dari skor usulan dan diberi label "perkiraan"; di rencana B4 dari asesmen yang disetujui.
 - **Pareto terpenuhi** = daftar Pareto jabatan tidak kosong dan setiap kompetensinya punya asesmen terbaru dengan skor ≥ target.
-- **Rencana Pareto** = baris `lna_training_plan_items` dengan `origin = 'pareto'`, `finding_id` NULL, `competency_id` terisi.
-- **Rencana aktif** = satu baris rencana karyawan yang sedang dikerjakan di EliteMentor (§6.4.3).
+- **Rencana Pareto** = baris `lna_training_plan_items` dengan `origin = 'pareto'`, `finding_id` NULL, `competency_id` terisi. **Terbuka** = status `requested`, `new`, atau `in_progress`.
+- **Course siap** = course aktif di katalog tenant dengan sumber `elitementor` yang cocok dengan kompetensi itu (`catalog.match` dengan target `['elitementor']`). Inilah syarat "modul tersedia" di penugasan. **Modul Library** (`li_modules`) hanya dipakai untuk menampilkan status pesan atau kembangkan (B13 `moduleStatus`) dan sebagai rujukan `li_module_id`.
+- **Rencana aktif** = rencana yang ditampilkan dan diluncurkan untuk karyawan saat ini (§6.4.3).
+- **Atasan** di paket ini = peran `supervisor`, `pimpinan`, atau `role_leader`, dan hanya untuk bawahan langsungnya (`users.supervisor_id`), tidak untuk dirinya sendiri.
+- Kode pinjaman: **K2/K6** (keputusan user 8 Des: dua tahap DN-1; atasan menugaskan tim setelah HR memutus semua usulan kamus), **DN-1 A6** (penilaian di latar dan persetujuan HR), **B4 A7** (status kamus: sah bila semua kompetensinya disahkan HR), **RG-3** (scope data karyawan), **PM-10** (konteks AI tanpa data pribadi), **PO-6** (transkrip hanya untuk peserta).
 
 ## 4. Data dan migrasi
 
@@ -63,84 +67,95 @@ Di luar cakupan:
 
 `up`:
 
-- `lna_competencies` + `pareto_rank smallint` NULL, CHECK `pareto_rank BETWEEN 1 AND 20`. Indeks unik parsial `(tenant_id, job_role_id, pareto_rank) WHERE pareto_rank IS NOT NULL`.
-- `dna_assignments`: CHECK `tier` menjadi `('leader','employee','pareto')`.
-- `dna_interview_turns`: CHECK `position` dari 1–8 menjadi 1–40 (20 pertanyaan × 2 giliran).
+- `lna_competencies` + `pareto_rank smallint` NULL, `CONSTRAINT lna_competencies_pareto_rank_check CHECK (pareto_rank BETWEEN 1 AND 10)`. Indeks unik parsial `lna_competencies_pareto_rank_uq (tenant_id, job_role_id, pareto_rank) WHERE pareto_rank IS NOT NULL`.
+- `dna_assignments`: drop `dna_assignments_tier_check`, tambah lagi dengan `('leader','employee','pareto')`.
+- `dna_interview_turns`: drop `dna_interview_turns_position_check`, tambah lagi `position BETWEEN 1 AND 20` (10 pertanyaan × 2 giliran).
 - `lna_training_plan_items`:
   - + `competency_id uuid` FK `lna_competencies` ON DELETE SET NULL;
-  - + `li_module_id uuid` FK `li_modules` ON DELETE SET NULL (modul Library kompetensi itu bila ada; dibaca thread EliteMentor untuk `em_module_ref`);
-  - CHECK `origin` menjadi `('ai','learner_request','hr','pareto')`;
-  - indeks unik parsial `(tenant_id, user_id, competency_id) WHERE origin = 'pareto' AND status IN ('requested','new','in_progress')` (satu rencana Pareto terbuka per karyawan × kompetensi).
+  - + `li_module_id uuid` FK `li_modules` ON DELETE SET NULL;
+  - drop `lna_training_plan_items_origin_check`, tambah lagi dengan `('ai','learner_request','hr','pareto')`;
+  - indeks unik parsial `lna_tpi_pareto_open_uq (tenant_id, user_id, competency_id) WHERE origin = 'pareto' AND status IN ('requested','new','in_progress')`.
 
 `down` (semua `IF EXISTS`):
 
-1. `DELETE FROM lna_training_plan_items WHERE origin = 'pareto'`; hapus indeks; CHECK `origin` kembali; drop `li_module_id`, `competency_id`.
+1. `DELETE FROM lna_training_plan_items WHERE origin = 'pareto'`; drop indeks; CHECK `origin` kembali; drop `li_module_id`, `competency_id`. [⏳ DITERIMA: resource link LTI rencana itu ikut terhapus (CASCADE) dan penugasan yang sudah dikirim ke EliteMentor tidak ditarik. `down` hanya untuk rollback darurat sebelum pilot.]
 2. `DELETE FROM dna_interview_turns WHERE position > 8`; CHECK `position` kembali 1–8.
-3. `DELETE FROM dna_assignments WHERE tier = 'pareto'` (giliran dan usulan ikut CASCADE); CHECK `tier` kembali.
+3. `DELETE FROM dna_assignments WHERE tier = 'pareto'` (giliran dan usulan skor ikut CASCADE); CHECK `tier` kembali.
 4. Drop indeks dan kolom `pareto_rank`.
 
-[⏳ DITERIMA: `down` menghapus wawancara dan rencana Pareto. Asesmen yang sudah disetujui HR (`lna_assessments`) tetap.]
+Asesmen yang sudah disetujui HR (`lna_assessments`) tidak tersentuh `down`.
 
-Kompetensi yang dipensiunkan (DN-1 A5 `retire`) dikosongkan `pareto_rank`-nya dalam transaksi yang sama, supaya peringkat bisa dipakai ulang.
+Kompetensi yang dipensiunkan (DN-1 A5, `decideDictionaryProposal` di `dna-interview-stores.js`) dikosongkan `pareto_rank`-nya dalam transaksi yang sama. Mengaktifkan lagi (RV-3.17) tidak mengembalikan peringkat.
 
-## 5. Flag, setelan, profil
+## 5. Flag, setelan, teks persetujuan, profil
 
-- `dna.pareto` di `core/flags` (default mati). Butuh `dna.development` (kamus B4). Tidak butuh `dna.interview`.
-- Router `/api/dna/interview` sekarang lolos bila `dna.interview` **atau** `dna.pareto` menyala. Tier `leader` dan `employee` tetap butuh `dna.interview`; tier `pareto` butuh `dna.pareto`. Dengan profil uji ulang (dna.interview mati, dna.pareto menyala) hanya wawancara Pareto yang terlihat.
+- `dna.pareto` di `core/flags` (default mati). Butuh `dna.development`.
+- Router `/api/dna/interview` lolos bila `dna.interview` **atau** `dna.pareto` menyala. Tier `leader` dan `employee` tetap butuh `dna.interview` (403 `FEATURE_DISABLED`); tier `pareto` butuh `dna.pareto`. Untuk rute berbasis penugasan (`/assignments/:id/...`) flag dibaca dari tier penugasan itu. Penyapu penilaian (`sweep`) menilai tier `employee` bila `dna.interview` menyala dan tier `pareto` bila `dna.pareto` menyala.
 - Rencana Pareto (§6.4) juga butuh `module.li`, sama dengan rencana dari temuan (RV-1.14 bagian 14).
-- Setelan tenant `core/settings` DEFAULTS `dna.pareto`:
-  - `assignBy`: `'hr_or_leader'` (bawaan, pilihan draf) atau `'leader_after_validation'` (aturan 8 Des: hanya atasan, setelah wawancara validasi kamus selesai dan tidak ada usulan kamus menunggu). Nilai lain jatuh ke bawaan.
-  - `maxQuestions`: 10 (1–20). Potret = paling banyak sekian kompetensi Pareto teratas.
-- Setelan `dna.promotion.basis`: `'program'` (bawaan, perilaku B16 sekarang) atau `'pareto'` (§6.6). Bawaan tetap `'program'` sampai kartu keputusan promosi dijawab user. [⚠️ BELUM TERVERIFIKASI: kartu "Kapan karyawan yang kompeten muncul sebagai rekomendasi promosi?" belum dijawab; rekomendasi = Pareto terpenuhi menggantikan lulus program, ambang OKR/KPI/SLA tetap.]
-- Profil RV-1.14: `dna.pareto` tercatat **mati** di `tahap-ukur.json` dan **menyala** di `uji-ulang.json` (alasan: alur wawancara Pareto untuk UAT ketiga). `PRASYARAT_KHUSUS`: `dna.pareto` butuh `dna.development`.
+- Setelan tenant `dna.pareto.assignBy` di `tenants.settings`: `'hr_or_leader'` (bawaan, pilihan draf koordinator 31 Des) atau `'leader_after_validation'` (aturan 8 Des K2/K6). Dibaca lewat `paretoSettings(conf.dna)` di `modules/dna/pareto.js`; nilai lain jatuh ke bawaan. Tidak ada layar untuk mengubahnya; diubah lewat `tenants.settings` (sama dengan setelan DNA lain). `'leader_after_validation'` butuh `dna.interview` menyala, karena wawancara validasi atasan adalah tier `leader`; bila `dna.interview` mati, gerbangnya selalu 409 `LEADER_INTERVIEW_REQUIRED` (tertulis di pesan galat).
+- Promosi: keputusan user 31 Des (kartu): dengan `dna.pareto` menyala, syarat program B16 diganti Pareto terpenuhi (§6.6). Tanpa setelan tambahan.
+- Teks persetujuan baru `dna_pareto: ['dna-pareto-consent-id-v1.0']` di `core/consent` dan `apps/web/src/content/consent.ts` (draf, menunggu legal, sama dengan teks DN-1). Isi: tujuan "mengetahui cara Anda menjalankan kompetensi utama jabatan untuk rencana belajar"; siapa melihat apa (transkrip hanya Anda; HR melihat usulan skor dan alasan singkat; skor yang disetujui HR terlihat atasan langsung); hasil yang disetujui **dapat menjadi salah satu dasar rekomendasi promosi, yang tetap diputus atasan dan HR**. Versi ini masuk `PROMOTION_USE_CONSENT_VERSIONS`. [⚠️ BELUM TERVERIFIKASI: teks draf menunggu legal; flag tetap mati untuk organisasi sungguhan sampai legal setuju.]
+- Profil RV-1.14: `dna.pareto` **mati** di `tahap-ukur.json`, **menyala** di `uji-ulang.json` (alasan: alur wawancara Pareto untuk UAT ketiga, permintaan Pak Eji 30 Des). Prasyarat khusus: `dna.pareto` butuh `dna.development`.
 
 ## 6. Endpoint dan perilaku
 
-Urutan cek setiap rute: flag (403 `FEATURE_DISABLED`) → peran (403 `ROLE_FORBIDDEN`) → validasi (400 `VALIDATION`) → objek milik tenant dan dalam `visibleEmployeeScope()` (404) → keadaan (409).
+Urutan cek setiap rute: flag (403 `FEATURE_DISABLED`; untuk `POST /assignments` tier dibaca dari body lebih dulu) → peran (403 `ROLE_FORBIDDEN`) → validasi (400 `VALIDATION`) → objek milik tenant dan dalam scope (404) → keadaan (409). Seluruh `/api/dna` sudah ditolak untuk Admin Platform (`denyEmployeeContent`).
+
+| Aksi | HR (`hr_admin`) | Atasan (§3) | Karyawan |
+| --- | --- | --- | --- |
+| Baca daftar Pareto | ya | ya | tidak |
+| Ubah daftar Pareto | ya | tidak | tidak |
+| Tugaskan wawancara Pareto | semua karyawan jabatan X (`assignBy = hr_or_leader`) | bawahan langsung jabatan X | tidak |
+| Batalkan wawancara Pareto (status `assigned`) | semua | yang ia tugaskan | tidak |
+| Baca rencana Pareto karyawan | semua | bawahan langsung | tidak (Rencana belajar milik thread EliteMentor) |
+| Tugaskan modul / kirim ulang | semua | bawahan langsung | tidak |
 
 ### 6.1 Daftar Pareto
 
-| Metode | Path | Peran | Hasil |
-| --- | --- | --- | --- |
-| GET | `/api/dna/job-roles/:id/pareto` | HR, atasan (`viewer` B4) | `[{ competencyId, code, name, programTier, requiredScore, rank }]` urut `rank`. Kosong = belum diatur. |
-| PUT | `/api/dna/job-roles/:id/pareto` | HR | Body `{ competencyIds: [..] }` (0–20, urutan = peringkat, tanpa duplikat, semua kompetensi jabatan X yang belum pensiun, selain itu 400). Satu transaksi: kosongkan `pareto_rank` jabatan X, lalu isi 1..n. 200 = daftar baru. Audit `update dna.pareto { jobRoleId, competencyIds }`. |
+| Metode | Path | Hasil |
+| --- | --- | --- |
+| GET | `/api/dna/job-roles/:id/pareto` | `[{ competencyId, code, name, programTier, requiredScore, rank }]` urut `rank`. Kosong = belum diatur. |
+| PUT | `/api/dna/job-roles/:id/pareto` | Body `{ competencyIds: [..] }` (0–10, urutan = peringkat, tanpa duplikat). Setiap id harus kompetensi jabatan X yang belum pensiun dan punya Level Program, selain itu 400. Satu transaksi dengan kunci `pg_advisory_xact_lock` yang sama dengan keputusan usulan kamus DN-1 (`dna-dictionary:<tenant>:<jabatan>`): kosongkan `pareto_rank` jabatan X, isi 1..n. Pelanggaran indeks unik → 409. 200 = daftar baru. Audit `update dna.pareto { jobRoleId, competencyIds }`. |
 
-Flag `dna.development` + `dna.pareto`. Daftar kosong boleh disimpan (mengosongkan).
+Flag `dna.development` + `dna.pareto`.
 
 ### 6.2 Wawancara Pareto (tier `pareto` di `/api/dna/interview`)
 
 Penugasan `POST /assignments` dengan `tier: 'pareto'`:
 
-- `assignBy = 'hr_or_leader'`: HR boleh menugaskan semua karyawan aktif (`EMPLOYEE_ROLES` B4) dengan `job_role_id = X`; atasan (`supervisor`, `pimpinan`, `role_leader`) hanya bawahan langsungnya dengan jabatan X. Gerbang: daftar Pareto X tidak kosong (409 `PARETO_EMPTY`) dan kamus X sah menurut B4 A7 `approved` (409 `DICTIONARY_NOT_APPROVED`).
-- `assignBy = 'leader_after_validation'`: HR 403 `ROLE_FORBIDDEN`; atasan melewati `leaderGate` DN-1 (409 `LEADER_INTERVIEW_REQUIRED` / `DICTIONARY_REVIEW_PENDING`) ditambah gerbang daftar Pareto. Tanpa gerbang kamus sah (aturan 8 Des tidak memintanya).
-- Aturan lain sama dengan DN-1 A2 (tenggat, durasi, 200 id, `rejected`, `skipped` untuk penugasan berjalan tier + jabatan yang sama). `parent_id` NULL.
-- `PATCH /assignments/:id` (batal): penugas, atau HR untuk penugasan `pareto` yang dibuat HR.
+- `assignBy = 'hr_or_leader'`: HR boleh menugaskan semua karyawan aktif (`EMPLOYEE_ROLES` B4) dengan `job_role_id = X`; atasan hanya bawahan langsungnya dengan jabatan X (`teamFor` DN-1). Gerbang: daftar Pareto X tidak kosong (409 `PARETO_EMPTY`) dan kamus X sah menurut B4 A7 (409 `DICTIONARY_NOT_APPROVED`).
+- `assignBy = 'leader_after_validation'`: HR 403 `ROLE_FORBIDDEN`; atasan melewati `leaderGate` DN-1 (409 `LEADER_INTERVIEW_REQUIRED` / `DICTIONARY_REVIEW_PENDING`) dan gerbang daftar Pareto.
+- Karyawan yang masih punya penugasan `employee` atau `pareto` berjalan (`assigned`/`in_progress`) untuk jabatan yang sama → `skipped`. Dengan begitu satu orang tidak punya dua wawancara yang usulan skornya saling menggantikan.
+- Durasi bawaan 15 menit (5–60). Aturan lain sama dengan DN-1 A2 (tenggat, 200 id, `rejected`). `parent_id` NULL.
+- `PATCH /assignments/:id` (batal): penugas, atau HR untuk tier `pareto` siapa pun penugasnya.
 
 `GET /assignments`:
 
-- HR (`jobRoleId` wajib): tambahan `pareto: { enabled, assignBy, list: [{ competencyId, name, rank }], employees: [{ userId, name, assignment: { id, status, dueDate } | null }], kpis: { employees, assigned, completed, scoreProposalsPending } }`. `enabled` = flag `dna.pareto`. Bagian `leaders` dan `kpis` DN-1 hanya ada bila `dna.interview` menyala.
-- Atasan: setiap `jobs[]` mendapat `pareto: { canAssign, blockedBy, team: [{ userId, name, assignment }] }`. `jobs` dibangun dari jabatan tempat ia atasan pemilik (DN-1 A1).
-- Karyawan: `mine` memuat penugasan `pareto` juga (tier ikut terkirim).
+- HR (`jobRoleId` wajib): tambahan `pareto: { enabled, assignBy, list: [{ competencyId, name, rank }], dictionaryApproved, employees: [{ userId, name, assignment: { id, status, dueDate } | null }], kpis: { employees, assigned, completed, scoreProposalsPending } }`. `employees` = karyawan aktif `EMPLOYEE_ROLES` jabatan X; `assignment` = penugasan `pareto` terbarunya. `scoreProposalsPending` = usulan skor `pending` dari penugasan `pareto` jabatan X. Bagian `leaders` dan `kpis` DN-1 hanya ada bila `dna.interview` menyala. `pareto` hanya ada bila `dna.pareto` menyala.
+- Atasan: daftar `jobs[]` diambil dari jabatan tempat ia atasan pemilik (DN-1 A1). Setiap job + `pareto: { canAssign, blockedBy, team: [{ userId, name, assignment }] }` bila `dna.pareto` menyala.
+- Karyawan: `mine` memuat penugasan `pareto` juga (`tier` ikut terkirim).
 
-Sesi peserta (path sama dengan DN-1 §6.2), perbedaan tier `pareto`:
+Sesi peserta (path DN-1 §6.2), perbedaan tier `pareto`:
 
-- Persetujuan: teks `dna-posisi` (sama dengan tier `employee`). [⚠️ BELUM TERVERIFIKASI: teks itu menyebut "posisi pengembangan pada tingkat Basic, Intermediate, Advanced". Tujuannya sama (rencana belajar, bukan penilaian kinerja; HR melihat usulan skor; skor yang disetujui terlihat atasan), tetapi kalimatnya perlu dicek legal. Teks baru di luar PR ini karena katalog teks dipegang RV-1.4.]
-- `POST /consent`: potret = daftar Pareto X saat itu, kompetensi belum pensiun, paling banyak `maxQuestions`, urut `rank`. Kosong → 409 `PARETO_EMPTY`.
-- Jumlah pertanyaan = panjang potret (`questionCount` di `GET /session`). Tema giliran = `p1`..`pN` (urutan potret). Tier lain tetap `DNA_THEMES`.
-- AI: `dnaQuestion({ tier: 'pareto', theme: 'pK', position, total, jobRole, competency: { name, definition, indicators }, turns })`. Prompt meminta satu pertanyaan terbuka tentang cara karyawan menjalankan kompetensi itu dalam pekerjaannya, dengan contoh nyata terakhir (langkah, alat, hasil). Tanpa pilihan jawaban (`options` kosong) supaya jawaban tidak digiring; tanpa target skor; tanpa data orang (PM-10).
-- `summarizeDna({ tier: 'pareto', turns, competencies })`: `themes` satu per tema `p1..pN`, `question` dari giliran AI, `answer` parafrase ≤ 400 karakter. Tanpa usulan kamus.
-- Penilaian: sama dengan tier `employee` (DN-1 A6): klaim, dua kali `assessCompetencies` atas potret, usulan skor `pending`, HR menyetujui. Semua query penilaian yang memeriksa `tier = 'employee'` menjadi `tier IN ('employee','pareto')`.
+- Persetujuan: kunci `dna_pareto` (§5).
+- `POST /consent`: potret = daftar Pareto X saat itu (kompetensi belum pensiun, punya Level Program), urut `rank`. Kosong → 409 `PARETO_EMPTY`.
+- Jumlah pertanyaan `N` = panjang potret (`questionCount` di `GET /session`, sudah dibaca layar). Tema giliran = `p1`..`pN`. `GET /session` + `themes: [{ theme, label }]` dengan label = nama kompetensi, supaya layar bisa menulis topiknya.
+- AI, kontrak baru:
+  `dnaQuestion({ tier: 'pareto', theme, position, total, jobRole, competency: { name, definition, indicators }, turns })` → `{ question: { text, options: [] }, usage }`. Prompt (`paretoQuestionPrompt`): satu pertanyaan terbuka tentang cara karyawan menjalankan kompetensi itu dalam pekerjaannya, meminta contoh nyata terakhir (situasi, langkah, alat, hasil). Konteks hanya nama jabatan dan kompetensi tema itu (definisi, indikator); tanpa target skor, tanpa daftar kamus, tanpa data orang (PM-10). Server memaksa `options = []` untuk tier `pareto` walau model mengirim pilihan.
+  `summarizeDna({ tier: 'pareto', turns, competencies, themes })` → `{ themes: [{ theme, question, answer }] }`. `parseDnaSummary(raw, { tier, turns, codes, themes })`: daftar tema dari argumen `themes` (bukan `DNA_THEMES`) untuk tier `pareto`; tanpa usulan kamus. Stub deterministik: pertanyaan bawaan menyebut nama kompetensi, ringkasan = potongan jawaban.
+- Penilaian sama dengan tier `employee` (DN-1 A6). Lokasi yang diubah dari `employee` menjadi `employee` atau `pareto`: `claimScoring`, `unscored`, `scoringBacklog`, `pendingCounts` (`dna-interview-stores.js`), `POST /assignments/:id/score` dan `sweep` (`interview.js`).
+- `saveScores` tetap menandai usulan `pending` lama untuk orang × kompetensi yang sama sebagai `superseded` (lintas tier; usulan terbaru yang berlaku).
 
 ### 6.3 Gap % dan tanda Pareto di data yang sudah ada
 
-- `GET /dna/interview/score-proposals`: setiap baris + `gapPercent` (dari usulan `score` dan target kompetensi) + `pareto: boolean`.
-- `GET /dna/employees/:userId/development-plan` dan `/dna/development/employees`: setiap modul + `paretoRank` (null bila bukan) dan `gapPercent`; rencana + `pareto: { total, met, assessed }` (null bila daftar Pareto jabatan kosong atau flag mati). Bentuk lain tidak berubah.
+- `GET /dna/interview/score-proposals`: setiap baris + `gapPercent` (perkiraan, dari skor usulan) + `paretoRank` (null bila bukan).
+- `GET /dna/employees/:userId/development-plan`: setiap modul di `tiers[].modules[]` + `paretoRank` dan `gapPercent`; rencana + `pareto: { total, met, assessed }` (null bila flag mati atau daftar kosong). `GET /dna/development/employees` tidak berubah.
 
 ### 6.4 Penugasan modul Pareto
 
 #### 6.4.1 `GET /api/dna/employees/:userId/pareto-plan`
 
-Peran HR dan atasan (scope RG-3; di luar scope 404). Flag `dna.development` + `dna.pareto`. Isi:
+Flag `dna.development` + `dna.pareto`. Peran dan scope menurut tabel §6. Isi:
 
 ```
 { person: { id, name, jobRoleId },
@@ -150,106 +165,132 @@ Peran HR dan atasan (scope RG-3; di luar scope 404). Flag `dna.development` + `d
                    plan: { id, status, assignmentStatus, active } | null }] }
 ```
 
-`status` per kompetensi: `met` (skor ≥ target), `gap`, `not_assessed`. `course` = hasil pencocokan katalog yang sama dengan rencana TNA (`catalog.match`, sumber yang bisa ditugaskan). `module` = modul Learning Intervention yang tertaut ke kompetensi itu (`li_module_competencies`) beserta `moduleStatus` B13, bila ada. `plan` = rencana Pareto terbuka terbaru untuk kompetensi itu. Audit `readIndividual dna.pareto_plan`.
+- `status`: `met` (skor ≥ target), `gap`, `not_assessed`.
+- `course`: course siap (§3). `catalog.match({ tenantId, targets: ['elitementor'], competency, tier: competency.programTier, moduleSources })`, `moduleSources` sama dengan rencana TNA (`allowedSources(conf)` bila `tna.catalog_fallback` menyala, selain itu kosong).
+- `module`: modul Library tertaut ke kompetensi lewat `li_module_competencies` (query tenant), dipilih kode terkecil bila lebih dari satu, dengan `moduleStatus` B13. Null bila tidak ada atau `module.li` mati.
+- `plan`: rencana Pareto terbuka terbaru untuk kompetensi itu, `active` dari §6.4.3 atas semua rencana terbuka karyawan.
+- Audit `readIndividual dna.pareto_plan`.
 
 #### 6.4.2 `POST /api/dna/employees/:userId/pareto-plan`
 
-Body `{ competencyId }`. Peran HR (semua) atau atasan (`supervisor`, bawahan langsung lewat scope). Flag `dna.development` + `dna.pareto` + `module.li`. Cek berurutan:
+Body `{ competencyId }`. Flag `dna.development` + `dna.pareto` + `module.li`. Cek berurutan:
 
-1. Karyawan di scope, punya jabatan (404).
+1. Karyawan di scope, bukan pemanggil sendiri, punya jabatan → selain itu 404.
 2. `competencyId` adalah kompetensi Pareto jabatan karyawan → selain itu 409 `NOT_PARETO` ("Kompetensi ini di luar daftar Pareto. Gap-nya tetap tersimpan, tetapi belum ada modul untuk ditugaskan.").
-3. Asesmen terbaru ada → 409 `NOT_ASSESSED`; skor < target → selain itu 409 `NO_GAP`.
-4. Course cocok ada (§6.4.1) → selain itu 409 `MODULE_NOT_READY` dengan `details: { module }` ("Modul ini belum tersedia di EliteMentor. Pesan atau kembangkan dulu di Learning Intervention."). Tidak ada baris rencana yang dibuat.
-5. Tidak ada rencana Pareto terbuka untuk karyawan × kompetensi → selain itu 409 `ALREADY_PLANNED` (juga bila indeks unik menolak karena balapan).
-6. Sisip `lna_training_plan_items` (`origin 'pareto'`, `status 'new'`, `finding_id` NULL, `competency_id`, `li_module_id`, `program_tier` kompetensi, course dari langkah 4, `requested_by` pemanggil). Audit `create tna.plan_item { origin: 'pareto', competencyId }`.
-7. Langsung tugaskan ke EliteMentor lewat fungsi penugasan yang sama dengan `POST /tna/plan-items/:id/assign` (diekstrak ke `modules/tna/plan-assign.js` tanpa mengubah perilakunya). Hasil:
+3. Tidak ada asesmen → 409 `NOT_ASSESSED`. Skor asesmen terbaru ≥ target → 409 `NO_GAP`.
+4. Tidak ada course siap → 409 `MODULE_NOT_READY` dengan `details: { module }` ("Modul ini belum tersedia di EliteMentor. Pesan atau kembangkan dulu di Learning Intervention."). Tidak ada baris rencana yang dibuat.
+5. Ada rencana Pareto terbuka untuk karyawan × kompetensi → 409 `ALREADY_PLANNED` (juga bila indeks unik menolak karena balapan).
+6. Sisip `lna_training_plan_items` (`origin 'pareto'`, `status 'new'`, `finding_id` NULL, `competency_id`, `li_module_id` dari §6.4.1, `program_tier` kompetensi, course dari langkah 4, `requested_by` pemanggil). Audit `create tna.plan_item { origin: 'pareto', competencyId }`.
+7. Kirim ke EliteMentor lewat `createPlanAssigner` (§6.4.4). Hasil:
    - terkirim → 201 `{ plan, assignment: { status: 'sent' } }`;
-   - gerbang penugasan menolak (EliteMentor belum dikonfigurasi, course bukan EliteMentor) atau EliteMentor gagal → baris rencana tetap ada, 201 `{ plan, assignment: { status: 'not_sent', code, message } }`. HR bisa mengirim ulang dari Tinjauan HR (rencana terlihat di Rencana belajar karyawan dengan status belum terkirim). [⏳ DITERIMA: atasan tidak punya tombol kirim ulang; rute kirim TNA tetap HR saja.]
+   - pengirim menolak dengan `ASSIGN_VIA_EXPORT`, `ASSIGN_UNAVAILABLE`, `COURSE_NOT_IN_TARGET`, `ASSIGN_IN_PROGRESS`, `EM_ASSIGN_FAILED`, atau `FROZEN` → baris tetap, 201 `{ plan, assignment: { status: 'not_sent', code, message } }`.
+
+`POST /api/dna/employees/:userId/pareto-plan/:planId/send` (kirim ulang): rencana Pareto terbuka milik karyawan itu (404 selain itu), lalu langkah 7. 200 dengan bentuk yang sama.
 
 #### 6.4.3 Rencana aktif (titik serah EliteMentor)
 
 Fungsi murni `activePlanItem(items)` di `apps/api/src/modules/tna/plan-order.js`:
 
 - kandidat: `status IN ('new','in_progress')` dan `assignmentStatus = 'sent'`;
-- urutan: rencana dari temuan TNA (`findingId` terisi) lebih dulu (MoM UAT 4.7: TNA didahulukan), lalu `in_progress` sebelum `new`, lalu `assignedAt` naik, lalu `id`;
+- urutan: rencana dari temuan TNA (`findingId` terisi) lebih dulu (MoM UAT 23 Des 4.7: TNA didahulukan dari DNA), lalu `in_progress` sebelum `new`, lalu `assignedAt` naik (null terakhir), lalu `createdAt`, lalu `id`;
 - hasil: satu baris atau `null`.
 
-`GET pareto-plan` mengisi `plan.active` dengan fungsi ini. Thread EliteMentor memakai fungsi yang sama untuk "satu modul dalam satu waktu" di Rencana belajar karyawan.
+Layar karyawan yang menegakkan "satu modul dalam satu waktu" adalah Rencana belajar (thread EliteMentor). Di paket ini fungsi dipakai untuk `plan.active` §6.4.1.
+
+#### 6.4.4 Ekstraksi pengirim EliteMentor
+
+`apps/api/src/modules/tna/plan-assign.js`: `createPlanAssigner({ stores, settings, assignments, ltiAssignments, audit })` → `{ assign(req, planId) }`. Isinya dipindah apa adanya dari `POST /tna/plan-items/:id/assign` (urutan cek, klaim, LTI atau REST, audit `tna.plan_assignment`), mengembalikan rencana yang tersimpan atau melempar `HttpError` yang sama. Rute TNA memanggilnya tanpa perubahan perilaku (test TNA yang ada tetap hijau). Router DNA menerima `catalog`, `settings`, dan pengirim ini dari `app.js`.
+
+#### 6.4.5 Rencana selesai
+
+Saat HR menyetujui usulan skor (DN-1 A6) dan skor itu ≥ target, rencana Pareto terbuka karyawan × kompetensi itu diubah ke `completed` dalam transaksi yang sama (audit `update tna.plan_item { origin: 'pareto', status: 'completed', via: 'dna_score' }`). Perpindahan `new → in_progress` milik jalur EliteMentor (`advancePlan`).
 
 ### 6.5 Temuan di luar Pareto (action item 3)
 
-Bila `dna.pareto` menyala:
+Bila `dna.pareto` menyala, temuan training dianggap **di luar Pareto** bila kompetensinya kosong (AI tidak bisa memetakannya ke kamus) atau bukan kompetensi Pareto jabatan karyawan. Dasar: transkrip [3:00:23] sampai [3:00:40] ("simpan aja dulu ... jadi input tapi dia belum bisa bikin modul ... yang buat belajarnya adalah terkait Pareto dulu").
 
-- `POST /tna/findings/:id/plan`: temuan yang kompetensinya kosong atau bukan kompetensi Pareto jabatan karyawan → 409 `OUTSIDE_PARETO` ("Temuan ini di luar daftar Pareto dan disimpan tanpa modul."). Temuan dan status tinjauannya tidak berubah.
-- `POST /tna/plan-items/:id/assign` untuk rencana yang temuannya di luar Pareto → 409 `OUTSIDE_PARETO` (rencana lama yang dibuat sebelum flag menyala tidak ikut terkirim).
+- `POST /tna/findings/:id/plan` → 409 `OUTSIDE_PARETO` ("Temuan ini di luar daftar Pareto dan disimpan tanpa modul."). Temuan dan status tinjauannya tidak berubah.
+- `PATCH /tna/plan-items/:id` dengan `catalogItemId` dan `POST /tna/plan-items/:id/assign` untuk rencana yang temuannya di luar Pareto → 409 `OUTSIDE_PARETO`. Rencana yang sudah terkirim sebelum flag menyala tidak ditarik.
 - Data Tinjauan HR (`GET /tna/review` dan ruang kerja per karyawan) + `outsidePareto: boolean` per temuan training.
-- Layar Tinjauan HR: temuan itu memakai chip "Di luar Pareto · disimpan", tanpa tombol rencana, course, atau "Buat modul". Teks singkat: "Disimpan untuk pengembangan berikutnya. Belum ada modul yang ditugaskan."
+- Layar Tinjauan HR: chip "Di luar Pareto · disimpan", tanpa tombol rencana, course, atau "Buat modul". Teks: "Disimpan untuk pengembangan berikutnya. Belum ada modul yang ditugaskan."
+- [⏳ DITERIMA] Ekspor CSV gap dan pencocokan ulang otomatis `rematchNeedsModule` tidak diubah: setelah flag menyala tidak ada rencana baru di luar Pareto, jadi yang terdampak hanya rencana lama.
 
 Flag mati: tidak ada perubahan.
 
-### 6.6 Promosi (B16), di balik `dna.promotion.basis = 'pareto'`
+### 6.6 Promosi (B16), keputusan user 31 Des
 
-- `careerState` menerima `programPassed` dari luar. Dengan basis `pareto` dan flag `dna.pareto` menyala: `programPassed = paretoMet(jabatan, karyawan)` (§3 Pareto terpenuhi). Syarat OKR/KPI/SLA (`okrMin`) tetap. Basis `program`: tidak berubah.
-- Peta karier + `paretoMet: boolean | null` per karyawan (null = daftar kosong atau basis `program`), supaya layar menulis alasan.
-- Status `next_no_requirement` tidak dipakai untuk basis `pareto` (syaratnya daftar Pareto, bukan tingkat program jenjang berikutnya).
+Dengan `dna.pareto` menyala:
+
+- `careerState` menerima `paretoMet` (boolean atau null). Aturan:
+  - daftar Pareto jabatan kosong, atau karyawan tanpa jabatan/jenjang/kamus → `no_path`;
+  - tidak ada jenjang berikutnya → `top_level`;
+  - `paretoMet` dan OKR ≥ `okrMin` → `eligible`; `paretoMet` tanpa OKR → `program_passed_no_okr`; `paretoMet` dengan OKR rendah → `program_passed_okr_low`; selain itu `on_track`.
+  - `below_current` dan `next_no_requirement` tidak dipakai (syaratnya daftar Pareto, bukan tingkat program).
+- `GET /dna/career/map` dan `/employees/:userId/evidence` + `paretoMet` dan `pareto: { total, met }` per karyawan, supaya layar menulis alasannya ("Semua modul Pareto terpenuhi" / "x dari y modul Pareto terpenuhi").
+- `store.promotion` memuat asesmen terbaru dan daftar Pareto jabatan untuk karyawan dalam scope (satu query per muatan).
+- `GET /dna/promotion-candidates` (POC lama, flag `promotion.recommendation`) tidak diubah (B16 C14).
+- Flag mati: perilaku B16 tidak berubah.
+- [⏳ DITERIMA] Daftar Pareto berlaku per jabatan untuk semua jenjang. Perubahan daftar mengubah status calon saat itu juga; keputusan promosi yang sudah tercatat tidak berubah.
 
 ## 7. Layar
 
 Semua mengikuti pola layar yang ada (komponen `Ui*`), dicek dengan modern-web-guidance. Mockup Pak Eji tidak punya layar ini; tidak ada layar mockup yang berubah tampilannya.
 
-- **Tab Kamus kompetensi B4 (HR):** panel "Modul Pareto" di atas tabel: daftar terpilih urut peringkat (naik, turun, hapus), pilih tambah dari kamus (`<select>` berlabel), tombol "Simpan daftar Pareto". Pengumuman hasil `role="status"`. Tombol naik/turun punya nama yang menyebut modulnya.
-- **`/dna/wawancara` (HR):** kartu "Wawancara kompetensi Pareto": daftar Pareto jabatan (baca saja, tautan ke tab Kamus untuk mengubah), KPI, tabel karyawan dengan kotak centang berlabel dan "Tugaskan" (dialog tenggat yang sama). Pesan bila daftar kosong atau kamus belum sah. Bagian DN-1 lama hanya tampil bila `dna.interview` menyala.
+- **Tab Kamus kompetensi B4 (HR):** kolom "Pareto" di tabel kamus berisi kotak centang berlabel nama modul (hanya untuk kompetensi dengan Level Program), urutan = urutan kamus saat dicentang; tombol "Simpan daftar Pareto" dengan hitungan "n dari 10". Hasil diumumkan `role="status"`. Atasan melihat kolom yang sama tanpa kotak centang.
+- **`/dna/wawancara` (HR):** kartu "Wawancara kompetensi Pareto": daftar Pareto jabatan (baca saja), KPI, tabel karyawan dengan kotak centang berlabel dan "Tugaskan" (dialog tenggat yang sama). Pesan bila daftar kosong ("Atur modul Pareto di tab Kamus kompetensi") atau kamus belum sah. Bagian DN-1 lama hanya tampil bila `dna.interview` menyala.
 - **`/dna/wawancara` (atasan):** per jabatan, tabel tim kolom "Wawancara Pareto" dengan "Tugaskan" atau alasan nonaktif yang terlihat.
-- **`/dna/wawancara` (karyawan):** kartu "Wawancara kompetensi" per penugasan `pareto`: "Sekitar N pertanyaan tentang cara Anda menjalankan pekerjaan. Dipakai untuk rencana belajar, bukan penilaian kinerja."
-- **`/dna/wawancara/:id`:** `DnaInterviewSession.vue` membaca `questionCount` dari API (bukan konstanta 4), label tema `pK` = nama kompetensi, tanpa pilihan jawaban bila `options` kosong.
-- **Tab Kebutuhan pengembangan pegawai B4 (HR) dan rencana tim atasan:** detail karyawan menampilkan blok "Modul Pareto" dari `GET pareto-plan`: per kompetensi gap %, status, dan tombol "Tugaskan modul" (nama aksesibel menyebut modulnya), atau chip "Modul belum tersedia: <status>" dengan tautan "Pesan atau kembangkan" untuk HR, atau "Sudah ditugaskan" / "Sedang dipelajari". Hasil penugasan diumumkan `role="status"`; galat lewat komponen galat yang ada.
-- **Usulan skor (HR):** kolom "Gap" (persen) dan chip "Pareto".
-- **Tinjauan HR:** §6.5.
+- **`/dna/wawancara` (karyawan):** kartu "Wawancara kompetensi" per penugasan `pareto`: "Ceritakan cara Anda menjalankan pekerjaan sehari-hari, sekitar 15 menit. Dipakai untuk rencana belajar." Tidak menyebut jumlah pertanyaan (MoM UAT action item 6).
+- **`/dna/wawancara/:id`:** `DnaInterviewSession.vue` menulis label topik dari `themes`; tanpa tombol pilihan bila `options` kosong. Penanda "Pertanyaan n dari N" mengikuti komponen yang ada; keputusan menyembunyikannya milik RV-1.17.
+- **Tab Kebutuhan pengembangan pegawai B4 (HR dan atasan):** detail karyawan mendapat blok "Modul Pareto" dari `GET pareto-plan`: per kompetensi gap %, status, lalu salah satu dari: tombol "Tugaskan modul <nama>", chip "Modul belum tersedia" + teks status modul (+ tautan "Pesan atau kembangkan" untuk HR bila `module.li` menyala), "Sudah ditugaskan", "Belum terkirim" + tombol "Kirim ulang", atau "Terpenuhi". Hasil diumumkan `role="status"`; galat lewat komponen galat yang ada.
+- **Usulan skor (HR):** kolom "Gap (perkiraan)" dan chip "Pareto".
+- **Tinjauan HR:** §6.5, dan teks tombol "Ambil dari modul Pareto" menjadi "Ambil dari katalog course".
+- **Career & Promotion:** alasan status menyebut modul Pareto bila flag menyala (§6.6).
 
 ## 8. Aturan bisnis
 
-- **A1 Daftar Pareto milik HR**, per jabatan, maks 20, hanya kompetensi kamus aktif jabatan itu.
+- **A1 Daftar Pareto milik HR**, per jabatan, maks 10, hanya kompetensi kamus aktif berlevel jabatan itu.
 - **A2 Penugasan wawancara**: §6.2 menurut `assignBy`.
-- **A3 Potret**: kompetensi Pareto saat persetujuan; perubahan daftar sesudahnya tidak mengubah wawancara yang sedang berjalan.
-- **A4 Gap %**: §3. Target 0 tidak mungkin (CHECK kamus 0–4, bawaan 3); bila target 0, gap % = 0.
-- **A5 Usulan skor** tetap diputus HR (DN-1 K4). Keputusan cadence 30 Des "AI merekomendasikan, manusia memutuskan" terpenuhi.
-- **A6 Penugasan modul**: hanya kompetensi Pareto, hanya bila ada gap dari asesmen terbaru, hanya bila course tersedia (§6.4.2). Modul yang belum ada tidak pernah ditugaskan (cadence 30 Des keputusan 5).
-- **A7 Satu modul dalam satu waktu**: semua rencana boleh terkirim, tetapi yang ditampilkan dan diluncurkan hanya rencana aktif (§6.4.3).
-- **A8 Di luar Pareto**: §6.5. Gap DNA di luar Pareto tetap tampil di rencana B4 (data tidak dibuang); tombol tugaskan tidak ada.
-- **A9 Sampai kompeten**: setelah belajar, atasan atau HR menugaskan wawancara Pareto lagi (penugasan baru, karena satu penugasan hanya boleh diulang sekali). Skor baru yang disetujui HR menutup gap. Pemenuhan langsung dari skor EliteMentor adalah tiket lanjutan.
-- **A10 Privasi**: transkrip hanya peserta (PO-6); atasan melihat status tim dan, setelah HR menyetujui skor, gap timnya (sama dengan DN-1 A7). Konteks AI tanpa nama atau email.
+- **A3 Potret**: §3.
+- **A4 Gap %**: §3; target 0 → 0%.
+- **A5 Usulan skor** tetap diputus HR (DN-1 K4), sesuai "AI merekomendasikan, manusia memutuskan" (cadence 30 Des).
+- **A6 Penugasan modul**: hanya kompetensi Pareto, hanya bila ada gap dari asesmen terbaru, hanya bila course siap (§6.4.2). Modul yang belum ada tidak pernah ditugaskan (cadence 30 Des keputusan 5).
+- **A7 Satu modul dalam satu waktu**: §6.4.3.
+- **A8 Di luar Pareto**: §6.5. Gap DNA di luar Pareto tetap tampil di rencana B4; tombol tugaskan tidak ada.
+- **A9 Sampai kompeten**: setelah belajar, atasan atau HR menugaskan wawancara Pareto baru. Skor baru yang disetujui HR menutup gap dan menyelesaikan rencananya (§6.4.5). Pemenuhan langsung dari posttest EliteMentor adalah tiket lanjutan, pemilik thread "Buka EliteMentor langsung ke modul tugas" (data `score_after`) bersama paket ini (persetujuan manusia). Skrip UAT ketiga memakai jalur wawancara ulang.
+- **A10 Privasi**: transkrip hanya peserta (PO-6); atasan melihat status tim dan, setelah HR menyetujui skor, gap timnya (DN-1 A7). Konteks AI tanpa nama atau email.
 
 ## 9. Test yang ditulis lebih dulu
 
-- `tests/unit/pareto.test.js`: `gapPercent`, `paretoMet`, `activePlanItem` (TNA dulu, in_progress dulu, hanya `sent`, kosong → null).
-- `tests/unit/dna-ai.test.js` (tambahan): prompt tier `pareto` memuat nama kompetensi tema itu dan tidak memuat target; `parseDnaSummary` tier `pareto` memakai tema `p1..pN`; stub deterministik tanpa pilihan.
+- `tests/unit/pareto.test.js`: `gapPercent`, `paretoMet`, `paretoSettings`, `activePlanItem` (TNA dulu, in_progress dulu, hanya `sent`, `assignedAt` null, kosong → null), `careerState` dengan `paretoMet`.
+- `tests/unit/dna-ai.test.js` (tambahan): prompt tier `pareto` memuat nama kompetensi tema itu dan tidak memuat target maupun kompetensi lain; `parseDnaSummary` tier `pareto` memakai tema dari argumen; stub tanpa pilihan.
 - `tests/integration/dna-pareto.test.js`:
   - flag mati → 403 di GET/PUT pareto, tier `pareto`, pareto-plan;
-  - PUT pareto: HR saja; id jabatan lain / pensiun / duplikat / > 20 → 400; urutan tersimpan; mengosongkan;
-  - tugaskan tier `pareto`: HR dan atasan (`hr_or_leader`); daftar kosong 409 `PARETO_EMPTY`; kamus belum sah 409; `leader_after_validation`: HR 403, atasan tanpa validasi 409 `LEADER_INTERVIEW_REQUIRED`;
+  - PUT pareto: HR saja; jabatan lain / pensiun / tanpa level / duplikat / > 10 → 400; urutan tersimpan; mengosongkan; pensiun kompetensi mengosongkan peringkat;
+  - tugaskan tier `pareto`: HR dan atasan; daftar kosong 409 `PARETO_EMPTY`; kamus belum sah 409 `DICTIONARY_NOT_APPROVED`; penugasan `employee` berjalan → skipped; `leader_after_validation`: HR 403, atasan tanpa validasi 409;
   - router: `dna.interview` mati + `dna.pareto` menyala → tier `pareto` jalan, tier `employee` 403;
-  - alur penuh: persetujuan → N pertanyaan (stub menerima nama kompetensi tema), jawaban ke-(N+1) 409, ringkasan dengan tema `p1..pN`, konfirmasi → `drain()` → usulan skor dengan `gapPercent` → HR setujui → rencana B4 menunjukkan gap %;
-  - pareto-plan: atasan bawahan sendiri saja (lain 404); `NOT_PARETO`, `NOT_ASSESSED`, `NO_GAP`, `MODULE_NOT_READY` tanpa baris; sukses membuat baris `origin 'pareto'` dengan `competency_id` dan `li_module_id`; kedua kali 409 `ALREADY_PLANNED`; EliteMentor belum dikonfigurasi → 201 `not_sent`;
-  - temuan TNA di luar Pareto → 409 `OUTSIDE_PARETO`, dan `outsidePareto` di data tinjauan; flag mati → perilaku lama;
-  - promosi basis `pareto`: kandidat bila Pareto terpenuhi dan OKR di atas ambang; basis `program` tidak berubah;
-  - pensiun kompetensi mengosongkan `pareto_rank`.
+  - alur penuh: persetujuan `dna-pareto-consent-id-v1.0` → N pertanyaan (stub menerima nama kompetensi tema, `options` kosong), jawaban ke-(N+1) 409, ringkasan tema `p1..pN`, konfirmasi → `drain()` → usulan skor dengan `gapPercent` → HR setujui → rencana B4 menunjukkan `paretoRank` dan `gapPercent`;
+  - pareto-plan: atasan bawahan sendiri saja (lain dan dirinya 404); `NOT_PARETO`, `NOT_ASSESSED`, `NO_GAP`, `MODULE_NOT_READY` tanpa baris; course Moodle saja → `MODULE_NOT_READY`; sukses membuat baris `origin 'pareto'` dengan `competency_id` dan `li_module_id`; kedua kali 409 `ALREADY_PLANNED`; EliteMentor belum dikonfigurasi → 201 `not_sent`; kirim ulang; skor baru ≥ target disetujui → rencana `completed`;
+  - temuan TNA di luar Pareto → 409 `OUTSIDE_PARETO` di plan, PATCH course, assign; `outsidePareto` di data tinjauan; flag mati → perilaku lama;
+  - promosi: flag menyala → `eligible` bila Pareto terpenuhi dan OKR ≥ ambang, `on_track` bila belum, `no_path` bila daftar kosong; flag mati tidak berubah.
+- Test TNA penugasan EliteMentor yang ada tetap hijau setelah ekstraksi (`tinjauan-hr.test.js`, `lti.test.js`).
 - Migrasi naik-turun-naik (CI).
-- `apps/web/e2e/pareto.spec.ts` (API mock): editor daftar Pareto (simpan, pengumuman status); HR menugaskan wawancara Pareto; karyawan menjawab N pertanyaan tanpa pilihan; detail karyawan "Tugaskan modul" sukses dan "Modul belum tersedia"; Tinjauan HR chip di luar Pareto tanpa tombol rencana; tanpa flag tidak ada bagian Pareto.
+- `apps/web/e2e/pareto.spec.ts` (API mock): kolom Pareto di Kamus (simpan, pengumuman status); HR menugaskan wawancara Pareto; karyawan menjawab tanpa pilihan dengan label topik; detail karyawan "Tugaskan modul" sukses, "Modul belum tersedia", dan "Kirim ulang"; Tinjauan HR chip di luar Pareto tanpa tombol rencana; tanpa flag tidak ada bagian Pareto.
 - Profil flag: test RV-1.14 yang mewajibkan setiap flag tercatat di profil tetap hijau.
 
 ## 10. Daftar perubahan
 
 - [ ] `apps/api/migrations/20261231000100-pareto-kompetensi.js`
 - [ ] `apps/api/src/core/flags/index.js` (+ `DNA_PARETO`), `profiles/tahap-ukur.json`, `profiles/uji-ulang.json`, prasyarat
-- [ ] `apps/api/src/core/settings/index.js` (`dna.pareto`, `dna.promotion.basis`)
-- [ ] `apps/api/src/modules/dna/pareto.js` (fungsi murni `gapPercent`, `paretoMet`) dan `pareto-routes.js` (§6.1, §6.4)
-- [ ] `apps/api/src/modules/tna/plan-order.js` (`activePlanItem`), `plan-assign.js` (ekstraksi penugasan EliteMentor), `review-workspace.js`, `index.js` (§6.5)
-- [ ] `apps/api/src/modules/dna/interview.js`, `src/db/dna-interview-stores.js` (tier `pareto`, gerbang flag)
-- [ ] `apps/api/src/ai/prompts.js`, `stub-provider.js`, `bedrock-provider.js` (tier `pareto`)
-- [ ] `apps/api/src/db/lna-stores.js` (`pareto_rank`, rencana Pareto, pensiun)
-- [ ] `apps/api/src/modules/dna/development-routes.js`, `development.js` (gap %, `pareto`)
+- [ ] `apps/api/src/core/consent/index.js`, `apps/web/src/content/consent.ts` (`dna_pareto`)
+- [ ] `apps/api/src/modules/dna/pareto.js` (`gapPercent`, `paretoMet`, `paretoSettings`) dan `pareto-routes.js` (§6.1, §6.4)
+- [ ] `apps/api/src/modules/dna/index.js`, `apps/api/src/app.js` (dependensi router DNA)
+- [ ] `apps/api/src/modules/tna/plan-order.js`, `plan-assign.js`, `review-workspace.js`, `index.js` (§6.4.4, §6.5)
+- [ ] `apps/api/src/modules/dna/interview.js`, `src/db/dna-interview-stores.js` (tier `pareto`, gerbang flag, rencana selesai, pensiun)
+- [ ] `apps/api/src/ai/prompts.js`, `stub-provider.js`, `bedrock-provider.js`, `index.js` (tier `pareto`)
+- [ ] `apps/api/src/db/lna-stores.js` (`pareto_rank`, rencana Pareto, data promosi, `outsidePareto`)
+- [ ] `apps/api/src/modules/dna/development-routes.js` (§6.3)
 - [ ] `apps/api/src/modules/dna/career.js`, `career-routes.js` (§6.6)
-- [ ] web: `api/` klien, tab Kamus B4, `DnaInterviewView.vue`/`DnaInterviewSession.vue`, detail karyawan B4, Tinjauan HR
+- [ ] web: klien API, tab Kamus B4, `DnaInterviewView.vue`/`DnaInterviewSession.vue`, detail karyawan B4, usulan skor, Tinjauan HR, Career & Promotion
 - [ ] test §9, `CONTEXT.md` (istilah), spek ini
 
 ## 11. Catatan untuk action item 12 (bukan bagian PR ini)
@@ -262,3 +303,32 @@ Rancangan modul (`li_module_drafts`) ditinjau lewat `POST /li/drafts/:id/review`
 - **Daftar Pareto dihitung otomatis dari gap terbesar** (`tna/pareto.js`, 80% kumulatif). Ditolak: Pak Eji menyebut daftar tetap (PE-14, sepuluh modul), dan wawancara harus terjadi sebelum ada gap.
 - **Mengganti tema tier `employee`.** Ditolak: mengubah perilaku DN-1 yang sudah diuji; tier baru bisa dimatikan sendiri.
 - **Rencana dari gap DNA lewat temuan buatan** (`lna_findings`). Ditolak: temuan butuh proyek dan tinjauan TNA; kolom `competency_id` di rencana lebih jujur.
+
+## 13. Triase review egm spek (31 Des)
+
+Empat reviewer goldfish (comprehension, zoom-out, implementation-readiness, design) membaca draf pertama. Keputusan:
+
+| Temuan | Keputusan | Di mana |
+| --- | --- | --- |
+| Batas daftar 20 vs maxQuestions 10 membuat "Pareto terpenuhi" mustahil | Diterima: daftar maks 10, wawancara mencakup seluruh daftar, setelan `maxQuestions` dihapus | §3, §4, §6.2 |
+| Kompetensi tanpa Level Program tidak pernah dinilai | Diterima: PUT menolak (400) | §6.1 |
+| Istilah course / modul / modul Library / modul EliteMentor kabur; bentrok "Modul Pareto" di CONTEXT.md | Diterima: glosarium §3, istilah lama diganti "Katalog course" | §3, §7, CONTEXT.md |
+| Gerbang penilaian tier tersebar (sweep, POST /score, empat query store) | Diterima: lokasi ditulis eksplisit | §5, §6.2 |
+| Tema DNA_THEMES beku, jumlah pertanyaan tetap | Diterima: tema `p1..pN` dikirim eksplisit, `options` dipaksa kosong, label tema di GET /session | §6.2 |
+| Persetujuan DN-1 menyebut "bukan penilaian kinerja" padahal dipakai promosi | Diterima: teks persetujuan baru `dna_pareto` | §5 |
+| Pencocokan katalog bisa memilih course Moodle | Diterima: target `['elitementor']` saja | §3, §6.4.1 |
+| Kirim ulang tidak ada di jalur DNA | Diterima: rute `/send` | §6.4.2 |
+| Siklus hidup rencana: siapa menutup | Diterima: persetujuan skor ≥ target menutup rencana | §6.4.5 |
+| Balapan PUT dan unik | Diterima: kunci advisory kamus, 23505 → 409 | §6.1 |
+| Dua wawancara (employee + pareto) saling menggantikan usulan | Diterima: penugasan baru `skipped` bila ada yang berjalan | §6.2 |
+| OUTSIDE_PARETO bisa dilewati lewat PATCH course dan assign | Diterima untuk PATCH dan assign; ekspor dan rematch ⏳ | §6.5 |
+| Peran tidak konsisten | Diterima: satu tabel peran | §6 |
+| Gap % bertentangan dengan Q12 | Diterima sebagian: gap % hanya tampilan, status tetap selisih tingkat | §3 |
+| Lingkup terlalu besar, pisah PR | Ditolak: satu PR, satu commit per bagian, agar dua thread lain punya satu cabang acuan; commit data lebih dulu | §2 |
+| Opsi murah: tier employee dengan potret Pareto | Ditolak: empat tema tetap DN-1 tidak bisa menampung 10 kompetensi tanpa mengubah tier employee yang sudah dipakai | §6.2 |
+| Hapus setelan `assignBy` | Ditolak: koordinator meminta aturan 8 Des mudah dikembalikan | §5 |
+| Penanda "Pertanyaan n dari N" vs MoM butir 6 | Diserahkan ke RV-1.17; paket ini tidak menambah teks jumlah | §7 |
+| "Sampai kompeten" tanpa pemenuhan otomatis | ⏳ Diterima: wawancara ulang; pemenuhan dari EliteMentor tiket lanjutan | §8 A9 |
+| `/promotion-candidates` lama tetap berbasis program | ⏳ Diterima (B16 C14) | §6.6 |
+| Daftar per jabatan, bukan per jenjang | ⏳ Diterima | §6.6 |
+| `down` migrasi menghapus resource link LTI | ⏳ Diterima, hanya rollback darurat | §4 |

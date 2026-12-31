@@ -1495,7 +1495,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
       { tenantId, source, competencyId });
     },
     /**
-     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari modul Pareto", beserta modul Library yang menautkannya.
+     * PK-U1: course aktif di `sources` untuk dialog "Ambil dari katalog course", beserta modul Library yang menautkannya.
      * related = modul itu terhubung ke kompetensi bernama sama dengan salah satu `competencyIds` (kompetensi gap). Urut: related, punya modul,
      * judul. Maks `limit` baris (jumlah penuh: countForReview).
      */
