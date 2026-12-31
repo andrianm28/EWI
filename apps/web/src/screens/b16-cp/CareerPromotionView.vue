@@ -18,6 +18,9 @@ const tab = ref('map')
 const error = ref('')
 const loading = ref(true)
 const map = ref<CareerMap | null>(null)
+// Kompetensi Pareto §6.6: dengan dna.pareto, syarat promosi = semua modul Pareto terpenuhi (bukan lulus program)
+const paretoMode = computed(() => (map.value?.employees ?? []).some((e) => e.pareto !== undefined))
+const requirementText = computed(() => (paretoMode.value ? 'semua modul Pareto jabatan terpenuhi' : 'lulus program jenjang berikutnya'))
 const division = ref('all')
 const selected = ref<string | null>(null)
 const evidence = ref<Evidence | null>(null)
@@ -155,7 +158,7 @@ const decNote = computed(() => (role.value === 'supervisor'
   ? 'Anda memberi rekomendasi. Keputusan akhir ada di HR.'
   : 'HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan kinerja) tidak otomatis disetujui.'))
 const FLOW = computed(() => [
-  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: lulus program tingkat berikutnya dan kinerja ≥ ${okrMin.value}%.` },
+  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: ${requirementText.value} dan kinerja ≥ ${okrMin.value}%.` },
   { who: 'Atasan', tone: 'review' as Tone, t: 'Menilai kesiapan di pekerjaan dan memberi rekomendasi: setuju atau tunda.' },
   { who: 'HR', tone: 'review' as Tone, t: 'Meninjau rekomendasi, bukti, dan formasi, lalu memutuskan.' },
   { who: 'Hasil', tone: 'success' as Tone, t: 'Keputusan dicatat. Kenaikan jabatan berlaku setelah ada surat keputusan.' },
@@ -177,7 +180,7 @@ function ruleFor(i: number): string {
     <UiTentang v-if="ringkas"><p class="el-muted">{{ INTRO }}</p></UiTentang>
     <p class="el-muted" style="margin:0 0 4px">{{ ringkas ? scopeText : `${INTRO} ${scopeText}` }}</p>
     <UiNote tone="warning" style="margin:12px 0">
-      <b>Lulus program bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: lulus program jenjang berikutnya dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
+      <b>{{ paretoMode ? 'Modul Pareto terpenuhi' : 'Lulus program' }} bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: {{ requirementText }} dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
       Itu pun baru syarat; kenaikan jabatan tetap keputusan atasan dan HR.
     </UiNote>
     <UiErrorSummary v-if="error" :errors="[{ message: error }]" style="margin-bottom:16px" />
@@ -192,7 +195,7 @@ function ruleFor(i: number): string {
             <UiKpiCard label="Karyawan" :value="map.kpi.employees" :note="`${map.kpi.divisions} divisi`" />
             <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`program dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
             <UiKpiCard label="Menunggu keputusan" :value="map.kpi.awaitingDecision" note="atasan atau HR" />
-            <UiKpiCard label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
+            <UiKpiCard v-if="!paretoMode" label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
           </div>
           <div class="cp-row" style="margin:16px 0 12px;gap:8px">
             <span class="el-muted" style="font-weight:500" aria-hidden="true">Divisi:</span>
@@ -227,7 +230,7 @@ function ruleFor(i: number): string {
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Review atasan</span><b>{{ evidence.supervisorRecommendation ? `${decisionText[evidence.supervisorRecommendation.decision]} oleh ${evidence.supervisorRecommendation.byName ?? 'atasan'}` : 'Belum ada' }}</b></div>
             </div>
-            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
+            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: {{ requirementText }} dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
           </UiCard>
         </template>
       </div>

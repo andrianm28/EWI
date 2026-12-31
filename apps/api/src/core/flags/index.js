@@ -89,7 +89,7 @@ const FLAGS = Object.freeze({
   // EM-LTI (25 Nov, ADR 0003): EliteMentor sebagai Tool LTI 1.3 (peluncuran dari Rencana belajar, penugasan = resource link, nilai lewat AGS)
   ELITEMENTOR_LTI: 'em.lti',
   // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
-  // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
+  // tidak ada modul (ambil dari katalog course, pesan ke vendor, unduh daftar gap)
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
   // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
   // dipakai. Butuh tna.catalog_fallback dan Learning Intervention

@@ -46,6 +46,7 @@ run('Kompetensi Pareto (Postgres)', () => {
     await add('hr', 'hr_admin');
     await add('spv', 'supervisor');
     await add('spv2', 'supervisor');
+    await add('pim', 'pimpinan');
     await add('ani', 'learner', { sup: u.spv });
     await add('budi', 'learner', { sup: u.spv });
     await add('dedi', 'learner', { sup: u.spv2 });
@@ -328,6 +329,14 @@ run('Kompetensi Pareto (Postgres)', () => {
       expect((await plan('ani')).status).toBe(403);
     });
 
+    it('§3: pimpinan juga atasan untuk bawahan langsungnya saja', async () => {
+      expect((await plan('pim')).status).toBe(404);
+      await db.query('UPDATE users SET supervisor_id = :p WHERE id = :u', { replacements: { p: u.pim, u: u.ani } });
+      try {
+        expect((await plan('pim')).status).toBe(200);
+      } finally { await db.query('UPDATE users SET supervisor_id = :s WHERE id = :u', { replacements: { s: u.spv, u: u.ani } }); }
+    });
+
     it('modul belum ada di EliteMentor: 409 MODULE_NOT_READY tanpa baris rencana', async () => {
       const r = await assignModule('spv', c[gapCode].id);
       expect(r.status).toBe(409);
@@ -379,6 +388,9 @@ run('Kompetensi Pareto (Postgres)', () => {
       expect(row.plan).toBeNull();
       const [[p]] = await db.query(`SELECT status FROM lna_training_plan_items WHERE user_id = :u AND origin = 'pareto'`, { replacements: { u: u.ani } });
       expect(p.status).toBe('completed');
+      const [logs] = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'tna.plan_item' AND meta->>'via' = 'dna_score'`, { replacements: { t: tenant.id } });
+      expect(logs).toHaveLength(1);
+      expect(logs[0].meta).toMatchObject({ origin: 'pareto', status: 'completed' });
     });
   });
 

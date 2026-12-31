@@ -63,7 +63,7 @@ onMounted(load)
 onUnmounted(() => { loadSeq += 1 })
 // PK-U6: hanya kunci gap yang memuat ulang; `userId` (pemilih karyawan) dan `tab` tidak (spek 4.2)
 const gapKey = computed(() => JSON.stringify(gapRef.value))
-// PK-U1: course pilihan HR (dialog modul Pareto) hanya berlaku untuk gap dan karyawan yang sedang tampil.
+// PK-U1: course pilihan HR (dialog katalog course) hanya berlaku untuk gap dan karyawan yang sedang tampil.
 // Kartu gap lama langsung dikosongkan: klik saat gap baru dimuat tidak boleh memakai data gap lama atau baru yang belum dilihat.
 watch(gapKey, () => {
   errors.value = []; handedCount.value = null; selected.value = null
