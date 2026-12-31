@@ -265,4 +265,41 @@ run('Kompetensi Pareto (Postgres)', () => {
       }
     });
   });
+
+  describe('gap % dan tanda Pareto (§6.3)', () => {
+    const GAP = { 0: 100, 1: 67, 2: 33, 3: 0, 4: 0 }; // target 3 (§3)
+
+    it('usulan skor membawa gapPercent perkiraan dan paretoRank', async () => {
+      const r = await get(`/interview/score-proposals?jobRoleId=${role.id}`, 'hr');
+      const mine = r.body.data.filter((p) => p.user.id === u.ani);
+      expect(mine.length).toBe(2);
+      for (const p of mine) {
+        expect(p.gapPercent).toBe(GAP[p.score]);
+        expect(p.paretoRank).toBe(p.competency.code === 'ST-B1' ? 1 : 2);
+      }
+      const ids = mine.map((p) => p.id);
+      expect((await send('post', '/interview/score-proposals/decision', { decision: 'approve', ids }, 'hr')).status).toBe(200);
+    });
+
+    it('rencana B4 menandai modul Pareto dengan gapPercent dan ringkasan Pareto', async () => {
+      const r = await get(`/employees/${u.ani}/development-plan`, 'spv');
+      expect(r.status).toBe(200);
+      const modules = r.body.data.tiers.flatMap((t) => t.modules);
+      const b1 = modules.find((m) => m.code === 'ST-B1');
+      expect(b1.paretoRank).toBe(1);
+      expect(b1.gapPercent).toBe(GAP[b1.score]);
+      expect(modules.find((m) => m.code === 'ST-A1')).toMatchObject({ paretoRank: null, gapPercent: null });
+      const met = ['ST-B1', 'ST-B2'].filter((code) => modules.find((m) => m.code === code).score >= 3).length;
+      expect(r.body.data.pareto).toEqual({ total: 2, met, assessed: 2 });
+    });
+
+    it('flag mati: bentuk rencana B4 lama', async () => {
+      await flag('dna.pareto', false);
+      try {
+        const r = await get(`/employees/${u.ani}/development-plan`, 'hr');
+        expect(r.body.data.pareto).toBeUndefined();
+        expect(r.body.data.tiers[0].modules[0].paretoRank).toBeUndefined();
+      } finally { await flag('dna.pareto'); }
+    });
+  });
 });

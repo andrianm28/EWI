@@ -16,7 +16,7 @@ const { createBackgroundQueue } = require('../../core/background-queue');
 const v = require('../imports/values');
 const { SCORING_LEASE_MINUTES } = require('../../db/dna-interview-stores');
 const { isUuid } = require('./development-routes');
-const { paretoSettings } = require('./pareto');
+const { paretoSettings, gapPercent } = require('./pareto');
 
 const LEADER_ROLES = [ROLES.SUPERVISOR, ROLES.PIMPINAN, ROLES.ROLE_LEADER];
 const TIERS = ['leader', 'employee', 'pareto'];
@@ -571,7 +571,12 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     const role = await jobRoleOf(req, req.query.jobRoleId);
     const rows = await iv.listScoreProposals(req.tenantId, role.id, statusParam(req.query.status, ['pending', 'approved', 'rejected', 'superseded']));
     await audit.readIndividual(req, 'dna.score_proposals', { employeeIds: rows.map((x) => x.user.id), objectType: 'dna_score_proposal', objectIds: rows.map((x) => x.id) });
-    res.json({ data: rows });
+    if (!req.dnaFlags.pareto) return res.json({ data: rows });
+    // Kompetensi Pareto §6.3: gap % perkiraan dari skor usulan, dan peringkat Pareto (null bila bukan)
+    const [list, comps] = await Promise.all([stores.dna.paretoList(req.tenantId, role.id), stores.dna.listJobCompetencies(req.tenantId, role.id)]);
+    const rank = new Map(list.map((c) => [c.competencyId, c.rank]));
+    const target = new Map(comps.map((c) => [c.id, c.requiredScore]));
+    res.json({ data: rows.map((x) => ({ ...x, gapPercent: gapPercent(x.score, target.get(x.competency.id) ?? DEFAULTS.requiredScore), paretoRank: rank.get(x.competency.id) ?? null })) });
   }));
 
   r.post('/score-proposals/decision', hrOnly, wrap(async (req, res) => {
