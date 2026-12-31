@@ -439,6 +439,18 @@ run('Kompetensi Pareto (Postgres)', () => {
       expect((await tna('patch', `/plan-items/${plan.id}`, { status: 'rejected' }, 'hr')).status).toBe(200); // status tetap boleh
     });
 
+    it('jabatan tanpa daftar Pareto: temuan tidak diblokir (daftar belum diatur HR)', async () => {
+      const [[fx]] = await db.query(`SELECT project_id FROM lna_findings WHERE id = :id`, { replacements: { id: f.luar } });
+      const role3 = (await send('post', '/job-roles', { name: 'Jabatan tanpa daftar' }, 'hr')).body.data;
+      await db.query('UPDATE users SET job_role_id = :r WHERE id = :u', { replacements: { r: role3.id, u: u.dedi } });
+      const [[row]] = await db.query(
+        `INSERT INTO lna_findings (tenant_id, project_id, user_id, category, title, review_status)
+         VALUES (:t, :p, :u, 'training', 'temuan jabatan tanpa daftar', 'approved') RETURNING id`,
+        { replacements: { t: tenant.id, p: fx.project_id, u: u.dedi } });
+      const r = await tna('post', `/findings/${row.id}/plan`, {}, 'hr');
+      expect([r.status, r.body.error && r.body.error.code]).toEqual([201, undefined]);
+    });
+
     it('flag mati: perilaku lama', async () => {
       await flag('dna.pareto', false);
       try {
