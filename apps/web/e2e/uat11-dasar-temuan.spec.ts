@@ -34,9 +34,10 @@ async function antrean(page: Page, terkirim: string[] = []) {
             butir('a1', { basis: { ...DASAR, combinedNote: 'Dua penilaian AI berbeda, jadi keyakinan dibagi dua.' }, confidenceMin: 0.8, belowConfidenceMin: true, reinterview: { runsLeft: 2, limit: 3 }, held: terkirim.length > 0 }),
             butir('a2', { basis: { conclusion: null, references: [], noModelBasis: true, confidenceReason: null, combinedNote: null }, confidenceMin: 0.8, belowConfidenceMin: false, confidence: 0.9 }),
             butir('a4', { basis: { ...DASAR, confidenceReason: null }, confidenceMin: 0.8, belowConfidenceMin: true, reinterview: { runsLeft: 0, limit: 3 } }),
+            butir('a5', { basis: DASAR, confidenceMin: 0.8, belowConfidenceMin: true, confidence: 0.2, reviewStatus: 'approved' }),
             butir('a3', {}),
           ],
-          counts: { draft: 4, approved: 0, edited: 0, rejected: 0, held: 0, overdue: 0 }, targetDays: 2,
+          counts: { draft: 5, approved: 0, edited: 0, rejected: 0, held: 0, overdue: 0 }, targetDays: 2,
         },
       }
     }
@@ -63,6 +64,8 @@ test('antrean HR: kesimpulan, rujukan, alasan, dan tanda di bawah batas keyakina
   // temuan training tanpa kesimpulan dan rujukan: hanya tulisan "tanpa dasar"
   await expect(a2.getByRole('group', { name: 'Dasar temuan AI' }).getByRole('definition')).toHaveText(['Tidak ada dasar di model kompetensi'])
   await expect(a2.getByRole('note')).toHaveCount(0)
+  // sudah diputus HR: keterangan saja, tanpa ajakan
+  await expect(page.getByTestId('review-item-a5').getByRole('note')).toHaveText('Keyakinan AI di bawah batas 80%.')
   // flag mati (tanpa `basis`): tampilan lama
   await expect(page.getByTestId('review-item-a3').getByRole('group', { name: 'Dasar temuan AI' })).toHaveCount(0)
 })

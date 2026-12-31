@@ -105,7 +105,7 @@ const target = (f: ReviewItem) => (f.metricName ? `${f.metricName}: target ${f.t
           <div v-if="f.detail" class="el-muted b7-gap-xs">{{ f.detail }}</div>
           <DasarTemuan
             v-if="f.basis" :basis="f.basis" :confidence-min="f.confidenceMin" :below-confidence-min="f.belowConfidenceMin"
-            :reinterview="f.reinterview" :busy="busy" @reinterview="reinterview(f)"
+            :reinterview="f.reinterview" :decided="f.reviewStatus !== 'draft'" :busy="busy" @reinterview="reinterview(f)"
           />
           <div class="el-muted b7-small b7-gap-xs">{{ f.competencyName ?? 'Kompetensi belum terpetakan' }}<template v-if="target(f)"> · {{ target(f) }}</template></div>
           <div v-if="f.originalTitle" class="el-muted b7-small b7-gap-xs">Versi AI: {{ f.originalTitle }}</div>

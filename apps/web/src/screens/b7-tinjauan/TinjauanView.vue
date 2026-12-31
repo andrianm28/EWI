@@ -439,7 +439,7 @@ async function handoff() {
               {{ f.title }}<span class="el-muted b7-small">{{ pct(f.confidence) }}</span>
               <DasarTemuan
                 v-if="f.basis" :basis="f.basis" :confidence-min="f.confidenceMin" :below-confidence-min="f.belowConfidenceMin"
-                :reinterview="f.reinterview" :busy="busy || pendingIds.has(f.id)" @reinterview="reinterview(f)"
+                :reinterview="f.reinterview" :decided="f.reviewStatus !== 'draft'" :busy="busy || pendingIds.has(f.id)" @reinterview="reinterview(f)"
               />
             </div>
             <UiSegmented
