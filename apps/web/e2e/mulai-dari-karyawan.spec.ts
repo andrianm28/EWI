@@ -24,7 +24,7 @@ test('dashboard dimulai dari karyawan', async ({ page }) => {
   await masuk(page)
   const kpi = page.getByTestId('kpi-karyawan')
   await expect(kpi).toHaveText([/Total karyawan\s*42/, /Punya gap kompetensi\s*12\s*orang/, /Di atas target\s*5\s*orang/, /Wawancara selesai\s*14\s*dari 20 ditugaskan/])
-  await expect(page.getByText('Pegawai dianalisis')).toHaveCount(0)
+  await expect(page.getByTestId('kpi').filter({ hasText: 'Pegawai dianalisis' })).toHaveCount(0) // kartu modul di bawahnya tetap punya metrik ini
   await kpi.nth(1).getByRole('link').click()
   await expect(page).toHaveURL(/\/tna\?tab=karyawan&status=gap$/)
   await expect(page.getByRole('table', { name: 'Karyawan' }).getByRole('row')).toHaveCount(2)
