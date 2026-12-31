@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
 import {
-  certificationsApi, claimStatusText, POLICY_TEXT, type ApprovalPolicy, type QueueItem,
+  certificationsApi, claimStatusText, isExpired, POLICY_TEXT, type ApprovalPolicy, type QueueItem,
 } from '@/api/certifications'
 import { UiButton, UiCard, UiChip, UiDataTable, UiDialog, UiErrorSummary, UiField, UiNote, type UiColumn } from '@/ui'
 import { useSessionStore } from '@/stores/session'
@@ -57,6 +57,10 @@ const recentColumns: UiColumn[] = [
 ]
 const recentRows = computed(() => recent.value.map((k) => ({ ...k, actions: '' })) as unknown as Record<string, unknown>[])
 const asItem = (row: Record<string, unknown>) => row as unknown as QueueItem
+
+async function download(k: QueueItem) {
+  try { await certificationsApi.downloadFile(k.certificationId, k.fileName || k.certificationTitle) } catch (e) { status.value = msg(e, 'Berkas tidak bisa diunduh') }
+}
 
 async function approve(k: QueueItem) {
   busy.value = true; status.value = ''
@@ -155,12 +159,13 @@ async function suggestImports() {
         {{ asItem(row).certificationTitle }} <span class="el-muted cert-small">· {{ asItem(row).certificationIssuer }}</span>
         <div v-if="asItem(row).hasFile">
           <UiButton size="sm" variant="text" icon="download" :aria-label="`Unduh berkas ${asItem(row).certificationTitle} milik ${asItem(row).employeeName}`"
-            @click="certificationsApi.downloadFile(asItem(row).certificationId, `${asItem(row).certificationTitle}`)">Berkas</UiButton>
+            @click="download(asItem(row))">Berkas</UiButton>
         </div>
+        <UiChip v-if="isExpired(asItem(row))" tone="critical">Kedaluwarsa</UiChip>
       </template>
       <template #cell-actions="{ row }">
         <div class="cert-actions">
-          <UiButton size="sm" :disabled="busy" :aria-label="`Setujui ${asItem(row).competencyName} untuk ${asItem(row).employeeName}`" @click="approve(asItem(row))">Setujui</UiButton>
+          <UiButton size="sm" :disabled="busy || isExpired(asItem(row))" :aria-label="`Setujui ${asItem(row).competencyName} untuk ${asItem(row).employeeName}`" @click="approve(asItem(row))">Setujui</UiButton>
           <UiButton size="sm" variant="outlined" :disabled="busy" :aria-label="`Tolak ${asItem(row).competencyName} untuk ${asItem(row).employeeName}`" @click="openReject(asItem(row))">Tolak</UiButton>
         </div>
       </template>

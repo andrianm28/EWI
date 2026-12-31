@@ -293,7 +293,8 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     expect(await gapOf('hr', id.yatim, id.cloud)).toMatchObject({ status: 'met', source: 'certification' });
     expect(kode(await request(app).delete(`${BASE}/${first.c.id}`).set(as('yatim')))).toBe('DECIDED');
     expect((await request(app).delete(`${BASE}/${second.c.id}`).set(as('hr'))).status).toBe(200);
-    expect((await gapOf('hr', id.yatim, id.cloud)).status).toBe('not_assessed');
+    // sertifikat AWS Cloud Architect yang disetujui di test sebelumnya kini memberi skornya
+    expect(await gapOf('hr', id.yatim, id.cloud)).toMatchObject({ status: 'met', source: 'certification' });
   });
 
   it('review: berkas lebih dari 10 MB ditolak 413 sebelum disimpan', async () => {

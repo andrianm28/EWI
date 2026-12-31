@@ -35,7 +35,7 @@ Belum diputuskan (MoM cadence 30 Des bagian 7, MoM UAT bagian 8): (a) persetujua
 
 | Kode | Keputusan | Default di spek ini | Alasan |
 | --- | --- | --- | --- |
-| K1 | Siapa menyetujui | Setting organisasi `dna.certificationApproval`: `supervisor_and_hr` (bawaan) atau `supervisor_or_hr`. HR mengubahnya di layar Persetujuan sertifikat. | Dua sumber berbeda (komentar Pak Eji: dan; rapat: atau) dan koordinator meminta aturannya bisa diatur. Bawaan memilih yang lebih ketat sampai Pak Eji memutuskan; ini menyimpang dari konvensi `null` di `core/settings` dengan sengaja, supaya fitur bisa dipakai tanpa langkah tambahan. Pilihan "HR saja" tidak dibangun karena tidak diminta. |
+| K1 | Siapa menyetujui | Setting organisasi `dna.certificationApproval`: `supervisor_and_hr` (bawaan, **diputuskan pengguna 31 Des 2026 08.26 WIB**) atau `supervisor_or_hr`. HR mengubahnya di layar Persetujuan sertifikat. | Dua sumber berbeda (komentar Pak Eji: dan; rapat: atau) dan koordinator meminta aturannya bisa diatur. Bawaan memilih yang lebih ketat sampai Pak Eji memutuskan; ini menyimpang dari konvensi `null` di `core/settings` dengan sengaja, supaya fitur bisa dipakai tanpa langkah tambahan. Pilihan "HR saja" tidak dibangun karena tidak diminta. |
 | K2 | Apa yang dibaca AI | Hanya judul dan penyelenggara sertifikat, plus daftar kompetensi jabatan karyawan (nama, definisi). Berkas, nama karyawan, dan tanggal tidak dikirim ke AI. | Minimisasi data (PM-10): berkas sertifikat memuat nama dan nomor identitas. Judul + penyelenggara cukup untuk memetakan ke kompetensi. Berkas tetap disimpan sebagai bukti untuk penyetuju. |
 | K3 | Skor yang dicatat saat disetujui | Skor minimal kompetensi itu di kamus (`lna_competencies.required_score`, bawaan 3), sumber `certification`, `assessed_at = now()`. Bila asesmen terbaru sudah ≥ skor minimal, tidak ada asesmen baru (skor yang lebih tinggi tidak diturunkan). | Memakai perhitungan gap yang sudah ada (`dna/gap.js`): asesmen terbaru menang, jadi wawancara sesudahnya tetap bisa mengubah skor. Efeknya juga sampai ke kesiapan promosi (B16) dan Asisten, karena keduanya membaca asesmen yang sama. Ini disengaja: kompetensi yang terpenuhi lewat sertifikat memang terpenuhi. |
 | K4 | Penolakan | Penolakan oleh atasan langsung atau HR langsung menolak saran, apa pun aturannya. Penolakan sesudah disetujui menghapus skor dari sertifikat itu. Alasan wajib. HR bisa membuka lagi saran yang ditolak (kembali menunggu, keputusan lama dikosongkan, dicatat di audit). Sesudah ditolak, kompetensi kembali ke keadaan sebelumnya dan ikut alur wawancara biasa; tidak ada penugasan otomatis. | Rapat: "atasan atau HR tetap bisa menolak dan meminta wawancara". |
@@ -123,7 +123,7 @@ Tambahan PR A:
 | `POST /certifications` | karyawan untuk dirinya; HR untuk siapa pun (`userId`) | Body `{ title, issuer, passedAt, expiresAt?, userId? }`. Membuat sertifikat `source = 'upload'` tanpa berkas. `userId` dicari di tenant pemanggil (tidak ada → 404). Duplikat judul+penyelenggara → 409 `DUPLICATE`. Sertifikat tanpa berkas tidak bisa dimintakan saran; pemiliknya bisa melengkapi atau menghapusnya. |
 | `PUT /certifications/:id/file?filename=` | pemilik sertifikat atau HR | Pola `beforeUpload` INA: peran, kepemilikan, flag, storage, dan `Content-Length` diperiksa sebelum body dibaca. Body mentah, tipe dari magic bytes: PDF/JPEG/PNG/WebP, maks 10 MB (413). Nama berkas lewat `safeFilename`. Mengganti berkas hanya boleh selama belum ada keputusan atas saran sertifikat itu (409 `DECIDED`), supaya bukti yang dilihat penyetuju tidak bisa ditukar. |
 | `GET /certifications/:id/file` | pemilik, atasan langsung pemilik, HR | Unduh `attachment`, `nosniff`, `no-store`. Dicatat di audit (`read`). Di luar cakupan → 404. |
-| `DELETE /certifications/:id` | pemilik (hanya bila belum ada saran yang disetujui) atau HR | Menghapus sertifikat, saran, berkas, dan asesmen dari saran yang disetujui. |
+| `DELETE /certifications/:id` | pemilik (hanya bila belum ada keputusan atasan/HR atas sarannya, supaya penolakan tidak hilang lewat hapus lalu unggah ulang) atau HR | Menghapus sertifikat, saran, berkas, dan asesmen dari saran yang disetujui. |
 | `POST /certifications/suggest-pending` | HR | Minta saran untuk sertifikat yang belum punya saran (impor HR), paling banyak 20 per panggilan; jawaban memuat jumlah yang tersisa. |
 | `POST /certifications/:id/suggest` | pemilik atau HR | Minta saran AI (8.2). Unggahan wajib sudah berberkas (409 `FILE_REQUIRED`). Kedaluwarsa → 409 `EXPIRED`. Jabatan karyawan kosong atau tanpa kompetensi → 409 `NO_COMPETENCIES`. |
 | `GET /certifications/queue` | atasan, HR | Saran `suggested` yang menunggu keputusan pemanggil, plus 50 keputusan terakhir dalam cakupannya. |
@@ -149,7 +149,7 @@ Kontrak penyedia baru: `suggestCertificationCompetencies({ title, issuer, compet
 
 ### 8.3 Aturan persetujuan (fungsi murni `dna/certification-domain.js`)
 
-`decide({ claim, policy, actor: 'supervisor'|'hr', decision, hasSupervisor })` → `{ supervisorDecision, hrDecision, status }`:
+`decide({ claim, actor: { kind: 'supervisor'|'hr', userId }, decision, policy, currentSupervisorId })` → `{ patch, status }`; `evaluate(claim, policy, currentSupervisorId)` menghitung status dari keputusan yang tercatat (dipakai juga saat aturan diganti):
 
 1. `reject` dari atasan langsung atau HR → `status = 'rejected'` (juga bila sebelumnya `approved`, K4).
 2. `approve`: catat keputusan pelaku. Status menjadi `approved` bila:
@@ -160,9 +160,9 @@ Kontrak penyedia baru: `suggestCertificationCompetencies({ title, issuer, compet
 4. Keputusan kedua dari peran yang sama menimpa keputusan peran itu selama saran masih `suggested`.
 5. "Sudah diputus" = ada keputusan apa pun (atasan atau HR). Minta saran ulang hanya mengganti saran tanpa keputusan sama sekali.
 
-Store menulis keputusan dengan UPDATE bersyarat (`status` dan nilai keputusan lama sama dengan yang dibaca) dalam satu transaksi bersama asesmen; kalah balapan → 409.
+Store mengunci sertifikat lalu saran (`SELECT … FOR UPDATE`, urutan sama dengan hapus dan minta saran supaya tidak deadlock), memutus dengan keadaan terkunci, dan menulis keputusan serta asesmen dalam satu transaksi. Persetujuan untuk sertifikat yang sudah kedaluwarsa ditolak 409 `EXPIRED` (K6), juga saat aturan diganti; penolakan tetap boleh. Saran yang sudah HR setujui tetapi karyawannya kini tanpa atasan kembali ke antrean HR, supaya keputusan berikutnya menilai ulang. Atasan yang bukan atasan langsung pemilik menerima 404 (keberadaan saran tidak dibocorkan).
 
-Efek `approved`: bila skor terbaru kompetensi itu belum ≥ skor minimal, sisipkan `lna_assessments` (`score = required_score ?? 3`, `confidence = 1`, `source = 'certification'`, `evidence = 'Sertifikat: <judul> (<penyelenggara>)'` terenkripsi, `assessed_at = now()`) di transaksi yang sama (`addAssessment` menerima `opts.transaction`), simpan `assessment_id`. Efek penolakan sesudah `approved`: hapus asesmen itu. Perhitungan gap (`dna/gap.js`) tidak berubah: asesmen terbaru menang, sehingga kompetensi menjadi `met` dan tidak lagi muncul sebagai gap DNA. Bila wawancara sesudahnya memberi skor lebih rendah, gap muncul lagi; layar sertifikat tetap menulis "Disetujui" untuk sarannya, dan halaman gap menunjukkan skor terbaru. Rencana belajar atau penugasan yang sudah ada untuk kompetensi itu tidak diubah (di luar cakupan).
+Efek `approved`: bila skor terbaru kompetensi itu belum ≥ skor minimal, sisipkan `lna_assessments` (`score = required_score ?? 3`, `confidence = 1`, `source = 'certification'`, `evidence = 'Sertifikat: <judul> (<penyelenggara>)'` terenkripsi, `assessed_at = now()`) di transaksi yang sama (ditulis langsung oleh store sertifikat di transaksinya, bukan lewat `addAssessment`), simpan `assessment_id`. Efek penolakan sesudah `approved` (atau sertifikat dihapus): hapus asesmen itu, lalu bila ada saran lain yang masih disetujui untuk kompetensi yang sama (tanpa skor sendiri karena saat itu skor sudah terpenuhi), beri saran itu skornya. Perhitungan gap (`dna/gap.js`) tidak berubah: asesmen terbaru menang, sehingga kompetensi menjadi `met` dan tidak lagi muncul sebagai gap DNA. Bila wawancara sesudahnya memberi skor lebih rendah, gap muncul lagi; layar sertifikat tetap menulis "Disetujui" untuk sarannya, dan halaman gap menunjukkan skor terbaru. Rencana belajar atau penugasan yang sudah ada untuk kompetensi itu tidak diubah (di luar cakupan).
 
 Audit: setiap keputusan `update` `dna.certification_claim` dengan `employeeIds`, tanpa alasan penolakan.
 
@@ -175,12 +175,12 @@ Audit: setiap keputusan `update` `dna.certification_claim` dengan `employeeIds`,
 ## 9. Test
 
 PR A:
-- Unit `imports.test.js`: validasi kolom (wajib, tanggal, kedaluwarsa sebelum lulus, tanggal lulus di masa depan, duplikat di berkas, alias header).
+- Unit `tests/unit/sertifikat-impor.test.js`: validasi kolom (wajib, tanggal, kedaluwarsa sebelum lulus, tanggal lulus di masa depan, duplikat di berkas, alias header).
 - Integrasi `sertifikat.test.js` (Postgres): impor → upsert → daftar per peran (karyawan dirinya, atasan timnya, HR semua, tenant lain kosong); flag mati → langkah 5.4 tidak tampil; ekspor memuat sertifikat; hapus karyawan menghapus berkas.
 - Migrasi naik-turun-naik di CI.
 
 PR B:
-- Unit `certification-domain.test.js`: tabel keputusan 8.3 untuk ketiga aturan, K5, penolakan sesudah disetujui, saran yang sudah ditolak.
+- Unit `tests/unit/sertifikat-keputusan.test.js`: tabel keputusan 8.3 untuk kedua aturan, K5, penolakan sesudah disetujui, saran yang sudah ditolak.
 - Unit stub dan parser prompt.
 - Integrasi: flag mati → 403; daftar per peran (karyawan dirinya, atasan timnya, HR semua, tenant lain kosong); unggah (tipe salah, terlalu besar, bukan pemilik, ganti berkas sesudah ada keputusan), saran (minimisasi masukan AI dicek lewat penyedia palsu yang merekam argumen: tidak ada nama karyawan dan tanggal), keputusan per aturan, ganti aturan menilai ulang, `SAME_PERSON`, atasan berganti, efek gap `met` lalu kembali ke asesmen sebelumnya setelah ditolak, persetujuan sesudah wawancara di hari yang sama tetap menang, skor lebih tinggi tidak diturunkan, buka lagi, cakupan atasan, `SELF_DECISION`, kedaluwarsa, audit.
 - E2E (API mock): karyawan menambah sertifikat dan melihat saran menunggu; HR menyetujui dan mengubah aturan; atasan menolak dengan alasan; aksesibilitas dialog (fokus, Esc).
@@ -197,7 +197,7 @@ PR A
 
 PR B
 - [ ] `dna/certification-domain.js`, `dna/certifications.js` (rute 8.1), pasang di `dna/index.js` dengan `storage`
-- [ ] `addAssessment` menerima `opts.transaction`
+- [x] Asesmen sertifikat ditulis store sertifikat di transaksinya (bukan `addAssessment`)
 - [ ] `ai/prompts.js`, `bedrock-provider.js`, `stub-provider.js`, `ai/index.js` kontrak
 - [ ] `core/settings` `dna.certificationApproval` (bawaan + `normalize`) + store `setDnaSetting` (`jsonb_set`)
 - [ ] web: `api/certifications.ts`, `b8-karyawan/SertifikatSaya.vue`, `b4-dna/CertificationApprovalView.vue`, rute + menu
@@ -228,7 +228,7 @@ Empat ikan mas (zoom-out, pemahaman, kritik desain, siap implementasi) membaca s
 | Desain + pemahaman: penolakan tidak bisa dibatalkan, "diputus" ambigu, status layar | Diperbaiki: HR "Buka lagi", definisi "sudah diputus", tiga status layar. |
 | Desain: balapan suggest/hapus/keputusan | Diperbaiki: `FOR UPDATE` + 409. |
 | Desain + siap implementasi: berkas yatim saat hapus karyawan, `storage` tidak diteruskan | Diperbaiki (kunci dipilih di dalam transaksi). Yatim saat tenant dihapus diterima (bagian 11). |
-| Desain: kolom terenkripsi baru tidak ada di daftar undo-guard | Diperbaiki: `reason` dan `reject_note` ditambahkan ke `ENCRYPTED_COLUMNS`. Berkas tidak dienkripsi: diterima (bagian 11). |
+| Desain: kolom terenkripsi baru tidak ada di daftar undo-guard | Diperbaiki dengan cara lain: `reason` dan `reject_note` dienkripsi per tenant oleh store sertifikat; tidak masuk `ENCRYPTED_COLUMNS` karena tabelnya dibuang lebih dulu saat turun dan migrasi ini punya guard sendiri (`rowsCheck`). Berkas tidak dienkripsi: diterima (bagian 11). |
 | Desain: FK tanpa tenant, `userId` dari body | `userId` dicari di tenant pemanggil (diperbaiki). FK komposit ditolak: pola repo, dicatat di bagian 11. |
 | Desain: pemeriksaan sebelum body dibaca | Diperbaiki: pola `beforeUpload`. |
 | Desain: impor menimpa tanggal unggahan | Diperbaiki: baris unggahan ditolak saat impor. |
@@ -247,3 +247,24 @@ Empat ikan mas (zoom-out, pemahaman, kritik desain, siap implementasi) membaca s
 | Pemahaman: `confidence` tidak disimpan | Diperjelas di 8.2. |
 | Pemahaman: istilah proyek (DNA, PM-10, B16, dst.) | Ditolak: istilah proyek yang sudah dipakai di spek lain di `docs/designs/`; spek ini tidak mengulang glosarium proyek. |
 | Pemahaman: kalimat seed rancu, peran yang menyalakan flag | Diperbaiki di bagian 5. |
+
+
+## 13. Triase review egm atas diff (31 Des 2026)
+
+Dua agen goldfish (codebase-details, implementation-readiness) atas PR 114.
+
+| Temuan | Keputusan |
+| --- | --- |
+| Sertifikat kedaluwarsa masih bisa disetujui (keputusan dan ganti aturan) | Diperbaiki, test integrasi. |
+| Klaim macet bila HR setuju lalu atasan karyawan dihapus | Diperbaiki: kembali ke antrean HR, test integrasi. |
+| Deadlock karena urutan kunci saran lalu sertifikat | Diperbaiki: sertifikat dulu, lalu saran. |
+| 500 bila saran/sertifikat hilang di tengah balapan | Diperbaiki: 404; batch impor melewati sertifikat yang hilang. |
+| Dua sertifikat untuk kompetensi sama: menolak satu menghapus satu-satunya skor | Diperbaiki: skor dipindah ke saran lain yang masih disetujui, test integrasi. |
+| Karyawan bisa menghapus sertifikat yang ditolak lalu mengunggah ulang | Diperbaiki: pemilik hanya menghapus sebelum ada keputusan, test integrasi. |
+| Batch saran impor: audit hilang bila AI gagal, angka `processed` menggabungkan yang dilewati | Diperbaiki. |
+| Unduhan dari layar persetujuan tanpa ekstensi, tanpa tanda Kedaluwarsa | Diperbaiki: nama berkas asli, tanda Kedaluwarsa, tombol Setujui mati untuk yang kedaluwarsa. |
+| Helper duplikat (`todayWib`, cek unik) | Diperbaiki untuk rute; `recordUsage` dan `todayWib` impor tetap salinan (⏳ pindahkan ke helper bersama di PR terpisah). |
+| Aturan dibaca di luar transaksi keputusan | ⏳ Diterima: jendela balapan kecil, ganti aturan jarang. |
+| Teks "AI hanya menyarankan…" | Diubah ke "Atasan dan HR yang memutuskan, sesuai aturan organisasi." |
+| Tombol saran impor selalu tampil untuk HR | ⏳ Diterima: jawaban menyebut "tidak ada yang menunggu". |
+| Test yang belum ada: ekspor berisi keputusan, perubahan skor minimal, flag dimatikan, audit buka lagi/setting/hapus, AI gagal 502, Esc pada dialog, `normalize()` | ⏳ Menyusul di PR ini. |

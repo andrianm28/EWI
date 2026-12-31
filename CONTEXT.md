@@ -188,7 +188,7 @@ Satu kompetensi jabatan yang menurut AI kemungkinan dipenuhi oleh satu sertifika
 _Avoid_: kompetensi otomatis, pemetaan sertifikat
 
 **Persetujuan sertifikat**:
-Keputusan atasan langsung dan/atau HR atas satu saran kompetensi sertifikat, menurut **Aturan persetujuan sertifikat** organisasi (atasan dan HR, atasan atau HR, atau HR saja). Satu penolakan cukup untuk menolak.
+Keputusan atasan langsung dan/atau HR atas satu saran kompetensi sertifikat, menurut **Aturan persetujuan sertifikat** organisasi (atasan dan HR sebagai bawaan, atau atasan atau HR). Satu penolakan cukup untuk menolak.
 _Avoid_: approval sertifikat, validasi sertifikat
 
 **Terpenuhi lewat sertifikat**:
