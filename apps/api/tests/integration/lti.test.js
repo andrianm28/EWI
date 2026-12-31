@@ -295,4 +295,54 @@ run('LTI 1.3 Platform (Postgres)', () => {
     expect((await score(s.link, s.token, { userId: s.sub, activityProgress: 'Started' })).status).toBe(401);
     await db.query("UPDATE lti_tools SET status = 'active' WHERE client_id = :c", { replacements: { c: clientId } });
   });
+  // em-gap-pretest.md E2–E8: gap ke EliteMentor, skor pretest/posttest, temuan TNA tertutup saat lulus
+  test('em.gap_mentor: klaim gap + pretest, skor sebelum/sesudah, kompetensi terpenuhi', async () => {
+    const [[comp]] = await db.query(`INSERT INTO lna_competencies (tenant_id, kind, name, required_score) VALUES (:t, 'job', 'Analisis Akar Masalah', 4) RETURNING id`, { replacements: { t: tenant.id } });
+    const [[proj]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'Gap') RETURNING id`, { replacements: { t: tenant.id } });
+    const [[finding]] = await db.query(`INSERT INTO lna_findings (tenant_id, project_id, user_id, competency_id, category, title, status) VALUES (:t, :p, :u, :c, 'training', 'RCA', 'planned') RETURNING id`,
+      { replacements: { t: tenant.id, p: proj.id, u: u.beni, c: comp.id } });
+    await db.query(`INSERT INTO lna_assessments (tenant_id, user_id, competency_id, score, created_at) VALUES (:t, :u, :c, 1, now() - interval '1 day'), (:t, :u, :c, 2, now())`,
+      { replacements: { t: tenant.id, u: u.beni, c: comp.id } });
+    const [[plan]] = await db.query(`INSERT INTO lna_training_plan_items (tenant_id, user_id, finding_id, origin, status, program_tier, catalog_source, catalog_item_ref, catalog_item_title)
+      VALUES (:t, :u, :f, 'hr', 'new', 'basic', 'elitementor', 'SD-B2', 'Analisis Akar Masalah') RETURNING id`, { replacements: { t: tenant.id, u: u.beni, f: finding.id } });
+    expect((await request(app).post(`/api/tna/plan-items/${plan.id}/assign`).set(as('hr'))).status).toBe(200);
+    const [[link]] = await db.query('SELECT id FROM lti_resource_links WHERE plan_item_id = :p', { replacements: { p: plan.id } });
+    const claimsOf = (r) => jwt.verify(r.idToken, crypto.createPublicKey({ key: s.jwk, format: 'jwk' }), { algorithms: ['RS256'], audience: clientId, issuer: ISSUER });
+    const row = async () => (await db.query(`SELECT p.status, p.score_before::float AS before, p.score_after::float AS after, f.status AS finding
+      FROM lna_training_plan_items p JOIN lna_findings f ON f.id = p.finding_id WHERE p.id = :p`, { replacements: { p: plan.id } }))[0][0];
+    const phase = (sub, ph, given, max) => score(link.id, s.token, { userId: sub, activityProgress: 'InProgress', gradingProgress: 'FullyGraded', scoreGiven: given, scoreMaximum: max, 'https://elgos.eliteacademy.id/lti/score_phase': ph });
+
+    // flag mati: klaim lama, skor fase tidak berefek
+    const off = claimsOf(await launch('beni', link.id));
+    expect(off[CLAIM.custom].em_pretest).toBeUndefined();
+    expect((await phase(off.sub, 'pretest', 2, 5)).status).toBe(204);
+    expect(await row()).toMatchObject({ status: 'new', before: null });
+
+    await flag('em.module_start', true); await flag('em.gap_mentor', true);
+    try {
+      const on = claimsOf(await launch('beni', link.id));
+      // skor asesmen terbaru 2 dari target 4 -> gap 50%
+      expect(on[CLAIM.custom]).toMatchObject({ em_start: 'next_module', em_pretest: '1', em_gap_competency: 'Analisis Akar Masalah', em_gap_pct: '50' });
+      expect((await phase(on.sub, 'pretest', 2, 5)).status).toBe(204);
+      expect(await row()).toMatchObject({ status: 'in_progress', before: 40, after: null });
+      expect((await phase(on.sub, 'pretest', 5, 5)).status).toBe(204);
+      expect((await row()).before).toBe(40);
+      expect((await phase(on.sub, 'posttest', 85, 100)).status).toBe(204);
+      expect((await phase(on.sub, 'posttest', 60, 100)).status).toBe(204);
+      expect(await row()).toMatchObject({ after: 85, finding: 'planned' });
+      expect((await phase(on.sub, 'midtest', 1, 5)).status).toBe(400);
+      // course tidak lulus: temuan tetap terbuka
+      expect((await score(link.id, s.token, { userId: on.sub, activityProgress: 'Completed', gradingProgress: 'FullyGraded', scoreGiven: 50, scoreMaximum: 100, timestamp: new Date(Date.now() - 1000).toISOString() })).status).toBe(204);
+      expect((await row()).finding).toBe('planned');
+      // kelulusan course: rencana selesai, temuan TNA tertutup
+      expect((await score(link.id, s.token, { userId: on.sub, activityProgress: 'Completed', gradingProgress: 'FullyGraded', scoreGiven: 85, scoreMaximum: 100 })).status).toBe(204);
+      expect(await row()).toEqual({ status: 'completed', before: 40, after: 85, finding: 'resolved' });
+      const card = (await request(app).get('/api/my/learning-plan').set(as('beni'))).body.data.find((c) => c.id === plan.id);
+      expect(card).toMatchObject({ scoreBefore: 40, scoreAfter: 85, findingResolved: true });
+      const ani = (await request(app).get('/api/my/learning-plan').set(as('ani'))).body.data.find((c) => c.id === planId);
+      expect(ani).toMatchObject({ scoreBefore: null, scoreAfter: null, findingResolved: false });
+    } finally {
+      await flag('em.gap_mentor', false); await flag('em.module_start', false);
+    }
+  });
 });

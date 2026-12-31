@@ -30,6 +30,7 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'em.module_start': ['em.lti'],
   'tna.new_module_options': ['tna.catalog_fallback', 'module.li'],
   'dashboard.people_first': ['dashboard.main'],
+  'em.gap_mentor': ['em.module_start'],
 });
 
 /** Prasyarat flag: flag dna.* / tna.* butuh modulnya, ditambah daftar khusus. */

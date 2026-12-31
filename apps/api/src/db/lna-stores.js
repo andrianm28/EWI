@@ -1442,9 +1442,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async listPlanItems(tenantId, scope, { excludeFrozen = false } = {}) {
       const rep = { tenantId };
       const frozenSql = excludeFrozen ? ` AND NOT ${planFrozen('p')}` : '';
-      const sql = `SELECT ${PLAN_COLS}, f.title AS "findingTitle", ci.url AS "catalogItemUrl", cc.status AS "courseStatus", cc.score::float AS "courseScore"
+      const sql = `SELECT ${PLAN_COLS}, f.title AS "findingTitle", ci.url AS "catalogItemUrl", cc.status AS "courseStatus", cc.score::float AS "courseScore",
+                          p.score_before::float AS "scoreBefore", p.score_after::float AS "scoreAfter", (f.status = 'resolved' AND p.status = 'completed') AS "findingResolved"
                      FROM lna_training_plan_items p
-                     JOIN users u ON u.id = p.user_id AND u.tenant_id = p.tenant_id LEFT JOIN lna_findings f ON f.id = p.finding_id
+                     JOIN users u ON u.id = p.user_id AND u.tenant_id = p.tenant_id LEFT JOIN lna_findings f ON f.id = p.finding_id AND f.tenant_id = p.tenant_id
                      LEFT JOIN lna_catalog_items ci ON ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
                      LEFT JOIN lna_catalog_completions cc ON cc.tenant_id = p.tenant_id AND cc.catalog_item_id = ci.id AND cc.user_id = p.user_id
                     WHERE p.tenant_id = :tenantId${frozenSql}${scopeSql('p.user_id', scope, rep)} ORDER BY p.created_at DESC`;

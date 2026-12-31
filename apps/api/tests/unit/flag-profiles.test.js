@@ -99,6 +99,11 @@ describe('validateProfile', () => {
       'tna.new_module_options butuh tna.catalog_fallback menyala', 'tna.new_module_options butuh module.li menyala',
     ]);
   });
+
+  test('em.gap_mentor butuh em.lti dan em.module_start: gap dan pretest dibaca saat mentor membuka modul (em-gap-pretest.md E1)', () => {
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.gap_mentor': { nilai: true } }))).toEqual(['em.gap_mentor butuh em.module_start menyala']);
+    expect(validateProfile(profilUji({ 'em.lti': { nilai: true }, 'em.module_start': { nilai: true }, 'em.gap_mentor': { nilai: true } }))).toEqual([]);
+  });
 });
 
 describe('compareProfile', () => {

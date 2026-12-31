@@ -91,6 +91,8 @@ const FLAGS = Object.freeze({
   UI_ALUR_MODUL: 'ui.alur_modul',
   // UAT 23 Des butir 8 dan 9: dashboard dan Training Needs dimulai dari karyawan (total, punya gap, di atas target, wawancara)
   DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
+  // 31 Des (em-gap-pretest.md, UAT butir 13): mentor menyebut gap kompetensi + pretest, skor sebelum/sesudah. Butuh em.module_start; menunggu DPIA
+  EM_GAP_MENTOR: 'em.gap_mentor',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));
