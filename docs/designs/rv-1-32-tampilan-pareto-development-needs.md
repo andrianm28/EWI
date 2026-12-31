@@ -15,11 +15,12 @@ Sumber: MoM UAT 23 Des butir 7, rencana perbaikan 25 Des paket RV-1.32. Dibangun
 - Kolom tabel "Modul tercapai" menjadi "Kompetensi terpenuhi (yang dinilai)" bila tampilan Pareto aktif, supaya
   "4 / 6" tidak dibaca sebagai modul Pareto. Tanpa daftar Pareto, label mockup tetap.
 - Hitungan dibuat di layar dari modul rencana yang sudah ada (`tiers[].modules[]`): terpenuhi = status `met`;
-  belum dinilai = modul tanpa skor atau tidak ada di rencana. Kompetensi Pareto yang tidak ada di rencana ditulis
-  "Belum dinilai".
+  belum dinilai = modul tanpa skor. Kompetensi Pareto yang tidak ada di rencana (mis. pensiun sesudah daftar disimpan)
+  dihitung dan ditulis terpisah: "Tidak ada di rencana" (review egm).
 - Daftar Pareto tidak ditulis di kode (PE-14 / KP-17 f belum disahkan). Dimuat saat flag, jabatan, atau tab berubah
   (hak akses bisa tiba sesudah layar dipasang).
-- Daftar kosong, flag mati, atau API menolak: layar sama seperti sebelumnya.
+- Daftar kosong, flag mati, atau API menolak: layar sama seperti sebelumnya, tanpa galat halaman. Kurikulum lengkap
+  tertutup lagi setiap pegawai lain dibuka.
 
 ## Test
 
