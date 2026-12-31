@@ -21,12 +21,6 @@ const FLAGS = Object.freeze({
   DNA_DACUM_AGENT: 'dna.dacum_agent',
   // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
   DNA_INTERVIEW: 'dna.interview',
-  // RV-3.17 (25 Des): HR mengoreksi atau menghapus satu hasil asesmen, tercatat di audit. Butuh dna.development
-  DNA_ASSESSMENT_CORRECTION: 'dna.assessment_correction',
-  // RV-3.17 (25 Des): HR menutup, membuka lagi, dan mengarsipkan proyek analisis. Mematikan flag ini tidak membuka proyek
-  // yang sudah ditutup: pekerjaan baru di sana tetap ditolak sampai flag dinyalakan lagi dan HR membukanya. Putuskan PRJ-3
-  // sebelum menyalakannya: wawancara ulang untuk mengukur dampak menolak proyek yang ditutup (spek RV-3.17 bagian 5)
-  PROJECTS_LIFECYCLE: 'projects.lifecycle',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',
@@ -88,11 +82,11 @@ const FLAGS = Object.freeze({
   // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
   // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
-  // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
-  EM_MODULE_START: 'em.module_start',
   // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
   // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
   TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
+  // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
+  EM_MODULE_START: 'em.module_start',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

@@ -47,8 +47,6 @@ export type ReviewCounts = Record<ReviewStatus, number> & { held: number; overdu
 export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {
   id: string; status: string; needsModule: boolean; catalogSource: string | null; catalogItemRef: string | null; catalogItemTitle: string | null
-  /** RV-1.20: course rencana ini ada dan aktif di katalog tenant; false juga bila rencana belum punya course. */
-  courseInCatalog: boolean
   assignmentStatus: 'sending' | 'sent' | 'failed' | null; assignmentTarget: 'elitementor' | null; assignedAt: string | null
   /** Tingkat course terpasang di katalog; kosong bila katalog tidak mencatatnya. */
   catalogItemTier?: string | null
@@ -108,8 +106,6 @@ export interface DataRequestRow extends DataRequest {
 export interface NonTrainingGrant { supervisorId: string; supervisorName: string | null; supervisorEmail: string; grantedAt: string; grantedByName: string | null }
 export interface NonTrainingFinding { id: string; userId: string; userName: string | null; title: string; metricName: string | null; linkedTrainingTitle: string | null; createdAt: string }
 export interface Project { id: string; name: string; status: string }
-/** RV-3.17: satu langkah per permintaan (tutup, buka lagi, arsipkan, kembalikan). */
-export type ProjectChange = { status: 'active' | 'closed' } | { archived: boolean }
 
 function call<T>(path: string, init: RequestInit = {}) {
   return api<T>(path, init, useSessionStore().token)
@@ -118,10 +114,6 @@ const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST',
 
 export const lna = {
   projects: () => call<{ data: Project[] }>('/projects'),
-  /** RV-3.17: arsip tidak pernah ikut di `projects`; daftar ini dan `changeProject` untuk HR di balik flag projects.lifecycle. */
-  archivedProjects: () => call<{ data: Project[] }>('/projects?archived=true'),
-  createProject: (name: string) => post<{ data: Project }>('/projects', { name }),
-  changeProject: (id: string, change: ProjectChange) => call<{ data: Project }>(`/projects/${id}`, { method: 'PATCH', body: JSON.stringify(change) }),
   dnaEmployees: () => call<{ data: EmployeeProfile[] }>('/dna/employees'),
   dnaEmployee: (id: string) => call<{ data: EmployeeDetail }>(`/dna/employees/${id}`),
   sessions: (key: 'dna' | 'tna') => call<{ data: Session[] }>(`/${key}/sessions`),
@@ -216,7 +208,7 @@ export const FLAG_TRAINING_REQUEST = 'tna.training_request'
 export const FLAG_NON_TRAINING_HR = 'tna.non_training_hr'
 export const formatWib = (iso: string) => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 export const ASSESSMENT_SOURCE_LABEL: Record<string, string> = {
-  manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang Admin Platform',
+  manual_interview: 'wawancara manual', ai_interview: 'wawancara AI', eta_review: 'penilaian ulang ETA',
 }
 export const TIER_LABEL: Record<string, string> = { basic: 'Basic', intermediate: 'Intermediate', advanced: 'Advanced' }
 

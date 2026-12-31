@@ -6,7 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
-import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiTabs, formatScore, type UiColumn } from '@/ui'
+import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiProgressBar, UiTabs, formatScore, gapFill, gapTone, type UiColumn } from '@/ui'
 import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import { lna, type Session } from '@/api/lna'
@@ -99,9 +99,8 @@ const okrCols: UiColumn[] = [
   { key: 'status', label: 'Status wawancara' },
   { key: 'classification', label: 'Klasifikasi' },
 ]
-// TN-9: lebar relatif gap terbesar, merah hanya bila gap 20 atau lebih (aturan `hot` mockup)
-const maxGap = computed(() => Math.max(0, ...comps.value.map((c) => c.gapPct)))
-const gapWidth = (g: number) => (maxGap.value ? (g / maxGap.value) * 100 : 0)
+// RV-1.18 (menggantikan TN-9 mockup atas permintaan Pak Eji, UAT 23 Des [113:28]): batang penuh = terpenuhi,
+// bagian kosong = gap, skala tetap 0-100. Merah tetap hanya bila gap 20 atau lebih (gapTone, aturan `hot` mockup).
 const detailLink = (row: CompetencyGap | OkrGap) => ({ name: 'tna-gap', query: { ...gapRefOf(row), tab: tab.value } })
 // Regresi 8 Des T-04: contoh wawancara statis, bukan daftar wawancara milik pengguna (kosong untuk HR)
 const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session) ? { name: 'iv-contoh' } : null))
@@ -155,14 +154,14 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       </div>
 
       <div v-else-if="tab === 'kompetensi'" id="tna-tab-panel-kompetensi" role="tabpanel" aria-labelledby="tna-tab-tab-kompetensi" class="tna-panel">
-        <UiNote class="tna-gap-b"><b>Gap kompetensi</b> = kesenjangan skor pegawai terhadap <b>Job Competency Model</b> jabatan (DACUM Tool 1). Klik baris untuk membuka detail dan menugaskan wawancara akar masalah.</UiNote>
+        <UiNote class="tna-gap-b"><b>Gap kompetensi</b> = kesenjangan skor pegawai terhadap <b>Job Competency Model</b> jabatan (DACUM Tool 1). Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya. Klik baris untuk membuka detail dan menugaskan wawancara akar masalah.</UiNote>
         <UiDataTable :columns="compCols" :rows="comps" row-key="key" caption="Gap kompetensi" caption-hidden empty-text="Belum ada gap. Impor data asesmen atau kinerja lebih dulu." :row-to="detailLink" row-link-key="name">
           <template #cell-name="{ row }"><span class="tna-link">{{ row.name }}</span></template>
           <!-- P8 R4 (TN-8): skor 0-100 tanpa "%", desimal koma -->
           <template #cell-targetPct="{ row }">{{ formatScore(row.targetPct) }}</template>
           <template #cell-actualPct="{ row }">{{ formatScore(row.actualPct) }}</template>
           <template #cell-gapPct="{ row }">
-            <div class="tna-row"><UiProgressBar :value="gapWidth(row.gapPct)" :tone="row.gapPct >= 20 ? 'critical' : 'primary'" :label="`Gap ${row.name}`" class="tna-bar" /><span class="el-mono">{{ gapScore(row.gapPct) }}</span></div>
+            <div class="tna-row"><UiProgressBar v-if="gapFill(row.gapPct) !== null" :value="gapFill(row.gapPct) ?? 0" :tone="gapTone(row.gapPct)" :label="`Terpenuhi ${row.name}, gap ${formatScore(row.gapPct)}`" class="tna-bar" /><span class="el-mono">{{ gapScore(row.gapPct) }}</span></div>
           </template>
           <template #cell-people="{ row }">{{ row.peopleWithGap }} dari {{ row.assessed }}</template>
           <template #cell-status="{ row }">{{ interviewStatus(row) }}</template>

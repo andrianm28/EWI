@@ -6,7 +6,7 @@
 // hanya target merah (default, C3) atau semua karyawan di job role tertentu.
 // PK-23 (PM-8 ★ B+C+D+E, PM-6 dijawab 17 Nov): status rencana K-3, permintaan training ditunda di balik flag
 // (BT-31), daftar ringkas non-training untuk HR dan atasan yang diberi akses HR, di balik flag. Undangan 7 hari + pengingat: modules/interviews.
-// Terbuka: BT-31 (alur request training), K-1 (LMS).
+// Terbuka: BT-30 (rumus Pareto), BT-31 (alur request training), K-1 (LMS).
 // PK-18/PK-20 (17 Nov): katalog course statis (Moodle) + aturan toleransi KPI (PM-1 ★ B).
 const crypto = require('crypto');
 const express = require('express');
@@ -16,7 +16,6 @@ const { INTERVIEW_SCOPES, allowedSources } = require('../../core/settings');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { interviewRouter, wrap } = require('../interviews');
-const { assertProjectOpen } = require('../projects');
 const { inviteExpiry } = require('../interviews/invitation');
 const { metricKey, METRIC_TYPES } = require('./performance');
 const { selectInterviewees } = require('./targeting');
@@ -29,7 +28,6 @@ const {
   reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
 } = require('./review-workspace');
 const { gapRouter } = require('./gap-routes');
-const { findCourse, unknownCourseMessage } = require('../../integrations/catalog');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
@@ -58,7 +56,7 @@ module.exports = {
       const { rows, period, projectId } = req.body || {};
       if (!Array.isArray(rows) || !rows.length || rows.length > 5000) throw badRequest('rows wajib berisi 1-5000 baris');
       if (!period) throw badRequest('period wajib diisi (mis. 2026-Q4)');
-      if (projectId) await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
+      if (projectId && !(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
       const kind = getKind('tna_performance');
       const ctx = { stores, tenantId: req.tenantId, options: { period, projectId } };
       const { accepted, rejected } = await validateRows(kind, rows, ctx);
@@ -122,7 +120,7 @@ module.exports = {
       if (await flags.isEnabled(req.tenantId, FLAGS.TNA_INTERVIEW_ASSIGNMENT)) {
         throw new HttpError(409, 'LEGACY_FLOW_RETIRED', 'Undangan massal sudah diganti penugasan dari gap. Tugaskan wawancara lewat halaman Training Needs.');
       }
-      await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
+      if (!(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
       const conf = await settings.get(req.tenantId);
       const scope = (req.body || {}).scope || conf.tna.interviewScope;
       if (!scope) {
@@ -387,31 +385,13 @@ module.exports = {
       if (status && status !== item.status && !canTransition(item.status, status)) {
         throw new HttpError(409, 'INVALID_TRANSITION', `Status "${PLAN_STATUS_LABEL[item.status]}" tidak bisa diubah menjadi "${PLAN_STATUS_LABEL[status]}"`);
       }
-      const course = await courseChange(req, item, { catalogSource, catalogItemRef, catalogItemTitle });
-      const saved = await stores.tna.updatePlanItem(req.tenantId, item.id, { status, ...course });
-      if (!saved) throw alreadyAssigned();
-      const changed = { ...(status !== undefined && { status }), ...course };
+      const saved = await stores.tna.updatePlanItem(req.tenantId, item.id, { status, catalogItemRef, catalogItemTitle, catalogSource });
+      // B7: course rencana yang sedang atau sudah ditugaskan ke EliteMentor tidak boleh diganti
+      if (!saved) throw new HttpError(409, 'ALREADY_ASSIGNED', 'Rencana ini sudah ditugaskan, course-nya tidak bisa diganti');
+      const changed = Object.fromEntries(Object.entries({ status, catalogItemRef, catalogItemTitle, catalogSource }).filter(([, v]) => v !== undefined));
       await audit.record(req, 'update', 'tna.plan_item', { employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status }, changed });
       res.json({ data: saved });
     }));
-
-    // B7: course rencana yang sedang atau sudah ditugaskan ke EliteMentor tidak boleh diganti
-    const alreadyAssigned = () => new HttpError(409, 'ALREADY_ASSIGNED', 'Rencana ini sudah ditugaskan, course-nya tidak bisa diganti');
-
-    /**
-     * RV-1.20: course yang dipasang harus dikenal katalog, dan judulnya diambil dari sana, bukan dari klien. Isian yang
-     * tidak dikirim memakai nilai rencana. Tanpa isian course hasilnya kosong, jadi hanya status yang berubah.
-     */
-    async function courseChange(req, item, { catalogSource, catalogItemRef, catalogItemTitle }) {
-      if (catalogSource == null && catalogItemRef == null && catalogItemTitle == null) return {};
-      if (['sending', 'sent'].includes(item.assignmentStatus)) throw alreadyAssigned();
-      const source = String(catalogSource ?? item.catalogSource ?? '').trim();
-      const ref = String(catalogItemRef ?? item.catalogItemRef ?? '').trim();
-      if (!source || !ref) throw badRequest('catalogSource dan catalogItemRef wajib diisi');
-      const course = await findCourse(stores.catalog, req.tenantId, { source, ref });
-      if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', unknownCourseMessage({ source, ref }));
-      return { catalogSource: course.source, catalogItemRef: course.ref, catalogItemTitle: course.title };
-    }
 
     /**
      * PK-U1 (flag tna.catalog_fallback): pasang course pilihan HR dari katalog. Sumber, kode, dan judul diambil dari

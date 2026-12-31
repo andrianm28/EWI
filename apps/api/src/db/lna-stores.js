@@ -317,8 +317,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     /**
      * DN-1 (A10): activeOnly menyaring kompetensi pensiun (pembaca DNA/B4). Bawaan tetap semua kompetensi, karena modul
-     * lain (Library, intervensi, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag menambah kolom
-     * `retired` (RV-3.17: impor menolak kompetensi pensiun, HR mengaktifkannya lagi).
+     * lain (Library, intervensi, impor katalog, admin tenant) menampilkan tautan lama apa adanya. withRetiredFlag
+     * menambah kolom `retired` (impor kamus: nama yang sama mengaktifkannya lagi).
      */
     async listCompetencies(tenantId, { jobRoleId, careerLevelId, activeOnly = false, withRetiredFlag = false } = {}) {
       const rep = { tenantId };
@@ -364,26 +364,10 @@ function createLnaStores(sequelize, { cipher } = {}) {
       return insert(`UPDATE lna_competencies SET ${set.join(', ')}, version = version + 1, approved_at = NULL, approved_by = NULL
                       WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, rep, transaction);
     },
-    /**
-     * DN-1 (A10), RV-3.17: aktifkan lagi kompetensi pensiun; pengesahannya dikosongkan karena kamus berubah. fn({ transaction })
-     * berjalan di transaksi yang sama (audit); galatnya membatalkan pengaktifan. Return false bila tidak sedang pensiun.
-     */
-    async reactivateCompetency(tenantId, id, fn) {
-      return sequelize.transaction(async (transaction) => {
-        const row = await insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
-                                   WHERE tenant_id = :tenantId AND id = :id AND retired_at IS NOT NULL RETURNING id`, { tenantId, id }, transaction);
-        if (row) await fn({ transaction });
-        return Boolean(row);
-      });
-    },
-    /** RV-3.17: kompetensi jabatan yang pensiun, urut nama. Tanpa jobRoleId = semua jabatan. */
-    async retiredCompetencies(tenantId, jobRoleId = null) {
-      return select(`SELECT c.id, c.job_role_id AS "jobRoleId", c.code, c.name, cl.name AS "careerLevelName"
-                       FROM lna_competencies c
-                       LEFT JOIN lna_career_levels cl ON cl.id = c.career_level_id AND cl.tenant_id = c.tenant_id
-                      WHERE c.tenant_id = :tenantId AND c.kind = 'job' AND c.retired_at IS NOT NULL
-                        AND (CAST(:jobRoleId AS uuid) IS NULL OR c.job_role_id = :jobRoleId)
-                      ORDER BY c.name, c.code`, { tenantId, jobRoleId });
+    /** DN-1 (A10): aktifkan lagi kompetensi pensiun; pengesahannya direset karena kamus berubah. */
+    async reactivateCompetency(tenantId, id) {
+      return insert(`UPDATE lna_competencies SET retired_at = NULL, retired_by = NULL, approved_at = NULL, approved_by = NULL
+                      WHERE tenant_id = :tenantId AND id = :id RETURNING ${COMPETENCY_RETURNING}`, { tenantId, id });
     },
     async getJobRole(tenantId, id) {
       return one('SELECT id, name, division, description FROM lna_job_roles WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });
@@ -484,7 +468,7 @@ function createLnaStores(sequelize, { cipher } = {}) {
     },
     async assessments(tenantId, userId) {
       return open(tenantId, await select(`SELECT id, competency_id AS "competencyId", score, confidence, evidence, session_id AS "sessionId", source, assessor,
-                            assessed_at AS "assessedAt", created_at AS "createdAt", corrected_at AS "correctedAt"
+                            assessed_at AS "assessedAt", created_at AS "createdAt"
                        FROM lna_assessments WHERE tenant_id = :tenantId AND user_id = :userId ORDER BY created_at, id`, { tenantId, userId }), ['evidence']);
     },
     async assessmentsFor(tenantId, userIds) {
@@ -1049,8 +1033,8 @@ function createLnaStores(sequelize, { cipher } = {}) {
     async listFindings(tenantId, scope, { projectId, categories, excludeFrozen = false }) {
       const rep = { tenantId, categories, reviewed: REVIEWED };
       let sql = `SELECT f.id, f.project_id AS "projectId", f.user_id AS "userId", u.name AS "userName", f.category, f.title, f.detail,
-                        f.status, f.competency_id AS "competencyId", c.name AS "competencyName", c.kind AS "competencyKind", c.importance,
-                        f.performance_record_id AS "performanceRecordId", pr.name AS "metricName", pr.value_type AS "valueType",
+                        f.status, f.competency_id AS "competencyId", c.name AS "competencyName", c.importance,
+                        f.performance_record_id AS "performanceRecordId", pr.name AS "metricName",
                         pr.target::float AS target, pr.actual::float AS actual, pr.direction, pr.tolerance::float AS tolerance, f.created_at AS "createdAt"
                    FROM lna_findings f
                    LEFT JOIN users u ON u.id = f.user_id AND u.tenant_id = f.tenant_id
@@ -1233,7 +1217,6 @@ function createLnaStores(sequelize, { cipher } = {}) {
                                          p.catalog_source AS "catalogSource", p.catalog_item_ref AS "catalogItemRef",
                                          p.catalog_item_title AS "catalogItemTitle", p.assignment_status AS "assignmentStatus",
                                          p.assignment_target AS "assignmentTarget", p.assigned_at AS "assignedAt",
-                                         COALESCE(ci.active, false) AS "courseInCatalog",
                                          -- tingkat course di kartu; kosong di katalog = tingkat modulnya, bila semua modul yang menautkannya setingkat
                                          COALESCE(ci.program_tier, (SELECT min(lm.level) FROM li_modules lm
                                            WHERE lm.tenant_id = ci.tenant_id AND lm.catalog_item_id = ci.id HAVING count(DISTINCT lm.level) = 1)) AS "catalogItemTier"
@@ -1658,28 +1641,6 @@ function createLnaStores(sequelize, { cipher } = {}) {
       );
       return (meta && meta.rowCount) || 0;
     },
-    /**
-     * RV-1.20: course yang kini nonaktif dilepas dari rencana yang belum ditugaskan, jadi rencananya kembali perlu modul.
-     * beforeCommit(plans, transaction): audit di dalam transaksi; gagal = tidak ada rencana yang dilepas.
-     */
-    async releaseInactiveCourses(tenantId, refs, { source, beforeCommit }) {
-      if (!refs.length) return [];
-      return sequelize.transaction(async (transaction) => {
-        const [plans] = await sequelize.query(
-          `UPDATE lna_training_plan_items p
-              SET catalog_source = NULL, catalog_item_ref = NULL, catalog_item_title = NULL, updated_at = now()
-             FROM lna_catalog_items ci
-            WHERE p.tenant_id = :tenantId AND p.status IN ('new','in_progress')
-              AND (p.assignment_status IS NULL OR p.assignment_status = 'failed') AND NOT ${planFrozen('p')}
-              AND ci.tenant_id = p.tenant_id AND ci.source = p.catalog_source AND ci.external_ref = p.catalog_item_ref
-              AND ci.source = :source AND ci.external_ref IN (:refs) AND NOT ci.active
-            RETURNING p.id, p.user_id AS "userId", ci.external_ref AS ref`,
-          { replacements: { tenantId, source, refs }, transaction },
-        );
-        await beforeCommit(plans, transaction);
-        return plans;
-      });
-    },
     async upsertCompletions(tenantId, rows, { batchId = null, recordedBy = null } = {}) {
       const t = await sequelize.transaction();
       try {
@@ -1713,6 +1674,9 @@ function createLnaStores(sequelize, { cipher } = {}) {
   };
 
   const projectsExtra = {
+    async exists(tenantId, id) {
+      return Boolean(await one('SELECT id FROM lna_projects WHERE tenant_id = :tenantId AND id = :id', { tenantId, id }));
+    },
     /** Status proyek ('draft' | 'active' | 'closed') atau null bila bukan milik tenant. */
     async status(tenantId, id) {
       const row = await one('SELECT status FROM lna_projects WHERE tenant_id = :tenantId AND id = :id', { tenantId, id });

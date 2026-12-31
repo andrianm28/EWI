@@ -149,7 +149,7 @@ Di tab Keputusan promosi, tombol yang sama dengan keputusan atasan yang tercatat
 
 - Flag baru: `tna.new_module_options` (butir 4).
 - Butir lain tidak memakai flag baru. Semuanya memperbaiki teks, status, atau syarat tampil yang salah di layar yang sudah di balik flag: `admin.tenant` (1, 2, 3), `dashboard.main` (5, 6; butir 6 juga `ina.*`), `tna.interview_summary` (7), dan `promotion.recommendation` (8). Aturan kerja 10 meminta flag untuk perilaku baru, jadi pengecualian ini ditulis di PR untuk **diputuskan Andrian**. Tiap butir punya commit sendiri, dan perbaikan reviunya memakai nomor butir yang sama, sehingga bisa dibatalkan satu per satu.
-- PR #96 berjalan sejajar dan menambah berkas profil flag. Siapa pun yang digabung belakangan perlu mencatat `tna.new_module_options` dengan nilai mati di `core/flags/profiles/tahap-ukur.json`, karena test profilnya gagal bila ada flag yang tidak tercatat. Alasan `module.li` di `uji-ulang.json` juga masih menyebut "Buat modul dengan ELGOS".
+- Flag ini tercatat mati di `core/flags/profiles/tahap-ukur.json`, dan profilnya menolak nilai menyala tanpa `tna.catalog_fallback` dan `module.li`.
 
 ## Pengiriman
 

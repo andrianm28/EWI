@@ -11,7 +11,6 @@ const { badRequest, forbidden, notFound, HttpError } = require('../../core/error
 const { inviteExpiry, isExpired, extendedExpiry, parseExtendDays, OPEN_STATUSES, EXTEND_MAX_DAYS } = require('./invitation');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { MAX_INTERVIEW_RUNS_PER_GAP } = require('../tna/assignment');
-const { assertProjectOpen } = require('../projects');
 const { createRateLimiter } = require('../../core/auth/rate-limit');
 const { parseAfterTurnId, lastTurnId, staleTurn } = require('./turn-order');
 const { needsReconsent, sessionConsent, reconsent, resultHeldError } = require('../../core/consent-texts/reconsent');
@@ -80,7 +79,7 @@ function interviewRouter({ submodule, stores, ai, aiConfig = {}, audit, analysis
     r.post('/', requireRole(ROLES.HR_ADMIN), wrap(async (req, res) => {
       const { projectId, intervieweeIds } = req.body || {};
       if (!projectId || !Array.isArray(intervieweeIds) || !intervieweeIds.length) throw badRequest('projectId dan intervieweeIds wajib diisi');
-      await assertProjectOpen(stores.projectsExtra, req.tenantId, projectId);
+      if (!(await stores.projectsExtra.exists(req.tenantId, projectId))) throw notFound('Proyek tidak ditemukan');
       const open = await stores.interviews.openFor(req.tenantId, { projectId, submodule });
       const created = [];
       for (const id of intervieweeIds) {

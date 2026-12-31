@@ -42,18 +42,6 @@ _Avoid_: kebutuhan training (di teks bebas boleh), TNA (TNA adalah submodulnya)
 Temuan yang penyebabnya di luar pelatihan, misalnya SOP, tools, sistem, akses, beban kerja, atau koordinasi.
 _Avoid_: non-training needs, temuan non-pelatihan (istilah teknis lama)
 
-**Prioritas Training Needs**:
-Urutan Training Needs yang ditangani lebih dulu: jumlah orang × **Besar meleset** × **Kepentingan** kompetensinya, lebih tinggi lagi bila kompetensinya **Kompetensi inti**. Di layar: "Pareto 20/80" (dashboard) dan "Prioritas kebutuhan training" (Training Needs). "Prioritas Pareto" di Library berarti modul untuk kebutuhan teratas.
-_Avoid_: ranking gap, Pareto gap (papan gap diurutkan menurut besar gap saja)
-
-**Besar meleset**:
-Seberapa jauh realisasi dari satu target kerja, 0 sampai 100%. Untuk target bertipe tenggat: jumlah hari telat dibanding satu kuartal. Temuan yang jaraknya tidak bisa diukur (tanpa target, tanpa realisasi, target ya/tidak, atau target 0) dihitung 25%, setara satu level asesmen.
-_Avoid_: deviasi, selisih (itu angka dalam satuan targetnya)
-
-**Kepentingan**:
-Angka 1 sampai 5 (5 paling penting) untuk satu kompetensi di kamus: seberapa penting kompetensi itu bagi jabatannya, diisi SME. Kosong berarti belum diisi, dan ELGOS memakai 3 sampai diisi.
-_Avoid_: bobot, prioritas (itu hasil hitungnya)
-
 **Saran AI**:
 Kategori dan teks tindakan perbaikan yang ELGOS usulkan untuk satu Improvement Needs, dari AI atau, bila AI tidak tersedia, dari kata kunci judul (saran aturan). HR boleh mengubahnya sebelum **Persetujuan tindakan**.
 _Avoid_: rekomendasi AI, kategori otomatis
@@ -108,10 +96,6 @@ _Avoid_: edit transkrip
 
 ### Core Competencies (CCA)
 
-**Kompetensi inti**:
-Kompetensi berjenis inti di kamus, dinilai per karyawan seperti kompetensi jabatan. Berlaku untuk semua jabatan, atau untuk satu jabatan bila kamus melekatkannya ke jabatan itu.
-_Avoid_: Persyaratan kompetensi inti (itu target tingkat perusahaan)
-
 **Persyaratan kompetensi inti**:
 Satu kemampuan yang diturunkan dari visi, misi, atau nilai korporasi tenant, dengan target dan nilai aktual tingkat perusahaan (bukan per karyawan). Selisihnya disebut gap persyaratan, berbeda dari **Gap kompetensi** jabatan.
 _Avoid_: kompetensi CC, gap CC per karyawan
@@ -119,20 +103,6 @@ _Avoid_: kompetensi CC, gap CC per karyawan
 **Indikator perilaku**:
 Persyaratan kompetensi inti yang diturunkan dari satu nilai korporasi.
 _Avoid_: perilaku nilai, value item
-
-### Developmental Needs (DNA)
-
-**Hasil asesmen**:
-Skor 0 sampai 4 milik satu karyawan untuk satu kompetensi, beserta tanggal asesmennya. Asalnya impor hasil DNA, wawancara AI, atau penilaian ulang Admin Platform. Bila ada beberapa untuk kompetensi yang sama, yang dihitung hanya **hasil terbaru**: yang tanggal asesmennya paling akhir.
-_Avoid_: nilai, hasil wawancara (itu **Ringkasan temuan**)
-
-**Koreksi hasil asesmen**:
-HR membetulkan skor atau tanggal satu hasil asesmen yang salah dicatat, atau menghapusnya, dan ELGOS mencatat nilai lamanya. Bukan penilaian ulang: asesmen yang diulang masuk sebagai hasil asesmen baru.
-_Avoid_: edit skor, revisi nilai, **Koreksi jawaban** (itu milik karyawan di wawancara)
-
-**Kompetensi pensiun**:
-Kompetensi yang keluar dari kamus jabatannya karena HR menerima usulan atasan untuk memensiunkannya. Tidak dihitung lagi dan tidak menerima data baru lewat impor, tetapi riwayat asesmennya tetap ada; hanya HR yang bisa mengaktifkannya lagi.
-_Avoid_: kompetensi dihapus, kompetensi nonaktif
 
 ### Organisasi karyawan
 
@@ -261,17 +231,13 @@ _Avoid_: tiket privasi, request DSR
 
 **Modul Pareto**:
 Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
-_Avoid_: prioritas Pareto (itu modul Library untuk **Prioritas Training Needs** teratas), modul Library
+_Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul Library
 
 ### Integrasi EliteMentor (LTI)
 
 **Tool LTI**:
 Aplikasi belajar yang diluncurkan dari ELGOS lewat LTI 1.3, saat ini EliteMentor; terdaftar per tenant dengan client_id dan deployment_id.
 _Avoid_: plugin, app eksternal
-
-**Kode course**:
-Kode yang mengenali satu course di katalog tenant, ditulis sama persis dengan kode program course itu di EliteMentor atau shortname-nya di Moodle; huruf besar dan kecil dibedakan. Kode asesmen EliteMentor pada pelatihan offline adalah kode course.
-_Avoid_: kode modul (itu kode modul Library)
 
 **Resource link**:
 Satu modul EliteMentor yang ditugaskan ke karyawan (dari rencana belajar) atau ke peserta pelatihan offline; dibuat saat HR menekan "Tugaskan di EliteMentor".
@@ -306,7 +272,7 @@ _Avoid_: jabatan aktif, kamus terimpor
 ### Model kompetensi (DACUM)
 
 **Paket DACUM**:
-Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, kecuali bagian milik **Kompetensi pensiun**, yang dilewati. Tidak pernah menghapus data dan tidak mengesahkan kamus.
+Satu workbook yang memuat seluruh model kompetensi satu jabatan: jabatan, jenjang, job function, kamus kompetensi, dan library modul K/S/A. Disimpan utuh atau tidak sama sekali, tidak pernah menghapus data, dan tidak mengesahkan kamus.
 _Avoid_: berkas impor kamus, template DACUM
 
 **DACUM mentah**:
