@@ -95,14 +95,10 @@ const agreeAgain = (p: AgreePayload) => run(async () => {
   await iv.consent(id.value, p.consentVersion)
   const again = switchAgain
   switchAgain = null
-  // Sebelum dimuat ulang, supaya panel suara tidak tampil dan meminta mikrofon lagi
-  try { await again?.() } catch (e) {
-    await load()
-    // Yang gagal pertanyaan AI berikutnya: giliran terakhir milik karyawan di sini bukan tanda AI selesai bertanya
-    aiDone.value = s.value?.aiDone === true
-    throw e
-  }
-  await load()
+  if (!again) return load()
+  // Pindah ke mengetik memuat ulang sesinya sendiri, jadi panel suara tidak tampil dan meminta mikrofon lagi. Bila AI gagal,
+  // modenya tetap suara (RV-1.19): panelnya tampil lagi, dan "Ketik saja" bisa diulang
+  try { await again() } catch (e) { await load(); throw e }
 }, 'Persetujuan gagal disimpan')
 const consent = (p: AgreePayload) => run(async () => {
   const voice = p.mode === 'voice' && p.voiceConsentVersion ? { mode: 'voice' as const, voiceConsentVersion: p.voiceConsentVersion } : undefined
@@ -123,22 +119,31 @@ function onVoiceTurn(t: Turn) {
   if (t.speaker === 'human' && s.value && typeof s.value.answerCount === 'number') s.value.answerCount += 1
 }
 async function switchToText(notice: string, allowBack: boolean) {
-  const r = (await iv.switchMode(id.value, 'text')).data
+  const { done } = (await iv.switchMode(id.value, 'text')).data
   if (!s.value) return
-  s.value.mode = 'text'
-  if (r.question) (s.value.turns ?? (s.value.turns = [])).push(r.question)
-  voiceNotice.value = notice
+  // RV-1.19: giliran yang terpotong saat panel ditutup (pertanyaan AI atau jawaban lisan) hanya tersimpan di server
+  s.value = (await iv.session(id.value)).data
+  // RV-1.19: pertanyaan AI sudah habis, jadi tidak ada yang perlu diketik lagi
+  if (done) aiDone.value = true
+  voiceNotice.value = done ? '' : notice
   canReturnToVoice.value = allowBack
 }
+let switching = false
 /** Pindah ke teks: dari tombol Ketik saja atau otomatis saat sambungan suara gagal (7.3). */
-const toText = (notice = '', allowBack = false) => run(async () => {
-  releaseMic()
-  caption.value = null
-  try { await switchToText(notice, allowBack) } catch (e) {
-    if (e instanceof ApiError && e.code === 'CONSENT_VERSION_OUTDATED') switchAgain = () => switchToText(notice, allowBack)
-    throw e
-  }
-}, 'Gagal pindah ke mode ketik')
+async function toText(notice = '', allowBack = false) {
+  // Ketukan kedua selagi AI menyusun pertanyaan akan meminta pertanyaan lain
+  if (switching) return
+  switching = true
+  await run(async () => {
+    releaseMic()
+    caption.value = null
+    try { await switchToText(notice, allowBack) } catch (e) {
+      if (e instanceof ApiError && e.code === 'CONSENT_VERSION_OUTDATED') switchAgain = () => switchToText(notice, allowBack)
+      throw e
+    }
+  }, 'Gagal pindah ke mode ketik')
+  switching = false
+}
 const backToVoice = () => run(async () => {
   await iv.switchMode(id.value, 'voice')
   if (!s.value) return
@@ -225,11 +230,6 @@ const askNote = (t: string) => askSend('Kirim ringkasan dengan catatan?', () => 
 // Tanpa ringkasan (flag mati): HR melihat temuan dari analisis, bukan percakapan (teks persetujuan "Siapa melihat apa")
 const askSendNoSummary = () => {
   ask.value = { title: 'Kirim hasil wawancara ke HR?', body: 'Sesudah dikirim, Anda tidak bisa mengubah jawaban. HR melihat temuan, bukan percakapan Anda.', action: 'Kirim ke HR', run: complete }
-}
-// PR97-1: membuat ringkasan mengunci percakapan; sebelum AI selesai, minta konfirmasi lebih dulu
-const askSummary = () => {
-  if (aiDone.value) return makeSummary()
-  ask.value = { title: 'Akhiri wawancara dan lihat ringkasan?', body: 'Sesudah ini Anda tidak bisa menambah jawaban, kecuali mengulang dari awal.', action: 'Akhiri dan lihat ringkasan', run: makeSummary }
 }
 const askComplete = () => {
   if (aiDone.value) return askSendNoSummary()
@@ -322,7 +322,7 @@ const audit = computed(() => {
           </div>
           <div class="iv-actions iv-mt">
             <template v-if="summaryOn">
-              <UiButton v-if="hasAnswer" :variant="aiDone ? 'filled' : 'text'" :disabled="busy" @click="askSummary">Lihat ringkasan temuan</UiButton>
+              <UiButton v-if="aiDone && hasAnswer" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
             </template>
             <UiButton v-else-if="hasAnswer" variant="outlined" :disabled="busy" @click="askComplete">{{ aiDone ? 'Selesai dan kirim' : 'Akhiri wawancara' }}</UiButton>
           </div>

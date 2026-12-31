@@ -135,6 +135,7 @@ const endTurn = () => send({ type: 'end_turn' })
 function typeInstead() {
   send({ type: 'stop' })
   finished = true
+  phase.value = 'ended'
   cleanup()
   emit('caption', null)
   emit('type')

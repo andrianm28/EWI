@@ -18,5 +18,11 @@ export function formatNumber(n: number, empty = EMPTY): string {
 /** Skor 0–100 tanpa satuan; nilai kosong atau bukan angka hingga memakai `empty`. */
 export const formatScore = (n: number | null | undefined, empty = EMPTY) => (n === null || n === undefined ? empty : formatNumber(n, empty))
 
+// Intl.ListFormat: Baseline luas sejak 2021; lib TypeScript proyek belum memuat tipenya (ES2021.Intl)
+type ListFormatCtor = new (locale: string, o: { type: 'conjunction' }) => { format(items: string[]): string }
+const LIST = new (Intl as typeof Intl & { ListFormat: ListFormatCtor }).ListFormat('id', { type: 'conjunction' })
+/** Daftar nama dalam satu kalimat, mis. "A dan B" atau "A, B, dan C". */
+export const formatList = (items: string[]) => LIST.format(items)
+
 /** Persentase sungguhan (sudah 0–100) dengan "%", mis. 87.5 → "87,5%"; null → `empty`. */
 export const formatPercent = (n: number | null | undefined, empty = EMPTY) => (n === null || n === undefined || !Number.isFinite(n) ? empty : `${formatNumber(n)}%`)

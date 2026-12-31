@@ -88,6 +88,12 @@ describe('validateProfile', () => {
       'promotion.recommendation butuh module.dna menyala', 'ina.evidence_file butuh ina.workflow menyala',
     ]));
   });
+
+  test('tna.new_module_options butuh tna.catalog_fallback dan module.li: tombolnya hanya ada di pilihan tanpa modul dan membuka Learning Intervention', () => {
+    expect(validateProfile(profilUji({ 'module.tna': { nilai: true }, 'tna.new_module_options': { nilai: true } }))).toEqual([
+      'tna.new_module_options butuh tna.catalog_fallback menyala', 'tna.new_module_options butuh module.li menyala',
+    ]);
+  });
 });
 
 describe('compareProfile', () => {

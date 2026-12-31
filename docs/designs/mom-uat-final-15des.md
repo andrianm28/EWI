@@ -91,7 +91,7 @@ Keputusan user (kartu 15 Des 10.11 WIB, "Library + Program & Course saja"): **Li
 
 | Halaman | Menu sekarang | Menu sesudah | Rute bisa dibuka dari |
 | --- | --- | --- | --- |
-| Library (`lib`) | HR, grup Learning Intervention | Admin Organisasi | HR dan Admin (tautan HR tetap jalan: "Pesan ke vendor" PK-U1 di Tinjauan HR, "Mulai dari Library" di Permintaan & pengembangan) |
+| Library (`lib`) | HR, grup Learning Intervention | Admin Organisasi | HR dan Admin (tautan HR tetap jalan: "Pesan ke vendor" PK-U1 di Tinjauan HR, sejak RV-1.19 di balik flag `tna.new_module_options`, "Mulai dari Library" di Permintaan & pengembangan) |
 | Program & Course (`prog`) | HR, grup Learning Intervention | Admin Organisasi | HR dan Admin |
 | Permintaan & pengembangan (`req`, `req-draf`) | HR | HR (tetap) | HR |
 | Permintaan data karyawan (`dsr`) | HR | HR (tetap) | HR (aksi atas hak subjek data; RG-3 dan DPIA menempatkan HR sebagai pemroses) |
@@ -266,6 +266,8 @@ User: "sesuaikan sepenuhnya dengan mom". Butir 3 MoM dibaca harfiah (kartu 15 De
 - Layar: ringkasan HR menambah tombol "Wawancara ulang untuk ukur dampak" (bila tersedia), lalu status "Wawancara dampak: dijadwalkan/berjalan/selesai".
 
 ### 11.3 "Buat modul" saat tidak ada modul cocok (MoM 3.4 "menawarkan pembuatan modul atau pemesanan kepada vendor") · di balik `tna.catalog_fallback`
+
+> Sejak RV-1.19 (rapat 23 Des), "Buat modul dengan ELGOS" dan "Pesan ke vendor" juga menunggu flag `tna.new_module_options`, bawaan mati. Alurnya belum siap dipakai, jadi disembunyikan dulu dan tidak dibuang.
 
 - Kartu PK-U1 menambah pilihan "Buat modul dengan ELGOS" (bila Learning Intervention aktif): untuk sampai tiga modul Library terkait, tombol per modul memanggil `POST /api/li/modules/:id/draft` lalu membuka rancangan; galat API (mis. jalur permintaan aktif) tampil di ringkasan galat. Tanpa modul terkait atau lebih dari tiga: tautan ke Permintaan & pengembangan.
 - Web saja; API li tidak berubah. Tombol nonaktif selama permintaan berjalan. Tetap di balik `tna.catalog_fallback` karena bagian dari kartu PK-U1 yang sama (MoM menyebut tiga jalan: buat, Pareto, vendor) `[⏳ DITERIMA]`.

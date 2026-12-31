@@ -11,6 +11,7 @@ const { scopeFor } = require('../../core/rbac/scope');
 const { FLAGS } = require('../../core/flags');
 const { rankFindings } = require('../tna/pareto');
 const { competencyGaps, okrGaps, isOpen } = require('../tna/gaps');
+const { inaReminders } = require('../ina/access');
 const { markHot, median, agreement, ANALYSIS_TARGET_DAYS, PARETO_LIMIT } = require('./summary');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -140,6 +141,16 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
       }
     }
     if (dnaOn && isHr) add('competencies_unapproved', unapproved);
+    // RV-1.19: setiap pengingat Improvement Needs punya baris dengan angka yang sama di sini. Hanya milik pengguna sendiri
+    // (kecuali laporan penyelesaian untuk HR), jadi tidak butuh izin K1
+    if (open('ina')) {
+      const mine = await inaReminders(req, stores, {
+        dashboard: allFlags[FLAGS.INA_DASHBOARD], workflow: allFlags[FLAGS.INA_WORKFLOW], aiVerification: allFlags[FLAGS.INA_AI_VERIFICATION],
+      });
+      add('ina_assigned', mine.assigned);
+      add('ina_completed', mine.completed);
+      add('ina_verifications', mine.verifications);
+    }
     if (dnaOn || tnaOn) kpis.employeesAnalyzed = ids.filter((id) => analyzed.has(id)).length;
 
     const parts = LNA_PARTS.map((key) => ({ key, active: open(key) }));
