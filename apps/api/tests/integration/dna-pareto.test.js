@@ -381,4 +381,59 @@ run('Kompetensi Pareto (Postgres)', () => {
       expect(p.status).toBe('completed');
     });
   });
+
+  describe('temuan di luar Pareto (§6.5)', () => {
+    const tna = (method, path, body, who) => request(app)[method](`/api/tna${path}`).set(as(who)).send(body);
+    const f = {};
+    beforeAll(async () => {
+      await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'tna') ON CONFLICT DO NOTHING`, { replacements: { t: tenant.id } });
+      for (const key of ['module.tna', 'tna.review_workspace']) await flag(key);
+      const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'TNA') RETURNING id`, { replacements: { t: tenant.id } });
+      for (const [key, code] of [['luar', 'ST-A1'], ['tanpa', null], ['pareto', 'ST-B2']]) {
+        const [[row]] = await db.query(
+          `INSERT INTO lna_findings (tenant_id, project_id, user_id, category, title, review_status, competency_id)
+           VALUES (:t, :p, :u, 'training', :title, 'approved', :c) RETURNING id`,
+          { replacements: { t: tenant.id, p: p.id, u: u.budi, title: `temuan ${key}`, c: code ? c[code].id : null } });
+        f[key] = row.id;
+      }
+    });
+
+    it('rencana tidak dibuat untuk temuan di luar Pareto atau tanpa kompetensi', async () => {
+      for (const key of ['luar', 'tanpa']) {
+        const r = await tna('post', `/findings/${f[key]}/plan`, {}, 'hr');
+        expect(r.status).toBe(409);
+        expect(r.body.error.code).toBe('OUTSIDE_PARETO');
+      }
+      expect((await tna('post', `/findings/${f.pareto}/plan`, {}, 'hr')).status).toBe(201);
+    });
+
+    it('data Tinjauan HR menandai temuan di luar Pareto', async () => {
+      const r = await tna('get', '/review/solutions', undefined, 'hr');
+      expect(r.status).toBe(200);
+      const byId = new Map(r.body.data.training.map((x) => [x.findingId, x.outsidePareto]));
+      expect([byId.get(f.luar), byId.get(f.tanpa), byId.get(f.pareto)]).toEqual([true, true, false]);
+    });
+
+    it('rencana lama dari temuan di luar Pareto: course tidak bisa dipasang dan tidak bisa ditugaskan', async () => {
+      const [[plan]] = await db.query(`INSERT INTO lna_training_plan_items (tenant_id, finding_id, user_id, origin, status) VALUES (:t, :f, :u, 'hr', 'new') RETURNING id`,
+        { replacements: { t: tenant.id, f: f.luar, u: u.budi } });
+      const patch = await tna('patch', `/plan-items/${plan.id}`, { catalogItemRef: 'EM-1', catalogItemTitle: 'Course', catalogSource: 'elitementor' }, 'hr');
+      expect(patch.status).toBe(409);
+      expect(patch.body.error.code).toBe('OUTSIDE_PARETO');
+      await db.query(`UPDATE lna_training_plan_items SET catalog_item_ref = 'EM-1', catalog_source = 'elitementor', catalog_item_title = 'Course' WHERE id = :id`, { replacements: { id: plan.id } });
+      const assign = await tna('post', `/plan-items/${plan.id}/assign`, {}, 'hr');
+      expect(assign.status).toBe(409);
+      expect(assign.body.error.code).toBe('OUTSIDE_PARETO');
+      expect((await tna('patch', `/plan-items/${plan.id}`, { status: 'rejected' }, 'hr')).status).toBe(200); // status tetap boleh
+    });
+
+    it('flag mati: perilaku lama', async () => {
+      await flag('dna.pareto', false);
+      try {
+        expect((await tna('post', `/findings/${f.luar}/plan`, {}, 'hr')).status).toBe(201);
+        const r = await tna('get', '/review/solutions', undefined, 'hr');
+        expect(r.body.data.training.find((x) => x.findingId === f.luar).outsidePareto).toBeUndefined();
+      } finally { await flag('dna.pareto'); }
+    });
+  });
 });

@@ -343,6 +343,29 @@ test('solusi pelatihan: modul rekomendasi, tugaskan di EliteMentor (rencana lalu
   expect(sent.map((s) => s.path).filter((p) => /^(classify|plan|assign)/.test(p))).toEqual([`classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1', `plan ${T_PELATIHAN}`, 'assign plan-3'])
 })
 
+test('Kompetensi Pareto §6.5: temuan di luar Pareto disimpan tanpa modul dan tidak ikut ditugaskan', async ({ page }) => {
+  const sent = await setup(page, { luarPareto: [T_PELATIHAN] })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  const luar = solusi.getByRole('list', { name: 'Temuan di luar Pareto' })
+  await expect(luar.getByRole('listitem')).toHaveCount(1)
+  await expect(luar.getByRole('listitem')).toContainText('Praktik dan umpan balik sangat minim')
+  await expect(luar.locator('.el-chip')).toHaveText('Di luar Pareto · disimpan')
+  await solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' }).click()
+  await expect(solusi.getByRole('note')).toHaveText('Penugasan terkirim ke EliteMentor. Progres akan tersinkron kembali ke ELGOS.')
+  // hanya temuan Pareto yang dibuatkan rencana dan ditugaskan
+  expect(sent.map((s) => s.path).filter((p) => /^(classify|plan|assign)/.test(p))).toEqual([`classify ${T_DRAF}`, `plan ${T_DRAF}`, 'assign plan-1'])
+})
+
+test('Kompetensi Pareto §6.5: semua temuan pelatihan di luar Pareto: tanpa tombol tugaskan, catatan disimpan', async ({ page }) => {
+  await setup(page, { luarPareto: [T_PELATIHAN], temuan: TEMUAN_MOCKUP.filter((t) => t.id !== T_DRAF) })
+  await page.goto(ALAMAT)
+  const solusi = kartu(page, 'Solusi pelatihan')
+  await expect(solusi.getByRole('list', { name: 'Temuan di luar Pareto' }).getByRole('listitem')).toHaveCount(1)
+  await expect(solusi.getByRole('button', { name: 'Tugaskan di EliteMentor' })).toHaveCount(0)
+  await expect(solusi).toContainText('Temuan di luar daftar Pareto disimpan sebagai masukan, tanpa modul.')
+})
+
 test('tenant belajar di LMS sendiri: buat rencana saja, lalu unduh daftar gap', async ({ page }) => {
   const sent = await setup(page, { delivery: { target: 'lms', label: 'Moodle Elitery', assignAvailable: false } })
   await page.goto(ALAMAT)

@@ -24,8 +24,8 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
-// Usulan skor juga datang dari wawancara Pareto (dna.pareto), yang bisa menyala tanpa dna.interview
-const scoreProposalsOpen = computed(() => proposalsOpen.value || (isHr.value && session.activeView === 'hr' && session.hasFlag('dna.pareto')))
+// Kompetensi Pareto: skor wawancara Pareto juga diputus HR di usulan skor, walau dna.interview (DN-1) mati
+const scoreProposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && (session.hasFlag('dna.interview') || session.hasFlag('dna.pareto')))
 
 const TABS = [
   { key: 'dash', label: 'Ringkasan' }, { key: 'kamus', label: 'Kamus kompetensi' },

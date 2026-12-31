@@ -44,16 +44,25 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
       stores.promotion.decisionsFor(req.tenantId, ids), stores.dna.dictionaryCounts(req.tenantId),
     ]);
     const withDictionary = new Set(dictionaries.map((d) => d.jobRoleId));
+    // Kompetensi Pareto §6.6: dengan dna.pareto, syarat program diganti "Pareto terpenuhi"
+    const paretoOn = await flags.isEnabled(req.tenantId, FLAGS.DNA_PARETO);
+    const progress = paretoOn ? await stores.dna.paretoProgress(req.tenantId, ids) : [];
+    const paretoOf = (userId) => {
+      const list = progress.filter((x) => x.userId === userId);
+      if (!list.length) return null;
+      return { total: list.length, met: list.filter((x) => x.score !== null && Number(x.score) >= (x.requiredScore ?? 3)).length };
+    };
     const rows = people.map((p) => {
       const mine = completions.filter((c) => c.userId === p.id);
       const career = careerStatus({ levels: levels.filter((l) => l.jobRoleId === p.jobRoleId), currentLevelId: p.careerLevelId, completions: mine });
       const okr = okrAchievement(records.filter((x) => x.userId === p.id), metricTypes);
-      const state = careerState({ career, hasPosition: Boolean(p.jobRoleId && p.careerLevelId), hasDictionary: withDictionary.has(p.jobRoleId), okr, okrMin });
+      const pareto = paretoOn ? paretoOf(p.id) : undefined;
+      const state = careerState({ career, hasPosition: Boolean(p.jobRoleId && p.careerLevelId), hasDictionary: withDictionary.has(p.jobRoleId), okr, okrMin, pareto });
       const known = state.status !== 'no_path';
       const next = known ? career.nextLevel : null;
       const cycle = findCycle(decisions.filter((d) => d.userId === p.id), p.careerLevelId, next ? next.id : null);
       const passed = new Set(mine.filter((c) => c.status === 'passed').map((c) => c.programTier));
-      return { person: p, career, okr, ...state, known, next, cycle, passed };
+      return { person: p, career, okr, ...state, known, next, cycle, passed, pareto };
     });
     return { okrMin, rows, levels };
   }
@@ -61,11 +70,14 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
   /** Identitas karyawan yang sama di peta, keputusan, dan bukti (CP-4/CP-9: divisi dari jabatan, departemen dari karyawan). */
   const personRef = (p) => ({ id: p.id, name: p.name, division: p.division || null, department: p.department || null, jobRoleName: p.jobRoleName || null });
 
+  /** Kompetensi Pareto §6.6: kunci hanya ada bila flag dna.pareto menyala. */
+  const paretoView = (x) => (x.pareto === undefined ? {} : { paretoMet: x.paretoMet, pareto: x.pareto });
   const mapRow = (x) => ({
     ...personRef(x.person), jobRoleId: x.person.jobRoleId,
     level: x.known ? level(x.career.currentLevel) : null,
     programs: x.known ? TIERS.map((tier) => ({ tier, passed: x.passed.has(tier) })) : [],
     okr: x.okr, status: x.status, nextLevel: x.next, decisionState: decisionState(x.cycle),
+    ...paretoView(x),
   });
 
   const stage = (decision, byName, at, note) => (decision ? { decision, byName: byName || null, at, note: note || null } : null);
@@ -76,7 +88,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     return {
       employee: personRef(x.person),
       fromLevel: level(x.career.currentLevel), toLevel: level(x.next),
-      requirement: { programPassed: true, okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin } : null },
+      requirement: { ...(x.pareto === undefined ? { programPassed: true } : { paretoMet: true }), okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin } : null },
       eligible: x.eligible,
       supervisor: d ? stage(d.supervisorDecision, d.supervisorByName, d.supervisorAt, d.supervisorNote) : null,
       hr: d ? stage(d.hrDecision, d.hrByName, d.hrAt, d.hrNote) : null,
@@ -150,6 +162,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
       okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin, period: x.okr.period, count: x.okr.count } : null,
       reinterview: await reinterviewOf(req, x.person.id),
       supervisorRecommendation: d ? { decision: d.supervisorDecision, byName: d.supervisorByName || null, at: d.supervisorAt } : null,
+      ...paretoView(x),
     } });
   }));
 
