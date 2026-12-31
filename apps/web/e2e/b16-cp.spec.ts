@@ -350,22 +350,27 @@ test('Pareto: bukti, jalur jenjang, dan tabel keputusan memakai syarat modul Par
   await expect(page.getByTestId('cp-dec')).not.toContainText(/program/i)
 })
 
-test('Pareto: bukti untuk jabatan yang daftar Paretonya belum diatur tidak menulis kelulusan program', async ({ page }) => {
-  const [, budi] = MAP.employees
-  const belum = { status: 'no_path', nextLevel: null, noPathReason: 'no_pareto', paretoMet: false, pareto: null }
-  await mockApi(page, (req) => {
-    const data = (d: unknown) => ({ json: { data: d } })
-    if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...budi, ...belum }] })
-    if (cocok(req, 'GET /dna/career/employees/:id/evidence')) {
-      return data({ person: { id: budi!.id, name: budi!.name, division: budi!.division, jobRoleName: budi!.jobRoleName, level: budi!.level }, ...belum,
-        programsPassed: [], okr: null, reinterview: null, supervisorRecommendation: null })
-    }
-    if (cocok(req, 'GET /dna/career/decisions')) return data([])
-    return undefined
+for (const [siapa, noPathReason, jabatan, tertulis] of [
+  ['karyawan yang daftar Pareto jabatannya belum diatur', 'no_pareto', 'Service Desk L1', 'Daftar belum diatur'],
+  ['karyawan tanpa jabatan', 'no_job_role', null, 'Jabatan belum diatur'],
+] as const) {
+  test(`Pareto: bukti untuk ${siapa} menulis "${tertulis}", bukan kelulusan program`, async ({ page }) => {
+    const [, budi] = MAP.employees
+    const belum = { status: 'no_path', nextLevel: null, noPathReason, paretoMet: false, pareto: null }
+    await mockApi(page, (req) => {
+      const data = (d: unknown) => ({ json: { data: d } })
+      if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...budi, jobRoleName: jabatan, ...belum }] })
+      if (cocok(req, 'GET /dna/career/employees/:id/evidence')) {
+        return data({ person: { id: budi!.id, name: budi!.name, division: budi!.division, jobRoleName: jabatan, level: budi!.level }, ...belum,
+          programsPassed: [], okr: null, reinterview: null, supervisorRecommendation: null })
+      }
+      if (cocok(req, 'GET /dna/career/decisions')) return data([])
+      return undefined
+    })
+    await loginSebagai(page, 'hr', B16)
+    await page.goto('/cp')
+    const bukti = page.getByTestId('cp-evidence')
+    await expect(bukti).toContainText(`Modul Pareto terpenuhi${tertulis}`)
+    await expect(bukti).not.toContainText('Program lulus')
   })
-  await loginSebagai(page, 'hr', B16)
-  await page.goto('/cp')
-  const bukti = page.getByTestId('cp-evidence')
-  await expect(bukti).toContainText('Modul Pareto terpenuhiDaftar belum diatur')
-  await expect(bukti).not.toContainText('Program lulus')
-})
+}

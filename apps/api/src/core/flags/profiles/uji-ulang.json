@@ -1,7 +1,7 @@
 {
   "nama": "uji-ulang",
   "turunan": "tahap-ukur",
-  "keterangan": "Stack uji: profil tahap ukur ditambah flag langkah fungsi 6 sampai 9 skrip UAT. Bukan untuk organisasi pilot. Spek: docs/designs/rv-1-14-profil-flag.md bagian 3",
+  "keterangan": "Stack uji: profil tahap ukur ditambah flag langkah fungsi 6 sampai 9 skrip UAT dan flag perbaikan UAT ketiga. Bukan untuk organisasi pilot. Spek: docs/designs/rv-1-14-profil-flag.md bagian 3",
   "flag": {
     "assistant": {
       "nilai": true,

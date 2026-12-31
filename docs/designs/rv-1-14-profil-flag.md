@@ -64,10 +64,11 @@ untuk UAT ketiga, dengan spek masing-masing di folder ini.
 - Batasan: dengan `module.li` mati, Paket DACUM yang memuat lembar Modul ditolak seluruhnya ("Library modul butuh modul
   Learning Intervention", `modules/dacum/package.js`). Di tahap ukur, unggah Paket DACUM tanpa lembar Modul. Kode impor
   tidak diubah di paket ini karena itu keputusan produk.
-- [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Tidak ada langkah skrip yang membuka layarnya,
-  dan menunya terkunci (`uji.menu_terkunci`), tetapi `module.li` mengisi daftar modul untuk mencocokkan course, dan `module.ld` mengubah
-  jalur skor EliteMentor (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan
-  keduanya menyala, jadi profil memakai nilai itu sampai stack uji membuktikan sebaliknya.
+- [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Menu HR dan Admin kedua modul itu terkunci
+  (`uji.menu_terkunci`), tetapi `module.li` dibutuhkan Rencana belajar (fungsi 7), pembuatan rencana, penugasan modul
+  Pareto, dan daftar modul untuk mencocokkan course, dan `module.ld` mengubah jalur skor EliteMentor
+  (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan keduanya menyala, jadi
+  profil memakai nilai itu sampai stack uji membuktikan sebaliknya.
 
 ## 4. Format berkas profil
 

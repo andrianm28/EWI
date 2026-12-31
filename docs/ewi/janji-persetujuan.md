@@ -47,10 +47,10 @@ Urutannya: tujuan wawancara, jalannya, siapa yang melihat apa, hak karyawan, lok
 | Asisten AI memakai topik wawancara ini, daftar kompetensi jabatan Anda, dan, bila ada, target kerja Anda yang belum tercapai beserta angkanya. | `tna` | Test 6, Test 17, Test 18 |
 | Asisten AI memakai topik wawancara ini dan daftar kompetensi jabatan Anda. | `tna-dampak` | Test 19 |
 | Setelah itu AI meringkas jawaban Anda per tema. | `cca-karyawan`, `cca-pimpinan` | Test 1 |
-| Setelah itu AI meringkas jawaban Anda. | `dna-pareto`, `dna-posisi`, `dna-validasi` | Test 3, Test 5 |
-| Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali. | `cca-karyawan`, `cca-pimpinan`, `dna-pareto`, `dna-posisi`, `dna-validasi` | Test 5, Test 20, Test 21 |
-| Setelah Anda mengirimnya, AI mengusulkan skor per kompetensi dari seluruh percakapan, bukan dari ringkasan itu. | `dna-pareto`, `dna-posisi` | Test 3 |
-| HR meninjau usulan skor itu sebelum dipakai. | `dna-pareto`, `dna-posisi` | Test 3, Test 4 |
+| Setelah itu AI meringkas jawaban Anda. | `dna-pareto`, `dna-posisi`, `dna-validasi` | Test 3, Test 5, Test 72 |
+| Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali. | `cca-karyawan`, `cca-pimpinan`, `dna-pareto`, `dna-posisi`, `dna-validasi` | Test 5, Test 20, Test 21, Test 72, Test 81 |
+| Setelah Anda mengirimnya, AI mengusulkan skor per kompetensi dari seluruh percakapan, bukan dari ringkasan itu. | `dna-pareto`, `dna-posisi` | Test 3, Test 72 |
+| HR meninjau usulan skor itu sebelum dipakai. | `dna-pareto`, `dna-posisi` | Test 3, Test 4, Test 75 |
 | Setelah pertanyaan terakhir, AI memberi skor per kompetensi dengan satu kalimat alasan. | `lim` | Test 14, Test 22 |
 | Wawancara tidak bisa diulang. | `lim` | Test 23 |
 | Setelah selesai, AI menyusun temuan dari jawaban Anda. | `tna`, `tna-dampak` | Test 24 |
@@ -187,6 +187,7 @@ Tanda `%s` dan `%j` di judul diisi saat test berjalan, satu test untuk tiap nila
 | 78 | `apps/api/tests/integration/dna-career.test.js` | tahap HR: hanya hr_admin; menyetujui tidak mengubah jenjang; setelah disetujui tidak ada tindakan lagi |
 | 79 | `apps/api/tests/integration/dna-pareto.test.js` | percakapannya hanya untuk pesertanya dan tersimpan terenkripsi; HR menerima skor dan alasannya, atasan hanya statusnya |
 | 80 | `apps/api/tests/integration/dna-pareto.test.js` | HR menugaskan; bukan karyawan jabatan ini ditolak; durasi bawaan 15 |
+| 81 | `apps/api/tests/integration/dna-pareto.test.js` | karyawan bisa mengulang wawancara Pareto satu kali |
 
 ## 3. Kalimat yang ditulis layarnya sendiri
 

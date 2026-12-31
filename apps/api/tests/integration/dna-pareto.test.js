@@ -17,6 +17,7 @@ run('Kompetensi Pareto (Postgres)', () => {
     ...stub,
     async dnaQuestion(args) { calls.push({ op: 'question', args }); return stub.dnaQuestion(args); },
     async summarizeDna(args) { calls.push({ op: 'summary', args }); return stub.summarizeDna(args); },
+    async assessCompetencies(args) { calls.push({ op: 'assess', args }); return stub.assessCompetencies(args); },
   };
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
   const get = (path, who) => request(app).get(`/api/dna${path}`).set(as(who));
@@ -238,6 +239,10 @@ run('Kompetensi Pareto (Postgres)', () => {
       expect(calls.filter((x) => x.op === 'summary').pop().args.themes).toEqual(session.body.data.themes);
       expect((await send('post', iv(`/assignments/${aniAssignment}/summary/confirm`), {}, 'ani')).status).toBe(200);
       await drain();
+      const { transcript } = calls.filter((x) => x.op === 'assess').pop().args; // menilai percakapannya, bukan ringkasannya
+      expect(transcript.filter((t) => t.speaker === 'human').map((t) => t.text)).toEqual(
+        ['Saya membuka tiket dan mencatat keluhan.', 'Saya eskalasi ke L2 bila lewat 30 menit.']);
+      expect(transcript.filter((t) => t.speaker === 'ai')).toHaveLength(2);
 
       const props = await get(iv(`/score-proposals?jobRoleId=${role.id}`), 'hr');
       expect(props.status).toBe(200);
@@ -260,6 +265,14 @@ run('Kompetensi Pareto (Postgres)', () => {
         UNION ALL SELECT summary FROM dna_assignments WHERE id = :id`, { replacements: { id: aniAssignment } });
       expect(tersimpan).toHaveLength(4 + 1);
       expect(tersimpan.map((x) => x.isi).join('\n')).not.toMatch(percakapan);
+    });
+
+    it('karyawan bisa mengulang wawancara Pareto satu kali', async () => {
+      const { id } = (await assign('hr', [u.dedi])).body.data.assigned[0];
+      expect((await send('post', iv(`/assignments/${id}/consent`), { consentVersion: 'dna-pareto-v1.1' }, 'dedi')).status).toBe(200);
+      expect((await send('post', iv(`/assignments/${id}/restart`), {}, 'dedi')).body.data).toEqual({ restartsLeft: 0 });
+      const lagi = await send('post', iv(`/assignments/${id}/restart`), {}, 'dedi');
+      expect([lagi.status, lagi.body.error.code]).toEqual([409, 'RESTART_LIMIT']);
     });
 
     it('penugasan employee berjalan membuat penugasan Pareto dilewati', async () => {

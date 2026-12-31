@@ -232,7 +232,7 @@ function ruleFor(i: number): string {
               <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel, isPareto(evidence), evidence.noPathReason) }}</UiChip>
             </div>
             <div class="el-grid el-grid-4" style="margin-top:12px">
-              <div v-if="isPareto(evidence)" class="cp-mod"><span class="el-muted" style="font-size:12px">Modul Pareto terpenuhi</span><b>{{ evidence.pareto ? `${evidence.pareto.met} dari ${evidence.pareto.total}` : 'Daftar belum diatur' }}</b></div>
+              <div v-if="isPareto(evidence)" class="cp-mod"><span class="el-muted" style="font-size:12px">Modul Pareto terpenuhi</span><b>{{ evidence.pareto ? `${evidence.pareto.met} dari ${evidence.pareto.total}` : evidence.person.jobRoleName ? 'Daftar belum diatur' : NO_PATH_TEXT.no_job_role }}</b></div>
               <div v-else class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Pencapaian kinerja (syarat ≥ {{ evidence.okr?.min ?? okrMin }}%)</span><b>{{ evidence.okr ? `${fmtPct(evidence.okr.achievement)} · ${evidence.okr.met ? 'terpenuhi' : 'belum'}` : 'Belum ada data' }}</b><span v-if="evidence.okr?.period" class="el-muted" style="font-size:12px">Periode {{ evidence.okr.period }}</span></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
