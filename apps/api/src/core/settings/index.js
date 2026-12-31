@@ -14,6 +14,9 @@ const DEFAULTS = Object.freeze({
     pareto: { useMiss: true, useImportance: true },
     // PM-3 A: target tinjauan hasil AI oleh HR, dalam hari kerja (1-30)
     reviewTargetDays: 2,
+    // UAT 11 (MoM 23 Des 4.5, KP-10 c): batas keyakinan AI (0 sampai 1). Temuan di bawahnya diberi tanda
+    // "periksa lebih teliti" di layar tinjauan. 0 = tanpa tanda. Hanya berlaku bila flag tna.finding_basis menyala.
+    confidenceMin: 0.8,
   },
   dna: {
     // B16 (mockup final 19 Nov): HR dan atasan melihat modul promosi; atasan hanya bawahan langsungnya.
@@ -67,12 +70,17 @@ function normalize(raw) {
   const conf = { ...raw };
   for (const key of ['tna', 'lms', 'assistant']) if (!isPlainObject(conf[key])) conf[key] = DEFAULTS[key];
   const days = conf.tna.reviewTargetDays;
+  const confMin = conf.tna.confidenceMin;
   const name = typeof conf.lms.lmsName === 'string' ? conf.lms.lmsName.trim() : '';
   const org = conf.lms.elitementorOrganizationId;
   const retention = conf.assistant.retentionDays;
   return {
     ...conf,
-    tna: { ...conf.tna, reviewTargetDays: Number.isInteger(days) && days >= 1 && days <= 30 ? days : DEFAULTS.tna.reviewTargetDays },
+    tna: {
+      ...conf.tna,
+      reviewTargetDays: Number.isInteger(days) && days >= 1 && days <= 30 ? days : DEFAULTS.tna.reviewTargetDays,
+      confidenceMin: typeof confMin === 'number' && confMin >= 0 && confMin <= 1 ? confMin : DEFAULTS.tna.confidenceMin,
+    },
     lms: {
       ...conf.lms,
       delivery: DELIVERIES.includes(conf.lms.delivery) ? conf.lms.delivery : DEFAULTS.lms.delivery,
