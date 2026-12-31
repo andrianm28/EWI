@@ -63,6 +63,6 @@ module.exports = {
   },
   async commit({ stores, tenantId, values, user, batchId }) {
     const r = await stores.certifications.upsertImported(tenantId, values, { createdBy: user && user.id, importBatchId: batchId || null });
-    return { certifications: r.created + r.updated, created: r.created, updated: r.updated };
+    return { created: r.created, updated: r.updated };
   },
 };

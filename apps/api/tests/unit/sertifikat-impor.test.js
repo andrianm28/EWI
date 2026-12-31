@@ -33,7 +33,7 @@ describe('Sertifikat 5.4: jenis impor', () => {
   });
 
   it('header bahasa sehari-hari HR dikenali', () => {
-    const m = suggestMapping(kind, ['NIK', 'Nama Sertifikasi', 'Issued by', 'Tgl Lulus', 'Berlaku Sampai']);
+    const m = suggestMapping(['NIK', 'Nama Sertifikasi', 'Issued by', 'Tgl Lulus', 'Berlaku Sampai'], kind.fields);
     expect(m).toMatchObject({ employeeId: 'NIK', title: 'Nama Sertifikasi', issuer: 'Issued by', passedAt: 'Tgl Lulus', expiresAt: 'Berlaku Sampai' });
   });
 

@@ -84,10 +84,10 @@ run('Sertifikat: impor 5.4 (Postgres)', () => {
     ]);
     expect(up.status).toBe(201);
     let prev = await request(app).post(`${BASE}/imports/dna/batches/${up.body.data.id}/preview`).set(as('admin')).send({});
-    expect(prev.body.data.summary).toMatchObject({ valid: 2, invalid: 1 });
+    expect(prev.body.data).toMatchObject({ valid: 2, rejectedCount: 1, rejected: [{ row: 4, reason: expect.stringMatching(/tidak ditemukan/) }] });
     let done = await commit(up.body.data.id);
     expect(done.status).toBe(200);
-    expect(done.body.data.result).toMatchObject({ certifications: 2, created: 2, updated: 0 });
+    expect(done.body.data.result).toMatchObject({ imported: 2, created: 2, updated: 0 });
     expect(await rows(A.id)).toEqual([
       { emp: 'E-1', title: 'AWS Certified Cloud Practitioner', issuer: 'Amazon Web Services', passed: '2026-06-01', expires: '2029-06-01', source: 'import' },
       { emp: 'E-2', title: 'Project Management Professional', issuer: 'PMI', passed: '2025-01-10', expires: null, source: 'import' },
@@ -106,7 +106,7 @@ run('Sertifikat: impor 5.4 (Postgres)', () => {
       { replacements: { t: A.id, u: id.aji } });
     const up = await upload(['ID Karyawan,Judul Sertifikasi,Penyelenggara,Tanggal Lulus', 'E-1,Google Data Analytics,Google,2026-04-01']);
     const prev = await request(app).post(`${BASE}/imports/dna/batches/${up.body.data.id}/preview`).set(as('admin')).send({});
-    expect(prev.body.data.summary).toMatchObject({ valid: 0, invalid: 1 });
+    expect(prev.body.data).toMatchObject({ valid: 0, rejectedCount: 1 });
     expect(JSON.stringify(prev.body.data)).toMatch(/diunggah karyawan/);
   });
 

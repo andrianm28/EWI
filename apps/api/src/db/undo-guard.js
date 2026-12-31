@@ -82,6 +82,11 @@ const GUARDS = {
     ['persetujuan wawancara suara', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE voice_consent_at IS NOT NULL'],
     ['koreksi jawaban wawancara', 'SELECT count(*)::int AS n FROM lna_interview_turns WHERE corrected_text IS NOT NULL'],
   ]),
+  // turun = sertifikat karyawan, keputusan atasan/HR, dan skor kompetensi dari sertifikat hilang tanpa jejak
+  // (docs/designs/sertifikat-kompetensi.md bagian 6). Alasan saran dan alasan penolakan terenkripsi ikut tertahan di sini.
+  '20261231000100-dna-sertifikat.js': rowsCheck([
+    ['sertifikat karyawan', 'SELECT count(*)::int AS n FROM lna_certifications'],
+  ]),
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */
