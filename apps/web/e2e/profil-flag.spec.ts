@@ -86,3 +86,45 @@ test('uji ulang, HR: fungsi 6, 8, dan 9 tampil; Core Competencies dan LIM tetap 
   for (const label of ['Core Competencies', 'Learning Impact Measurement']) await expect(nav.getByText(label, { exact: true })).toHaveCount(0)
   await expect(asisten(page)).toBeVisible()
 })
+
+// Bagian 14 (PR96-1): Rencana belajar ikut module.li. Tahap ukur mematikannya, uji ulang menyalakannya.
+test('tahap ukur, karyawan: tanpa menu, layar, dan kartu Rencana belajar', async ({ page }) => {
+  await mockApi(page, penanganHasilSaya('u-karyawan'))
+  await masukDenganProfil(page, 'karyawan', 'tahap-ukur')
+  await expect(page.getByRole('heading', { level: 1, name: 'Hasil saya' })).toBeVisible()
+  await expect(navigasi(page).getByText('Rencana belajar', { exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('my-plan')).toHaveCount(0)
+  for (const path of ['/li', '/my/contoh-rekomendasi']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1, name: 'Hasil saya' })).toBeVisible() // rute tertutup kembali ke beranda
+  }
+})
+
+test('tahap ukur, HR: Kelola TNA tanpa tombol dan bagian Training plan', async ({ page }) => {
+  await mockApi(page, papanGapTna({ peran: 'hr' }).penangan)
+  await masukDenganProfil(page, 'hr', 'tahap-ukur')
+  const mintaRencana: string[] = []
+  page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/tna/plan-items') mintaRencana.push(r.url()) })
+  await page.goto('/tna/kelola')
+  await expect(page.getByText('Kesulitan analisis insiden')).toBeVisible()
+  expect(mintaRencana).toEqual([]) // daftar rencana tidak dimuat
+  await expect(page.getByRole('button', { name: 'Buat training plan' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Training plan' })).toHaveCount(0)
+  await expect(page.getByText('Item training plan')).toHaveCount(0)
+})
+
+test('uji ulang, karyawan: menu, layar, dan kartu Rencana belajar tampil', async ({ page }) => {
+  await mockApi(page, penanganHasilSaya('u-karyawan'))
+  await masukDenganProfil(page, 'karyawan', 'uji-ulang')
+  await expect(page.getByTestId('my-plan')).toBeVisible()
+  await navigasi(page).getByText('Rencana belajar', { exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Rencana belajar' })).toBeVisible()
+})
+
+test('uji ulang, HR: Kelola TNA menampilkan tombol Buat training plan', async ({ page }) => {
+  await mockApi(page, papanGapTna({ peran: 'hr' }).penangan)
+  await masukDenganProfil(page, 'hr', 'uji-ulang')
+  await page.goto('/tna/kelola')
+  await expect(page.getByRole('button', { name: 'Buat training plan' })).toBeVisible()
+  await expect(page.getByText('Item training plan')).toBeVisible()
+})

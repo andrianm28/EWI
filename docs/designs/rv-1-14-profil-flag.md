@@ -55,8 +55,13 @@ Semua flag lain bernilai mati dengan alasan tertulis. Tinjauan HR (fungsi 5) ber
 Hasilnya 24 flag menyala: 30 flag organisasi pilot dikurangi `module.cca`, `cca.interview`, `module.lim`,
 `lim.reinterview` (di luar skrip), `ina.ai_verification` (I-01), dan `voice.realtime` (LEG-11, P0-2).
 
-- [⚠️ BELUM TERVERIFIKASI] Sebelas flag cukup untuk langkah fungsi 1 sampai 5. Fable sendiri menulis daftar ini usulan
-  awal yang dicoba pada kandidat. Pembuktiannya di stack uji RV-1.2 (bukti selesai paket).
+- [⚠️ TERBUKTI SEBAGIAN] Sebelas flag cukup untuk langkah fungsi 1 sampai 5. Fable sendiri menulis daftar ini usulan
+  awal yang dicoba pada kandidat. Thread review mengujinya pada 29 Des di stack lokal dengan AI stub (gabungan sebelas PR):
+  UAT-1a sampai UAT-4 dan persetujuan temuan di antrean lama lulus dengan sebelas flag saja. Bukti di stack uji RV-1.2
+  (bukti selesai paket) masih menunggu.
+- Batasan: dengan `module.li` mati, Paket DACUM yang memuat lembar Modul ditolak seluruhnya ("Library modul butuh modul
+  Learning Intervention", `modules/dacum/package.js`). Di tahap ukur, unggah Paket DACUM tanpa lembar Modul. Kode impor
+  tidak diubah di paket ini karena itu keputusan produk.
 - [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Tidak ada langkah skrip yang membuka layarnya,
   tetapi `module.li` memuat Library dan "Buat modul dengan ELGOS" di pilihan tanpa modul (PK-U1), dan `module.ld` mengubah
   jalur skor EliteMentor (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan
@@ -252,3 +257,85 @@ Dua reviewer ikan mas (egm-design: zoom out + kritik desain; egm-implementation-
 | SQL upsert flag, query entitlement aktif, dan `KNOWN` disalin dari onboarding | Tunda: refaktor bersama onboarding di luar paket S; diusulkan lewat `/mattpocock-skills:to-tickets` |
 | `PRASYARAT_KHUSUS` mengulang komentar `FLAGS` | Tunda: memindahkan ketergantungan ke definisi flag menyentuh `core/flags` bersama (I-20, RV-6.4) |
 | Peta `PROMOTION_USE_CONSENT_VERSIONS` per submodul dengan satu kunci | Tolak: bentuknya sama dengan `CONSENT_VERSIONS`, dan teks persetujuan lain (TNA, CCA) menjanjikan hal yang sama |
+
+## 14. Gerbang Rencana belajar di tahap ukur (PR96-1, 29 Des)
+
+Review draft PR #96 menemukan bahwa profil tahap ukur mematikan `module.li` dengan alasan "Rencana belajar dan tombol solusi mati", tetapi tidak ada kode yang membaca flag itu untuk Rencana belajar. Layar dan API rencana belajar hanya memeriksa `learner.home` dan modul TNA, jadi di tahap ukur rencana tetap tampil. Pemilik menyetujui agar layar-layar itu dimatikan di tahap ukur (29 Des 10.40 WIB, diteruskan lewat thread review).
+
+### 14.1 Keputusan
+
+- Gerbang memakai flag yang sudah ada, `module.li`. Tidak ada flag baru. Rencana belajar adalah keluaran Learning Intervention, dan flag ini sudah dipakai menu HR (Permintaan & pengembangan) serta Admin (Library, Program & Course).
+- Yang diperiksa hanya flag, bukan entitlement Learning Intervention. Ini saran thread review, bukan keputusan pemilik, dan masih dinilai saat review PR karena menyimpang dari aturan 3 `CLAUDE.md` (entitlement + flag). Alasannya: TNA bisa dijual terpisah, jadi organisasi dengan entitlement `tna` saja tetap bisa memakai rencana belajar selama `module.li` menyala. Kill switch `module.li` ikut berlaku karena nilai efektif flag sudah memperhitungkannya.
+- Data lama tidak dihapus. Gerbang hanya menyembunyikan dan menolak; begitu flag menyala lagi, rencana yang ada tampil kembali.
+- Profil uji ulang menyalakan `module.li`, jadi tidak ada yang berubah di sana.
+
+### 14.2 Yang digerbang (flag `module.li` mati)
+
+API (403 `FEATURE_DISABLED`):
+- `GET /api/my/learning-plan`
+- `POST /api/my/elitementor/launch`
+- `POST /api/tna/findings/:id/plan` (pembuatan rencana dari temuan)
+- `POST /api/tna/training-requests` (juga membuat item rencana; `tna.training_request` diperiksa lebih dulu, jadi pesan lamanya tetap). Tombol "Minta training" di Kelola TNA ikut tersembunyi.
+- `GET /api/tna/plan-items` (daftar rencana; satu-satunya pemakai di web adalah Kelola TNA)
+- `GET /api/my/results` tetap 200, tetapi `plan` bernilai `null`
+- Menu dari API (`core/rbac/menu.js`): butir karyawan "Rencana belajar" nonaktif
+
+Asisten: fakta `rencanaSaya` (karyawan), `rencanaTim` (atasan), dan `rencana` (HR) memakai flag `module.li`, jadi tidak dibangun saat flag mati.
+
+Web:
+- Rute `/li` dan `/my/contoh-rekomendasi` memakai `flags: ['learner.home', 'module.li']`. Menu karyawan mengikuti gerbang rute (`routeOpen`), jadi "Rencana belajar" ikut hilang; rute yang tertutup kembali ke Hasil saya.
+- Kartu rencana di Hasil saya tampil hanya bila `plan` ada dan rute `li` terbuka.
+- Kelola TNA: tombol "Buat training plan", bagian "Training plan", dan kartu angka "Item training plan" tidak tampil, dan daftar item rencana tidak dimuat.
+
+### 14.3 Sengaja tidak diubah
+
+- `PATCH /api/tna/plan-items/:id`: tanpa daftar dan tombol pembuat, tidak ada jalan dari layar untuk memakainya. Hasil AGS EliteMentor tetap bisa memajukan status rencana lama; itu konsisten dengan "data tidak dihapus".
+- Ekspor data karyawan (hak subjek data) tetap memuat rencana lama.
+- `POST /api/tna/plan-items/:id/assign` dan `GET /api/tna/plan-items/export.csv` di ruang kerja tinjauan: di balik `tna.review_workspace`, yang mati di tahap ukur. Kartu "perlu modul" di dasbor utama tetap membaca hitungan rencana lama.
+- Hitungan rencana di dasbor TNA dan dasbor utama, serta ruang kerja tinjauan (`tna.review_workspace`, mati di tahap ukur). Bila suatu organisasi menyalakan ruang kerja tinjauan tetapi mematikan `module.li`, tombol rencana di layar tinjauan akan mendapat 403 dari API; layar itu berkas panas dan tidak disentuh di paket ini.
+- Tautan ke `/li` di halaman balik LTI dan surel LD: hanya muncul setelah peluncuran (ditolak) atau saat `module.ld` menyala (mati di tahap ukur). Rute tertutup kembali ke Hasil saya.
+- Lokakarya LD offline yang tampil di Rencana belajar ikut tersembunyi bila `module.li` mati walau `module.ld` menyala. Kedua profil menyalakan atau mematikan keduanya bersama.
+- `IvSessionView.vue` dan `topik.ts` tidak disentuh karena diubah empat PR lain.
+
+### 14.4 Penyaringan hasil wawancara ulang LIM tanpa flag
+
+Penyaringan di bagian 7 berjalan tanpa flag (pengecualian privasi). Pemilik menyetujuinya pada 29 Des 10.40 WIB (lewat thread review). Persetujuan itu tidak mencakup menggabungkan atau memasang PR.
+
+### 14.5 Test
+
+- Integrasi API: tenant dengan `learner.home`, `module.tna`, entitlement `tna`, dan `module.li` mati mendapat 403 di tiga endpoint, `plan: null` di Hasil saya, dan rencana lama tetap ada di basis data; menyalakan `module.li` membuat rencana tampil lagi.
+- Integrasi Asisten: fakta `rencanaSaya` hilang saat `module.li` mati.
+- e2e `profil-flag.spec.ts`: tahap ukur tanpa menu Rencana belajar, `/li` tidak terbuka, tanpa kartu rencana di Hasil saya, tanpa tombol dan bagian Training plan di Kelola TNA; uji ulang menampilkan menu dan layar Rencana belajar.
+
+### 14.6 Triase review spek egm (29 Des)
+
+Satu reviewer ikan mas (egm-design).
+
+| Temuan | Keputusan |
+| --- | --- |
+| `POST /tna/training-requests` juga membuat item rencana | Perbaiki: ikut gerbang |
+| Fakta `rencanaTim` dan `rencana` (atasan, HR) belum ikut | Perbaiki |
+| Menu dari API masih membuka "Rencana belajar" | Perbaiki: butir karyawan memakai `module.li` |
+| `GET /plan-items` tetap terbuka, klaim "menolak" hanya sebagian | Perbaiki: ikut gerbang; PATCH tetap terbuka (14.3) |
+| Test lama tanpa `module.li` akan merah | Perbaiki: persiapan test menyalakan `module.li` |
+| Flag di `menu.ts` mubazir karena menu mengikuti gerbang rute | Diterima: `menu.ts` tidak diubah |
+| Tautan `/li` di LTI dan surel LD, AGS memajukan status, dasbor utama | Dicatat di 14.3 |
+| Lokakarya LD offline ikut tersembunyi | Diterima, dicatat di 14.3 |
+| Aturan 3 `CLAUDE.md` meminta entitlement + flag untuk endpoint | Tolak dengan alasan, tetap terbuka untuk review PR: flag saja adalah saran thread review (bukan keputusan pemilik) karena TNA bisa dijual terpisah; endpoint tetap memeriksa entitlement TNA, `module.li` hanya gerbang tambahan |
+| Flag yang sama juga membuka layar admin LI | Diterima: kedua profil sudah memperlakukan `module.li` sebagai satu saklar Learning Intervention |
+
+### 14.7 Triase review diff (29 Des)
+
+`mattpocock-skills:code-review` dengan dua sub-agent egm (Standards: egm-codebase-details; Spec: egm-implementation-readiness).
+
+| Temuan | Keputusan |
+| --- | --- |
+| Tombol "Minta training" tampil padahal API menolak saat `module.li` mati | Perbaiki: tombol ikut `module.li` |
+| `planFlag` sebelum `tna.training_request` mengganti pesan 403 lama | Perbaiki: urutan dibalik |
+| e2e tidak membuktikan daftar rencana tidak dimuat; cek judul Training plan lolos tanpa gerbang | Perbaiki: e2e memastikan `/api/tna/plan-items` tidak diminta |
+| Test API hanya memeriksa kode galat | Perbaiki: pesan juga diperiksa |
+| Penugasan dan ekspor rencana di ruang kerja tinjauan, kartu dasbor utama | Dicatat di 14.3 (di balik `tna.review_workspace`, mati di tahap ukur) |
+| Fakta `rencanaTim` dan `rencana` tanpa test flag mati | Diterima: memakai mekanisme `flags` per fakta yang sama dengan `rencanaSaya` yang diuji |
+| Pemeriksaan gerbang ganda di `my/index.js`, pesan ditulis di beberapa tempat, `LATER.li` berupa string | Diterima: dua baris dan satu pesan; menyatukannya tidak mengubah perilaku |
+| `routeOpen('li')` di tombol dalam kartu jadi mubazir | Diterima: tetap, agar tombol aman bila kartu dipakai di tempat lain |
+| Test Asisten berupa integrasi, bukan unit | Perbaiki spek: 14.5 menyebut test integrasi |
