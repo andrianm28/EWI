@@ -107,7 +107,9 @@ pulihkan "$DIR/ops/restore.sh" versi-baru; menyala versi-lama; isi_db 'data lama
 mulai "gagal di tengah" staging "$(image api versi-baru)" "$(image web versi-baru)"
 pasang gagal versi-baru GAGAL_MENYALA=versi-baru
 tiada "DROP SCHEMA"; menyala versi-lama; tercatat versi-lama; isi_db $'data lama\nskema baru'
-# ops/ di server baru disalin sesudah pemasangan berhasil, jadi yang dipakai restore.sh dari folder ini.
+# ops/ di server baru disalin sesudah pemasangan berhasil, jadi perintah yang dicetak harus menunjuk restore.sh repo ini.
+grep -qF "$(cd "$HERE/.." && pwd)/restore.sh pulihkan" "$UJI/out" || salah "perintah restore tidak menunjuk restore.sh repo"
+grep -qF "$DIR/ops/restore.sh" "$UJI/out" && salah "perintah restore menunjuk ops/ server yang mungkin versi lama"
 pulihkan "$HERE/../restore.sh" versi-baru; menyala versi-lama; isi_db 'data lama'
 
 mulai "cek publik gagal" staging "$(image api versi-baru)" "$(image web versi-baru)"

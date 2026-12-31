@@ -46,7 +46,7 @@ yang dibangun di etavm2 tidak ada di GHCR; prod selalu pull) → backup schema `
 migrasi sebagai pemilik `elgos` → pasang role aplikasi `elgos_app` (`ops/app-role.sql`) → ganti
 container → `/api/ready` lokal + publik. Gagal sebelum siap lokal = rollback ke image sebelumnya. Schema
 tidak direstore otomatis, di staging maupun prod (audit 3-2, RV-1.3: tulisan pengguna selama migrasi bisa
-hilang); log menuliskan perintah `ops/restore.sh` untuk restore manual. `ROLLBACK_RESTORE_DB=1` memaksa
+hilang); log menuliskan perintah `restore.sh` dari repo yang sedang dipasang (bukan `ops/` server, yang baru diganti sesudah deploy berhasil) untuk restore manual. `ROLLBACK_RESTORE_DB=1` memaksa
 restore otomatis; pakai hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
 Gagal cek publik sesudah siap lokal tidak memicu rollback: versi baru tetap terpasang (`current.env`), job hanya
 gagal dengan peringatan Caddy/DNS. Diuji lokal: deploy pertama, deploy ulang, v2 dengan migrasi baru + API
