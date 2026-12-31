@@ -3,15 +3,15 @@
 // kompetensi Pareto yang masih gap; modul yang belum tersedia tidak bisa ditugaskan (pesan atau kembangkan dulu).
 import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
-import { routeGate } from '@/router'
+import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import { UiButton, UiChip, UiErrorSummary } from '@/ui'
 import { paretoApi, type ParetoPlanRow } from './pareto-api'
 
 const props = defineProps<{ userId: string; canOrder: boolean }>()
 const session = useSessionStore()
-// RV-1.31: selama uji, Library terkunci, jadi tautan yang membukanya tidak ditawarkan
-const orderOpen = computed(() => props.canOrder && routeGate('lib', session.activeView, session) !== 'uji')
+// Tautannya hanya ditawarkan bila Library memang bisa dibuka: modulnya menyala dan tidak terkunci (RV-1.31: terkunci selama uji)
+const orderOpen = computed(() => props.canOrder && routeOpen('lib', session.activeView, session))
 const rows = ref<ParetoPlanRow[] | null>(null)
 const enabled = ref(true)
 const busy = ref(false)
@@ -54,7 +54,7 @@ const resend = (r: ParetoPlanRow) => run(() => paretoApi.resend(props.userId, r.
     <ul class="dn-pareto-list">
       <li v-for="r in rows" :key="r.competencyId" class="dn-pareto-row">
         <span><span class="el-mono el-muted">{{ r.rank }}.</span> <span style="font-weight:500">{{ r.name }}</span>
-          <span class="el-mono el-muted"> {{ r.score ?? '–' }} / {{ r.target }}<template v-if="r.gapPercent != null"> · gap {{ r.gapPercent }}%</template></span></span>
+          {{ ' ' }}<span class="el-mono el-muted">{{ r.score ?? '–' }} / {{ r.target }}<template v-if="r.gapPercent != null"> · gap {{ r.gapPercent }}%</template></span></span>
         <span class="dn-pareto-act">
           <UiChip :tone="STATUS[r.status].tone">{{ STATUS[r.status].label }}</UiChip>
           <template v-if="r.status === 'gap'">

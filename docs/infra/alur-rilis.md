@@ -50,10 +50,16 @@ UAT di staging ──> Actions > "Deploy staging/prod" > Run workflow (branch ma
 - Settings > Environments > `infra`: Required reviewers = Andrian; Deployment branches = `main`.
 - Settings > Branches > `main` dan `dev`: Require pull request, Require review from Code Owners,
   Require status checks (CI), larang force push.
-- Catatan: required reviewers dan aturan environment untuk repo **privat** butuh paket GitHub Team
-  atau Enterprise (belum diverifikasi untuk akun ini). Bila tidak tersedia, pindahkan repo ke
-  organisasi Elitery yang berbayar (PD-4) atau pakai jalur produksi terpisah (PD-11 opsi C).
-  Pengaman 1, 2, 4, dan 5 tetap berlaku tanpa paket berbayar.
+- Catatan (diperiksa ulang ke dokumentasi GitHub, 25 Des 2026): untuk repo **privat**, environment dan
+  pembatasan branch deployment tersedia di GitHub Pro dan Team, tetapi **required reviewers dan wait
+  timer hanya untuk repo publik** di paket Free, Pro, dan Team ("required reviewers are only available
+  for public repositories"); di repo privat keduanya butuh GitHub Enterprise. Di paket Free, mengubah
+  repo menjadi privat membuat semua aturan environment dan secret environment diabaikan.
+  Jadi setelah repo privat tanpa Enterprise, persetujuan `prod` dan `infra` di atas **tidak lagi menahan**
+  deploy produksi dan `terraform apply`. Penggantinya harus dipilih sebelum repo dijadikan privat:
+  jalankan deploy prod dan apply hanya dari `workflow_dispatch` yang memeriksa `github.actor` terhadap
+  daftar penyetuju, di atas branch `main` yang terlindungi (PR + review CODEOWNERS); atau jalur produksi
+  terpisah (PD-11 opsi C); atau paket Enterprise. Pengaman 1, 2, 5, dan 6 tetap berlaku tanpa paket berbayar.
 
 ## Aturan migrasi (I-1)
 
@@ -66,8 +72,10 @@ image lama harus tetap jalan di atas skema baru:
 - Setiap migrasi wajib punya `down` dan lulus naik-turun-naik di CI (aturan 6 CLAUDE.md).
 - Migrasi dijalankan deploy.sh sebagai pemilik skema sebelum container diganti; aplikasi memakai
   role `elgos_app` tanpa hak DDL (PD-8).
-- Bila migrasi gagal setelah sebagian jalan, deploy.sh memulihkan schema `ewi` dari backup yang
-  sudah diverifikasi terbaca sebelum migrasi. Bila backup tidak terbaca, skema tidak dihapus.
+- Bila deploy gagal setelah migrasi, deploy.sh hanya memasang image lama (staging dan prod); skema
+  tidak direstore otomatis kecuali `ROLLBACK_RESTORE_DB=1`. Perintah restore manual dan nama dump
+  pra-deploy ditulis di log. Catatan: migrasi yang gagal di tengah (sebagian sudah tersimpan) belum
+  terdeteksi sebagai "sudah migrasi"; periksa `sequelize_meta` setelah deploy yang gagal (temuan terbuka).
 
 ## Checklist rilis produksi
 
@@ -77,3 +85,5 @@ image lama harus tetap jalan di atas skema baru:
 4. Run workflow `prod` + `image_tag` + `uat_bukti`; gerbang prod memeriksa regresi, penyetuju memeriksa bukti UAT lalu menyetujui.
 5. Setelah sukses: cek `https://elgos.eliteacademy.id/api/ready` dan log `/srv/elgos-prod/deploy.log`.
 6. Rollback manual: Run workflow `prod` dengan SHA sebelumnya (`/srv/elgos-prod/previous.env`) dan `uat_bukti` UAT SHA itu; SHA lama lolos gerbang karena run staging-nya dulu lulus.
+   Ikuti `docs/ewi/teks-persetujuan.md` bagian 5 ("Kembali ke rilis sebelum setuju ulang"; bila
+   basis data dipulihkan: "Memulihkan basis data dari backup").

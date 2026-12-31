@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Deploy ELGOS staging/prod di etavm2 dengan image GHCR. Dipanggil oleh .github/workflows/deploy.yml
-# (runner self-hosted etavm2), bisa juga manual oleh user elgos-deploy:
+# Deploy ELGOS staging/prod di etavm2 dengan image GHCR (staging juga: image yang dibangun di host ini).
+# Dipanggil oleh .github/workflows/deploy.yml (runner self-hosted etavm2), bisa juga manual oleh user elgos-deploy:
 #   ELGOS_ENV=staging deploy/vps/deploy.sh <sha>
 #
-# Tahap: cek konfigurasi -> pull image -> backup DB (+ verifikasi) -> migrasi (pemilik skema) ->
+# Tahap: cek konfigurasi -> image -> backup DB (+ verifikasi) -> migrasi (pemilik skema) ->
 # role aplikasi -> ganti container -> kesiapan (/api/ready) lokal + publik.
 # Gagal setelah backup dan sebelum siap lokal = rollback otomatis: image sebelumnya dipasang lagi.
-# Staging: schema ewi dipulihkan dari backup bila migrasi sempat jalan dan backup terverifikasi (N-5).
-# Prod: schema TIDAK pernah dipulihkan otomatis (audit 3-2); image lama jalan di atas skema baru dan
-# restore manual lewat ops/restore.sh (docs/infra/runbook-insiden.md). ROLLBACK_RESTORE_DB=1 memaksa
-# restore otomatis di prod, hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
-# Gagal cek publik sesudah siap lokal tidak memicu rollback.
+# Schema TIDAK dipulihkan otomatis, di staging maupun prod (audit 3-2, RV-1.3): image lama jalan di atas
+# skema baru, dan restore manual lewat ops/restore.sh (docs/infra/runbook-insiden.md). ROLLBACK_RESTORE_DB=1
+# memaksa restore otomatis, hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
+# Gagal cek publik sesudah siap lokal tidak memicu rollback: versi baru tetap terpasang (current.env).
 # Aturan migrasi (I-1): tambah dulu, hapus di rilis berikutnya, supaya image lama tetap jalan
 # di atas skema baru. Lihat docs/infra/alur-rilis.md.
 #
@@ -40,7 +39,17 @@ export ELGOS_ENV="$ENV" ELGOS_ENV_FILE="$DIR/.env" ELGOS_DB_ENV_FILE="$DIR/db.en
 # dipakai sampai ops/pasang-kunci-gcp.sh memasang kunci suara.
 [ -d "$ELGOS_SECRETS_DIR" ] || install -d -m 750 "$ELGOS_SECRETS_DIR"
 [ -e "$ELGOS_SECRETS_DIR/gcp-voice.json" ] || install -m 400 /dev/null "$ELGOS_SECRETS_DIR/gcp-voice.json"
+# Folder berkas bukti unggahan milik user node (uid 1000) di container API. User deploy bukan root,
+# jadi dibuat lewat container sekali pakai (host baru/DR yang belum menjalankan setup-etavm2.sh).
+[ -d "$DIR/uploads" ] || docker run --rm --network none -v "$DIR:/w" pgvector/pgvector:pg16 \
+  install -d -o 1000 -g 1000 -m 700 /w/uploads
 
+# Satu kunci per lingkungan dengan ops/backup.sh dan ops/restore.sh (deploy bersamaan saling merusak).
+exec 9>"$DIR/.ops.lock"
+flock -n 9 || { echo "Deploy/restore lain sedang berjalan di $ENV ($DIR/.ops.lock). Coba lagi nanti."; exit 1; }
+if [ -e "$DIR/.tahan-app" ]; then
+  echo "Pemulihan $ENV belum selesai ($DIR/.tahan-app): jalankan ops/restore.sh nyalakan $ENV dulu." >&2; exit 1
+fi
 log() { printf '[%s] [%s] %s\n' "$(date -u +%FT%TZ)" "$ENV" "$*" | tee -a "$DIR/deploy.log" >&2; }
 dc() { docker compose -f "$COMPOSE_FILE" --env-file "$ELGOS_ENV_FILE" "$@"; }
 psql_db() { dc exec -T db psql -U "$SUPER_DB_USER" -d elgos -v ON_ERROR_STOP=1 -tAc "$1"; }
@@ -108,7 +117,13 @@ ready() {
 
 # Backup yang tidak bisa dibaca pg_restore tidak boleh dipakai untuk menghapus skema (N-5).
 verify_backup() {
-  [ -s "$1" ] && dc exec -T db pg_restore --list < "$1" | grep -q 'TABLE ewi '
+  local list
+  [ -s "$1" ] || return 1
+  # Baca daftar isi sampai habis dulu: `| grep -q` di bawah pipefail gagal acak (SIGPIPE, OPS-1).
+  list="$(dc exec -T db pg_restore --list < "$1")" || return 1
+  grep -q 'TABLE ewi ' <<<"$list" || return 1
+  # Sama dengan dump_valid (ops/common.sh): baca seluruh isi agar dump terpotong ditolak.
+  dc exec -T db pg_restore -f /dev/null < "$1" >/dev/null 2>&1
 }
 
 # Buat/perbarui role pemilik + aplikasi, pindahkan kepemilikan objek ewi ke pemilik, pasang hak.
@@ -132,16 +147,18 @@ rollback() {
   trap - ERR
   log "GAGAL (exit $code) saat deploy $TAG. Rollback ke $OLD_SHA."
   dc logs --no-color --tail 80 api web >&2 || true
-  if [ "$MIGRATED" = 1 ] && [ "$ENV" = prod ] && [ "${ROLLBACK_RESTORE_DB:-0}" != 1 ]; then
+  # Berlaku juga untuk staging sejak berisi data asli (RV-1.3): restore skema hanya bila
+  # ROLLBACK_RESTORE_DB=1.
+  if [ "$MIGRATED" = 1 ] && [ "${ROLLBACK_RESTORE_DB:-0}" != 1 ]; then
     # Audit 3-2: container lama tetap melayani selama migrasi, jadi restore otomatis di prod bisa
     # menghapus tulisan pengguna di sela itu. Prod hanya rollback image (aturan migrasi tambah-dulu);
     # restore skema diputuskan manusia lewat ops/restore.sh (runbook-insiden.md).
-    SCHEMA_NOTE=" Skema prod TETAP versi baru (tidak direstore otomatis)."
-    log "Migrasi sudah jalan di prod: skema TIDAK direstore otomatis. Image lama dipasang di atas skema baru."
-    echo "::warning::Skema prod tetap versi $TAG; image lama dipasang di atasnya. Lihat runbook-insiden.md 'Rollback dengan skema baru'."
+    SCHEMA_NOTE=" Skema $ENV TETAP versi baru (tidak direstore otomatis)."
+    log "Migrasi sudah jalan di $ENV: skema TIDAK direstore otomatis. Image lama dipasang di atas skema baru."
+    echo "::warning::Skema $ENV tetap versi $TAG; image lama dipasang di atasnya. Lihat runbook-insiden.md 'Rollback dengan skema baru'."
     if [ "$BACKUP_OK" = 1 ]; then
-      log "Backup pra-deploy untuk restore manual: KONFIRMASI=prod $DIR/ops/restore.sh pulihkan prod $BACKUP"
-      echo "::warning::Restore manual bila perlu: KONFIRMASI=prod $DIR/ops/restore.sh pulihkan prod $BACKUP"
+      log "Backup pra-deploy untuk restore manual: KONFIRMASI=$ENV $DIR/ops/restore.sh pulihkan $ENV $BACKUP"
+      echo "::warning::Restore manual bila perlu: KONFIRMASI=$ENV $DIR/ops/restore.sh pulihkan $ENV $BACKUP"
     fi
   elif [ "$MIGRATED" = 1 ]; then
     if [ "$BACKUP_OK" = 1 ] && verify_backup "$BACKUP"; then
@@ -172,9 +189,15 @@ rollback() {
 
 log "Mulai deploy $TAG (sebelumnya $OLD_SHA)"
 
-# 1. Pull image dulu: bila gagal, belum ada yang berubah.
-docker pull -q "$NEW_API" >/dev/null
-docker pull -q "$NEW_WEB" >/dev/null
+# 1. Siapkan image dulu: bila gagal, belum ada yang berubah. Image yang dibangun di host ini tidak ada di
+#    registry, jadi staging memakainya langsung. Prod selalu pull: hanya image buatan CI yang terpasang.
+for image in "$NEW_API" "$NEW_WEB"; do
+  if [ "$ENV" = staging ] && docker image inspect "$image" >/dev/null 2>&1; then
+    log "Image sudah ada di host ini, tidak di-pull: $image"
+  else
+    docker pull -q "$image" >/dev/null
+  fi
+done
 export ELGOS_API_IMAGE="$NEW_API" ELGOS_WEB_IMAGE="$NEW_WEB"
 
 # 2. Pastikan DB jalan, lalu backup schema ewi dan pastikan backup terbaca.
@@ -254,6 +277,9 @@ install -m 644 "$REPO_ROOT/deploy/vps/ops/app-role.sql" "$DIR/ops/"
 printf 'ELGOS_API_IMAGE=%s\nELGOS_WEB_IMAGE=%s\nELGOS_SHA=%s\n' "$NEW_API" "$NEW_WEB" "$TAG" > "$DIR/current.env"
 docker image prune -f --filter "until=336h" >/dev/null || true
 log "Deploy $TAG selesai"
+# Salinan image untuk pemulihan (DR): dorong ke ECR bila ECR_REGISTRY diisi di /etc/elgos/ops.env.
+# Gagal dorong tidak membatalkan deploy, hanya memberi peringatan.
+"$REPO_ROOT/deploy/vps/ops/push-ecr.sh" "$NEW_API" "$NEW_WEB" "$TAG" || log "Peringatan: dorong image ke ECR gagal"
 if [ "${PUBLIC_FAIL:-0}" = 1 ]; then
   echo "::error::Deploy $TAG terpasang dan siap lokal, tetapi $PUBLIC_URL tidak terjangkau (Caddy/DNS)."
   exit 1

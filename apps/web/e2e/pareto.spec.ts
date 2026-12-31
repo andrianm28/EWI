@@ -69,7 +69,7 @@ test('HR: usulan skor Pareto menampilkan gap perkiraan dan chip Pareto; modul Pa
 
   const modul = page.getByTestId('dn-pareto-modules')
   await expect(modul.getByRole('heading', { name: 'Penugasan modul Pareto' })).toBeVisible()
-  await expect(modul).toContainText('2 / 3 · gap 33%')
+  await expect(modul).toContainText(`${KOMP[0]!.name} 2 / 3 · gap 33%`) // spasi antara nama dan skor
   await modul.getByRole('button', { name: `Tugaskan modul ${KOMP[0]!.name}` }).click()
   await expect(modul.getByRole('status')).toHaveText(`Modul ${KOMP[0]!.name} ditugaskan di EliteMentor.`)
   await expect(modul).toContainText('Sudah ditugaskan')
@@ -77,14 +77,72 @@ test('HR: usulan skor Pareto menampilkan gap perkiraan dan chip Pareto; modul Pa
   expect(tulis[0]!.body).toEqual({ competencyId: 'c1' })
 })
 
-// RV-1.31 (MoM UAT 23 Des butir 1): selama uji, Library terkunci, jadi tautan yang membukanya tidak ditawarkan
-for (const kunci of [false, true]) {
-  test(`modul belum tersedia: "Pesan atau kembangkan" ${kunci ? 'tidak ditawarkan selama Library terkunci untuk uji' : 'membuka Library'}`, async ({ page }) => {
+// Spek Pareto §7: tautannya untuk HR bila Library terbuka. RV-1.31 (MoM UAT 23 Des butir 1): selama uji, Library terkunci
+for (const [keadaan, flags, jumlah] of [
+  ['membuka Library', { 'module.li': true }, 1],
+  ['tidak ditawarkan selama Library terkunci untuk uji', { 'module.li': true, 'ui.alur_modul': true, 'uji.menu_terkunci': true }, 0],
+  ['tidak ditawarkan bila modul Library mati', { 'module.li': false }, 0],
+] as const) {
+  test(`modul belum tersedia: "Pesan atau kembangkan" ${keadaan}`, async ({ page }) => {
     await mock(page, { adaCourse: false })
-    await loginSebagai(page, 'hr', { flags: { ...FLAGS, 'module.li': true, 'ui.alur_modul': kunci, 'uji.menu_terkunci': kunci } })
+    await loginSebagai(page, 'hr', { flags: { ...FLAGS, ...flags } })
     await page.goto('/dna?tab=peg')
     const modul = page.getByTestId('dn-pareto-modules')
     await expect(modul).toContainText('Modul belum tersedia')
-    await expect(modul.getByRole('link', { name: /Pesan atau kembangkan/ })).toHaveCount(kunci ? 0 : 1)
+    await expect(modul.getByRole('link', { name: /Pesan atau kembangkan/ })).toHaveCount(jumlah)
   })
 }
+
+// Review gabungan 31 Des: dengan hanya dna.pareto, HR tetap bisa menilai ulang wawancara Pareto yang gagal dinilai AI
+test('HR, hanya dna.pareto: kartu "Belum dinilai AI" tampil dan Nilai ulang menjalankan penilaian', async ({ page }) => {
+  const tulis: PermintaanApi[] = []
+  await mockApi(page, (req) => {
+    const data = (d: unknown, status = 200) => ({ status, json: { data: d } })
+    if (req.method !== 'GET' && req.path.startsWith('/dna/')) tulis.push(req)
+    if (cocok(req, 'GET /dna/development/overview')) return data(OVERVIEW)
+    if (cocok(req, 'GET /dna/interview/assignments')) {
+      return data({ role: 'hr', mine: [], jobRole: JR, pareto: {
+        enabled: true, assignBy: 'hr_or_leader', dictionaryApproved: true,
+        list: KOMP.map((k) => ({ competencyId: k.id, name: k.name, rank: k.rank })), employees: [],
+        kpis: { employees: 1, assigned: 1, completed: 1, scoreProposalsPending: 0 },
+      } })
+    }
+    if (cocok(req, 'GET /dna/interview/assignments/unscored')) return data([{ id: 'a-9', user: { id: 'e1', name: 'Ani' }, completedAt: '2026-12-31T02:00:00Z', scoringError: 'AI_UNAVAILABLE' }])
+    if (cocok(req, 'POST /dna/interview/assignments/:id/score')) return data({ queued: true }, 202)
+    return undefined
+  })
+  await loginSebagai(page, 'hr', { flags: FLAGS })
+  await page.goto('/dna/wawancara')
+  const kartu = page.getByTestId('dn-aiv-unscored')
+  await expect(kartu.getByRole('heading', { name: 'Belum dinilai AI' })).toBeVisible()
+  await kartu.getByRole('button', { name: 'Nilai ulang Ani' }).click()
+  await expect.poll(() => tulis.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /dna/interview/assignments/a-9/score'])
+  await expect(page.getByTestId('dn-aiv-kpi')).toHaveCount(0) // KPI DN-1 tetap tersembunyi
+})
+
+// MoM UAT butir 6: sesudah jawaban Pareto terakhir, AI menutup dengan pesan (diumumkan ke pembaca layar), tanpa penanda jumlah
+test('karyawan, wawancara Pareto: pesan penutup sesudah jawaban terakhir, tanpa "Pertanyaan n dari N"', async ({ page }) => {
+  const turns = KOMP.flatMap((k, i) => [
+    { role: 'ai', theme: `p${i + 1}`, text: `Bagaimana Anda menjalankan ${k.name}?`, options: [] },
+    { role: 'participant', theme: `p${i + 1}`, text: 'Cerita saya.', options: null },
+  ])
+  await mockApi(page, (req) => {
+    const data = (d: unknown) => ({ json: { data: d } })
+    if (cocok(req, 'GET /dna/interview/assignments/:id/session')) {
+      return data({
+        assignment: { id: 'a-p', tier: 'pareto', jobRoleId: JR.id, jobRoleName: JR.name, status: 'in_progress', dueDate: '2027-01-07', durationMinutes: 15, completedAt: null, restartsLeft: 1 },
+        step: 'chat', consentVersionRequired: 'dna-pareto-consent-id-v1.0', turns, answerCount: 2, questionCount: 2,
+        competencies: { covered: 2, total: 2 }, summary: null,
+        themes: KOMP.map((k, i) => ({ theme: `p${i + 1}`, label: k.name })),
+      })
+    }
+    return undefined
+  })
+  await loginSebagai(page, 'karyawan', { flags: FLAGS })
+  await page.goto('/dna/wawancara/a-p')
+  const sesi = page.getByTestId('dn-sesi')
+  await expect(sesi.getByRole('status').filter({ hasText: 'AI sudah selesai bertanya.' }))
+    .toHaveText('AI sudah selesai bertanya. Klik Buat ringkasan untuk memeriksa jawaban Anda, lalu kirim ke HR.')
+  await expect(sesi.getByRole('button', { name: 'Buat ringkasan' })).toBeVisible()
+  await expect(sesi).not.toContainText(/Pertanyaan \d+ dari \d+/)
+})

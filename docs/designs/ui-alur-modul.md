@@ -162,5 +162,6 @@ jadi dikerjakan di PR terpisah setelah kebutuhan uji ulang ketiga. Isi tiap plan
 
 ## 9. Tambahan 31 Des 2026: menu di luar skrip uji ulang
 
-Pemilik memilih "Tampil terkunci" untuk menu di luar skrip UAT ketiga. Tidak ada mekanisme baru: menu itu ditutup dengan mematikan
-flagnya di profil `uji-ulang`, lalu tampil dengan status `off` (bagian 4). Daftar menunya ditentukan di profil, bukan di layar.
+Pemilik memilih "Tampil terkunci" untuk menu di luar skrip UAT ketiga. Kuncinya flag `uji.menu_terkunci`, bukan dengan mematikan
+flag modulnya, karena modul itu masih dipakai langkah lain di skrip. Daftar menu dan statusnya (`uji`) ada di
+`rv-1-31-menu-terkunci-uji.md`.

@@ -8,8 +8,10 @@ Sumber: MoM UAT 23 Des butir 7, rencana perbaikan 25 Des paket RV-1.32. Dibangun
 - Flag `dna.pareto` (dari PR #108; mati di tahap-ukur, menyala di uji-ulang). Tidak ada flag baru.
 - Tab "Kebutuhan pengembangan pegawai": bila flag menyala dan daftar Pareto jabatan terisi, kartu rencana pegawai
   membuka bagian **Modul Pareto** lebih dulu: "n dari N modul Pareto terpenuhi, m belum dinilai", lalu daftar modul
-  Pareto urut peringkat dengan chip status yang sama dengan kurikulum (Tercapai, Perlu dikembangkan, Belum dibuka,
-  Belum dinilai) dan skor/target.
+  Pareto urut peringkat dengan chip status (Tercapai, Perlu dikembangkan, Belum dinilai) dan skor/target. Modul yang di
+  kurikulum "Belum dibuka" (status `locked`, tingkat di atas tahap karyawan) ditulis "Perlu dikembangkan" di bagian ini,
+  karena Penugasan modul Pareto (PR #108) tidak menunggu urutan tingkat (review gabungan 31 Des). Kurikulum lengkap
+  tetap menulis "Belum dibuka".
 - Kurikulum lengkap (kartu Basic, Intermediate, Advanced) disembunyikan dan dibuka lewat satu tombol
   "Tampilkan kurikulum lengkap" (`aria-expanded`, `aria-controls`) di halaman yang sama.
 - Kolom tabel "Modul tercapai" menjadi "Kompetensi terpenuhi (yang dinilai)" bila tampilan Pareto aktif, supaya

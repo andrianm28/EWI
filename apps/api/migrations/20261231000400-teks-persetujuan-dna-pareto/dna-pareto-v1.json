@@ -5,7 +5,7 @@
   "text": {
     "blocks": [
       { "type": "heading", "text": "Sebelum mulai: tentang wawancara ini" },
-      { "type": "paragraph", "text": "Wawancara ini mencari tahu cara Anda menjalankan kompetensi utama jabatan Anda untuk rencana belajar. Wawancara ini **bukan penilaian kinerja**." },
+      { "type": "paragraph", "text": "Wawancara ini mencari tahu cara Anda menjalankan kompetensi utama jabatan Anda untuk rencana belajar." },
       { "type": "subheading", "text": "Yang akan terjadi" },
       { "type": "list", "items": [
         "Asisten AI menanyakan contoh nyata pekerjaan Anda. Jawab dengan kata-kata Anda sendiri.",

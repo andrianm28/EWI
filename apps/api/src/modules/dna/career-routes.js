@@ -62,7 +62,10 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
       const next = known ? career.nextLevel : null;
       const cycle = findCycle(decisions.filter((d) => d.userId === p.id), p.careerLevelId, next ? next.id : null);
       const passed = new Set(mine.filter((c) => c.status === 'passed').map((c) => c.programTier));
-      return { person: p, career, okr, ...state, known, next, cycle, passed, pareto };
+      // alasan tanpa jalur, supaya layar tidak menulis "belum ada kamus" untuk karyawan yang hanya belum punya jenjang
+      const noPathReason = known ? null : !p.jobRoleId ? 'no_job_role' : !p.careerLevelId || !career.currentLevel ? 'no_level'
+        : !withDictionary.has(p.jobRoleId) ? 'no_dictionary' : 'no_pareto';
+      return { person: p, career, okr, ...state, known, next, cycle, passed, pareto, noPathReason };
     });
     return { okrMin, rows, levels };
   }
@@ -70,6 +73,8 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
   /** Identitas karyawan yang sama di peta, keputusan, dan bukti (CP-4/CP-9: divisi dari jabatan, departemen dari karyawan). */
   const personRef = (p) => ({ id: p.id, name: p.name, division: p.division || null, department: p.department || null, jobRoleName: p.jobRoleName || null });
 
+  /** Nama syarat kompetensi di pesan galat: program tingkat (B16) atau modul Pareto (§6.6). */
+  const requirementName = (x) => (x.pareto === undefined ? 'program' : 'modul Pareto');
   /** Kompetensi Pareto §6.6: kunci hanya ada bila flag dna.pareto menyala. */
   const paretoView = (x) => (x.pareto === undefined ? {} : { paretoMet: x.paretoMet, pareto: x.pareto });
   const mapRow = (x) => ({
@@ -77,6 +82,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     level: x.known ? level(x.career.currentLevel) : null,
     programs: x.known ? TIERS.map((tier) => ({ tier, passed: x.passed.has(tier) })) : [],
     okr: x.okr, status: x.status, nextLevel: x.next, decisionState: decisionState(x.cycle),
+    noPathReason: x.noPathReason,
     ...paretoView(x),
   });
 
@@ -157,7 +163,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     await audit.readIndividual(req, 'dna.career_evidence', { employeeIds: [x.person.id], objectType: 'promotion' });
     res.json({ data: {
       person: { ...personRef(x.person), level: x.known ? level(x.career.currentLevel) : null },
-      status: x.status, nextLevel: x.next,
+      status: x.status, nextLevel: x.next, noPathReason: x.noPathReason,
       programsPassed: x.known ? TIERS.filter((t) => x.passed.has(t)) : [],
       okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin, period: x.okr.period, count: x.okr.count } : null,
       reinterview: await reinterviewOf(req, x.person.id),
@@ -206,7 +212,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     if (x.cycle.approved) throw conflictCode('ALREADY_DECIDED', 'Promosi ke jenjang ini sudah disetujui HR');
     // rekomendasi terbuka boleh ditarik (tunda) walau karyawan tidak lagi memenuhi syarat
     const withdraw = body.decision === 'hold' && x.cycle.open;
-    if (!x.eligible && !withdraw) throw conflictCode('NOT_ELIGIBLE', 'Karyawan belum memenuhi syarat program dan OKR untuk jenjang berikutnya');
+    if (!x.eligible && !withdraw) throw conflictCode('NOT_ELIGIBLE', `Karyawan belum memenuhi syarat ${requirementName(x)} dan OKR untuk jenjang berikutnya`);
     const id = await stores.promotion.supervisorDecide(req.tenantId, {
       userId: x.person.id, fromLevelId: x.person.careerLevelId, toLevelId: x.next.id, okrAchievement: x.okr ? x.okr.achievement : null, decision: body.decision, note: body.note, by: req.user.id,
     }, await auditMeta(req, x, 'supervisor_decision', body.decision));
@@ -228,7 +234,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     if (open.supervisorBy === req.user.id) throw forbidden('Anda yang memberi rekomendasi ini; keputusan HR harus oleh orang lain');
     if (decision === 'approved') {
       if (open.supervisorDecision !== 'recommend') throw conflictCode('SUPERVISOR_NOT_RECOMMEND', 'Atasan tidak merekomendasi; HR hanya bisa menunda');
-      if (!x.eligible) throw conflictCode('NOT_ELIGIBLE', 'Karyawan tidak lagi memenuhi syarat program dan OKR');
+      if (!x.eligible) throw conflictCode('NOT_ELIGIBLE', `Karyawan tidak lagi memenuhi syarat ${requirementName(x)} dan OKR`);
     }
     const ok = await stores.promotion.hrDecide(req.tenantId, { id: open.id, decision, note: body.note, by: req.user.id }, await auditMeta(req, x, 'hr_decision', decision));
     const fresh = await target(req);

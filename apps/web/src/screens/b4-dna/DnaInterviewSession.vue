@@ -76,7 +76,9 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
     <p v-if="!s" class="el-muted">Memuat…</p>
 
     <div v-else-if="s.step === 'consent'" class="iv-consent" data-testid="dn-persetujuan">
-      <p>
+      <!-- MoM UAT butir 6: wawancara Pareto tidak menampilkan jumlah pertanyaan, juga tidak sebelum disetujui -->
+      <p v-if="isPareto">Jabatan: {{ s.assignment.jobRoleName }}. Wawancara ini sekitar {{ s.assignment.durationMinutes }} menit.</p>
+      <p v-else>
         Jabatan: {{ s.assignment.jobRoleName }}. Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit.
         <template v-if="partial">{{ s.competencies.covered }} dari {{ s.competencies.total }} modul di kamus jabatan ini dibahas.</template>
       </p>
@@ -113,6 +115,12 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
       </UiNote>
       <div v-else-if="allAnswered" class="iv-actions">
         <UiButton :disabled="busy" @click="act(() => dnaInterview.summarize(assignmentId))">Buat ringkasan</UiButton>
+      </div>
+      <!-- MoM UAT butir 6: pesan penutup wawancara Pareto (seperti Training Needs). Wilayah status selalu ada supaya diumumkan. -->
+      <div v-if="isPareto" role="status" class="iv-mt">
+        <UiNote v-if="allAnswered && !needQuestion" tone="info" data-testid="dn-ai-selesai">
+          AI sudah selesai bertanya. Klik Buat ringkasan untuk memeriksa jawaban Anda, lalu kirim ke HR.
+        </UiNote>
       </div>
       <UiAuditLine :items="[AI_PRODUCT_LABEL, `log audit: ${s.answerCount} jawaban`]" />
     </template>

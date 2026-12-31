@@ -299,6 +299,8 @@ test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', asy
     { ...MAP.employees[0], ...pareto(10) },
     { ...MAP.employees[1], status: 'on_track', ...pareto(4) },
     { ...MAP.employees[2], ...pareto(10) },
+    { ...MAP.employees[0], id: 'e4', name: 'Dodi', ...pareto(10), decisionState: 'approved' },
+    { ...MAP.employees[1], id: 'e5', name: 'Eka', status: 'no_path', level: null, nextLevel: null, programs: [], noPathReason: 'no_level', ...pareto(0, 0), pareto: null },
   ] }
   await mockApi(page, (req) => {
     if (cocok(req, 'GET /dna/career/map')) return { json: { data: map } }
@@ -313,6 +315,10 @@ test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', asy
   await expect(m).toContainText('4 dari 10 modul Pareto terpenuhi')
   await expect(m).toContainText('Modul Pareto terpenuhi, kinerja belum 80%')
   await expect(m).not.toContainText('Perlu lulus')
+  // keputusan sudah tercatat: tidak lagi "menunggu keputusan"; tanpa jenjang: alasan yang benar
+  await expect(m.getByRole('row', { name: /Dodi/ })).toContainText('Promosi disetujui')
+  await expect(m.getByRole('row', { name: /Eka/ })).toContainText('Jenjang belum diatur')
+  await expect(m.getByRole('row', { name: /Eka/ })).not.toContainText('Daftar Pareto belum diatur')
 })
 
 test('Pareto: bukti, jalur jenjang, dan tabel keputusan memakai syarat modul Pareto', async ({ page }) => {
@@ -343,3 +349,28 @@ test('Pareto: bukti, jalur jenjang, dan tabel keputusan memakai syarat modul Par
   await expect(page.getByTestId('cp-dec')).toContainText('Modul Pareto dan kinerja terpenuhi')
   await expect(page.getByTestId('cp-dec')).not.toContainText(/program/i)
 })
+
+for (const [siapa, noPathReason, jabatan, tertulis] of [
+  ['karyawan yang daftar Pareto jabatannya belum diatur', 'no_pareto', 'Service Desk L1', 'Daftar belum diatur'],
+  ['karyawan tanpa jabatan', 'no_job_role', null, 'Jabatan belum diatur'],
+] as const) {
+  test(`Pareto: bukti untuk ${siapa} menulis "${tertulis}", bukan kelulusan program`, async ({ page }) => {
+    const [, budi] = MAP.employees
+    const belum = { status: 'no_path', nextLevel: null, noPathReason, paretoMet: false, pareto: null }
+    await mockApi(page, (req) => {
+      const data = (d: unknown) => ({ json: { data: d } })
+      if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...budi, jobRoleName: jabatan, ...belum }] })
+      if (cocok(req, 'GET /dna/career/employees/:id/evidence')) {
+        return data({ person: { id: budi!.id, name: budi!.name, division: budi!.division, jobRoleName: jabatan, level: budi!.level }, ...belum,
+          programsPassed: [], okr: null, reinterview: null, supervisorRecommendation: null })
+      }
+      if (cocok(req, 'GET /dna/career/decisions')) return data([])
+      return undefined
+    })
+    await loginSebagai(page, 'hr', B16)
+    await page.goto('/cp')
+    const bukti = page.getByTestId('cp-evidence')
+    await expect(bukti).toContainText(`Modul Pareto terpenuhi${tertulis}`)
+    await expect(bukti).not.toContainText('Program lulus')
+  })
+}

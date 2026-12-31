@@ -26,6 +26,8 @@ const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name:
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
 // Kompetensi Pareto: blok daftar Pareto dan modul Pareto hanya memanggil API bila flag dna.pareto menyala
 const paretoOn = computed(() => session.hasFlag('dna.pareto'))
+// tanpa dna.interview (DN-1) tombol agen membuka wawancara Pareto, jadi kartunya menjelaskan wawancara Pareto
+const paretoOnlyInterview = computed(() => paretoOn.value && !session.hasFlag('dna.interview'))
 // Kompetensi Pareto: skor wawancara Pareto juga diputus HR di usulan skor, walau dna.interview (DN-1) mati
 const scoreProposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && (session.hasFlag('dna.interview') || session.hasFlag('dna.pareto')))
 
@@ -60,6 +62,9 @@ const paretoModules = computed(() => {
   const all = new Map((plan.value?.tiers ?? []).flatMap((t) => t.modules).map((m) => [m.competencyId, m]))
   return paretoList.value.map((p) => ({ ...p, module: all.get(p.competencyId) ?? null }))
 })
+// Review gabungan 31 Des: di bagian Modul Pareto, modul yang terkunci urutan tingkat tetap "Perlu dikembangkan", karena
+// penugasan modul Pareto (PR #108) tidak menunggu urutan Basic, Intermediate, Advanced. Kurikulum lengkap tetap "Belum dibuka".
+const paretoChip = (m: PlanModule) => (m.status === 'locked' ? { tone: 'review' as const, label: 'Perlu dikembangkan' } : moduleChip(m))
 const paretoMet = computed(() => paretoModules.value.filter((p) => p.module?.status === 'met').length)
 const paretoUnassessed = computed(() => paretoModules.value.filter((p) => p.module && p.module.score == null).length)
 const paretoMissing = computed(() => paretoModules.value.filter((p) => !p.module).length)
@@ -174,7 +179,10 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
     <h1 class="el-h1">Developmental Needs</h1>
     <UiTentang><p class="el-muted" style="margin:0 0 16px">Proaktif: kebutuhan pengembangan setiap jabatan berdasarkan kamus kompetensi dan tingkat Basic, Intermediate, Advanced (BIA).</p></UiTentang>
     <!-- Gap C7 25 Nov + DN-1 8 Des: tombol ke wawancara AI Developmental Needs; tanpa tombol bila rute/flag tertutup -->
-    <UiAgentCard title="Validasi kamus kompetensi" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
+    <UiAgentCard v-if="paretoOnlyInterview" title="Wawancara kompetensi Pareto" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
+      AI mewawancarai karyawan tentang cara mereka menjalankan setiap modul Pareto jabatannya. Skor diusulkan ke HR, lalu gap per modul menjadi dasar penugasan modul.
+    </UiAgentCard>
+    <UiAgentCard v-else title="Validasi kamus kompetensi" action="Buka wawancara AI" :to="aivTo" data-testid="dn-agen">
       AI mewawancarai atasan pemilik jabatan untuk memvalidasi hasil DACUM, lalu karyawan jabatan itu untuk menilai posisi mereka pada tingkat Basic, Intermediate, Advanced.
     </UiAgentCard>
 
@@ -326,7 +334,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 <p style="margin:0 0 8px">{{ paretoMet }} dari {{ paretoModules.length }} modul Pareto terpenuhi<template v-if="paretoUnassessed">, {{ paretoUnassessed }} belum dinilai</template><template v-if="paretoMissing">, {{ paretoMissing }} tidak ada di rencana</template>.</p>
                 <ul class="dn-pareto-ringkas" role="list">
                   <li v-for="p in paretoModules" :key="p.competencyId" class="dn-mod">
-                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? moduleChip(p.module).tone : 'neutral'">{{ p.module ? moduleChip(p.module).label : 'Tidak ada di rencana' }}</UiChip></span>
+                    <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? paretoChip(p.module).tone : 'neutral'">{{ p.module ? paretoChip(p.module).label : 'Tidak ada di rencana' }}</UiChip></span>
                     <span style="font-weight:500">{{ p.name }}</span>
                     <span v-if="p.module" class="el-mono el-muted" style="font-size:12px">{{ p.module.score ?? '–' }} / {{ p.module.target }}</span>
                   </li>

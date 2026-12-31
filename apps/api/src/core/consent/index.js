@@ -15,8 +15,8 @@ const isAcceptedConsentVersion = (submodule, version) => (CONSENT_VERSIONS[submo
 // daftarkan setiap kodenya di sini, satu per kalimat lokasi AI, misalnya lim-v2.1 dan lim-v2.2.
 const PROMOTION_USE_CONSENT_VERSIONS = Object.freeze({
   lim: Object.freeze([]),
-  // Teks dna-pareto-v1 (katalog) menulis bahwa hasil yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi, tetapi
-  // masih draf menunggu legal, jadi daftarnya kosong (hanya teks final). Kode dna-pareto-v1.1 dan seterusnya ditambah setelah disahkan.
+  // Belum dibaca kode mana pun: syarat promosi Pareto menghitung skor terbaru yang disetujui HR, apa pun asalnya
+  // (career-routes.js). Teks dna-pareto-v1 menulis pemakaian itu; kodenya didaftarkan di sini bila teks finalnya disahkan legal.
   'dna-pareto': Object.freeze([]),
 });
 /** true bila teks persetujuan versi ini mengizinkan hasil wawancara submodul dipakai untuk keputusan promosi. */

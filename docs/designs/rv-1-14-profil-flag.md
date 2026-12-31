@@ -42,7 +42,7 @@ disetujui Pak Eji (RV-2.1), dan menyalakan fungsi 6 sampai 9 satu per satu (RV-3
 Semua flag lain bernilai mati dengan alasan tertulis. Tinjauan HR (fungsi 5) berjalan lewat antrean lama karena
 `tna.review_workspace` mati, sesuai usulan Fable ("layar tinjauan per gap, tombol solusi, dan rencana belajar mati").
 
-**Profil uji ulang** = tahap ukur ditambah 13 flag:
+**Profil uji ulang** = tahap ukur ditambah 19 flag:
 
 | Fungsi | Flag yang ditambah |
 | --- | --- |
@@ -51,9 +51,11 @@ Semua flag lain bernilai mati dengan alasan tertulis. Tinjauan HR (fungsi 5) ber
 | 7 Belajar di EliteMentor | `em.lti`, `module.ld` |
 | 8 Promosi | `promotion.recommendation` |
 | 9 Asisten AI | `assistant` |
+| UAT ketiga (31 Des) | `dna.pareto`, `dna.certifications`, `tna.finding_basis`, `ui.alur_modul`, `dashboard.people_first`, `uji.menu_terkunci` |
 
-Hasilnya 24 flag menyala: 30 flag organisasi pilot dikurangi `module.cca`, `cca.interview`, `module.lim`,
-`lim.reinterview` (di luar skrip), `ina.ai_verification` (I-01), dan `voice.realtime` (LEG-11, P0-2).
+Hasilnya 30 flag menyala. 24 di antaranya dari 30 flag organisasi pilot dikurangi `module.cca`, `cca.interview`, `module.lim`,
+`lim.reinterview` (di luar skrip), `ina.ai_verification` (I-01), dan `voice.realtime` (LEG-11, P0-2). Enam sisanya flag baru
+untuk UAT ketiga, dengan spek masing-masing di folder ini.
 
 - [⚠️ TERBUKTI SEBAGIAN] Sebelas flag cukup untuk langkah fungsi 1 sampai 5. Fable sendiri menulis daftar ini usulan
   awal yang dicoba pada kandidat. Thread review mengujinya pada 29 Des di stack lokal dengan AI stub (gabungan sebelas PR):
@@ -62,10 +64,11 @@ Hasilnya 24 flag menyala: 30 flag organisasi pilot dikurangi `module.cca`, `cca.
 - Batasan: dengan `module.li` mati, Paket DACUM yang memuat lembar Modul ditolak seluruhnya ("Library modul butuh modul
   Learning Intervention", `modules/dacum/package.js`). Di tahap ukur, unggah Paket DACUM tanpa lembar Modul. Kode impor
   tidak diubah di paket ini karena itu keputusan produk.
-- [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Tidak ada langkah skrip yang membuka layarnya,
-  tetapi `module.li` memuat Library dan "Buat modul dengan ELGOS" di pilihan tanpa modul (PK-U1), dan `module.ld` mengubah
-  jalur skor EliteMentor (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan
-  keduanya menyala, jadi profil memakai nilai itu sampai stack uji membuktikan sebaliknya.
+- [⚠️ BELUM TERVERIFIKASI] `module.li` dan `module.ld` di profil uji ulang. Menu HR dan Admin kedua modul itu terkunci
+  (`uji.menu_terkunci`), tetapi `module.li` dibutuhkan Rencana belajar (fungsi 7), pembuatan rencana, penugasan modul
+  Pareto, dan daftar modul untuk mencocokkan course, dan `module.ld` mengubah jalur skor EliteMentor
+  (`modules/lti/index.js`, skor ke Learning Delivery dulu). Uji ulang 15 Des tervalidasi dengan keduanya menyala, jadi
+  profil memakai nilai itu sampai stack uji membuktikan sebaliknya.
 
 ## 4. Format berkas profil
 
@@ -185,7 +188,7 @@ LIM. Pensiun layar lama sendiri ada di RV-3.38.
 ## 9. Test yang ditulis
 
 - Unit `tests/unit/flag-profiles.test.js`: kedua profil lolos validasi; himpunan menyala tahap ukur sama persis dengan
-  sebelas flag; uji ulang = tahap ukur + 13 flag; `ina.ai_verification` dan `voice.realtime` mati di keduanya; validator
+  sebelas flag; uji ulang = tahap ukur + 19 flag; `ina.ai_verification` dan `voice.realtime` mati di keduanya; validator
   menolak flag tak dikenal, flag hilang, nilai bukan boolean, alasan kosong, flag wajib mati yang menyala, dan prasyarat
   mati; `compareProfile` menandai beda, kill switch, kunci tak dikenal, modul tanpa hak akses, dan aturan li/ld/lim
   hanya lewat `full_suite`.
