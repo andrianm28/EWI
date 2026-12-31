@@ -6,6 +6,7 @@
 // mengubah teks, menolak, dan riwayat (dirujuk banner Pengelolaan TNA dan dashboard).
 import { computed, onMounted, reactive, ref } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import DasarTemuan from '@/components/DasarTemuan.vue'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiField, UiStatus, UiTabs } from '@/ui'
 import { confidenceLabel, lna, REVIEW_STATUS_LABEL, type ReviewCounts, type ReviewItem } from '@/api/lna'
 import './b7.css'
@@ -94,6 +95,7 @@ const target = (f: ReviewItem) => (f.metricName ? `${f.metricName}: target ${f.t
           </div>
           <div class="b7-gap-s">{{ f.title }}</div>
           <div v-if="f.detail" class="el-muted b7-gap-xs">{{ f.detail }}</div>
+          <DasarTemuan v-if="f.basis" :basis="f.basis" :confidence-min="f.confidenceMin" :below-confidence-min="f.belowConfidenceMin" />
           <div class="el-muted b7-small b7-gap-xs">{{ f.competencyName ?? 'Kompetensi belum terpetakan' }}<template v-if="target(f)"> · {{ target(f) }}</template></div>
           <div v-if="f.originalTitle" class="el-muted b7-small b7-gap-xs">Versi AI: {{ f.originalTitle }}</div>
           <div v-if="f.reviewNote" class="el-muted b7-small b7-gap-xs">Catatan: {{ f.reviewNote }}</div>

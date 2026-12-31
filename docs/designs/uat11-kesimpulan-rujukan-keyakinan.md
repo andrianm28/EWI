@@ -91,7 +91,7 @@ bukan dari ukuran mutu yang sudah dikalibrasi.
 - Unit penyusun prompt: opsi `basis` menomori indikator dan meminta tiga isian; tanpa opsi, prompt sama persis dengan
   sebelumnya (versi prompt RV-1.5 tidak berubah untuk tenant yang flagnya mati).
 - Unit pengurai: kode rujukan sah dipetakan ke salinan kamus; kode karangan dibuang; isian terlalu panjang dipotong.
-- Unit setting: `confidenceMin` di luar 0 sampai 1 atau bukan angka jatuh ke `null`.
+- Unit setting: `confidenceMin` di luar 0 sampai 1 atau bukan angka jatuh ke bawaan 0.8.
 - Integrasi Postgres: flag menyala, ringkasan dan temuan HR membawa kesimpulan, rujukan, alasan; kolom terenkripsi;
   flag mati, tidak ada isian baru; `belowConfidenceMin` sesuai batas; dua penilaian tidak sepakat menambah kalimat
   gabungan; ringkasan dibuat saat flag mati lalu job saat flag menyala (isian ikut penilaian pertama, jadi kosong);
@@ -100,14 +100,14 @@ bukan dari ukuran mutu yang sudah dikalibrasi.
 
 ## Daftar perubahan
 
-- [ ] `apps/api/src/core/flags/index.js`: flag `tna.finding_basis`.
-- [ ] `apps/api/src/core/settings/index.js`: `tna.confidenceMin`.
-- [ ] `apps/api/src/ai/prompts.js`, `bedrock-provider.js`, `stub-provider.js`, `index.js`: opsi `basis`.
-- [ ] `apps/api/src/modules/interviews/analysis.js`, `index.js`, `summary.js`: teruskan opsi, tampilkan isian ke karyawan.
-- [ ] `apps/api/src/db/lna-stores.js`: simpan dan baca kolom baru.
-- [ ] `apps/api/src/modules/tna/review-workspace.js`, `index.js`: `belowConfidenceMin`, sembunyikan di tinjauan per gap.
-- [ ] Migrasi + `GUARDS`.
-- [ ] Web: `DasarTemuan.vue`, tipe API, tiga layar.
+- [x] `apps/api/src/core/flags/index.js`: flag `tna.finding_basis`.
+- [x] `apps/api/src/core/settings/index.js`: `tna.confidenceMin`.
+- [x] `apps/api/src/ai/prompts.js`, `bedrock-provider.js`, `stub-provider.js`, `index.js`: opsi `basis`.
+- [x] `apps/api/src/modules/interviews/analysis.js`, `index.js`, `summary.js`: teruskan opsi, tampilkan isian ke karyawan.
+- [x] `apps/api/src/db/lna-stores.js`: simpan dan baca kolom baru.
+- [x] `apps/api/src/modules/tna/review-workspace.js`, `index.js`: `belowConfidenceMin`, sembunyikan di tinjauan per gap.
+- [x] Migrasi + `GUARDS`.
+- [x] Web: `DasarTemuan.vue`, tipe API, tiga layar.
 
 ## Triase review spek (egm, satu ronde)
 

@@ -41,8 +41,19 @@ export interface ReviewItem {
   // B7: tanda "Perlu ditinjau HR", saran klasifikasi, dan batas tinjauan (hari kerja)
   held: boolean; heldAt: string | null; heldByName: string | null; holdNote: string | null
   suggestedClassification: ReviewClassification; reviewDueAt: string | null; overdue: boolean; handedOffAt: string | null
+  basis?: FindingBasis; confidenceMin?: number; belowConfidenceMin?: boolean
 }
 export type ReviewCounts = Record<ReviewStatus, number> & { held: number; overdue: number }
+/** UAT 11 (flag tna.finding_basis): dasar temuan AI. Rujukan = salinan kamus kompetensi saat analisis. */
+export interface FindingBasis {
+  conclusion: string | null
+  references: { competencyId: string; name: string; indicator: string | null }[]
+  /** Temuan training tanpa rujukan ke model kompetensi */
+  noModelBasis: boolean
+  /** null di tinjauan per gap/per karyawan (PO-6) */
+  confidenceReason: string | null
+  combinedNote: string | null
+}
 // B7 (flag tna.review_workspace): tiga tombol mockup, solusi pelatihan, penugasan, serah ke Improvement Needs
 export type ReviewClassification = 'training' | 'improvement' | 'needs_review'
 export interface SolutionPlanItem {

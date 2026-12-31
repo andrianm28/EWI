@@ -5,6 +5,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import DasarTemuan from '@/components/DasarTemuan.vue'
 import { ApiError } from '@/api/client'
 import { lna, TIER_LABEL, type ReviewCatalogItem, type ReviewClassification, type ReviewGapQuery, type ReviewItem, type ReviewSolutions } from '@/api/lna'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiErrorSummary, UiField, UiNote, UiSegmented } from '@/ui'
@@ -424,6 +425,7 @@ async function handoff() {
           <li v-for="f in scoped.items" :key="f.id" class="b7-finding">
             <div class="b7-finding__text">
               {{ f.title }}<span class="el-muted b7-small">{{ pct(f.confidence) }}</span>
+              <DasarTemuan v-if="f.basis" :basis="f.basis" :confidence-min="f.confidenceMin" :below-confidence-min="f.belowConfidenceMin" />
             </div>
             <UiSegmented
               :model-value="shown(f)" :options="optionsFor(f)" variant="chips" :label="`Klasifikasi: ${f.title}`"
