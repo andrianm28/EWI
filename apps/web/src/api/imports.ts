@@ -17,7 +17,9 @@ export interface ImportBatch {
 }
 export interface ImportPreview {
   valid: number; rejectedCount: number; rejected: { row: number; reason: string }[]
-  sample: { row: number; values: Record<string, unknown> }[]
+  /** OB-4 (okr-per-butir): ringkasan dari jenis impor yang menyediakannya, mis. butir tercapai/belum */
+  summary?: string | null
+  sample: { row: number; values: Record<string, unknown>; status?: string }[]
 }
 
 const token = () => useSessionStore().token

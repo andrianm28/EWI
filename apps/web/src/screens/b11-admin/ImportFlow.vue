@@ -102,6 +102,7 @@ const save = () => run(async () => {
   reset()
   emit('imported')
 }, 'Menyimpan…')
+const hasStatus = computed(() => Boolean(preview.value?.sample.some((r) => r.status)))
 const mappedFields = computed(() => (meta.value?.fields ?? []).filter((f) => mapping.value[f.key]))
 const cell = (v: unknown) => (v === null || v === undefined || v === '' ? '–' : String(v))
 const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTemplate(props.area, props.kind, format))
@@ -156,17 +157,19 @@ const download = (format: 'xlsx' | 'csv') => run(() => tenantAdmin.downloadTempl
         </div>
         <div v-if="preview" class="imp__gap" :data-testid="`impor-pratinjau-${kind}`">
           <p>{{ preview.valid }} baris valid<span v-if="preview.rejectedCount">, {{ preview.rejectedCount }} baris akan dilewati</span>.</p>
+          <p v-if="preview.summary" :data-testid="`impor-ringkasan-${kind}`">{{ preview.summary }}</p>
           <ul v-if="preview.rejected.length" class="imp__rejected">
             <li v-for="r in preview.rejected" :key="r.row">Baris {{ r.row }}: {{ r.reason }}</li>
           </ul>
           <div v-if="preview.sample.length && meta" class="imp__sample" tabindex="0" role="region" aria-label="Contoh baris valid">
             <table>
               <caption class="el-sr-only">Contoh baris valid</caption>
-              <thead><tr><th scope="col">Baris</th><th v-for="f in mappedFields" :key="f.key" scope="col">{{ f.header }}</th></tr></thead>
+              <thead><tr><th scope="col">Baris</th><th v-for="f in mappedFields" :key="f.key" scope="col">{{ f.header }}</th><th v-if="hasStatus" scope="col">Status</th></tr></thead>
               <tbody>
                 <tr v-for="r in preview.sample.slice(0, 5)" :key="r.row">
                   <td>{{ r.row }}</td>
                   <td v-for="f in mappedFields" :key="f.key">{{ cell(r.values[f.key]) }}</td>
+                  <td v-if="hasStatus">{{ cell(r.status) }}</td>
                 </tr>
               </tbody>
             </table>
