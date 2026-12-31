@@ -33,9 +33,9 @@ async function masukDenganProfil(page: Page, peran: Peran, profil: string) {
 const DI_LUAR_SKRIP_HR = ['Improvement Needs', 'Career & Promotion', 'Core Competencies', 'Learning Impact Measurement', 'Learning Delivery']
 const asisten = (page: Page) => page.getByRole('button', { name: 'Buka Asisten ELGOS' })
 
-test('profil tahap ukur memuat 47 flag dengan tepat sebelas menyala', () => {
+test('profil tahap ukur memuat 48 flag dengan tepat sebelas menyala', () => {
   const flags = flagProfil('tahap-ukur')
-  expect(Object.keys(flags)).toHaveLength(47)
+  expect(Object.keys(flags)).toHaveLength(48)
   expect(Object.values(flags).filter(Boolean)).toHaveLength(11)
 })
 

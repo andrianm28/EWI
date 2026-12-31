@@ -12,6 +12,7 @@ import { UiAgentCard, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErr
 import { routeOpen } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import { lna, type Session } from '@/api/lna'
+import TnaKaryawan from './TnaKaryawan.vue'
 import TnaMySessions from './TnaMySessions.vue'
 import TnaPengelolaan from './TnaPengelolaan.vue'
 import TnaTahapPanel from './TnaTahapPanel.vue'
@@ -31,9 +32,13 @@ const showBoard = useShowBoard()
 const { count: reviewPending } = useReviewPending(() => showBoard.value && session.hasActiveRole(HR_ROLES))
 
 const ringkas = useRingkas()
-const TABS = [{ key: 'ringkasan', label: 'Ringkasan' }, { key: 'kompetensi', label: 'Gap kompetensi' }, { key: 'okr', label: 'Gap OKR' }]
+// UAT 23 Des butir 9: tab pertama dan bawaan = Karyawan bila flag menyala
+const TABS = [
+  ...(session.hasFlag('dashboard.people_first') ? [{ key: 'karyawan', label: 'Karyawan' }] : []),
+  { key: 'ringkasan', label: 'Ringkasan' }, { key: 'kompetensi', label: 'Gap kompetensi' }, { key: 'okr', label: 'Gap OKR' },
+]
 const tab = computed({
-  get: () => (TABS.some((t) => t.key === route.query.tab) ? (route.query.tab as string) : 'ringkasan'),
+  get: () => (TABS.some((t) => t.key === route.query.tab) ? (route.query.tab as string) : TABS[0]!.key),
   set: (v: string) => { router.replace({ query: { ...route.query, tab: v } }) },
 })
 const summary = ref<GapSummary | null>(null)
@@ -129,7 +134,9 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       </UiNote>
       <UiTabs id="tna-tab" v-model="tab" :tabs="TABS" label="Bagian Training Needs" />
 
-      <div v-if="tab === 'ringkasan'" id="tna-tab-panel-ringkasan" role="tabpanel" aria-labelledby="tna-tab-tab-ringkasan" class="tna-panel">
+      <div v-if="tab === 'karyawan'" id="tna-tab-panel-karyawan" role="tabpanel" aria-labelledby="tna-tab-tab-karyawan" class="tna-panel"><TnaKaryawan /></div>
+
+      <div v-else-if="tab === 'ringkasan'" id="tna-tab-panel-ringkasan" role="tabpanel" aria-labelledby="tna-tab-tab-ringkasan" class="tna-panel">
         <div class="el-grid el-grid-4">
           <UiKpiCard v-for="k in kpis" :key="k.label" :label="k.label" :value="k.value" :note="k.note" />
         </div>

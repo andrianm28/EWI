@@ -178,6 +178,39 @@ run('B5 Training Needs: gap dan penugasan (Postgres)', () => {
     expect((await request(app).get('/api/tna/gaps/okr?period=2026-11').set(as('hrLain'))).body.data.rows).toEqual([]);
   });
 
+  it('gap per karyawan: di balik dua flag, cakupan atasan, angka sama dengan dashboard, dan dicatat', async () => {
+    const t = T.main;
+    const get = (who, path = '/api/tna/gaps/employees') => request(app).get(path).set(as(who));
+    expect((await get('hr')).body.error.code).toBe('FEATURE_DISABLED');
+    for (const key of ['dashboard.people_first', 'dashboard.main', 'module.dna']) await flag(t.id, key, true);
+    try {
+      const hr = await get('hr');
+      expect(hr.status).toBe(200);
+      const byName = Object.fromEntries(hr.body.data.rows.map((r) => [r.name, r]));
+      expect(byName.hr).toBeUndefined(); // HR bukan karyawan yang dianalisis
+      expect(byName.a).toMatchObject({ status: 'gap', below: 1, above: 1, assessed: 2, required: 2, jobRoleName: 'Service Delivery L1' });
+      expect(byName.c.status).toBe('met');
+      expect(byName.d.status).toBe('incomplete');
+      const { total, competency } = hr.body.data.workforce;
+      expect(competency.gap + competency.above + competency.met + competency.incomplete).toBe(total);
+      expect((await get('hr', '/api/dashboard')).body.data.workforce).toEqual(hr.body.data.workforce);
+
+      const spv = await get('spv');
+      expect(spv.body.data.rows.map((r) => r.name).sort()).toEqual(['a', 'b']); // tanpa dirinya
+      expect((await get('spv', '/api/dashboard')).body.data.workforce).toEqual(spv.body.data.workforce);
+      const [log] = await q(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND user_id = :u AND resource = 'tna.gap_employees' ORDER BY id DESC LIMIT 1`, { t: t.id, u: u.spv });
+      expect([...log.meta.employeeIds].sort()).toEqual([u.a, u.b].sort());
+
+      expect((await get('a')).status).toBe(403);
+      await flag(t.id, 'module.dna', false);
+      const tnaOnly = await get('hr');
+      expect(tnaOnly.body.data.workforce.competency).toBeNull();
+      expect(tnaOnly.body.data.rows[0].status).toBeNull();
+    } finally {
+      for (const key of ['dashboard.people_first', 'dashboard.main', 'module.dna']) await flag(t.id, key, false);
+    }
+  });
+
   it('periode terbaru menurut waktu unggah, bukan urutan teks', async () => {
     await db.query(
       `INSERT INTO lna_performance_records (tenant_id, user_id, metric_type, name, target, actual, is_met, period, created_at)
