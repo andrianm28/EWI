@@ -60,7 +60,7 @@ Review independen PR #97 (25 Des, head 2cd4ca2), triase:
 - [x] PR97-1 dialog ringkasan sebelum AI selesai; Batal menyimpan teks dan tidak meminta ringkasan.
 - [x] PR97-2 fokus tetap di galat saat 409; pesan sukses di `role="status"`.
 - [x] PR97-3 deskripsi dialog ulangi menyebut jawaban akan dihapus.
-- [x] PR97-5/7 flag mati: dialog "Kirim hasil wawancara ke HR?" dengan teks baru; chip dan kalimat batas disembunyikan pada saatnya.
+- [x] PR97-5/7 flag mati: dialog "Kirim hasil wawancara ke HR?" dengan teks baru; chip dan kalimat batas disembunyikan pada saatnya (diganti 31 Des: tidak pernah tampil).
 
 Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi disesuaikan.
 
@@ -68,7 +68,7 @@ Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi dis
 
 - [x] `apps/web/src/screens/b6-iv/IvSessionView.vue`
 - [x] `apps/web/src/ui/UiDialog.vue` (prop `describedby`)
-- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas)
+- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas; dihapus 31 Des)
 - [x] `apps/web/e2e/iv.spec.ts`, `iv-suara.spec.ts`, `alur/jalur-utama.spec.ts`, `poc-dna-tna.spec.ts`
 - [x] `tests/regresi/kasus-uat-11des.mjs` (UAT-4 menekan Kirim ke HR di dialog)
 
@@ -85,13 +85,14 @@ Penguji: tombol Lihat ringkasan "harus geser ... ke bawah ... ketutupan".
    karyawan sudah berapa pertanyaan, dan MoM meminta jumlah pertanyaan dihapus. Kuota tetap dihitung server; layar tetap
    memakai `questionLimit` dari API hanya untuk menentukan AI selesai (penjaga data lama). Prop `questionLimit` di
    `PercakapanWawancara` dan `turns.ts` (`questionTurnCount`, hanya dipakai chip) dihapus.
-2. **Langkah berikutnya terlihat tanpa menggulir.** Saat AI berubah ke selesai, wadah tombol langkah berikutnya
-   (`.iv-next`) digulir ke layar dengan `scrollIntoView({ block: 'nearest' })`, halus kecuali pengguna memilih gerak
-   dikurangi. Fokus tidak dipindah; pesan "AI sudah selesai bertanya" tetap diumumkan wilayah status. `scroll-margin-block`
-   24px memberi ruang di bawah tombol tanpa mengubah tampilan.
+2. **Langkah berikutnya terlihat tanpa menggulir.** Tidak perlu kode tambahan: tanpa chip dan kalimat batas, kepala
+   percakapan lebih pendek sehingga pesan selesai dan tombol "Lihat ringkasan temuan" utuh di layar 1366x768 sesudah
+   jawaban terakhir. Gulir otomatis sempat dicoba lalu dibuang: review egm menemukan ia menggeser ringkasan galat keluar
+   layar sesudah 409, dan test membuktikan tombol sudah terlihat tanpa gulir (juga di 1280x600). Tinggi kotak percakapan
+   (`clamp(280px, 55dvh, 640px)`) tidak diubah supaya tampilan tetap 1:1 dengan mockup.
 
 Test: `iv.spec.ts` "MoM UAT 23 Des: layar wawancara tidak menampilkan ..." dan "... di layar laptop pesan selesai dan
-tombol ringkasan terlihat tanpa menggulir" (1366x768, merah di kode lama: tombol 81% di layar), `iv-suara.spec.ts`
+tombol ringkasan terlihat tanpa menggulir" (1366x768, merah di kode lama: tombol 81-99% di layar), `iv-suara.spec.ts`
 "MoM UAT 23 Des: mode suara tidak menampilkan penanda pertanyaan". Test A2 poc30-pa (penghitung mode suara) dihapus
 karena perilakunya dicabut MoM.
 

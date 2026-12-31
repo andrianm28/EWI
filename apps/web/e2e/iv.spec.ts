@@ -323,7 +323,7 @@ test('P8 triase #9: label AI dari API (berisi ID penyedia) tidak tampil di baris
 // 2 Des (permintaan user): kotak percakapan menggulir di dalam dirinya, halaman tidak memanjang ke bawah,
 // pesan terbaru tampil dan kotak jawaban tetap terlihat.
 test('percakapan panjang menggulir di dalam kotak, bukan memanjangkan halaman', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1366, height: 768 })
   // 7 giliran (4 pertanyaan, batas 5 belum tercapai) dengan teks panjang supaya melebihi tinggi kotak
   const panjang = ' Saya jelaskan langkah yang saya ambil, kendala yang muncul, dan siapa saja yang terlibat saat itu.'.repeat(3)
   const turns = Array.from({ length: 7 }, (_, i) => ({ speaker: (i % 2 ? 'human' : 'ai') as 'ai' | 'human', text: `Pesan ke-${i + 1}.${panjang}`, at: '' }))
@@ -499,7 +499,7 @@ test('PR97-5/7: flag ringkasan mati di langkah ringkasan: kirim minta konfirmasi
 test('PR97-7: tanpa penanda pertanyaan sebelum dan sesudah AI selesai', async ({ page }) => {
   await setup(page, { state: { status: 'in_progress', turns: [] } })
   await page.goto('/iv/s1')
-  await expect(page.getByText(/^Pertanyaan ke-/)).toHaveCount(0)
+  await expect(page.getByText(/Pertanyaan ke-/)).toHaveCount(0)
   await page.getByLabel('Jawaban').fill('Jawaban pertama')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await expect(page.getByTestId('iv-ai-selesai')).toBeVisible()
