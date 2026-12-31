@@ -86,7 +86,6 @@ test('alur lengkap: persetujuan, jawaban, ringkasan, kirim ke HR', async ({ page
   await page.getByTestId('consent-check').check()
   await page.getByRole('button', { name: 'Lanjut ke wawancara' }).click()
   await expect(page.getByTestId('turn-ai')).toContainText('analisis insiden terakhir')
-  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
   expect(sent.find((x) => x.path === 'consent')?.body).toEqual({ consentVersion: 'tna-consent-id-v1.1' })
   await page.getByLabel('Jawaban').fill('Saya belum pernah dilatih eskalasi.')
   await page.getByRole('button', { name: 'Kirim' }).click()
@@ -266,12 +265,10 @@ test('sesi selesai yang persetujuannya kemudian ditarik juga menyebut penarikan'
   await expect(page.getByText('Ringkasan sudah dikirim ke HR untuk ditinjau.')).toHaveCount(0)
 })
 
-test('triase P7: penghitung pertanyaan tidak melewati batas walau AI mengirim penutup', async ({ page }) => {
+test('triase P7: penutup AI sesudah kuota mengakhiri wawancara', async ({ page }) => {
   const turns = Array.from({ length: 11 }, (_, i) => ({ speaker: (i % 2 ? 'human' : 'ai') as 'ai' | 'human', text: i % 2 ? `Jawaban ${i}` : `Tanya ${i}`, at: '' }))
   await setup(page, { state: { status: 'in_progress', turns } })
   await page.goto('/iv/s1')
-  await expect(page.getByText('Pertanyaan ke-5', { exact: true })).toBeVisible()
-  await expect(page.getByText('Pertanyaan ke-6', { exact: true })).toHaveCount(0)
   // RV-1.17: penutup AI sesudah kuota (giliran AI melewati batas) berarti AI selesai; kotak jawaban tidak tampil
   await expect(page.getByLabel('Jawaban')).toHaveCount(0)
 })
@@ -326,7 +323,7 @@ test('P8 triase #9: label AI dari API (berisi ID penyedia) tidak tampil di baris
 // 2 Des (permintaan user): kotak percakapan menggulir di dalam dirinya, halaman tidak memanjang ke bawah,
 // pesan terbaru tampil dan kotak jawaban tetap terlihat.
 test('percakapan panjang menggulir di dalam kotak, bukan memanjangkan halaman', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1366, height: 768 })
   // 7 giliran (4 pertanyaan, batas 5 belum tercapai) dengan teks panjang supaya melebihi tinggi kotak
   const panjang = ' Saya jelaskan langkah yang saya ambil, kendala yang muncul, dan siapa saja yang terlibat saat itu.'.repeat(3)
   const turns = Array.from({ length: 7 }, (_, i) => ({ speaker: (i % 2 ? 'human' : 'ai') as 'ai' | 'human', text: `Pesan ke-${i + 1}.${panjang}`, at: '' }))
@@ -410,19 +407,35 @@ test('RV-1.17 K3: flag ringkasan mati, akhiri wawancara sebelum AI selesai minta
   await expect.poll(() => sent.some((x) => x.path === 'complete')).toBe(true)
 })
 
-test('RV-1.17 P1: penanda menyebut urutan pertanyaan dan batas atas, bukan "n dari batas"', async ({ page }) => {
+// MoM UAT 23 Des butir 6 (Pak Eji [143:42]-[143:50]): "interviewee-nya nggak usah tahu sebenarnya ada berapa tanya".
+// Tidak ada penanda jumlah atau urutan pertanyaan, dan tidak ada kalimat batas pertanyaan.
+test('MoM UAT 23 Des: layar wawancara tidak menampilkan jumlah, urutan, atau batas pertanyaan', async ({ page }) => {
   await setup(page, { state: { status: 'in_progress', turns: [{ speaker: 'ai', text: 'Q1', at: '' }, { speaker: 'human', text: 'A1', at: '' }, { speaker: 'ai', text: 'Q2', at: '' }] } })
   await page.goto('/iv/s1')
-  await expect(page.getByText('Pertanyaan ke-2', { exact: true })).toBeVisible()
-  await expect(page.getByText('AI bertanya paling banyak 5 pertanyaan dan bisa selesai lebih cepat.')).toBeVisible()
+  await expect(page.getByTestId('turn-ai')).toHaveCount(2)
+  await expect(page.getByLabel('Jawaban')).toBeVisible()
+  await expect(page.getByText(/Pertanyaan ke-/)).toHaveCount(0)
   await expect(page.getByText(/Pertanyaan \d+ dari \d+/)).toHaveCount(0)
+  await expect(page.getByText(/paling banyak \d+ pertanyaan/)).toHaveCount(0)
+  await expect(page.getByText(/^\s*\d+\s*\/\s*\d+\s*$/)).toHaveCount(0)
+})
+
+// MoM UAT 23 Des butir 6 (penguji [144:12]-[144:16]): tombol Lihat ringkasan tertutup dan harus digeser ke bawah di laptop.
+test('MoM UAT 23 Des: di layar laptop pesan selesai dan tombol ringkasan terlihat tanpa menggulir', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const turns = Array.from({ length: 9 }, (_, i) => ({ speaker: (i % 2 ? 'human' : 'ai') as 'ai' | 'human', text: i % 2 ? `Jawaban ${i} `.repeat(12) : `Tanya ${i} `.repeat(12), at: '' }))
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns } })
+  await page.goto('/iv/s1')
+  await page.getByLabel('Jawaban').fill('Jawaban terakhir.')
+  await page.getByRole('button', { name: 'Kirim' }).click()
+  await expect(page.getByTestId('iv-ai-selesai')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: 'Lihat ringkasan temuan' })).toBeInViewport({ ratio: 1 })
 })
 
 test('RV-1.17 S1: jawaban untuk pertanyaan terakhir saat kuota habis menampilkan pesan selesai', async ({ page }) => {
   const turns = Array.from({ length: 9 }, (_, i) => ({ speaker: (i % 2 ? 'human' : 'ai') as 'ai' | 'human', text: i % 2 ? `Jawaban ${i}` : `Tanya ${i}`, at: '' }))
   await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns } })
   await page.goto('/iv/s1')
-  await expect(page.getByText('Pertanyaan ke-5', { exact: true })).toBeVisible()
   await page.getByLabel('Jawaban').fill('Jawaban terakhir.')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await expect(page.getByTestId('iv-ai-selesai')).toContainText('AI sudah selesai bertanya')
@@ -483,10 +496,10 @@ test('PR97-5/7: flag ringkasan mati di langkah ringkasan: kirim minta konfirmasi
   await expect.poll(() => sent.some((x) => x.path === 'complete')).toBe(true)
 })
 
-test('PR97-7: chip tidak tampil sebelum ada pertanyaan; kalimat batas hilang sesudah AI selesai', async ({ page }) => {
+test('PR97-7: tanpa penanda pertanyaan sebelum dan sesudah AI selesai', async ({ page }) => {
   await setup(page, { state: { status: 'in_progress', turns: [] } })
   await page.goto('/iv/s1')
-  await expect(page.getByText(/^Pertanyaan ke-/)).toHaveCount(0)
+  await expect(page.getByText(/Pertanyaan ke-/)).toHaveCount(0)
   await page.getByLabel('Jawaban').fill('Jawaban pertama')
   await page.getByRole('button', { name: 'Kirim' }).click()
   await expect(page.getByTestId('iv-ai-selesai')).toBeVisible()

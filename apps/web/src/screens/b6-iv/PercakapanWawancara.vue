@@ -3,14 +3,13 @@
 // `masukan-suara` (panel suara) menggantikan kotak teks dan caption sementara tampil di luar log supaya pembaca layar
 // tidak dibanjiri potongan caption. Jawaban terakhir karyawan bisa diubah (V5) di kedua mode.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { UiButton, UiChip } from '@/ui'
+import { UiButton } from '@/ui'
 import type { Mode, Turn } from './api'
 import './iv.css'
-import { questionTurnCount } from './turns'
 import { AI_NAME } from '@/api/ai'
 
 const props = withDefaults(defineProps<{
-  turns: Turn[]; questionLimit?: number; canAnswer: boolean; busy?: boolean
+  turns: Turn[]; canAnswer: boolean; busy?: boolean
   mode?: Mode; pending?: { speaker: 'ai' | 'human'; text: string } | null; canEdit?: boolean
   /** Label giliran manusia; "Anda" untuk karyawan yang diwawancarai, "Karyawan" di contoh yang dibuka HR. */
   humanLabel?: string
@@ -62,18 +61,13 @@ function saveEdit(t: Turn) {
   if (!v) return
   emit('edit', t, v, (ok) => { if (ok) editing.value = false })
 }
-// A2: per giliran pertanyaan AI, termasuk yang disela di mode suara (lihat turns.ts)
-const askedCount = computed(() => questionTurnCount(props.turns))
 </script>
 
 <template>
   <div class="iv-chat-head">
     <h2 class="iv-h2">Percakapan</h2>
-    <!-- RV-1.17 (U8-2): "n dari batas" dibaca sebagai nilai; chip hanya menyebut urutan, batas atas ditulis sebagai kalimat -->
-    <UiChip v-if="questionLimit && askedCount">Pertanyaan ke-{{ Math.min(askedCount, questionLimit) }}</UiChip>
+    <!-- MoM UAT 23 Des butir 6: karyawan tidak diberi tahu jumlah, urutan, atau batas pertanyaan (kuota tetap di server) -->
   </div>
-  <!-- Mode ketik saja: kuota suara tidak menghitung giliran AI yang disela, jadi batas mutlak tidak dijanjikan di sana -->
-  <p v-if="questionLimit && canAnswer && mode === 'text'" class="el-muted iv-small iv-limit">AI bertanya paling banyak {{ questionLimit }} pertanyaan dan bisa selesai lebih cepat.</p>
   <div ref="logEl" class="iv-chat" role="log" tabindex="0" @scroll.passive="onScroll" aria-live="polite" aria-label="Percakapan wawancara">
     <div v-for="(t, i) in turns" :key="t.id ?? i" :class="['iv-msg', t.speaker === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`turn-${t.speaker}`">
       <small>{{ t.speaker === 'ai' ? AI_NAME : humanLabel }}<template v-if="t.corrected"> · diubah</template></small>
