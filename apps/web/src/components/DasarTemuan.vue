@@ -12,6 +12,8 @@ const props = defineProps<{
   basis: FindingBasis; confidenceMin?: number; belowConfidenceMin?: boolean
   /** Hanya untuk HR: ada bila temuan draf di bawah batas dan berasal dari wawancara satu gap */
   reinterview?: ReinterviewInfo; busy?: boolean
+  /** Temuan sudah diputus HR: tanda di bawah batas jadi keterangan saja, tanpa ajakan */
+  decided?: boolean
 }>()
 defineEmits<{ reinterview: [] }>()
 
@@ -45,7 +47,8 @@ const reason = computed(() => [props.basis.confidenceReason, props.basis.combine
       </template>
     </dl>
     <UiNote v-if="belowConfidenceMin && confidenceMin" tone="warning" class="el-basis__note">
-      Belum cukup yakin: keyakinan AI di bawah batas {{ Math.round(confidenceMin * 100) }}%. Minta wawancara ulang, atau terima setelah diperiksa.
+      <template v-if="decided">Keyakinan AI di bawah batas {{ Math.round(confidenceMin * 100) }}%.</template>
+      <template v-else>Belum cukup yakin: keyakinan AI di bawah batas {{ Math.round(confidenceMin * 100) }}%. Minta wawancara ulang, atau terima setelah diperiksa.</template>
     </UiNote>
     <template v-if="reinterview">
       <div v-if="reinterview.runsLeft > 0" class="el-basis__actions">
