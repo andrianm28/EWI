@@ -165,7 +165,6 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     const env = { stores, aiConfig, tenantId: req.tenantId, session: { projectId: null, id: null, intervieweeId: req.user.id, submodule: 'dna' } };
     return callAiOr502(env, fn, 'wawancara DNA');
   }
-  /** Status atasan untuk jabatan X: boleh menugaskan tim atau alasan tidak (A2, K6). */
   /** Kompetensi Pareto: daftar Pareto jabatan X dan status kamus sah (B4 A7). */
   async function paretoState(req, jobRoleId) {
     const [list, comps] = await Promise.all([stores.dna.paretoList(req.tenantId, jobRoleId), stores.dna.listJobCompetencies(req.tenantId, jobRoleId)]);
@@ -185,6 +184,7 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     return null;
   }
 
+  /** Status atasan untuk jabatan X: boleh menugaskan tim atau alasan tidak (A2, K6). */
   async function leaderGate(req, jobRoleId) {
     const done = await iv.latestCompletedLeader(req.tenantId, req.user.id, jobRoleId);
     if (!done) return { parent: null, blockedBy: 'LEADER_INTERVIEW_REQUIRED' };
@@ -584,13 +584,16 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     if (!['approve', 'reject'].includes(body.decision)) throw badRequest('decision harus approve atau reject');
     const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map((x) => String(x).toLowerCase()))] : [];
     if (!ids.length || ids.length > MAX_DECISIONS || ids.some((x) => !isUuid(x))) throw badRequest(`ids wajib berisi 1-${MAX_DECISIONS} id usulan`);
-    const done = []; const skipped = []; const people = [];
+    const done = []; const skipped = []; const people = []; const closedPlans = [];
     const me = await stores.people.get(req.tenantId, req.user.id);
     const assessor = `Wawancara AI DNA · disetujui ${(me && me.name) || 'HR'}`.slice(0, 255);
     for (const id of ids) {
       if (body.decision === 'approve') {
         const out = await iv.approveScore(req.tenantId, id, { userId: req.user.id, assessor });
-        if (out.ok) { done.push(id); people.push(out.userId); } else skipped.push({ id, reason: out.reason });
+        if (out.ok) {
+          done.push(id); people.push(out.userId);
+          for (const planId of out.completedPlanIds || []) closedPlans.push({ planId, userId: out.userId });
+        } else skipped.push({ id, reason: out.reason });
       } else {
         const row = await iv.rejectScore(req.tenantId, id, { userId: req.user.id });
         if (row) { done.push(id); people.push(row.userId); } else skipped.push({ id, reason: 'Usulan tidak ditemukan atau sudah diputus' });
@@ -599,6 +602,10 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring, 
     if (done.length) {
       await audit.record(req, body.decision === 'approve' ? 'create' : 'update', body.decision === 'approve' ? 'dna.assessment' : 'dna.score_proposal',
         { source: 'ai_interview', via: 'dna_interview', decision: body.decision, count: done.length, employeeIds: [...new Set(people)] });
+    }
+    // Kompetensi Pareto §6.4.5: rencana Pareto yang selesai karena skor disetujui dicatat
+    for (const c of closedPlans) {
+      await audit.record(req, 'update', 'tna.plan_item', { employeeIds: [c.userId], objectType: 'tna_plan_item', objectIds: [c.planId], origin: 'pareto', status: 'completed', via: 'dna_score' });
     }
     res.json({ data: { [body.decision === 'approve' ? 'approved' : 'rejected']: done, skipped } });
   }));

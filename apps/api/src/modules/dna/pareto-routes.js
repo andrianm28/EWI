@@ -65,8 +65,12 @@ function paretoRoutes(r, { stores, audit, flags, settings, catalog, assignments,
   /** Karyawan di path: dalam scope pemanggil, bukan dirinya sendiri, punya jabatan. Selain itu 404. */
   async function personFromPath(req) {
     const userId = String(req.params.userId).toLowerCase();
-    const scope = await scopeFor(req, stores.people);
-    if (!isUuid(userId) || userId === req.user.id || !inScope(scope, userId)) throw notFound('Karyawan tidak ditemukan');
+    if (!isUuid(userId) || userId === req.user.id) throw notFound('Karyawan tidak ditemukan');
+    // §3: atasan (supervisor, pimpinan, role_leader) hanya untuk bawahan langsungnya; HR lewat scope tenant
+    const visible = LEADERS.includes(req.user.role)
+      ? (await stores.people.directReportIds(req.tenantId, req.user.id)).includes(userId)
+      : inScope(await scopeFor(req, stores.people), userId);
+    if (!visible) throw notFound('Karyawan tidak ditemukan');
     const person = await stores.people.get(req.tenantId, userId);
     if (!person || !person.jobRoleId) throw notFound('Karyawan tidak ditemukan');
     return person;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // PK-U1: dialog "Ambil dari katalog course" (docs/designs/pk-u1-katalog-rencana-belajar.md 3.3). HR memilih satu course
-// dari katalog modul Pareto bila tidak ada course yang cocok otomatis. Memilih radio tidak menyimpan apa pun; course
+// dari katalog course bila tidak ada course yang cocok otomatis. Memilih radio tidak menyimpan apa pun; course
 // baru dipasang ke rencana saat HR menekan tombol utama kartu solusi (guide modern-web-guidance `forms`: tanpa auto-submit).
 import { computed, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
