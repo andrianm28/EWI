@@ -314,3 +314,32 @@ test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', asy
   await expect(m).toContainText('Modul Pareto terpenuhi, kinerja belum 80%')
   await expect(m).not.toContainText('Perlu lulus')
 })
+
+test('Pareto: bukti, jalur jenjang, dan tabel keputusan memakai syarat modul Pareto', async ({ page }) => {
+  const pareto = { paretoMet: true, pareto: { met: 10, total: 10 } }
+  const [ani] = MAP.employees
+  await mockApi(page, (req) => {
+    const data = (d: unknown) => ({ json: { data: d } })
+    if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...ani, ...pareto }] })
+    if (cocok(req, 'GET /dna/career/employees/:id/evidence')) {
+      return data({ person: { id: ani!.id, name: ani!.name, division: ani!.division, jobRoleName: ani!.jobRoleName, level: ani!.level }, status: ani!.status, nextLevel: ani!.nextLevel,
+        programsPassed: [], okr: { ...ani!.okr, min: 80, met: true }, reinterview: null, supervisorRecommendation: null, ...pareto })
+    }
+    if (cocok(req, 'GET /dna/career/decisions')) return data([decision({ requirement: { paretoMet: true, okr: { achievement: 92.5, min: 80, met: true } } })])
+    if (cocok(req, 'GET /dna/career/paths')) return data({ jobRole: { id: 'jr1', name: 'Engineer' }, okrMin: 80, levels: [
+      { id: 'l1', order: 0, name: 'Junior', requiredProgramTier: 'basic', moduleCount: 4, employees: 1, readyForNext: 1 },
+      { id: 'l2', order: 1, name: 'Senior', requiredProgramTier: null, moduleCount: 0, employees: 0, readyForNext: 0 },
+    ] })
+    return undefined
+  })
+  await loginSebagai(page, 'hr', B16)
+  await page.goto('/cp')
+  await expect(page.getByText('modul Pareto dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
+  await expect(page.getByTestId('cp-evidence')).toContainText('Modul Pareto terpenuhi10 dari 10')
+  await page.getByRole('tab', { name: 'Jalur jenjang' }).click()
+  await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: semua modul Pareto jabatan terpenuhi dan kinerja ≥ 80%, lalu disetujui atasan dan HR.')
+  await expect(page.getByTestId('cp-path')).not.toContainText('program')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  await expect(page.getByTestId('cp-dec')).toContainText('Modul Pareto dan kinerja terpenuhi')
+  await expect(page.getByTestId('cp-dec')).not.toContainText(/program/i)
+})

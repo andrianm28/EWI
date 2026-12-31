@@ -24,6 +24,8 @@ const cfgTo = computed(() => (session.views.some((v) => routeOpen('cfg', v)) ? {
 const aivTo = computed(() => (routeOpen('dna-aiv', session.activeView) ? { name: 'dna-aiv' } : null))
 // DN-1: panel usulan dari wawancara AI di tab Kamus dan Kebutuhan pegawai (hanya HR)
 const proposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && session.hasFlag('dna.interview'))
+// Kompetensi Pareto: blok daftar Pareto dan modul Pareto hanya memanggil API bila flag dna.pareto menyala
+const paretoOn = computed(() => session.hasFlag('dna.pareto'))
 // Kompetensi Pareto: skor wawancara Pareto juga diputus HR di usulan skor, walau dna.interview (DN-1) mati
 const scoreProposalsOpen = computed(() => isHr.value && session.activeView === 'hr' && (session.hasFlag('dna.interview') || session.hasFlag('dna.pareto')))
 
@@ -52,7 +54,6 @@ const plan = ref<DevelopmentPlan | null>(null)
 const approving = ref(false)
 // RV-1.32 (MoM UAT 23 Des butir 7): dengan dna.pareto dan daftar Pareto jabatan terisi, rencana pegawai membuka modul
 // Pareto lebih dulu; kurikulum lengkap lewat satu tombol. Daftar dari API, tidak ditulis di kode (PE-14 belum disahkan).
-const paretoOn = computed(() => session.hasFlag('dna.pareto'))
 const paretoList = ref<ParetoItem[]>([])
 const fullCurriculum = ref(false)
 const paretoModules = computed(() => {
@@ -320,10 +321,10 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
                 <UiChip :tone="stageTone(plan.stage)">Tahap {{ STAGE_LABEL[plan.stage] }}</UiChip>
               </div>
               <UiNote tone="info" style="margin:12px 0">{{ plan.advice }} <span v-if="plan.assessed < plan.total">Baru {{ plan.assessed }} dari {{ plan.total }} modul yang dinilai.</span></UiNote>
-              <section v-if="showPareto" data-testid="dn-pareto" aria-labelledby="dn-pareto-h" style="margin-bottom:12px">
-                <h3 id="dn-pareto-h" class="el-h3">Modul Pareto</h3>
+              <section v-if="showPareto" data-testid="dn-pareto" aria-labelledby="dn-pareto-ringkas-h" style="margin-bottom:12px">
+                <h3 id="dn-pareto-ringkas-h" class="el-h3">Modul Pareto</h3>
                 <p style="margin:0 0 8px">{{ paretoMet }} dari {{ paretoModules.length }} modul Pareto terpenuhi<template v-if="paretoUnassessed">, {{ paretoUnassessed }} belum dinilai</template><template v-if="paretoMissing">, {{ paretoMissing }} tidak ada di rencana</template>.</p>
-                <ul class="dn-pareto" role="list">
+                <ul class="dn-pareto-ringkas" role="list">
                   <li v-for="p in paretoModules" :key="p.competencyId" class="dn-mod">
                     <span class="dn-between"><span class="el-mono el-muted" style="font-size:12px">{{ p.code ?? '–' }}</span><UiChip :tone="p.module ? moduleChip(p.module).tone : 'neutral'">{{ p.module ? moduleChip(p.module).label : 'Tidak ada di rencana' }}</UiChip></span>
                     <span style="font-weight:500">{{ p.name }}</span>
@@ -372,7 +373,7 @@ const moduleChip = (m: PlanModule): { tone: 'success' | 'review' | 'neutral'; la
   display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; text-align: left;
   border: 1px solid var(--el-outline-variant); background: var(--el-surface-card);
 }
-.dn-pareto { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 0; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 8px; }
+.dn-pareto-ringkas { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 0; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 8px; }
 .dn-mod--btn { width: 100%; cursor: pointer; color: inherit; font: inherit; }
 .dn-pick { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: inherit; cursor: pointer; text-align: left; }
 .dn-pick:hover { text-decoration: underline; }

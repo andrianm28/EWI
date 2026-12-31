@@ -8,10 +8,12 @@ const outsideParetoError = () => new HttpError(409, 'OUTSIDE_PARETO', 'Temuan in
 
 function createOutsidePareto({ stores, flags }) {
   const on = (tenantId) => flags.isEnabled(tenantId, FLAGS.DNA_PARETO);
-  /** true bila temuan (userId, competencyId) di luar Pareto. Flag mati: selalu false. */
+  /** true bila temuan (userId, competencyId) di luar Pareto. Flag mati atau jabatan tanpa daftar Pareto: false. */
   async function isOutside(tenantId, { userId, competencyId }) {
     if (!(await on(tenantId))) return false;
-    if (!competencyId || !userId) return true;
+    // jabatan tanpa daftar Pareto (belum diatur HR): aturan lama, temuan tidak diblokir
+    if (!userId || !(await stores.dna.hasParetoListFor(tenantId, userId))) return false;
+    if (!competencyId) return true;
     return !(await stores.dna.isParetoCompetencyFor(tenantId, userId, competencyId));
   }
   /** Tolak 409 OUTSIDE_PARETO bila temuan findingId di luar Pareto. Rencana tanpa temuan (mis. rencana Pareto) lolos. */

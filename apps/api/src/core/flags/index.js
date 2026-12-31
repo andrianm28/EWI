@@ -89,7 +89,7 @@ const FLAGS = Object.freeze({
   // EM-LTI (25 Nov, ADR 0003): EliteMentor sebagai Tool LTI 1.3 (peluncuran dari Rencana belajar, penugasan = resource link, nilai lewat AGS)
   ELITEMENTOR_LTI: 'em.lti',
   // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
-  // tidak ada modul (ambil dari katalog modul Pareto, pesan ke vendor, unduh daftar gap)
+  // tidak ada modul (ambil dari katalog course, pesan ke vendor, unduh daftar gap)
   TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
   // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
   // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
@@ -102,6 +102,8 @@ const FLAGS = Object.freeze({
   DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
   // 31 Des (em-gap-pretest.md, UAT butir 13): mentor menyebut gap kompetensi + pretest, skor sebelum/sesudah. Butuh em.module_start; menunggu DPIA
   EM_GAP_MENTOR: 'em.gap_mentor',
+  // RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): menu di luar skrip uji tampil terkunci walau modulnya menyala. Hanya web
+  UJI_MENU_TERKUNCI: 'uji.menu_terkunci',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

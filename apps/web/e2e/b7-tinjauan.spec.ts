@@ -555,6 +555,17 @@ test('PK-U1 tanpa modul: tiga pilihan, tombol yang pasti gagal disembunyikan, Pe
   await expect(grup.getByRole('button', { name: 'Unduh daftar gap' })).toBeVisible()
 })
 
+// RV-1.31: dengan uji.menu_terkunci, pilihan yang membuka layar terkunci (Library, Permintaan & pengembangan) tidak ditawarkan
+test('RV-1.31 tanpa modul saat uji: Pesan ke vendor dan Buat modul tidak ditawarkan, dua pilihan lain tetap', async ({ page }) => {
+  await setup(page, { ...tanpaModul(), submodules: ['cca', 'dna', 'tna', 'ina', 'li'], flags: { ...FLAGS, 'module.li': true, 'ui.alur_modul': true, 'uji.menu_terkunci': true } })
+  await page.goto(ALAMAT)
+  const grup = pilihan(page)
+  await expect(grup.getByRole('button', { name: 'Ambil dari katalog course' })).toBeVisible()
+  await expect(grup.getByRole('button', { name: 'Unduh daftar gap' })).toBeVisible()
+  await expect(grup.getByText(/Pesan ke vendor/)).toHaveCount(0)
+  await expect(grup.getByText(/Buat modul dengan ELGOS/)).toHaveCount(0)
+})
+
 test('MoM 3.4 Buat modul dengan ELGOS: tombol per modul membuat rancangan lalu membukanya; galat tampil; tanpa modul ke Permintaan', async ({ page }) => {
   // vendor.enabled berarti pilihan modul baru dan Learning Intervention menyala: sesi juga punya submodul li supaya rancangan bisa dibuka
   await setup(page, { ...tanpaModul(), submodules: ['cca', 'dna', 'tna', 'ina', 'li'] })

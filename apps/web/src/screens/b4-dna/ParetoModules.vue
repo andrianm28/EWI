@@ -1,12 +1,17 @@
 <script setup lang="ts">
 // Kompetensi Pareto §7: blok "Modul Pareto" di detail karyawan. Atasan atau HR menugaskan modul EliteMentor untuk
 // kompetensi Pareto yang masih gap; modul yang belum tersedia tidak bisa ditugaskan (pesan atau kembangkan dulu).
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/client'
+import { routeGate } from '@/router'
+import { useSessionStore } from '@/stores/session'
 import { UiButton, UiChip, UiErrorSummary } from '@/ui'
 import { paretoApi, type ParetoPlanRow } from './pareto-api'
 
 const props = defineProps<{ userId: string; canOrder: boolean }>()
+const session = useSessionStore()
+// RV-1.31: selama uji, Library terkunci, jadi tautan yang membukanya tidak ditawarkan
+const orderOpen = computed(() => props.canOrder && routeGate('lib', session.activeView, session) !== 'uji')
 const rows = ref<ParetoPlanRow[] | null>(null)
 const enabled = ref(true)
 const busy = ref(false)
@@ -14,7 +19,12 @@ const errors = ref<{ message: string }[]>([])
 const notice = ref('')
 
 async function load() {
-  try { rows.value = (await paretoApi.plan(props.userId)).competencies } catch (e) {
+  const userId = props.userId
+  try {
+    const data = await paretoApi.plan(userId)
+    if (userId === props.userId) { rows.value = data.competencies; enabled.value = true }
+  } catch (e) {
+    if (userId !== props.userId) return
     if (e instanceof ApiError && [403, 404].includes(e.status)) enabled.value = false
     else errors.value = [{ message: (e as Error).message }]
   }
@@ -55,7 +65,7 @@ const resend = (r: ParetoPlanRow) => run(() => paretoApi.resend(props.userId, r.
             <UiButton v-else-if="r.course" size="sm" :disabled="busy" @click="assign(r)">Tugaskan modul<span class="el-sr-only"> {{ r.name }}</span></UiButton>
             <template v-else>
               <span class="el-muted">Modul belum tersedia</span>
-              <UiButton v-if="canOrder" variant="text" size="sm" :to="{ name: 'lib' }">Pesan atau kembangkan<span class="el-sr-only"> {{ r.name }}</span></UiButton>
+              <UiButton v-if="orderOpen" variant="text" size="sm" :to="{ name: 'lib' }">Pesan atau kembangkan<span class="el-sr-only"> {{ r.name }}</span></UiButton>
             </template>
           </template>
         </span>

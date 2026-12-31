@@ -85,7 +85,7 @@ export interface ReviewFallback {
   /** Modul Library terkait kompetensi gap untuk "Pesan ke vendor" dan "Buat modul dengan ELGOS"; enabled = flag tna.new_module_options menyala dan Learning Intervention aktif. */
   vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] }
 }
-/** PK-U1: satu course di katalog modul Pareto. related = tertaut ke modul Library untuk kompetensi gap ini. */
+/** PK-U1: satu course di katalog course. related = tertaut ke modul Library untuk kompetensi gap ini. */
 export interface ReviewCatalogItem {
   id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean
 }

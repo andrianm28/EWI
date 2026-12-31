@@ -18,6 +18,9 @@ const tab = ref('map')
 const error = ref('')
 const loading = ref(true)
 const map = ref<CareerMap | null>(null)
+// Kompetensi Pareto §6.6: dengan dna.pareto, syarat promosi = semua modul Pareto terpenuhi (bukan lulus program)
+const paretoMode = computed(() => (map.value?.employees ?? []).some((e) => e.pareto !== undefined))
+const requirementText = computed(() => (paretoMode.value ? 'semua modul Pareto jabatan terpenuhi' : 'lulus program jenjang berikutnya'))
 const division = ref('all')
 const selected = ref<string | null>(null)
 const evidence = ref<Evidence | null>(null)
@@ -34,7 +37,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
 
 const okrMin = computed(() => map.value?.okrMin ?? paths.value?.okrMin ?? 80)
 const ringkas = useRingkas()
-const INTRO = 'Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA).'
+const INTRO = computed(() => `Posisi karyawan pada jenjang jabatan berdasarkan ${paretoMode.value ? 'modul Pareto yang terpenuhi' : 'program kompetensi yang sudah lulus'} dan pencapaian kinerja (OKR, KPI, SLA).`)
 // CP-1: copy mockup untuk HR; atasan tetap bawahan langsung (PK-8, RG-3)
 const scopeText = computed(() => (role.value === 'supervisor' ? 'Anda melihat bawahan langsung Anda.' : 'Seluruh divisi dan departemen.'))
 const NO_DIVISION = '__none__'
@@ -140,22 +143,23 @@ const MAP_COLUMNS: UiColumn[] = [
 /** CP-9: syarat seperti mockup. */
 function reqText(r: DecisionRow): string {
   const okr = r.requirement.okr
-  if (!okr) return 'Program lulus · kinerja belum ada'
-  return okr.met ? 'Program dan kinerja terpenuhi' : `Kinerja ${fmtPct(okr.achievement)} < ${okr.min}%`
+  const pareto = r.requirement.paretoMet !== undefined
+  if (!okr) return pareto ? 'Modul Pareto terpenuhi · kinerja belum ada' : 'Program lulus · kinerja belum ada'
+  return okr.met ? `${pareto ? 'Modul Pareto' : 'Program'} dan kinerja terpenuhi` : `Kinerja ${fmtPct(okr.achievement)} < ${okr.min}%`
 }
-const DEC_COLUMNS: UiColumn[] = [
-  { key: 'employee', label: 'Karyawan' }, { key: 'move', label: 'Usulan jenjang' }, { key: 'req', label: 'Syarat (program + kinerja)' },
+const DEC_COLUMNS = computed<UiColumn[]>(() => [
+  { key: 'employee', label: 'Karyawan' }, { key: 'move', label: 'Usulan jenjang' }, { key: 'req', label: `Syarat (${paretoMode.value ? 'modul Pareto' : 'program'} + kinerja)` },
   { key: 'supervisor', label: 'Atasan' }, { key: 'hr', label: 'HR' }, { key: 'actions', label: 'Tindakan' },
-]
+])
 const decisionRows = computed(() => (decisions.value ?? []).map((d) => ({ ...d, id: d.employee.id })))
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
 // C2: pembulatan tampilan tidak boleh menyeberangi ambang (79,5 tampil 79%, bukan 80%)
 const fmtPct = (n: number) => { const r = Math.round(n); return `${r >= okrMin.value && n < okrMin.value ? Math.floor(n) : r}%` }
 const decNote = computed(() => (role.value === 'supervisor'
   ? 'Anda memberi rekomendasi. Keputusan akhir ada di HR.'
-  : 'HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (program dan kinerja) tidak otomatis disetujui.'))
+  : `HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (${paretoMode.value ? 'modul Pareto' : 'program'} dan kinerja) tidak otomatis disetujui.`))
 const FLOW = computed(() => [
-  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: lulus program tingkat berikutnya dan kinerja ≥ ${okrMin.value}%.` },
+  { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: ${requirementText.value} dan kinerja ≥ ${okrMin.value}%.` },
   { who: 'Atasan', tone: 'review' as Tone, t: 'Menilai kesiapan di pekerjaan dan memberi rekomendasi: setuju atau tunda.' },
   { who: 'HR', tone: 'review' as Tone, t: 'Meninjau rekomendasi, bukti, dan formasi, lalu memutuskan.' },
   { who: 'Hasil', tone: 'success' as Tone, t: 'Keputusan dicatat. Kenaikan jabatan berlaku setelah ada surat keputusan.' },
@@ -165,6 +169,7 @@ function ruleFor(i: number): string {
   const levels = paths.value?.levels ?? []
   const next = levels[i + 1]
   if (!next) return 'Jenjang tertinggi pada jalur ini.'
+  if (paretoMode.value) return `Naik ke ${next.name}: semua modul Pareto jabatan terpenuhi dan kinerja ≥ ${okrMin.value}%, lalu disetujui atasan dan HR.`
   if (!next.requiredProgramTier) return `Naik ke ${next.name}: syarat program belum ditetapkan.`
   return `Naik ke ${next.name}: lulus program ${TIER_LABEL[next.requiredProgramTier]} dan kinerja ≥ ${okrMin.value}%, lalu disetujui atasan dan HR.`
 }
@@ -177,7 +182,7 @@ function ruleFor(i: number): string {
     <UiTentang v-if="ringkas"><p class="el-muted">{{ INTRO }}</p></UiTentang>
     <p class="el-muted" style="margin:0 0 4px">{{ ringkas ? scopeText : `${INTRO} ${scopeText}` }}</p>
     <UiNote tone="warning" style="margin:12px 0">
-      <b>Lulus program bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: lulus program jenjang berikutnya dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
+      <b>{{ paretoMode ? 'Modul Pareto terpenuhi' : 'Lulus program' }} bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: {{ requirementText }} dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
       Itu pun baru syarat; kenaikan jabatan tetap keputusan atasan dan HR.
     </UiNote>
     <UiErrorSummary v-if="error" :errors="[{ message: error }]" style="margin-bottom:16px" />
@@ -190,9 +195,9 @@ function ruleFor(i: number): string {
         <template v-if="map">
           <div class="el-grid el-grid-4">
             <UiKpiCard label="Karyawan" :value="map.kpi.employees" :note="`${map.kpi.divisions} divisi`" />
-            <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`program dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
+            <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`${paretoMode ? 'modul Pareto' : 'program'} dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
             <UiKpiCard label="Menunggu keputusan" :value="map.kpi.awaitingDecision" note="atasan atau HR" />
-            <UiKpiCard label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
+            <UiKpiCard v-if="!paretoMode" label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
           </div>
           <div class="cp-row" style="margin:16px 0 12px;gap:8px">
             <span class="el-muted" style="font-weight:500" aria-hidden="true">Divisi:</span>
@@ -222,12 +227,13 @@ function ruleFor(i: number): string {
               <UiChip :tone="statusTone(evidence.status)">{{ statusText(evidence.status, evidence.nextLevel, isPareto(evidence)) }}</UiChip>
             </div>
             <div class="el-grid el-grid-4" style="margin-top:12px">
-              <div class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>
+              <div v-if="evidence.pareto" class="cp-mod"><span class="el-muted" style="font-size:12px">Modul Pareto terpenuhi</span><b>{{ evidence.pareto.met }} dari {{ evidence.pareto.total }}</b></div>
+              <div v-else class="cp-mod"><span class="el-muted" style="font-size:12px">Program lulus</span><b>{{ evidence.programsPassed.length ? evidence.programsPassed.map((t) => TIER_LABEL[t]).join(', ') : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Pencapaian kinerja (syarat ≥ {{ evidence.okr?.min ?? okrMin }}%)</span><b>{{ evidence.okr ? `${fmtPct(evidence.okr.achievement)} · ${evidence.okr.met ? 'terpenuhi' : 'belum'}` : 'Belum ada data' }}</b><span v-if="evidence.okr?.period" class="el-muted" style="font-size:12px">Periode {{ evidence.okr.period }}</span></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Wawancara ulang AI</span><b>{{ evidence.reinterview ? REINTERVIEW_TEXT[evidence.reinterview.verdict] : 'Belum ada' }}</b></div>
               <div class="cp-mod"><span class="el-muted" style="font-size:12px">Review atasan</span><b>{{ evidence.supervisorRecommendation ? `${decisionText[evidence.supervisorRecommendation.decision]} oleh ${evidence.supervisorRecommendation.byName ?? 'atasan'}` : 'Belum ada' }}</b></div>
             </div>
-            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: lulus program jenjang berikutnya dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
+            <p class="el-muted" style="font-size:12px;margin-top:8px">Promosi memerlukan dua syarat: {{ requirementText }} dan kinerja ≥ {{ okrMin }}%. AI hanya menyusun ringkasan dan tidak merekomendasikan keputusan.</p>
           </UiCard>
         </template>
       </div>
@@ -241,7 +247,7 @@ function ruleFor(i: number): string {
               <UiCard v-for="(l, i) in paths.levels" :key="l.id">
                 <UiChip tone="training">Jenjang {{ i + 1 }}</UiChip>
                 <h2 class="el-h2" style="margin:8px 0 4px">{{ l.name }}</h2>
-                <p class="el-muted">{{ l.requiredProgramTier ? `Kompetensi jabatan: lulus program ${TIER_LABEL[l.requiredProgramTier]} (${l.moduleCount} modul).` : 'Belum ada syarat program.' }}</p>
+                <p v-if="!paretoMode" class="el-muted">{{ l.requiredProgramTier ? `Kompetensi jabatan: lulus program ${TIER_LABEL[l.requiredProgramTier]} (${l.moduleCount} modul).` : 'Belum ada syarat program.' }}</p>
                 <div class="cp-mod" style="margin-top:12px">
                   <span class="cp-between"><span>Karyawan pada jenjang ini</span><b class="el-mono">{{ l.employees }}</b></span>
                   <span class="cp-between"><span>Sudah memenuhi syarat jenjang berikutnya</span><b class="el-mono">{{ l.readyForNext }}</b></span>
