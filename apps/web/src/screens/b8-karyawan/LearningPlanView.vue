@@ -82,9 +82,9 @@ async function launch(c: LearningCard) {
         <p v-if="c.description" class="el-muted">{{ c.description }}</p>
         <p v-if="c.reason && c.reason !== c.title" class="b8-small">Alasan: {{ c.reason }}</p>
         <!-- em-gap-pretest.md E8: panah hanya hiasan, pembaca layar mendengar "lalu" -->
-        <p v-if="phaseScores(c)" class="b8-small" :data-testid="`li-skor-${c.id}`">
+        <p v-if="c.scoreBefore != null || c.scoreAfter != null" class="b8-small" :data-testid="`li-skor-${c.id}`">
           <template v-if="phaseScores(c)?.before">{{ phaseScores(c)?.before }}</template>
-          <template v-if="phaseScores(c)?.before && phaseScores(c)?.after"><span aria-hidden="true">&nbsp;→&nbsp;</span><span class="el-sr-only">, lalu </span></template>
+          <template v-if="c.scoreBefore != null && c.scoreAfter != null"><span aria-hidden="true">&nbsp;→&nbsp;</span><span class="el-sr-only">, lalu </span></template>
           <template v-if="phaseScores(c)?.after">{{ phaseScores(c)?.after }}</template>
         </p>
         <p class="el-muted b8-small">{{ c.where.label }}</p>

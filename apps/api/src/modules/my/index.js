@@ -73,7 +73,7 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
 
   r.get('/learning-plan', planFlag, wrap(async (req, res) => {
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
-    const [items, conf] = await Promise.all([visiblePlan(req), settings.get(req.tenantId)]);
+    const [items, conf, gapMentor] = await Promise.all([visiblePlan(req), settings.get(req.tenantId), flags.isEnabled(req.tenantId, FLAGS.EM_GAP_MENTOR)]);
     // EM-LTI §3.5: tombol EliteMentor (LTI) bila flag em.lti menyala dan tool aktif
     const ltiOn = Boolean(lti && (await lti.available(req.tenantId)));
     const links = ltiOn ? await stores.lti.linksForUser(req.tenantId, req.user.id) : { byPlanItem: new Map(), offline: [] };
@@ -91,7 +91,8 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
       // em-gap-pretest.md E8: pretest/posttest EliteMentor dan gap training yang sudah tertutup
       scoreBefore: p.scoreBefore ?? null,
       scoreAfter: p.scoreAfter ?? null,
-      findingResolved: p.findingResolved === true,
+      // chip "Kompetensi terpenuhi" hanya di balik em.gap_mentor (aturan 3): temuan bisa resolved lewat jalur lain
+      findingResolved: gapMentor && p.findingResolved === true,
       reason: p.findingTitle ?? null,
       needsModule: Boolean(p.needsModule),
       where: deliveryFor(conf, p.catalogSource),

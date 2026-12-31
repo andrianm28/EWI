@@ -76,7 +76,6 @@ function validateAuthRequest(p) {
   return { value: q };
 }
 
-/** Payload id_token untuk satu peluncuran resource link. now dalam detik epoch. */
 /** Gap kompetensi dalam persen: (target − skor) / target, dibulatkan dan dijepit ke 100; null bila tidak ada gap (E2). */
 function gapPct({ required, current }) {
   const r = Number(required); const c = Number(current);
@@ -86,6 +85,7 @@ function gapPct({ required, current }) {
   return pct >= 1 ? Math.min(pct, 100) : null;
 }
 
+/** Payload id_token untuk satu peluncuran resource link. now dalam detik epoch. */
 function buildIdToken({ issuer, tool, link, user, sub, nonce, base, contextKey, moduleStart = false, mentor = null, now = Math.floor(Date.now() / 1000) }) {
   const offline = link.kind === 'offline_training';
   const root = (base || '').replace(/\/+$/, '');
