@@ -68,7 +68,7 @@ Test lama yang memakai "Pertanyaan n dari 5" dan klik kirim tanpa konfirmasi dis
 
 - [x] `apps/web/src/screens/b6-iv/IvSessionView.vue`
 - [x] `apps/web/src/ui/UiDialog.vue` (prop `describedby`)
-- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas; dihapus 31 Des)
+- [x] `apps/web/src/screens/b6-iv/PercakapanWawancara.vue`, `iv.css` (jarak kalimat batas dihapus; `.iv-next` 31 Des)
 - [x] `apps/web/e2e/iv.spec.ts`, `iv-suara.spec.ts`, `alur/jalur-utama.spec.ts`, `poc-dna-tna.spec.ts`
 - [x] `tests/regresi/kasus-uat-11des.mjs` (UAT-4 menekan Kirim ke HR di dialog)
 
@@ -85,11 +85,13 @@ Penguji: tombol Lihat ringkasan "harus geser ... ke bawah ... ketutupan".
    karyawan sudah berapa pertanyaan, dan MoM meminta jumlah pertanyaan dihapus. Kuota tetap dihitung server; layar tetap
    memakai `questionLimit` dari API hanya untuk menentukan AI selesai (penjaga data lama). Prop `questionLimit` di
    `PercakapanWawancara` dan `turns.ts` (`questionTurnCount`, hanya dipakai chip) dihapus.
-2. **Langkah berikutnya terlihat tanpa menggulir.** Tidak perlu kode tambahan: tanpa chip dan kalimat batas, kepala
-   percakapan lebih pendek sehingga pesan selesai dan tombol "Lihat ringkasan temuan" utuh di layar 1366x768 sesudah
-   jawaban terakhir. Gulir otomatis sempat dicoba lalu dibuang: review egm menemukan ia menggeser ringkasan galat keluar
-   layar sesudah 409, dan test membuktikan tombol sudah terlihat tanpa gulir (juga di 1280x600). Tinggi kotak percakapan
-   (`clamp(280px, 55dvh, 640px)`) tidak diubah supaya tampilan tetap 1:1 dengan mockup.
+2. **Langkah berikutnya terlihat tanpa menggulir.** Sesudah jawaban terakhir terkirim (respons `done`) atau AI menutup
+   sesi suara (`ended: done`), wadah tombol langkah berikutnya (`.iv-next`) digulir ke layar dengan
+   `scrollIntoView({ block: 'nearest' })`, halus kecuali pengguna memilih gerak dikurangi. Hanya di jalur sukses itu:
+   tidak digulir saat halaman dimuat atau sesudah galat (ringkasan galat memegang fokus, temuan review egm). Fokus tidak
+   dipindah. `scroll-margin-block` 24px memberi ruang tanpa mengubah tampilan. Tinggi kotak percakapan tidak diubah.
+   Catatan 31 Des: versi ea0605cb sempat membuang gulir ini karena test lokal tampak lulus tanpanya; ternyata test itu
+   berjalan terhadap server preview basi. Diuji ulang terhadap build bersih: tanpa gulir test laptop merah.
 
 Test: `iv.spec.ts` "MoM UAT 23 Des: layar wawancara tidak menampilkan ..." dan "... di layar laptop pesan selesai dan
 tombol ringkasan terlihat tanpa menggulir" (1366x768, merah di kode lama: tombol 81-99% di layar), `iv-suara.spec.ts`
