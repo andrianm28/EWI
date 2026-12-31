@@ -10,7 +10,7 @@ const P = require('./prompts');
 // Batas keluaran per operasi. Claude asli menulis pertanyaan berformat JSON yang lebih panjang dari stub;
 // batas 400/500 memotong JSON di tengah (stopReason max_tokens) sehingga parser menolak (AI_BAD_OUTPUT).
 // Biaya tetap mengikuti token yang benar-benar dipakai, bukan batas ini.
-const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000 });
+const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000, suggest_certification: 1500 });
 // Batas waktu per operasi (default config.timeoutMs). PK-U3: Ubah DACUM menulis paket panjang dan berjalan di latar.
 const TIMEOUT_MS = Object.freeze({ convert_dacum: 300000 });
 
@@ -207,6 +207,15 @@ function createBedrockProvider(config, { client } = {}) {
       const { value, usage } = await converseParsed('suggest_improvement', { system: p.system, messages: [{ role: 'user', text: p.user }] },
         P.parseImprovementSuggestion, 'saran tindakan perbaikan');
       return { ...value, usage };
+    },
+
+    // Sertifikat (spek sertifikat-kompetensi 8.2): saran kompetensi dari judul + penyelenggara saja (K2)
+    async suggestCertificationCompetencies({ title, issuer, competencies }) {
+      const p = P.certificationSuggestionPrompt({ title, issuer, competencies });
+      const ids = (competencies || []).slice(0, P.CERT_MAX_COMPETENCIES).map((c) => c.id);
+      const { value, usage } = await converseParsed('suggest_certification', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+        (raw) => P.parseCertificationSuggestions(raw, ids), 'saran kompetensi sertifikat');
+      return { suggestions: value, usage };
     },
 
     // B17: jawaban Asisten ELGOS dari fakta yang sudah disaring server
