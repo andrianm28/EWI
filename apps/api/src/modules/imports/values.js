@@ -78,9 +78,17 @@ const Q_ONLY = new RegExp(`^${QUARTER_MARK}\\s*${QUARTER_N}$`);
 // Tampak seperti kuartal (penanda + nomor, atau tahun + penanda) tetapi tidak cocok pola: ditolak, bukan disimpan mentah
 const Q_LIKE = new RegExp(`^(?:${QUARTER_MARK}\\s*[-/ ]?\\s*[0-9iv]|\\d{4}\\s*[-/ ]?\\s*${QUARTER_MARK}\\s*[0-9iv])`);
 
+// UAT 23 Des (I-2): sel tanggal di kolom Periode (mis. "Nov-26") dulu tersimpan sebagai cap waktu
+// "2026-11-01T00:00:00.000Z" sehingga tidak pernah sama dengan periode lain. Tanggal = bulannya (YYYY-MM, UTC seperti
+// exceljs membaca tanggal). Baris batch tersimpan sebagai JSON, jadi bentuk teks ISO juga dikenali.
+const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
 /** Teks periode -> { value } (null bila kosong) atau { error }. */
 function period(v) {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? { error: 'Periode berupa tanggal yang tidak valid' } : { value: v.toISOString().slice(0, 7) };
   const s = text(v);
+  const iso = s.match(ISO_TIMESTAMP);
+  if (iso) return { value: `${iso[1]}-${iso[2]}` };
   if (!s) return { value: null };
   const low = s.toLowerCase().replace(/\s+/g, ' ');
   let m = low.match(Q_THEN_YEAR);
