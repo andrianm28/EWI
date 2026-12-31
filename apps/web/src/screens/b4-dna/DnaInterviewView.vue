@@ -36,6 +36,8 @@ const isHrView = computed(() => session.activeView === 'hr' && data.value?.role 
 const hr = computed(() => (data.value?.role === 'hr' ? data.value : null))
 const leader = computed(() => (data.value?.role === 'leader' ? data.value : null))
 const mineEmployee = computed(() => (data.value?.mine ?? []).filter((a) => a.tier === 'employee' && a.status !== 'cancelled'))
+// Kompetensi Pareto: wawancara kompetensi utama jabatan milik karyawan
+const minePareto = computed(() => (data.value?.mine ?? []).filter((a) => a.tier === 'pareto' && a.status !== 'cancelled'))
 
 async function load() {
   errors.value = []
@@ -247,7 +249,16 @@ const flowActive = computed(() => (isHrView.value ? 1 : leader.value ? 2 : 3))
             </ul>
             <UiButton v-if="ACTION[a.status]" :to="sessionTo(a)">{{ ACTION[a.status] }}</UiButton>
           </UiCard>
-          <UiCard v-if="!mineEmployee.length && !leader" data-testid="dn-aiv-kosong">
+          <UiCard v-for="a in minePareto" :key="a.id" data-testid="dn-aiv-pareto">
+            <UiChip :tone="TONE[a.status]">{{ a.status === 'assigned' ? 'Perlu wawancara' : DNA_STATUS_LABEL[a.status] }}</UiChip>
+            <h2 class="el-h2" style="margin: 8px 0 4px">Wawancara kompetensi · {{ a.jobRoleName }}</h2>
+            <ul class="cc-list">
+              <li>Ceritakan cara Anda menjalankan pekerjaan sehari-hari, sekitar {{ a.durationMinutes }} menit. Batas waktu {{ fmtDate(a.dueDate) }}.</li>
+              <li>Dipakai untuk rencana belajar.</li>
+            </ul>
+            <UiButton v-if="ACTION[a.status]" :to="sessionTo(a)">{{ ACTION[a.status] }}</UiButton>
+          </UiCard>
+          <UiCard v-if="!mineEmployee.length && !minePareto.length && !leader" data-testid="dn-aiv-kosong">
             <p style="margin:0">Atasan Anda belum menugaskan wawancara posisi pengembangan.</p>
           </UiCard>
         </template>

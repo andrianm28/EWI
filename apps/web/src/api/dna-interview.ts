@@ -3,7 +3,7 @@ import { api } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
 import type { Tier } from '@/screens/b4-dna/api'
 
-export type DnaTier = 'leader' | 'employee'
+export type DnaTier = 'leader' | 'employee' | 'pareto'
 export type DnaStatus = 'assigned' | 'in_progress' | 'completed' | 'cancelled'
 export type DnaTheme = 'competencies' | 'levels' | 'targets' | 'priorities' | 'basic' | 'intermediate' | 'advanced' | 'support'
 export type BlockedBy = null | 'LEADER_INTERVIEW_REQUIRED' | 'DICTIONARY_REVIEW_PENDING'
@@ -36,6 +36,8 @@ export interface DnaSession {
   step: 'consent' | 'chat' | 'summary' | 'done' | 'cancelled'
   consentVersionRequired: string | null
   turns: DnaTurn[]; answerCount: number; questionCount: number
+  /** Kompetensi Pareto: tema p1..pN dengan label nama kompetensi (hanya tier pareto) */
+  themes?: { theme: string; label: string | null }[]
   competencies: { covered: number; total: number }
   summary: DnaSummary | null
 }
