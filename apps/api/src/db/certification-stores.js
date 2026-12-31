@@ -4,7 +4,7 @@ const { QueryTypes } = require('sequelize');
 
 const CERT_COLS = `c.id, c.user_id AS "userId", c.title, c.issuer, to_char(c.passed_at, 'YYYY-MM-DD') AS "passedAt",
   to_char(c.expires_at, 'YYYY-MM-DD') AS "expiresAt", c.source, c.file_name AS "fileName", c.file_mime AS "fileMime",
-  c.file_size AS "fileSize", c.created_at AS "createdAt", c.updated_at AS "updatedAt"`;
+  c.file_size AS "fileSize", c.suggested_at AS "suggestedAt", c.created_at AS "createdAt", c.updated_at AS "updatedAt"`;
 const CLAIM_COLS = `k.id, k.certification_id AS "certificationId", k.user_id AS "userId", k.competency_id AS "competencyId",
   comp.name AS "competencyName", k.reason, k.status, k.supervisor_decision AS "supervisorDecision", k.supervisor_by AS "supervisorBy",
   k.supervisor_at AS "supervisorAt", k.hr_decision AS "hrDecision", k.hr_by AS "hrBy", k.hr_at AS "hrAt", k.reject_note AS "rejectNote",
@@ -17,6 +17,64 @@ function createCertificationStores(sequelize, { cipher } = {}) {
   if (!cipher) throw new Error('createCertificationStores butuh cipher (R2-3)');
   const select = (sql, replacements = {}, transaction) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
   const open = (tenantId, rows) => cipher.open(tenantId, rows, CLAIM_ENC);
+  const one = async (sql, replacements, transaction) => (await select(sql, replacements, transaction))[0] || null;
+  const run = (sql, replacements, transaction) => sequelize.query(sql, { replacements, transaction });
+  const enc = (tenantId, v) => (v == null ? null : cipher.encrypt(tenantId, v));
+
+  /** Sertifikat terkunci (FOR UPDATE) beserta kunci berkasnya; hanya untuk dipakai di dalam store. */
+  const lockCert = (tenantId, id, transaction) => one(`SELECT ${CERT_COLS}, c.file_key AS "fileKey" FROM lna_certifications c
+    WHERE c.tenant_id = :tenantId AND c.id = :id FOR UPDATE`, { tenantId, id }, transaction);
+  const lockClaim = async (tenantId, id, transaction) => {
+    const row = await one(`SELECT ${CLAIM_COLS}, c.title AS "certificationTitle", c.issuer AS "certificationIssuer",
+        u.supervisor_id AS "currentSupervisorId", comp.required_score AS "requiredScore"
+      ${CLAIM_FROM}
+      JOIN lna_certifications c ON c.id = k.certification_id AND c.tenant_id = k.tenant_id
+      JOIN users u ON u.id = k.user_id AND u.tenant_id = k.tenant_id
+      WHERE k.tenant_id = :tenantId AND k.id = :id FOR UPDATE OF k, c`, { tenantId, id }, transaction);
+    return row ? (await open(tenantId, [row]))[0] : null;
+  };
+
+  /**
+   * Efek persetujuan (spek 8.3): skor = skor minimal kompetensi, kecuali skor terbaru sudah memenuhi.
+   * Urutan "terbaru" sama dengan dna/gap.js (tanggal asesmen, lalu waktu dibuat).
+   */
+  async function grantAssessment(tenantId, claim, transaction) {
+    const required = claim.requiredScore ?? 3;
+    const latest = await one(`SELECT score FROM lna_assessments WHERE tenant_id = :tenantId AND user_id = :userId AND competency_id = :competencyId
+      ORDER BY COALESCE(assessed_at, created_at) DESC, created_at DESC, id DESC LIMIT 1`, { tenantId, userId: claim.userId, competencyId: claim.competencyId }, transaction);
+    if (latest && Number(latest.score) >= required) return null;
+    const evidence = await enc(tenantId, `Sertifikat: ${claim.certificationTitle} (${claim.certificationIssuer})`);
+    const row = await one(`INSERT INTO lna_assessments (tenant_id, user_id, competency_id, score, confidence, evidence, source, assessed_at)
+      VALUES (:tenantId, :userId, :competencyId, :required, 1, :evidence, 'certification', now()) RETURNING id`,
+    { tenantId, userId: claim.userId, competencyId: claim.competencyId, required, evidence }, transaction);
+    return row.id;
+  }
+  const dropAssessment = (tenantId, assessmentId, transaction) => (assessmentId
+    ? run(`DELETE FROM lna_assessments WHERE tenant_id = :tenantId AND id = :assessmentId AND source = 'certification'`, { tenantId, assessmentId }, transaction)
+    : null);
+
+  /** Tulis keputusan + efeknya. next: { patch, status }; claim = keadaan terkunci. */
+  async function applyDecision(tenantId, claim, next, { rejectNote } = {}, transaction) {
+    let assessmentId = claim.assessmentId;
+    if (next.status === 'approved' && claim.status !== 'approved') assessmentId = await grantAssessment(tenantId, claim, transaction);
+    if (next.status !== 'approved' && assessmentId) { await dropAssessment(tenantId, assessmentId, transaction); assessmentId = null; }
+    const p = next.patch || {};
+    await run(`UPDATE lna_certification_claims SET status = :status,
+        supervisor_decision = :supervisorDecision, supervisor_by = :supervisorBy,
+        supervisor_at = CASE WHEN :touchSupervisor THEN now() ELSE supervisor_at END,
+        hr_decision = :hrDecision, hr_by = :hrBy, hr_at = CASE WHEN :touchHr THEN now() ELSE hr_at END,
+        reject_note = :rejectNote, assessment_id = :assessmentId, updated_at = now()
+      WHERE tenant_id = :tenantId AND id = :id`, {
+      tenantId, id: claim.id, status: next.status,
+      supervisorDecision: 'supervisorDecision' in p ? p.supervisorDecision : claim.supervisorDecision,
+      supervisorBy: 'supervisorBy' in p ? p.supervisorBy : claim.supervisorBy,
+      hrDecision: 'hrDecision' in p ? p.hrDecision : claim.hrDecision,
+      hrBy: 'hrBy' in p ? p.hrBy : claim.hrBy,
+      touchSupervisor: 'supervisorDecision' in p, touchHr: 'hrDecision' in p,
+      rejectNote: next.status === 'rejected' ? await enc(tenantId, rejectNote ?? claim.rejectNote) : null,
+      assessmentId: assessmentId || null,
+    }, transaction);
+  }
 
   async function claimsOf(tenantId, certIds, transaction) {
     if (!certIds.length) return [];
@@ -52,6 +110,151 @@ function createCertificationStores(sequelize, { cipher } = {}) {
         }
       });
       return { created, updated };
+    },
+    /** Daftar sertifikat beserta saran. userIds null = semua karyawan tenant (HR). */
+    async list(tenantId, { userIds = null } = {}) {
+      if (Array.isArray(userIds) && !userIds.length) return [];
+      const certs = await select(`SELECT ${CERT_COLS}, u.name AS "employeeName" FROM lna_certifications c
+        JOIN users u ON u.id = c.user_id AND u.tenant_id = c.tenant_id
+        WHERE c.tenant_id = :tenantId ${userIds ? 'AND c.user_id IN (:userIds)' : ''}
+        ORDER BY u.name, c.passed_at DESC, c.title`, { tenantId, userIds });
+      return withClaims(tenantId, certs);
+    },
+    async get(tenantId, id) {
+      const cert = await one(`SELECT ${CERT_COLS}, c.file_key AS "fileKey" FROM lna_certifications c WHERE c.tenant_id = :tenantId AND c.id = :id`, { tenantId, id });
+      return cert ? (await withClaims(tenantId, [cert]))[0] : null;
+    },
+    /** Unggahan (karyawan atau HR). Karyawan di luar tenant -> null. Duplikat -> galat unik dari Postgres. */
+    async create(tenantId, { userId, title, issuer, passedAt, expiresAt = null, createdBy }) {
+      const row = await one(`INSERT INTO lna_certifications (tenant_id, user_id, title, issuer, passed_at, expires_at, source, created_by)
+        SELECT :tenantId, u.id, :title, :issuer, CAST(:passedAt AS date), CAST(:expiresAt AS date), 'upload', :createdBy
+          FROM users u WHERE u.tenant_id = :tenantId AND u.id = :userId RETURNING id`, { tenantId, userId, title, issuer, passedAt, expiresAt, createdBy });
+      return row ? certifications.get(tenantId, row.id) : null;
+    },
+    /** Pasang berkas. Ditolak bila saran sertifikat ini sudah diputus siapa pun. -> { decided } | { oldKey } | null */
+    async setFile(tenantId, id, { key, name, mime, size }) {
+      return sequelize.transaction(async (transaction) => {
+        const cert = await lockCert(tenantId, id, transaction);
+        if (!cert) return null;
+        const decided = await one(`SELECT 1 AS x FROM lna_certification_claims WHERE tenant_id = :tenantId AND certification_id = :id
+          AND (supervisor_decision IS NOT NULL OR hr_decision IS NOT NULL) LIMIT 1`, { tenantId, id }, transaction);
+        if (decided) return { decided: true };
+        await run(`UPDATE lna_certifications SET file_key = :key, file_name = :name, file_mime = :mime, file_size = :size, updated_at = now()
+          WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id, key, name, mime, size }, transaction);
+        return { oldKey: cert.fileKey || null };
+      });
+    },
+    /** Hapus sertifikat, sarannya, dan skor dari saran yang disetujui. ownerOnly: tolak bila ada yang disetujui. */
+    async remove(tenantId, id, { ownerOnly = false } = {}) {
+      return sequelize.transaction(async (transaction) => {
+        const cert = await lockCert(tenantId, id, transaction);
+        if (!cert) return null;
+        const claims = await select(`SELECT status, assessment_id AS "assessmentId" FROM lna_certification_claims
+          WHERE tenant_id = :tenantId AND certification_id = :id FOR UPDATE`, { tenantId, id }, transaction);
+        if (ownerOnly && claims.some((k) => k.status === 'approved')) return { decided: true };
+        for (const k of claims) await dropAssessment(tenantId, k.assessmentId, transaction);
+        await run('DELETE FROM lna_certifications WHERE tenant_id = :tenantId AND id = :id', { tenantId, id }, transaction);
+        return { fileKey: cert.fileKey || null, userId: cert.userId };
+      });
+    },
+    /**
+     * Ganti saran AI: saran yang belum diputus siapa pun dihapus, saran yang sudah diputus dipertahankan.
+     * suggestions: [{ competencyId, reason }] (sudah disaring ke kompetensi karyawan).
+     */
+    async replaceSuggestions(tenantId, id, suggestions) {
+      await sequelize.transaction(async (transaction) => {
+        const cert = await lockCert(tenantId, id, transaction);
+        if (!cert) return;
+        await run(`DELETE FROM lna_certification_claims WHERE tenant_id = :tenantId AND certification_id = :id AND status = 'suggested'
+          AND supervisor_decision IS NULL AND hr_decision IS NULL`, { tenantId, id }, transaction);
+        for (const s of suggestions) {
+          await run(`INSERT INTO lna_certification_claims (tenant_id, certification_id, user_id, competency_id, reason)
+            VALUES (:tenantId, :id, :userId, :competencyId, :reason) ON CONFLICT (certification_id, competency_id) DO NOTHING`,
+          { tenantId, id, userId: cert.userId, competencyId: s.competencyId, reason: await enc(tenantId, s.reason || null) }, transaction);
+        }
+        await run('UPDATE lna_certifications SET suggested_at = now() WHERE tenant_id = :tenantId AND id = :id', { tenantId, id }, transaction);
+      });
+      return certifications.get(tenantId, id);
+    },
+    /** Sertifikat impor yang belum pernah dimintakan saran dan belum kedaluwarsa (paling lama dulu). */
+    async pendingImports(tenantId, { limit = 20, today }) {
+      const where = `c.tenant_id = :tenantId AND c.source = 'import' AND c.suggested_at IS NULL AND (c.expires_at IS NULL OR c.expires_at >= CAST(:today AS date))`;
+      const rows = await select(`SELECT c.id FROM lna_certifications c WHERE ${where} ORDER BY c.created_at, c.id LIMIT :limit`, { tenantId, today, limit });
+      const [{ n }] = await select(`SELECT count(*)::int AS n FROM lna_certifications c WHERE ${where}`, { tenantId, today });
+      return { ids: rows.map((r) => r.id), total: n };
+    },
+    /**
+     * Antrean keputusan. pending = saran 'suggested' yang slot pemanggil belum diisi; recent = 50 keputusan terakhir.
+     * actor.kind 'supervisor' hanya bawahan langsungnya; 'hr' semua kecuali sertifikat miliknya sendiri.
+     */
+    async queue(tenantId, actor) {
+      const sup = actor.kind === 'supervisor';
+      const base = `SELECT ${CLAIM_COLS}, c.title AS "certificationTitle", c.issuer AS "certificationIssuer",
+          to_char(c.passed_at, 'YYYY-MM-DD') AS "passedAt", to_char(c.expires_at, 'YYYY-MM-DD') AS "expiresAt",
+          (c.file_key IS NOT NULL) AS "hasFile", u.name AS "employeeName", u.supervisor_id AS "currentSupervisorId"
+        ${CLAIM_FROM}
+        JOIN lna_certifications c ON c.id = k.certification_id AND c.tenant_id = k.tenant_id
+        JOIN users u ON u.id = k.user_id AND u.tenant_id = k.tenant_id
+        WHERE k.tenant_id = :tenantId AND ${sup ? 'u.supervisor_id = :actorId' : 'k.user_id <> :actorId'}`;
+      const slot = sup ? '(k.supervisor_decision IS NULL OR k.supervisor_by IS DISTINCT FROM u.supervisor_id)' : 'k.hr_decision IS NULL';
+      const [pending, recent] = await Promise.all([
+        select(`${base} AND k.status = 'suggested' AND ${slot} ORDER BY k.created_at, k.id`, { tenantId, actorId: actor.userId }),
+        select(`${base} AND (k.status <> 'suggested' OR k.supervisor_decision IS NOT NULL OR k.hr_decision IS NOT NULL)
+          ORDER BY k.updated_at DESC, k.id LIMIT 50`, { tenantId, actorId: actor.userId }),
+      ]);
+      return { pending: await open(tenantId, pending), recent: await open(tenantId, recent) };
+    },
+    /** Saran tanpa kunci, untuk pemeriksaan akses sebelum keputusan. */
+    async getClaim(tenantId, id) {
+      const row = await one(`SELECT ${CLAIM_COLS}, u.supervisor_id AS "currentSupervisorId" ${CLAIM_FROM}
+        JOIN users u ON u.id = k.user_id AND u.tenant_id = k.tenant_id WHERE k.tenant_id = :tenantId AND k.id = :id`, { tenantId, id });
+      return row ? (await open(tenantId, [row]))[0] : null;
+    },
+    /**
+     * Satu keputusan dalam transaksi: decideFn(claimTerkunci) -> { patch, status } (boleh melempar). Skor ditulis/dihapus
+     * di transaksi yang sama.
+     */
+    async decide(tenantId, id, decideFn, { rejectNote } = {}) {
+      await sequelize.transaction(async (transaction) => {
+        const claim = await lockClaim(tenantId, id, transaction);
+        if (!claim) return;
+        await applyDecision(tenantId, claim, decideFn(claim), { rejectNote }, transaction);
+      });
+      return certifications.getClaim(tenantId, id);
+    },
+    /** HR membuka lagi saran yang ditolak: keputusan dan alasan dikosongkan. */
+    async reopen(tenantId, id) {
+      const done = await sequelize.transaction(async (transaction) => {
+        const claim = await lockClaim(tenantId, id, transaction);
+        if (!claim || claim.status !== 'rejected') return claim ? 'state' : null;
+        await run(`UPDATE lna_certification_claims SET status = 'suggested', supervisor_decision = NULL, supervisor_by = NULL, supervisor_at = NULL,
+            hr_decision = NULL, hr_by = NULL, hr_at = NULL, reject_note = NULL, updated_at = now() WHERE tenant_id = :tenantId AND id = :id`, { tenantId, id }, transaction);
+        return 'ok';
+      });
+      return done === 'ok' ? certifications.getClaim(tenantId, id) : done;
+    },
+    /**
+     * Simpan aturan persetujuan di tenants.settings.dna.certificationApproval (bagian lain tidak tersentuh) dan nilai ulang
+     * saran terbuka yang sudah punya persetujuan: evaluateFn(claim) -> status. Return jumlah saran yang berubah status.
+     */
+    async setApprovalPolicy(tenantId, policy, evaluateFn) {
+      return sequelize.transaction(async (transaction) => {
+        await run(`UPDATE tenants SET settings = jsonb_set(
+            CASE WHEN jsonb_typeof(COALESCE(settings, '{}'::jsonb) -> 'dna') = 'object' THEN COALESCE(settings, '{}'::jsonb)
+                 ELSE jsonb_set(COALESCE(settings, '{}'::jsonb), '{dna}', '{}'::jsonb) END,
+            '{dna,certificationApproval}', to_jsonb(CAST(:policy AS text))) WHERE id = :tenantId`, { tenantId, policy }, transaction);
+        const open = await select(`SELECT k.id FROM lna_certification_claims k WHERE k.tenant_id = :tenantId AND k.status = 'suggested'
+          AND (k.supervisor_decision = 'approve' OR k.hr_decision = 'approve') ORDER BY k.id`, { tenantId }, transaction);
+        let changed = 0;
+        for (const { id } of open) {
+          const claim = await lockClaim(tenantId, id, transaction);
+          const status = evaluateFn(claim);
+          if (status === claim.status) continue;
+          await applyDecision(tenantId, claim, { patch: {}, status }, {}, transaction);
+          changed += 1;
+        }
+        return changed;
+      });
     },
     /** Ekspor data karyawan: metadata, saran, dan keputusan; tanpa kunci atau isi berkas. */
     async exportFor(tenantId, userId) {

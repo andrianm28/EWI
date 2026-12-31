@@ -2,7 +2,7 @@
 // Aturan persetujuan saran kompetensi sertifikat (spek docs/designs/sertifikat-kompetensi.md bagian 8.3). Fungsi murni.
 // AI hanya menyarankan; saran menjadi "approved" hanya lewat keputusan manusia menurut aturan organisasi.
 
-/** supervisor_and_hr = komentar Pak Eji di MoM UAT 23 Des; supervisor_or_hr = rapat cadence 30 Des. Belum diputuskan (K1). */
+/** supervisor_and_hr = komentar Pak Eji di MoM UAT 23 Des, bawaan (diputuskan pengguna 31 Des); supervisor_or_hr = rapat cadence 30 Des, pilihan HR (K1). */
 const POLICIES = Object.freeze(['supervisor_and_hr', 'supervisor_or_hr']);
 const DEFAULT_POLICY = 'supervisor_and_hr';
 const DECISIONS = Object.freeze(['approve', 'reject']);

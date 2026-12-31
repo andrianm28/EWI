@@ -24,6 +24,7 @@ module.exports = {
         file_size integer,
         created_by uuid REFERENCES users(id) ON DELETE SET NULL,
         import_batch_id uuid,
+        suggested_at timestamptz,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now(),
         CONSTRAINT lna_certifications_dates CHECK (expires_at IS NULL OR expires_at >= passed_at)

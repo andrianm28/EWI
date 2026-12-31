@@ -31,8 +31,8 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
      ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = EXCLUDED.enabled`, { replacements: { t, key, enabled } });
   const kode = (res) => res.body && res.body.error && res.body.error.code;
   const gapOf = async (who, uid, compId) => {
-    const res = await request(app).get(`/api/dna/employees/${uid}/gap`).set(as(who));
-    return res.body.data.items.find((i) => i.competencyId === compId);
+    const res = await request(app).get(`/api/dna/employees/${uid}`).set(as(who));
+    return res.body.data.gap.items.find((i) => i.competencyId === compId);
   };
   const audits = (resource) => db.query('SELECT action, meta FROM audit_logs WHERE tenant_id = :t AND resource = :resource ORDER BY id',
     { replacements: { t: A.id, resource }, type: 'SELECT' });
@@ -142,7 +142,8 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     const claim = (await get('', 'aji')).body.data[0].claims[0];
     id.claim = claim.id;
     expect((await gapOf('hr', id.aji, id.cloud)).status).toBe('not_assessed');
-    expect(kode(await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'aji'))).toBe('ROLE_FORBIDDEN');
+    expect(kode(await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'aji'))).toBe('SELF_DECISION');
+    expect(kode(await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'robby'))).toBe('ROLE_FORBIDDEN');
     expect((await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'spv2')).status).toBe(404);
 
     const q = await get('/queue', 'spv');
@@ -183,8 +184,8 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     await db.query(`INSERT INTO lna_assessments (tenant_id, user_id, competency_id, score, source, confidence) VALUES (:t, :u, :c, 1, 'ai_interview', 0.8)`,
       { replacements: { t: A.id, u: id.aji, c: id.cloud } });
     expect((await gapOf('hr', id.aji, id.cloud)).status).toBe('gap');
-    await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'spv');
-    await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'hr');
+    expect((await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'spv')).body.data.status).toBe('suggested');
+    expect((await post(`/claims/${id.claim}/decision`, { decision: 'approve' }, 'hr')).body).toMatchObject({ data: { status: 'approved' } });
     expect(await gapOf('hr', id.aji, id.cloud)).toMatchObject({ status: 'met', source: 'certification' });
 
     const c2 = (await post('', { title: 'Project Management Professional', issuer: 'PMI', passedAt: '2025-01-10', userId: id.robby }, 'hr')).body.data;
@@ -204,18 +205,19 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     await putFile(c.id, PDF, 'hr');
     const k = (await post(`/${c.id}/suggest`, {}, 'hr')).body.data.claims[0];
     // token HR dipakai sebagai atasan: peran aktif token supervisor, user yang sama
-    tok.hrAsSpv = await tokens.sign({ id: id.hr, tenantId: A.id, role: 'supervisor', email: 'hr@sp.test' });
+    await flag(A.id, 'auth.multi_role');
     await db.query("INSERT INTO user_roles (tenant_id, user_id, role) VALUES (:t, :u, 'supervisor') ON CONFLICT DO NOTHING", { replacements: { t: A.id, u: id.hr } });
+    tok.hrAsSpv = await tokens.sign({ id: id.hr, tenantId: A.id, role: 'supervisor', email: 'hr@sp.test' });
     expect((await post(`/claims/${k.id}/decision`, { decision: 'approve' }, 'hrAsSpv')).status).toBe(200);
     expect(kode(await post(`/claims/${k.id}/decision`, { decision: 'approve' }, 'hr'))).toBe('SAME_PERSON');
 
-    const y = (await post('', { title: 'AWS Solutions Architect Associate', issuer: 'Amazon Web Services', passedAt: '2026-01-01' }, 'yatim')).body.data;
+    const y = (await post('', { title: 'AWS Cloud Architect Associate', issuer: 'Amazon Web Services', passedAt: '2026-01-01' }, 'yatim')).body.data;
     await putFile(y.id, PDF, 'yatim');
     const ky = (await post(`/${y.id}/suggest`, {}, 'yatim')).body.data.claims[0];
     expect((await post(`/claims/${ky.id}/decision`, { decision: 'approve' }, 'hr')).body.data.status).toBe('approved');
 
     await db.query('UPDATE users SET supervisor_id = NULL WHERE id = :u', { replacements: { u: id.hr } });
-    const own = (await post('', { title: 'AWS Developer Associate', issuer: 'Amazon Web Services', passedAt: '2026-01-01', userId: id.hr }, 'hr')).body.data;
+    const own = (await post('', { title: 'AWS Cloud Developer Associate', issuer: 'Amazon Web Services', passedAt: '2026-01-01', userId: id.hr }, 'hr')).body.data;
     await db.query('UPDATE users SET job_role_id = :jr WHERE id = :u', { replacements: { jr: id.jr, u: id.hr } });
     await putFile(own.id, PDF, 'hr');
     const ko = (await post(`/${own.id}/suggest`, {}, 'hr')).body.data.claims[0];
@@ -231,7 +233,7 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     expect((await put('/settings', { approval: 'supervisor_or_hr' }, 'spv')).status).toBe(403);
     expect((await put('/settings', { approval: 'hr_only' }, 'hr')).status).toBe(400);
     const s = await put('/settings', { approval: 'supervisor_or_hr' }, 'hr');
-    expect(s.body.data).toMatchObject({ approval: 'supervisor_or_hr', reevaluated: 1 });
+    expect(s.body.data).toMatchObject({ approval: 'supervisor_or_hr', reevaluated: 2 }); // juga saran Google Cloud yang disetujui atasannya (HR)
     const mine = (await get('', 'robby')).body.data.find((x) => x.id === c.id);
     expect(mine.claims[0].status).toBe('approved');
     const [t] = await db.query('SELECT settings FROM tenants WHERE id = :t', { replacements: { t: A.id }, type: 'SELECT' });
