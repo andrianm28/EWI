@@ -157,8 +157,8 @@ rollback() {
     log "Migrasi sudah jalan di $ENV: skema TIDAK direstore otomatis. Image lama dipasang di atas skema baru."
     echo "::warning::Skema $ENV tetap versi $TAG; image lama dipasang di atasnya. Lihat runbook-insiden.md 'Rollback dengan skema baru'."
     if [ "$BACKUP_OK" = 1 ]; then
-      log "Backup pra-deploy untuk restore manual: KONFIRMASI=$ENV $DIR/ops/restore.sh pulihkan $ENV $BACKUP"
-      echo "::warning::Restore manual bila perlu: KONFIRMASI=$ENV $DIR/ops/restore.sh pulihkan $ENV $BACKUP"
+      log "Backup pra-deploy untuk restore manual: KONFIRMASI=$ENV $REPO_ROOT/deploy/vps/ops/restore.sh pulihkan $ENV $BACKUP"
+      echo "::warning::Restore manual bila perlu: KONFIRMASI=$ENV $REPO_ROOT/deploy/vps/ops/restore.sh pulihkan $ENV $BACKUP"
     fi
   elif [ "$MIGRATED" = 1 ]; then
     if [ "$BACKUP_OK" = 1 ] && verify_backup "$BACKUP"; then

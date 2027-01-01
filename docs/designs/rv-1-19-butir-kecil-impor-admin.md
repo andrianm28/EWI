@@ -68,7 +68,7 @@ Impor tetap tidak diblokir (PK-U4 bagian 2.1). Batas yang disengaja:
 
 - `label` jenis `dna_results`: "Hasil DNA manual (gap)" menjadi **"Skor kompetensi karyawan"**. Label ini juga nama lembar dan judul Petunjuk di template XLSX. Pembaca berkas memilih lembar pertama selain "Petunjuk", jadi template lama tetap bisa diunggah.
 - `description`: "Skor 0-4 per karyawan per kompetensi dari wawancara manual, dasar gap kompetensi. Bukan untuk data KPI atau OKR."
-- Kalimat pembuka kartu 5 di `importSteps.ts`: "Skor kompetensi dari wawancara manual dan status lulus program atau course."
+- Kalimat pembuka kartu 5 di `importSteps.ts`: "Skor kompetensi dari wawancara manual, status lulus program atau course, dan sertifikat karyawan."
 - Kunci `dna_results`, nama berkas template, kolom, dan nomor langkah tidak berubah.
 
 ### 3. Status EliteMentor di Admin (API dan web)
@@ -91,7 +91,7 @@ Web menulis "EliteMentor: Terkonfigurasi (LTI)", atau "(LTI · SSO · sync-back)
 
 Flag baru `tna.new_module_options` (`TNA_NEW_MODULE_OPTIONS`, bawaan mati). `fallbackFor()` mengirim `vendor: { enabled: true, modules }` hanya bila flag ini menyala **dan** Learning Intervention aktif. Selain itu `{ enabled: false, modules: [] }`.
 
-- Layar sudah menyembunyikan "Pesan ke vendor" dan "Buat modul dengan ELGOS" bila `vendor.enabled` salah, jadi web tidak berubah. "Ambil dari modul Pareto" dan "Unduh daftar gap" tetap tampil.
+- Layar sudah menyembunyikan "Pesan ke vendor" dan "Buat modul dengan ELGOS" bila `vendor.enabled` salah, jadi web tidak berubah. "Ambil dari katalog course" dan "Unduh daftar gap" tetap tampil.
 - Yang terpengaruh hanya tenant dengan flag induk `tna.catalog_fallback` dan `module.li` menyala, dan hanya saat tidak ada modul yang cocok. Sekarang itu tenant uji di staging.
 - Tidak ada seed atau skrip yang menyalakan flag ini. Bila alurnya dinyatakan siap, Admin Platform menyalakannya lewat `PUT /api/admin/flags/:key`.
 - Tombol vendor dan rancangan di layar Learning Intervention (Library, Permintaan & pengembangan) tidak disentuh. Layar itu modul tersendiri dan diuji kasus regresi HR-14 sampai HR-16.

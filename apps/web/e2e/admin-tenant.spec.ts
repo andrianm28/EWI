@@ -154,6 +154,7 @@ const CHOICES = { projects: [], programs: [], plans: [] }
 test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DACUM, ringkasan KPI, status integrasi', async ({ page }) => {
   const previews: unknown[] = []
   let invited = 0
+  page.on('filechooser', () => {}) // dialog berkas sudah dicegat sebelum tombolnya diklik, seperti di dacum-paket.spec.ts
   await page.route('**/api/tenant-admin/**', (r) => {
     const method = r.request().method()
     const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
@@ -182,8 +183,7 @@ test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DA
     }
     if (path === '/imports/tna/batches/b-8/preview') {
       previews.push(r.request().postDataJSON())
-      // OB-4: ringkasan butir tercapai/belum dan status per baris
-      return json(r, { data: { valid: 1, rejectedCount: 0, rejected: [], summary: '1 butir OKR untuk 1 karyawan: 0 tercapai, 1 belum tercapai.', sample: [{ row: 2, values: { target: 90 }, status: 'Belum tercapai' }] } })
+      return json(r, { data: { valid: 1, rejectedCount: 0, rejected: [], sample: [] } })
     }
     if (path === '/imports/dna/templates') {
       return json(r, { data: [
@@ -275,10 +275,6 @@ test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DA
   await kpi.getByLabel('Berkas (.xlsx atau .csv)').setInputFiles({ name: 'kpi.csv', mimeType: 'text/csv', buffer: Buffer.from('Target\nSLA\n') })
   await kpi.getByRole('button', { name: 'Periksa' }).click()
   await expect(page.getByTestId('impor-pratinjau-tna_performance')).toContainText('1 baris valid')
-  await expect(page.getByTestId('impor-ringkasan-tna_performance')).toHaveText('1 butir OKR untuk 1 karyawan: 0 tercapai, 1 belum tercapai.')
-  const contoh = page.getByTestId('impor-pratinjau-tna_performance').getByRole('table', { name: 'Contoh baris valid' })
-  await expect(contoh.getByRole('columnheader', { name: 'Status' })).toBeVisible()
-  await expect(contoh.getByRole('cell', { name: 'Belum tercapai' })).toBeVisible()
   expect(previews[1]).toEqual({ mapping: { target: 'Target' }, options: { period: '2026-Q4', source: 'hris' } })
 
   // undangan masuk pindah dari halaman HR ke kartu Karyawan

@@ -85,6 +85,8 @@ Di luar cakupan:
 
 Asesmen yang sudah disetujui HR (`lna_assessments`) tidak tersentuh `down`.
 
+`npm run migrate:undo` menolak turun selama masih ada kompetensi di daftar Pareto, wawancara Pareto, atau rencana modul Pareto (entri `GUARDS` di `src/db/undo-guard.js`). Basis data kosong tetap bisa turun.
+
 Kompetensi yang dipensiunkan (DN-1 A5, `decideDictionaryProposal` di `dna-interview-stores.js`) dikosongkan `pareto_rank`-nya dalam transaksi yang sama. Mengaktifkan lagi (RV-3.17) tidak mengembalikan peringkat.
 
 ## 5. Flag, setelan, teks persetujuan, profil
@@ -241,10 +243,10 @@ Semua mengikuti pola layar yang ada (komponen `Ui*`), dicek dengan modern-web-gu
 - **`/dna/wawancara` (atasan):** per jabatan, tabel tim kolom "Wawancara Pareto" dengan "Tugaskan" atau alasan nonaktif yang terlihat.
 - **`/dna/wawancara` (karyawan):** kartu "Wawancara kompetensi" per penugasan `pareto`: "Ceritakan cara Anda menjalankan pekerjaan sehari-hari, sekitar 15 menit." dan "Dipakai untuk rencana belajar. Skor yang disetujui HR juga dapat menjadi salah satu dasar rekomendasi promosi, yang tetap diputus atasan dan HR." (selaras teks persetujuan). Tidak menyebut jumlah pertanyaan (MoM UAT action item 6).
 - **`/dna/wawancara/:id`:** `DnaInterviewSession.vue` menulis label topik dari `themes`; tanpa tombol pilihan bila `options` kosong. Wawancara Pareto tidak menampilkan penanda "Pertanyaan n dari N" (MoM UAT action item 6). Sesudah jawaban terakhir muncul pesan penutup "AI sudah selesai bertanya. Klik Buat ringkasan untuk memeriksa jawaban Anda, lalu kirim ke HR." di wilayah `role="status"` yang selalu dirender, seperti Training Needs.
-- **Tab Kebutuhan pengembangan pegawai B4 (HR dan atasan):** detail karyawan mendapat blok "Modul Pareto" dari `GET pareto-plan`: per kompetensi gap %, status, lalu salah satu dari: tombol "Tugaskan modul <nama>", chip "Modul belum tersedia" + teks status modul (+ tautan "Pesan atau kembangkan" untuk HR bila `module.li` menyala), "Sudah ditugaskan", "Belum terkirim" + tombol "Kirim ulang", atau "Terpenuhi". Hasil diumumkan `role="status"`; galat lewat komponen galat yang ada.
+- **Tab Kebutuhan pengembangan pegawai B4 (HR dan atasan):** detail karyawan mendapat blok "Penugasan modul Pareto" dari `GET pareto-plan`: per kompetensi skor, target, gap %, dan chip status. Bila masih ada gap, di sebelahnya salah satu dari: tombol "Tugaskan modul <nama>", teks "Modul belum tersedia" (+ tautan "Pesan atau kembangkan" untuk HR bila Library bisa dibuka: `module.li` menyala dan menunya tidak terkunci, lihat `rv-1-31-menu-terkunci-uji.md`), teks "Sudah ditugaskan", atau tombol "Kirim ulang" bila pengirimannya belum berhasil. Hasil diumumkan `role="status"`; galat lewat komponen galat yang ada.
 - **Usulan skor (HR):** kolom "Gap (perkiraan)" dan chip "Pareto".
 - **Tinjauan HR:** §6.5, dan teks tombol "Ambil dari modul Pareto" menjadi "Ambil dari katalog course".
-- **Career & Promotion:** alasan status menyebut modul Pareto bila flag menyala (§6.6).
+- **Career & Promotion:** bila flag menyala, alasan status, teks syarat, kolom peta, dan kartu bukti menyebut modul Pareto, bukan program (§6.6).
 
 ## 8. Aturan bisnis
 

@@ -165,7 +165,8 @@ const ivTo = computed(() => (routeOpen('iv-contoh', session.activeView, session)
       </div>
 
       <div v-else-if="tab === 'kompetensi'" id="tna-tab-panel-kompetensi" role="tabpanel" aria-labelledby="tna-tab-tab-kompetensi" class="tna-panel">
-        <UiTentang judul="Arti gap kompetensi dan cara menugaskan wawancara"><UiNote class="tna-gap-b"><b>Gap kompetensi</b> = kesenjangan skor pegawai terhadap <b>Job Competency Model</b> jabatan (DACUM Tool 1). Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya. Klik baris untuk membuka detail dan menugaskan wawancara akar masalah.</UiNote></UiTentang>
+        <UiTentang judul="Arti gap kompetensi dan cara menugaskan wawancara"><UiNote class="tna-gap-b"><b>Gap kompetensi</b> = kesenjangan skor pegawai terhadap <b>Job Competency Model</b> jabatan (DACUM Tool 1). Klik baris untuk membuka detail dan menugaskan wawancara akar masalah.</UiNote></UiTentang>
+        <p class="el-muted tna-small">Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya.</p>
         <UiDataTable :columns="compCols" :rows="comps" row-key="key" caption="Gap kompetensi" caption-hidden empty-text="Belum ada gap. Impor data asesmen atau kinerja lebih dulu." :row-to="detailLink" row-link-key="name">
           <template #cell-name="{ row }"><span class="tna-link">{{ row.name }}</span></template>
           <!-- P8 R4 (TN-8): skor 0-100 tanpa "%", desimal koma -->

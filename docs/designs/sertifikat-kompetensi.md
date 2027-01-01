@@ -45,7 +45,7 @@ Belum diputuskan (MoM cadence 30 Des bagian 7, MoM UAT bagian 8): (a) persetujua
 
 ## 5. Flag
 
-Flag baru `dna.certifications` (`FLAGS.DNA_CERTIFICATIONS`), default mati. Mengatur: langkah impor 5.4, rute `/api/dna/certifications/*`, bagian "Sertifikat saya" di Hasil saya, dan layar Persetujuan sertifikat. Tidak dinyalakan di `seed-uat-kosong.js`, supaya skrip uji ulang tidak berubah; flag dinyalakan per organisasi seperti flag lain. Rute berada di router DNA yang sudah dipasang lewat `requireSubmodule('dna')` (entitlement + flag modul); flag ini menambah `requireFlag` di dalamnya, jadi flag mati = 403 `FEATURE_DISABLED`. Di profil flag (RV-1.14) nilainya mati di `tahap-ukur` dan menyala di `uji-ulang`, untuk UAT ketiga.
+Flag baru `dna.certifications` (`FLAGS.DNA_CERTIFICATIONS`), default mati. Mengatur: langkah impor 5.4, rute `/api/dna/certifications/*`, bagian "Sertifikat saya" di Hasil saya, dan layar Persetujuan sertifikat. Tidak dinyalakan di `seed-uat-kosong.js`, supaya skrip uji ulang tidak berubah; flag dinyalakan per organisasi seperti flag lain. Rute berada di router DNA yang sudah dipasang lewat `requireSubmodule('dna')` (entitlement + flag modul); flag ini menambah `requireFlag` di dalamnya, jadi flag mati = 403 `FEATURE_DISABLED`. Di profil flag (RV-1.14) nilainya mati di `tahap-ukur` dan menyala di `uji-ulang`: pengguna meminta semua permintaan MoM UAT dan cadence bisa diuji (31 Des 2026).
 
 ## 6. Data dan migrasi
 

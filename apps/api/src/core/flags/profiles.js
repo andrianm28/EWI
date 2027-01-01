@@ -28,10 +28,8 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'ina.evidence_file': ['ina.workflow'],
   'cca.interview': ['module.cca'],
   'lim.reinterview': ['module.lim'],
-  'em.module_start': ['em.lti'],
   'tna.new_module_options': ['tna.catalog_fallback', 'module.li'],
   'dashboard.people_first': ['dashboard.main'],
-  'em.gap_mentor': ['em.module_start'],
 });
 
 /** Prasyarat flag: flag dna.* / tna.* butuh modulnya, ditambah daftar khusus. */

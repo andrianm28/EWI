@@ -516,6 +516,8 @@ run('B16 Career & Promotion (Postgres)', () => {
       expect(by.dedi).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 0 } });
       const ev = (await get(`/employees/${u.ani}/evidence`, 'hr')).body.data;
       expect(ev).toMatchObject({ status: 'eligible', paretoMet: true, pareto: { total: 2, met: 2 } });
+      // tabel keputusan: syaratnya modul Pareto, bukan kelulusan program
+      expect(rowOf(await get('/decisions', 'hr'), 'ani').requirement).toEqual({ paretoMet: true, okr: expect.objectContaining({ met: true }) });
     });
 
     it('skor terbaru yang turun membatalkan Pareto terpenuhi', async () => {

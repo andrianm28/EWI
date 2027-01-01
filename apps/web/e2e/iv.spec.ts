@@ -134,9 +134,9 @@ test('RV-1.4: teks persetujuan belum terbit: ada pesan, tanpa kotak centang dan 
 const BERJALAN: Opts['state'] = {
   status: 'in_progress',
   turns: [
-    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '' },
-    { speaker: 'human', text: 'Minggu lalu, gangguan pembayaran.', at: '' },
-    { speaker: 'ai', text: 'Apa yang paling menghambat saat itu?', at: '' },
+    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '', id: '201' },
+    { speaker: 'human', text: 'Minggu lalu, gangguan pembayaran.', at: '', id: '202' },
+    { speaker: 'ai', text: 'Apa yang paling menghambat saat itu?', at: '', id: '203' },
   ],
 }
 
@@ -150,6 +150,9 @@ for (const [jenis, sesi, fakta] of [
     await page.goto('/iv/s1')
     await ujiSetujuUlang(page, { jenis, berlaku, fakta, layar: page.getByTestId('consent') })
     expect(sent.filter((x) => x.path === 'consent').map((x) => x.body)).toEqual([{ consentVersion: `${jenis}-v1.2` }])
+    // Yang ditolak lalu yang dikirim lagi: keduanya menjawab pertanyaan yang sama
+    const jawaban = { text: 'Jawaban yang sempat ditolak.', afterTurnId: '203' }
+    expect(sent.filter((x) => x.path === 'turns').slice(0, 2).map((x) => x.body)).toEqual([jawaban, jawaban])
   })
 }
 
@@ -438,6 +441,7 @@ test('RV-1.4: jawaban yang sudah tersimpan dikirim lagi sesudah teksnya berganti
   await expect(page.getByTestId('turn-human').filter({ hasText: 'Jawaban yang terkirim dua kali.' })).toHaveCount(1)
   await expect(page.getByLabel('Jawaban')).toHaveValue('')
   expect(sent.map((x) => x.path)).toEqual(['turns', 'consent'])
+  expect(sent[0]?.body).toEqual({ text: 'Jawaban yang terkirim dua kali.', afterTurnId: '203' })
 })
 
 test('RV-1.29: pertanyaan berganti sebelum jawaban terkirim: teks dikembalikan dan pertanyaan baru tampil', async ({ page }) => {
@@ -737,6 +741,28 @@ test('RV-1.17 S1: jawaban untuk pertanyaan terakhir saat kuota habis menampilkan
   await page.getByRole('button', { name: 'Kirim' }).click()
   await expect(page.getByTestId('iv-ai-selesai')).toContainText('AI sudah selesai bertanya')
   await expect(page.getByLabel('Jawaban')).toHaveCount(0)
+})
+
+test('RV-1.17: sesudah ringkasan dibuat, fokus pindah ke judul halaman karena tombolnya hilang', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns: SESI_RINGKASAN.turns } })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Wawancara akar masalah' })).toBeFocused()
+})
+
+test('RV-1.17: fokus yang sudah dipindah karyawan tidak direbut saat ringkasannya selesai', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns: SESI_RINGKASAN.turns } })
+  let selesai = () => {}
+  const menyusun = new Promise<void>((r) => { selesai = r })
+  await page.route(/\/sessions\/s1\/summary$/, async (route) => { await menyusun; await route.fallback() })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  const tautan = page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link')
+  await tautan.focus()
+  selesai()
+  await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
+  await expect(tautan).toBeFocused()
 })
 
 // Tinjauan independen PR #97 (review-draft-pr-25des/pr-97.md)

@@ -1,7 +1,7 @@
 'use strict';
 // EM-LTI (docs/designs/em-lti-platform.md §3): aturan murni platform LTI 1.3.
 const {
-  CLAIM, AGS_SCOPES, PASSING_SCORE, newSub, contextKeyOf, resolveUrl, validateAuthRequest, buildIdToken, loginUrl, toSyncEvent, parseScope, gapPct, SCORE_PHASE,
+  CLAIM, AGS_SCOPES, PASSING_SCORE, newSub, contextKeyOf, resolveUrl, validateAuthRequest, buildIdToken, loginUrl, toSyncEvent, parseScope,
 } = require('../../src/modules/lti/domain');
 
 const tool = {
@@ -83,14 +83,6 @@ describe('buildIdToken', () => {
     const p = buildIdToken({ issuer: 'i', tool, link: { ...link, kind: 'offline_training', courseRef: 'IAC-1512' }, user, sub: 'abc', nonce: 'n', base, now });
     expect(p[CLAIM.custom]).toEqual({ course_code: 'IAC-1512', mode: 'offline', session_code: 'IAC-1512', training_title: 'Root Cause Analysis' });
   });
-  test('em.module_start: launch online meminta EliteMentor mendarat di modul berikutnya (em-mulai-modul.md)', () => {
-    const on = buildIdToken({ issuer: 'https://iss.test', tool, link, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16', moduleStart: true });
-    expect(on[CLAIM.custom]).toEqual({ course_code: 'SD-B1', mode: 'online', em_start: 'next_module' });
-    const off = buildIdToken({ issuer: 'https://iss.test', tool, link, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16' });
-    expect(off[CLAIM.custom]).toEqual({ course_code: 'SD-B1', mode: 'online' });
-    const offline = buildIdToken({ issuer: 'https://iss.test', tool, link: { ...link, kind: 'offline_training' }, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16', moduleStart: true });
-    expect(offline[CLAIM.custom].em_start).toBeUndefined();
-  });
 });
 
 describe('parseScope', () => {
@@ -147,58 +139,5 @@ describe('toSyncEvent', () => {
   });
   test('selesai tapi belum dinilai diabaikan', () => {
     expect(toSyncEvent({ link: online, score: score({ activityProgress: 'Completed', gradingProgress: 'Pending' }), user }).kind).toBe('ignored');
-  });
-});
-
-// em-gap-pretest.md E2–E4: gap + pretest ke EliteMentor, skor fase kembali ke ELGOS
-describe('em.gap_mentor', () => {
-  const now = 1_800_000_000;
-  const link = { id: 'link-1', kind: 'plan_item', courseRef: 'SD-B1', title: 'Root Cause Analysis', tenantId: 't1' };
-  const user = { name: 'Learner Demo', email: 'learner@demo.test' };
-  const idToken = (extra) => buildIdToken({ issuer: 'https://iss.test', tool, link, user, sub: 'abc', nonce: 'n1', base, now, contextKey: 'k16', moduleStart: true, ...extra });
-
-  test('launch online membawa pretest dan gap sebagai string', () => {
-    expect(idToken({ mentor: { gap: { competency: 'Root Cause Analysis', pct: 45 } } })[CLAIM.custom]).toEqual({
-      course_code: 'SD-B1', mode: 'online', em_start: 'next_module', em_pretest: '1', em_gap_competency: 'Root Cause Analysis', em_gap_pct: '45',
-    });
-  });
-  test('tanpa gap tetap meminta pretest; tanpa mentor klaim tidak berubah', () => {
-    expect(idToken({ mentor: { gap: null } })[CLAIM.custom]).toEqual({ course_code: 'SD-B1', mode: 'online', em_start: 'next_module', em_pretest: '1' });
-    expect(idToken({})[CLAIM.custom]).toEqual({ course_code: 'SD-B1', mode: 'online', em_start: 'next_module' });
-  });
-  test('nama kompetensi dipotong 120 karakter; offline tidak membawa apa pun', () => {
-    expect(idToken({ mentor: { gap: { competency: 'x'.repeat(200), pct: 10 } } })[CLAIM.custom].em_gap_competency).toHaveLength(120);
-    const off = buildIdToken({ issuer: 'i', tool, link: { ...link, kind: 'offline_training' }, user, sub: 'abc', nonce: 'n', base, now, mentor: { gap: { competency: 'RCA', pct: 45 } } });
-    expect(off[CLAIM.custom].em_pretest).toBeUndefined();
-    expect(off[CLAIM.custom].em_gap_pct).toBeUndefined();
-  });
-
-  test('gapPct: (target − skor) / target, dibulatkan; tanpa gap = null', () => {
-    expect(gapPct({ required: 4, current: 2.2 })).toBe(45);
-    expect(gapPct({ required: 3, current: 0 })).toBe(100);
-    expect(gapPct({ required: 4, current: -1 })).toBe(100);
-    expect(gapPct({ required: 3, current: 3 })).toBeNull();
-    expect(gapPct({ required: 3, current: 3.5 })).toBeNull();
-    expect(gapPct({ required: 0, current: 0 })).toBeNull();
-    expect(gapPct({ required: 3, current: null })).toBeNull();
-    expect(gapPct({ required: null, current: 1 })).toBeNull();
-  });
-
-  const online = { id: 'link-1', kind: 'plan_item', courseRef: 'SD-B1', title: 'RCA' };
-  const ts = '2026-12-30T03:00:00.000Z';
-  const phase = (p, extra) => ({ userId: 'abc', timestamp: ts, activityProgress: 'InProgress', gradingProgress: 'FullyGraded', [SCORE_PHASE]: p, ...extra });
-  test('skor pretest dan posttest menjadi peristiwa fase (persen)', () => {
-    expect(toSyncEvent({ link: online, score: phase('pretest', { scoreGiven: 2, scoreMaximum: 5 }), user })).toEqual({ kind: 'phase', phase: 'pretest', score: 40, occurredAt: new Date(ts) });
-    expect(toSyncEvent({ link: online, score: phase('posttest', { scoreGiven: 85, scoreMaximum: 100 }), user })).toMatchObject({ kind: 'phase', phase: 'posttest', score: 85 });
-    expect(toSyncEvent({ link: online, score: phase('pretest', { scoreGiven: 0, scoreMaximum: 5 }), user }).score).toBe(0);
-  });
-  test('fase asing atau skor tidak valid ditolak; tanpa ekstensi perilaku lama', () => {
-    expect(toSyncEvent({ link: online, score: phase('midtest', { scoreGiven: 1, scoreMaximum: 5 }), user }).error).toBeTruthy();
-    expect(toSyncEvent({ link: online, score: phase('pretest', { scoreGiven: 6, scoreMaximum: 5 }), user }).error).toBeTruthy();
-    expect(toSyncEvent({ link: online, score: phase('pretest', {}), user }).error).toBeTruthy();
-    expect(toSyncEvent({ link: online, score: phase(undefined, { scoreGiven: 1, scoreMaximum: 5 }), user }).kind).toBe('progress');
-  });
-  test('fase pada pelatihan offline diabaikan', () => {
-    expect(toSyncEvent({ link: { ...online, kind: 'offline_training' }, score: phase('pretest', { scoreGiven: 1, scoreMaximum: 5 }), user }).kind).toBe('attendance');
   });
 });

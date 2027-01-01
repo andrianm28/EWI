@@ -294,7 +294,7 @@ run('PK-U1 katalog fallback (Postgres)', () => {
       try {
         const { fallback } = (await solutions('kosong')).body.data;
         expect(fallback.vendor).toEqual({ enabled: false, modules: [] });
-        // "Ambil dari modul Pareto" tidak ikut hilang
+        // "Ambil dari katalog course" tidak ikut hilang
         expect(fallback.catalogCount).toBeGreaterThan(0);
       } finally { await setFlag('tna.new_module_options', true); }
     });

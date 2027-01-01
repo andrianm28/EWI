@@ -110,8 +110,6 @@ export interface LearningCard {
   needsModule: boolean; where: LearningDelivery; launchUrl: string | null
   /** EM-LTI: modul EliteMentor yang bisa diluncurkan lewat LTI (null bila tidak ada atau flag em.lti mati) */
   lti?: { linkId: string; label: string } | null
-  /** em-gap-pretest.md E8: skor pretest/posttest EliteMentor (persen) dan gap training yang sudah tertutup */
-  scoreBefore?: number | null; scoreAfter?: number | null; findingResolved?: boolean
 }
 export type DataRequestType = 'withdraw_consent' | 'delete_data'
 export interface DataRequest { id: string; type: DataRequestType; createdAt: string; dueAt: string | null; status?: string; sessions?: number }

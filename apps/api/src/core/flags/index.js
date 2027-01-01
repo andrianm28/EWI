@@ -94,14 +94,10 @@ const FLAGS = Object.freeze({
   // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
   // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
   TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
-  // 25 Des (em-mulai-modul.md): launch online meminta EliteMentor mendarat di modul berikutnya + mentor membuka pelajaran. Butuh em.lti
-  EM_MODULE_START: 'em.module_start',
   // Cadence 30 Des (docs/designs/ui-alur-modul.md): menu alur modul, modul terkunci tetap tampil, isi tengah ringkas. Hanya web
   UI_ALUR_MODUL: 'ui.alur_modul',
   // UAT 23 Des butir 8 dan 9: dashboard dan Training Needs dimulai dari karyawan (total, punya gap, di atas target, wawancara)
   DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
-  // 31 Des (em-gap-pretest.md, UAT butir 13): mentor menyebut gap kompetensi + pretest, skor sebelum/sesudah. Butuh em.module_start; menunggu DPIA
-  EM_GAP_MENTOR: 'em.gap_mentor',
   // RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): menu di luar skrip uji tampil terkunci walau modulnya menyala. Hanya web
   UJI_MENU_TERKUNCI: 'uji.menu_terkunci',
 });

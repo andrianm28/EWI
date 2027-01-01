@@ -95,7 +95,7 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
     const body = req.body || {};
     const mapping = body.mapping || b.mapping;
     const err = checkMapping(mapping, b.headers, kind.fields);
-    if (err) throw badRequest(kind.mappingHint ? kind.mappingHint(mapping, err) : err);
+    if (err) throw badRequest(err);
     const options = { ...(b.options || {}), ...(body.options || {}) };
     // opsi teks disimpan sudah dirapikan, supaya nilai yang divalidasi sama dengan yang tersimpan
     for (const [k, val] of Object.entries(options)) if (typeof val === 'string') options[k] = val.trim();
@@ -132,7 +132,7 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
     const kind = await kindOf(req, req.params.kind);
     const filename = String(req.query.filename || '').slice(0, 255);
     if (!Buffer.isBuffer(req.body)) throw badRequest('Kirim isi file sebagai body (bukan JSON) dengan ?filename=nama.xlsx');
-    const { headers, rows } = await parseUpload(req.body, filename, { fields: kind.fields });
+    const { headers, rows } = await parseUpload(req.body, filename);
     const mapping = suggestMapping(headers, kind.fields);
     const b = await stores.imports.create(req.tenantId, {
       id: crypto.randomUUID(), submodule, kind: kind.key, filename, headers, rows, mapping, rowCount: rows.length, createdBy: req.user.id,
@@ -143,16 +143,12 @@ function importRouter({ submodule, stores, audit, flags, guard, only, ownDrafts 
   r.post('/batches/:id/preview', wrap(async (req, res) => {
     const b = await loadBatch(req);
     if (b.status !== 'uploaded') throw new HttpError(409, 'INVALID_STATE', 'Impor ini sudah disimpan');
-    const { kind, mapping, options, rows, accepted, rejected } = await run(req, b);
+    const { mapping, options, rows, accepted, rejected } = await run(req, b);
     await stores.imports.update(req.tenantId, b.id, { mapping, options });
     res.json({
       data: {
         valid: accepted.length, rejectedCount: rejected.length, rejected: rejected.slice(0, MAX_REJECTED).map(({ row, reason }) => ({ row, reason })),
-        // OB-4 (okr-per-butir): ringkasan dan status per baris dari jenis impor yang menyediakannya
-        summary: kind.previewSummary ? kind.previewSummary(accepted.map((a) => a.value)) : null,
-        sample: accepted.slice(0, PREVIEW_ROWS).map((a) => ({
-          row: a.row, values: { ...rows[a.index], __row: undefined }, ...(kind.rowStatus ? { status: kind.rowStatus(a.value) } : {}),
-        })),
+        sample: accepted.slice(0, PREVIEW_ROWS).map((a) => ({ row: a.row, values: { ...rows[a.index], __row: undefined } })),
       },
     });
   }));

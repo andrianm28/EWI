@@ -8,7 +8,7 @@ import { ApiError } from '@/api/client'
 import { COURSE_STATUS_LABEL, lna, type LearningCard, type LearningDelivery } from '@/api/lna'
 import { leaveIfDisabled } from './gate'
 import { UiButton, UiCard, UiChip, UiErrorSummary, UiIcon, UiNote } from '@/ui'
-import { launchLabel, modeTone, phaseScores, planStatusLabel } from './view'
+import { launchLabel, modeTone, planStatusLabel } from './view'
 import { openLaunchTab } from './launch-tab'
 import './b8.css'
 
@@ -75,18 +75,11 @@ async function launch(c: LearningCard) {
           <UiChip v-if="c.mode" :tone="modeTone(c.mode)">{{ c.mode }}</UiChip>
           <UiChip :tone="c.status === 'completed' ? 'success' : 'neutral'">{{ planStatusLabel(c) }}</UiChip>
           <UiChip v-if="c.courseStatus === 'failed'" tone="critical">{{ COURSE_STATUS_LABEL.failed }}</UiChip>
-          <UiChip v-if="c.findingResolved" tone="success">Kompetensi terpenuhi</UiChip>
           <UiChip v-if="c.needsModule && c.title !== NEEDS_MODULE_LABEL" tone="review">{{ NEEDS_MODULE_LABEL }}</UiChip>
         </div>
         <h2>{{ c.title }}</h2>
         <p v-if="c.description" class="el-muted">{{ c.description }}</p>
         <p v-if="c.reason && c.reason !== c.title" class="b8-small">Alasan: {{ c.reason }}</p>
-        <!-- em-gap-pretest.md E8: panah hanya hiasan, pembaca layar mendengar "lalu" -->
-        <p v-if="c.scoreBefore != null || c.scoreAfter != null" class="b8-small" :data-testid="`li-skor-${c.id}`">
-          <template v-if="phaseScores(c)?.before">{{ phaseScores(c)?.before }}</template>
-          <template v-if="c.scoreBefore != null && c.scoreAfter != null"><span aria-hidden="true">&nbsp;→&nbsp;</span><span class="el-sr-only">, lalu </span></template>
-          <template v-if="phaseScores(c)?.after">{{ phaseScores(c)?.after }}</template>
-        </p>
         <p class="el-muted b8-small">{{ c.where.label }}</p>
         <div class="b8-row b8-between">
           <span v-if="c.code" class="b8-mono">{{ c.code }}</span><span v-else />

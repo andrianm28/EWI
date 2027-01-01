@@ -293,6 +293,7 @@ test('NFR-01: Career & Promotion HR tidak melebar di ponsel 390 px; tabel bergul
 })
 
 // Kompetensi Pareto §6.6 (flag dna.pareto, keputusan user 31 Des): syarat program diganti "Pareto terpenuhi"
+const PARETO = { flags: { ...B16.flags, 'dna.pareto': true } }
 test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', async ({ page }) => {
   const pareto = (met: number, total = 10) => ({ paretoMet: met === total, pareto: { met, total } })
   const map = { ...MAP, employees: [
@@ -308,7 +309,7 @@ test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', asy
     if (cocok(req, 'GET /dna/career/paths')) return { json: { data: { jobRole: null, okrMin: 80, levels: [] } } }
     return undefined
   })
-  await loginSebagai(page, 'hr', B16)
+  await loginSebagai(page, 'hr', PARETO)
   await page.goto('/cp')
   const m = page.getByTestId('cp-map')
   await expect(m).toContainText('Modul Pareto dan kinerja terpenuhi; menunggu keputusan')
@@ -338,9 +339,13 @@ test('Pareto: bukti, jalur jenjang, dan tabel keputusan memakai syarat modul Par
     ] })
     return undefined
   })
-  await loginSebagai(page, 'hr', B16)
+  await loginSebagai(page, 'hr', PARETO)
   await page.goto('/cp')
   await expect(page.getByText('modul Pareto dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
+  const peta = page.getByTestId('cp-map').getByRole('table')
+  await expect(peta.getByRole('columnheader', { name: 'Modul Pareto terpenuhi' })).toBeVisible()
+  await expect(peta.getByRole('cell', { name: '10 dari 10', exact: true })).toBeVisible()
+  await expect(peta).not.toContainText(/program/i)
   await expect(page.getByTestId('cp-evidence')).toContainText('Modul Pareto terpenuhi10 dari 10')
   await page.getByRole('tab', { name: 'Jalur jenjang' }).click()
   await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: semua modul Pareto jabatan terpenuhi dan kinerja ≥ 80%, lalu disetujui atasan dan HR.')
@@ -356,7 +361,7 @@ for (const [siapa, noPathReason, jabatan, tertulis] of [
 ] as const) {
   test(`Pareto: bukti untuk ${siapa} menulis "${tertulis}", bukan kelulusan program`, async ({ page }) => {
     const [, budi] = MAP.employees
-    const belum = { status: 'no_path', nextLevel: null, noPathReason, paretoMet: false, pareto: null }
+    const belum = { status: 'no_path', nextLevel: null, programs: [], noPathReason, paretoMet: false, pareto: null }
     await mockApi(page, (req) => {
       const data = (d: unknown) => ({ json: { data: d } })
       if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...budi, jobRoleName: jabatan, ...belum }] })
@@ -367,10 +372,34 @@ for (const [siapa, noPathReason, jabatan, tertulis] of [
       if (cocok(req, 'GET /dna/career/decisions')) return data([])
       return undefined
     })
-    await loginSebagai(page, 'hr', B16)
+    await loginSebagai(page, 'hr', PARETO)
     await page.goto('/cp')
     const bukti = page.getByTestId('cp-evidence')
     await expect(bukti).toContainText(`Modul Pareto terpenuhi${tertulis}`)
     await expect(bukti).not.toContainText('Program lulus')
+    await expect(page.getByTestId('cp-map').getByRole('row', { name: /Budi/ })).not.toContainText('Belum ada kamus')
   })
 }
+
+// Flag dimuat saat masuk, sedangkan isi peta datang dari API. Yang tampil mengikuti isi petanya.
+test('Pareto baru dimatikan saat layar terbuka: judul kolom dan isinya sama-sama kembali ke program', async ({ page }) => {
+  await mockCp(page, [])
+  await loginSebagai(page, 'hr', PARETO)
+  await page.goto('/cp')
+  const peta = page.getByTestId('cp-map').getByRole('table')
+  const ani = peta.getByRole('row').filter({ hasText: 'Ani' })
+  await expect(ani).toContainText('Program dan kinerja terpenuhi; menunggu keputusan')
+  await expect(peta.getByRole('columnheader', { name: 'Program kompetensi' })).toBeVisible()
+  await expect(ani.getByText('Intermediate lulus', { exact: true })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/Pareto/)
+})
+
+test('Pareto: tanpa karyawan di peta, teks layarnya tetap menyebut modul Pareto', async ({ page }) => {
+  await mockApi(page, (req) => (cocok(req, 'GET /dna/career/map')
+    ? { json: { data: { ...MAP, kpi: { employees: 0, divisions: 0, eligible: 0, awaitingDecision: 0, belowCurrent: 0 }, divisions: [], employees: [] } } }
+    : undefined))
+  await loginSebagai(page, 'hr', PARETO)
+  await page.goto('/cp')
+  await expect(page.getByText('modul Pareto dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/program/i)
+})

@@ -38,7 +38,7 @@ Dipakai di dua layar:
 | Core Competencies, tabel persyaratan (VM dan Values) | `gapFill(gap)` | `Terpenuhi <nama>, gap <angka>` | sama |
 
 - Judul kolom tetap `Gap`, dan angka gap di samping batang tetap tampil (`−19`). Kolom tetap diurutkan menurut gap.
-- Catatan di atas tabel Training Needs ditambah satu kalimat: "Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya." Arti batang tidak hanya bergantung pada warna atau bentuk.
+- Di atas tabel Training Needs ada satu kalimat: "Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya." Kalimat ini di luar catatan penjelasan, karena catatan itu tertutup di tampilan ringkas (`ui.alur_modul`). Arti batang tidak hanya bergantung pada warna atau bentuk.
 - Merah tetap berarti "gap 20 atau lebih" (`gapTone`, dipakai kedua layar menggantikan angka 20 tertulis langsung di Training Needs dan `gapHot` di Core Competencies). Batang merah yang hampir penuh tidak terjadi: gap 20 berarti batang paling panjang 80.
 - Aktual sama dengan atau di atas target: API sudah membatasi gap ke 0 (`modules/tna/gaps.js`, `modules/cca/readiness.js`), jadi batang penuh.
 - Baris Core Competencies yang belum punya nilai aktual tetap menulis "-" tanpa batang.

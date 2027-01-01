@@ -101,6 +101,7 @@ describe('PK-07 / R-3 pengaman turun migrasi enkripsi', () => {
       '20261123001000-cca-wawancara.js', '20261123003000-lim-wawancara-ulang.js', '20261125001900-b19-wawancara-suara.js',
       '20261225010400-consent-texts.js', '20261225010410-consent-text-drafts.js',
       '20261225010500-rv-1-5-versi-analisis.js',
+      '20261231000100-pareto-kompetensi.js',
       '20261231000200-dna-sertifikat.js',
       '20261231000400-teks-persetujuan-dna-pareto.js',
       '20261231000900-uat11-dasar-temuan.js',
@@ -138,6 +139,9 @@ describe('Audit 24 Nov: pengaman turun migrasi yang menghapus data hukum/akses',
     ['20261225010500-rv-1-5-versi-analisis.js', { summary_ai_meta: 2 }, /catatan versi analisis/],
     ['20261225010500-rv-1-5-versi-analisis.js', { 'ai_meta IS NOT NULL': 1 }, /catatan versi analisis/],
     ['20261231000900-uat11-dasar-temuan.js', { source_refs: 3 }, /dasar temuan/],
+    ['20261231000100-pareto-kompetensi.js', { pareto_rank: 10 }, /10 kompetensi di daftar Pareto/],
+    ['20261231000100-pareto-kompetensi.js', { "tier = 'pareto'": 2 }, /2 wawancara Pareto/],
+    ['20261231000100-pareto-kompetensi.js', { "origin = 'pareto'": 3 }, /3 rencana modul Pareto/],
   ];
   it.each(cases)('%s ditolak bila ada data (%o)', async (migration, counts, reason) => {
     const [r] = await checkUndo(q(counts), [migration]);

@@ -59,6 +59,9 @@ panduan UAT ("1b Katalog modul Pareto") dan ucapan peserta UAT. Ini berbeda dari
 Learning Intervention (subset modul dengan gap terbesar). Dialog mengurutkan course yang tertaut ke modul Library untuk
 kompetensi gap ini paling atas, jadi modul prioritas Pareto yang sudah punya course muncul lebih dulu.
 
+> Diubah 31 Des (`pareto-wawancara-kompetensi.md` bagian 7): di layar namanya kini "katalog course". "Modul Pareto" sekarang berarti kompetensi yang
+> dipilih HR untuk jabatannya (`CONTEXT.md`, Kompetensi Pareto).
+
 ### 3.1 Keadaan kartu
 
 > Diubah 25 Des (`perbaikan-review-25des-pr89.md` bagian 3): `kursus` kini dihitung **per temuan**, bukan satu untuk seluruh gap, dan pilihan HR berlaku per
@@ -87,7 +90,7 @@ server belum menghitung apa pun, jadi blok modul dan pilihan tidak tampil sampai
 Teks "Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:" lalu grup tombol berbingkai berlabel
 "Cara melengkapi modul":
 
-- **Ambil dari modul Pareto**: membuka dialog 3.3. Bila `fallback.catalogCount = 0`, tombol diganti teks
+- **Ambil dari katalog course**: membuka dialog 3.3. Bila `fallback.catalogCount = 0`, tombol diganti teks
   "Katalog belum berisi course. Impor katalog di Admin › Impor data & integrasi."
 - **Pesan ke vendor**: tautan ke Library Learning Intervention. Satu sampai tiga modul terkait → satu tautan per modul
   "Pesan ke vendor: <kode>" ke `/lib?modul=<id>` (detail modul dengan tombol permintaan vendor). Tidak ada modul terkait
@@ -100,7 +103,7 @@ Teks "Belum ada modul yang cocok di katalog. Pilih cara melengkapinya:" lalu gru
   `savedButStale` bila ada yang tersimpan). CSV berisi identitas karyawan (kolom ekspor lama), jadi teks bantu tidak
   menyarankan mengirimnya ke vendor.
 
-### 3.3 Dialog "Ambil dari modul Pareto"
+### 3.3 Dialog "Ambil dari katalog course"
 
 `UiDialog` (`<dialog>` modal, fokus awal di kolom cari, Esc menutup, fokus kembali ke tombol pembuka).
 

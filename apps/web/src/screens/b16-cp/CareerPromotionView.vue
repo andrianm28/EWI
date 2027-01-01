@@ -18,8 +18,12 @@ const tab = ref('map')
 const error = ref('')
 const loading = ref(true)
 const map = ref<CareerMap | null>(null)
-// Kompetensi Pareto §6.6: dengan dna.pareto, syarat promosi = semua modul Pareto terpenuhi (bukan lulus program)
-const paretoMode = computed(() => (map.value?.employees ?? []).some((e) => e.pareto !== undefined))
+/** Kompetensi Pareto §6.6: baris dari API dengan flag dna.pareto membawa kunci `pareto`. */
+const isPareto = (r: { pareto?: unknown }) => r.pareto !== undefined
+// Dengan dna.pareto, syarat promosi = semua modul Pareto terpenuhi (bukan lulus program). Isi peta yang menentukan;
+// flag sesi hanya dipakai selama petanya belum berisi karyawan, karena flag baru dibaca lagi saat masuk.
+const paretoMode = computed(() => (map.value?.employees.length ? map.value.employees.some(isPareto) : session.hasFlag('dna.pareto')))
+const requirementName = computed(() => (paretoMode.value ? 'modul Pareto' : 'program'))
 const requirementText = computed(() => (paretoMode.value ? 'semua modul Pareto jabatan terpenuhi' : 'lulus program jenjang berikutnya'))
 const division = ref('all')
 const selected = ref<string | null>(null)
@@ -47,8 +51,6 @@ const divisionOptions = computed(() => [
 ])
 const people = computed(() => (map.value?.employees ?? []).filter((p) => division.value === 'all' || (division.value === NO_DIVISION ? !p.division : p.division === division.value)))
 
-/** Kompetensi Pareto §6.6: baris dari API dengan flag dna.pareto membawa kunci `pareto`. */
-const isPareto = (r: { pareto?: unknown }) => r.pareto !== undefined
 const NO_PATH_TEXT: Record<string, string> = { no_job_role: 'Jabatan belum diatur', no_level: 'Jenjang belum diatur' }
 function statusText(s: CareerStatus, next: { name: string } | null, pareto = false, noPathReason?: string | null): string {
   if (s === 'no_path' && noPathReason && NO_PATH_TEXT[noPathReason]) return NO_PATH_TEXT[noPathReason]!
@@ -140,11 +142,11 @@ watch(selected, loadEvidence)
 
 // CP-7 (P-C): copy retensi LIM (RETENTION) dan mockup M:1632
 const REINTERVIEW_TEXT: Record<ReinterviewVerdict, string> = { confirmed: 'Terkonfirmasi', retention_drop: 'Perlu penguatan', missing: 'Data belum lengkap' }
-const MAP_COLUMNS: UiColumn[] = [
+const MAP_COLUMNS = computed<UiColumn[]>(() => [
   { key: 'name', label: 'Karyawan', sortable: true }, { key: 'division', label: 'Divisi · Departemen', sortable: true },
-  { key: 'level', label: 'Jabatan', sortValue: (r) => (r as unknown as MapRow).level?.name }, { key: 'programs', label: 'Program kompetensi' },
+  { key: 'level', label: 'Jabatan', sortValue: (r) => (r as unknown as MapRow).level?.name }, { key: 'programs', label: paretoMode.value ? 'Modul Pareto terpenuhi' : 'Program kompetensi' },
   { key: 'status', label: 'Status jenjang', sortable: true },
-]
+])
 /** CP-9: syarat seperti mockup. */
 function reqText(r: DecisionRow): string {
   const okr = r.requirement.okr
@@ -153,7 +155,7 @@ function reqText(r: DecisionRow): string {
   return okr.met ? `${pareto ? 'Modul Pareto' : 'Program'} dan kinerja terpenuhi` : `Kinerja ${fmtPct(okr.achievement)} < ${okr.min}%`
 }
 const DEC_COLUMNS = computed<UiColumn[]>(() => [
-  { key: 'employee', label: 'Karyawan' }, { key: 'move', label: 'Usulan jenjang' }, { key: 'req', label: `Syarat (${paretoMode.value ? 'modul Pareto' : 'program'} + kinerja)` },
+  { key: 'employee', label: 'Karyawan' }, { key: 'move', label: 'Usulan jenjang' }, { key: 'req', label: `Syarat (${requirementName.value} + kinerja)` },
   { key: 'supervisor', label: 'Atasan' }, { key: 'hr', label: 'HR' }, { key: 'actions', label: 'Tindakan' },
 ])
 const decisionRows = computed(() => (decisions.value ?? []).map((d) => ({ ...d, id: d.employee.id })))
@@ -162,7 +164,7 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateSty
 const fmtPct = (n: number) => { const r = Math.round(n); return `${r >= okrMin.value && n < okrMin.value ? Math.floor(n) : r}%` }
 const decNote = computed(() => (role.value === 'supervisor'
   ? 'Anda memberi rekomendasi. Keputusan akhir ada di HR.'
-  : `HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (${paretoMode.value ? 'modul Pareto' : 'program'} dan kinerja) tidak otomatis disetujui.`))
+  : `HR memutuskan setelah ada rekomendasi atasan. Memenuhi dua syarat (${requirementName.value} dan kinerja) tidak otomatis disetujui.`))
 const FLOW = computed(() => [
   { who: 'Sistem', tone: 'training' as Tone, t: `Menandai karyawan yang memenuhi dua syarat: ${requirementText.value} dan kinerja ≥ ${okrMin.value}%.` },
   { who: 'Atasan', tone: 'review' as Tone, t: 'Menilai kesiapan di pekerjaan dan memberi rekomendasi: setuju atau tunda.' },
@@ -200,7 +202,7 @@ function ruleFor(i: number): string {
         <template v-if="map">
           <div class="el-grid el-grid-4">
             <UiKpiCard label="Karyawan" :value="map.kpi.employees" :note="`${map.kpi.divisions} divisi`" />
-            <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`${paretoMode ? 'modul Pareto' : 'program'} dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
+            <UiKpiCard label="Memenuhi syarat jenjang berikutnya" :value="map.kpi.eligible" :note="`${requirementName} dan kinerja ≥ ${map.okrMin}%; belum keputusan`" />
             <UiKpiCard label="Menunggu keputusan" :value="map.kpi.awaitingDecision" note="atasan atau HR" />
             <UiKpiCard v-if="!paretoMode" label="Belum memenuhi kompetensi jabatan" :value="map.kpi.belowCurrent" note="perlu lulus program tingkat jabatannya" />
           </div>
@@ -214,7 +216,8 @@ function ruleFor(i: number): string {
             <template #cell-division="{ row }">{{ row.division ?? 'Tanpa divisi' }}<div v-if="row.department" class="el-muted" style="font-size:12px">{{ row.department }}</div></template>
             <template #cell-level="{ row }"><UiChip v-if="row.level" tone="training">{{ row.level.name }}</UiChip><span v-else class="el-muted">–</span></template>
             <template #cell-programs="{ row }">
-              <UiChip v-if="!row.programs.length">Belum ada kamus</UiChip>
+              <template v-if="paretoMode"><UiChip v-if="row.pareto" :tone="row.paretoMet ? 'success' : 'neutral'">{{ row.pareto.met }} dari {{ row.pareto.total }}</UiChip><span v-else class="el-muted">–</span></template>
+              <UiChip v-else-if="!row.programs.length">Belum ada kamus</UiChip>
               <span v-else class="cp-row"><UiChip v-for="p in row.programs" :key="p.tier" :tone="p.passed ? 'success' : 'neutral'">{{ TIER_LABEL[p.tier] }}<span class="el-sr-only">{{ p.passed ? ' lulus' : ' belum lulus' }}</span></UiChip></span>
             </template>
             <template #cell-status="{ row }">

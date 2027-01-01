@@ -37,7 +37,7 @@ Lembar bertanda tangan dan buktinya disimpan bersama dokumen legal, bukan di rep
 - Training Needs dan Core Competencies: "Wawancara ini bukan penilaian kinerja dan tidak dipakai untuk sanksi atau keputusan promosi."
 - Wawancara ulang hasil pelatihan: "Hasilnya dibandingkan dengan data kinerja untuk menilai dampak program pelatihan, bukan dasar penilaian kinerja Anda, dan tidak dipakai untuk sanksi atau keputusan promosi."
 - Developmental Needs: "Wawancara ini bukan penilaian kinerja." dan "Wawancara ini bukan penilaian kinerja Anda."
-- Wawancara kompetensi Pareto, satu-satunya yang teksnya menyebut promosi: "Skor yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi."
+- Wawancara kompetensi Pareto, satu-satunya yang skornya boleh dipakai untuk usulan promosi: "Skor yang disetujui HR dapat menjadi salah satu dasar rekomendasi promosi."
 
 Yang dijaga aplikasi hanya rekomendasi promosinya sendiri. Prosedur ini untuk keputusan yang diambil orang, di dalam maupun di luar ELGOS.
 
@@ -47,8 +47,8 @@ Yang dijaga aplikasi hanya rekomendasi promosinya sendiri. Prosedur ini untuk ke
 
 1. Sebelum wawancaranya dinyalakan, HR memberi tahu semua orang yang bisa melihat hasilnya untuk apa hasil itu boleh dipakai. Yang boleh hanya tujuan di teks persetujuannya: rencana belajar dan rencana pengembangan, tindakan perbaikan dan dampaknya, kamus kompetensi, pemahaman visi, misi, dan nilai perusahaan, dampak program pelatihan, dan, khusus skor wawancara kompetensi Pareto yang sudah disetujui HR, rekomendasi promosi. Yang bisa melihatnya adalah HR, atasan langsung, penanggung jawab tindakan perbaikan, dan atasan penanggung jawab itu.
 2. Temuan, skor, ringkasan, dan status wawancara tidak menjadi bahan penilaian kinerja, dan tidak dikutip di berkas sanksi atau usulan promosi. Pengecualiannya skor wawancara kompetensi Pareto yang sudah disetujui HR, yang boleh dikutip di usulan promosi.
-3. Yang memimpin rapat penilaian, sanksi, atau promosi menolak bahan lain yang berasal dari wawancara.
-4. Bila hasil wawancara ternyata sudah terpakai, keputusannya ditinjau ulang tanpa bahan itu. HR mencatat kejadian dan tindak lanjutnya.
+3. Yang memimpin rapat penilaian atau sanksi menolak semua bahan yang berasal dari wawancara. Yang memimpin rapat promosi juga menolaknya, kecuali skor wawancara kompetensi Pareto yang sudah disetujui HR.
+4. Bila hasil wawancara ternyata sudah terpakai di luar pengecualian itu, keputusannya ditinjau ulang tanpa bahan itu. HR mencatat kejadian dan tindak lanjutnya.
 
 **Bukti:** pemberitahuan tertulis dengan tanggal dan penerimanya, serta catatan kejadian dan tindak lanjutnya.
 

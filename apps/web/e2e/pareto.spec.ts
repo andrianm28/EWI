@@ -131,7 +131,7 @@ test('karyawan, wawancara Pareto: pesan penutup sesudah jawaban terakhir, tanpa 
     if (cocok(req, 'GET /dna/interview/assignments/:id/session')) {
       return data({
         assignment: { id: 'a-p', tier: 'pareto', jobRoleId: JR.id, jobRoleName: JR.name, status: 'in_progress', dueDate: '2027-01-07', durationMinutes: 15, completedAt: null, restartsLeft: 1 },
-        step: 'chat', consentVersionRequired: 'dna-pareto-consent-id-v1.0', turns, answerCount: 2, questionCount: 2,
+        step: 'chat', turns, answerCount: 2, questionCount: 2,
         competencies: { covered: 2, total: 2 }, summary: null,
         themes: KOMP.map((k, i) => ({ theme: `p${i + 1}`, label: k.name })),
       })

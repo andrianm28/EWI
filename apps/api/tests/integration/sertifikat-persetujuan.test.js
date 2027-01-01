@@ -5,6 +5,7 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { memoryStorage } = require('../../src/integrations/storage');
+const { AI_ERRORS } = require('../../src/ai/errors');
 const { createStubProvider } = require('../../src/ai/stub-provider');
 const { makeConfig, sessionSigner } = require('../helpers');
 
@@ -17,8 +18,9 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
   let db; let app; let stores; let tokens; let A; let B;
   const storage = memoryStorage();
   const aiCalls = [];
+  let aiGagal = null;
   const stub = createStubProvider();
-  const ai = { ...stub, async suggestCertificationCompetencies(args) { aiCalls.push(args); return stub.suggestCertificationCompetencies(args); } };
+  const ai = { ...stub, async suggestCertificationCompetencies(args) { aiCalls.push(args); if (aiGagal) throw aiGagal; return stub.suggestCertificationCompetencies(args); } };
   const tok = {}; const id = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
   const get = (path, who) => request(app).get(`${BASE}${path}`).set(as(who));
@@ -257,7 +259,7 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
   });
 
   it('review: kedaluwarsa tidak bisa disetujui (tolak tetap bisa); klaim yang macet karena atasan dihapus kembali ke antrean HR', async () => {
-    const c = (await post('', { title: 'Cloud Engineer Bootcamp', issuer: 'Dicoding', passedAt: '2026-01-01', expiresAt: '2027-01-01' }, 'robby')).body.data;
+    const c = (await post('', { title: 'Cloud Engineer Bootcamp', issuer: 'Dicoding', passedAt: '2026-01-01' }, 'robby')).body.data;
     await putFile(c.id, PDF, 'robby');
     const k = (await post(`/${c.id}/suggest`, {}, 'robby')).body.data.claims[0];
     await db.query("UPDATE lna_certifications SET expires_at = '2026-02-01' WHERE id = :c", { replacements: { c: c.id } });
@@ -312,5 +314,24 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
     expect((await request(app).delete(`${BASE}/${id.cert}`).set(as('hr'))).status).toBe(200);
     expect(await storage.get(key)).toBeNull();
     expect((await gapOf('hr', id.aji, id.cloud)).source).toBe('ai_interview');
+  });
+
+  it('saran kompetensi sertifikat gagal: 502 AI_FAILED dan satu baris ai_failure tanpa pesan penyedia (RV-1.12)', async () => {
+    const judul = 'Sertifikat untuk uji galat AI';
+    const cid = (await post('', { title: judul, issuer: 'Penyelenggara Uji', passedAt: '2026-06-01' }, 'robby')).body.data.id;
+    expect((await putFile(cid, PDF, 'robby')).status).toBe(200);
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [galat, code] of [[AI_ERRORS.throttled(), 'AI_THROTTLED'], [new Error(`galat penyedia yang mengulang "${judul}"`), 'AI_UNEXPECTED']]) {
+        aiGagal = galat;
+        spy.mockClear();
+        const res = await post(`/${cid}/suggest`, {}, 'robby');
+        expect([res.status, kode(res)]).toEqual([502, 'AI_FAILED']);
+        const lines = spy.mock.calls.map((c) => c.join(' '));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).not.toContain(judul);
+        expect(JSON.parse(lines[0])).toMatchObject({ event: 'ai_failure', requestId: res.headers['x-request-id'], code, route: '/api/dna/certifications/:id/suggest' });
+      }
+    } finally { spy.mockRestore(); aiGagal = null; }
   });
 });

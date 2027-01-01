@@ -71,7 +71,7 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
 
   r.get('/learning-plan', planFlag, wrap(async (req, res) => {
     if (!(await active(req, 'tna'))) throw forbidden('FEATURE_DISABLED', 'Rencana belajar belum diaktifkan untuk organisasi Anda');
-    const [items, conf, gapMentor] = await Promise.all([visiblePlan(req), settings.get(req.tenantId), flags.isEnabled(req.tenantId, FLAGS.EM_GAP_MENTOR)]);
+    const [items, conf] = await Promise.all([visiblePlan(req), settings.get(req.tenantId)]);
     // EM-LTI §3.5: tombol EliteMentor (LTI) bila flag em.lti menyala dan tool aktif
     const ltiOn = Boolean(lti && (await lti.available(req.tenantId)));
     const links = ltiOn ? await stores.lti.linksForUser(req.tenantId, req.user.id) : { byPlanItem: new Map(), offline: [] };
@@ -86,11 +86,6 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
       status: p.status,
       courseStatus: p.courseStatus ?? null,
       courseScore: p.courseScore ?? null,
-      // em-gap-pretest.md E8: pretest/posttest EliteMentor dan gap training yang sudah tertutup
-      scoreBefore: p.scoreBefore ?? null,
-      scoreAfter: p.scoreAfter ?? null,
-      // chip "Kompetensi terpenuhi" hanya di balik em.gap_mentor (aturan 3): temuan bisa resolved lewat jalur lain
-      findingResolved: gapMentor && p.findingResolved === true,
       reason: p.findingTitle ?? null,
       needsModule: Boolean(p.needsModule),
       where: deliveryFor(conf, p.catalogSource),
@@ -100,7 +95,7 @@ function myRouter({ stores, flags, entitlements, settings, audit, lti, appBaseUr
     for (const t of links.offline) {
       data.push({
         id: t.trainingId, title: t.title, description: null, level: t.programTier ?? null, mode: 'Offline', code: t.courseRef, status: 'new',
-        courseStatus: null, courseScore: null, scoreBefore: null, scoreAfter: null, findingResolved: false, reason: null, needsModule: false,
+        courseStatus: null, courseScore: null, reason: null, needsModule: false,
         where: { target: 'elitementor', label: ['Workshop offline', t.startsOn, t.venue, t.vendorName].filter(Boolean).join(' · ') },
         launchUrl: null, lti: ltiOf(t, true),
       });

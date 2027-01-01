@@ -87,7 +87,7 @@ const atSentenceStart = (text, idx) => /(^|[.!?:;("'\n])\s*$/u.test(text.slice(0
 
 /**
  * Samarkan nama orang di teks pertanyaan sebelum dikirim ke model. people = pengguna tenant ({ id, name }).
- * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 3 huruf, mis. "Aji"; UAT 9-3) diganti dengan
+ * Nama lengkap (huruf besar/kecil bebas) dan nama depan berhuruf kapital (minimal 3 huruf, mis. "Ari"; UAT 9-3) diganti dengan
  * aliasFor(person) bila ada (anggota tim pada tampilan atasan), selain itu [[ORANG_LAIN]].
  * Sisa risiko: ejaan lain dan nama panggilan tidak tersamarkan (spek bagian Risiko).
  */
@@ -139,7 +139,7 @@ function colleaguesNamed(text, people, selfId) {
   const src = String(text || '');
   const tokens = [...src.matchAll(/\p{L}+/gu)].map((m) => {
     const lower = m[0].toLocaleLowerCase('id');
-    // Kata dengan akhiran -nya/-lah/-kah ("robbynya") juga dicocokkan dalam bentuk dasarnya.
+    // Kata dengan akhiran -nya/-lah/-kah ("rudinya") juga dicocokkan dalam bentuk dasarnya.
     return { forms: [lower, lower.replace(/(nya|lah|kah)$/u, '')], capital: /^\p{Lu}/u.test(m[0]), start: atSentenceStart(src, m.index) };
   });
   const self = new Set(nameParts((people || []).find((p) => p.id === selfId)?.name));

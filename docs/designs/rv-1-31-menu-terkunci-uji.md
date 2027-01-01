@@ -19,7 +19,7 @@ skrip **tampil terkunci**. Dibangun di atas tampilan terkunci `ui.alur_modul` (b
 - Rute `modul-terkunci` kini juga boleh untuk tampilan Admin Organisasi. Kunci hanya berlaku bila `ui.alur_modul` juga
   menyala (layar terkunci ada di balik flag itu), supaya tidak ada butir bergembok yang memantul ke Beranda.
 - Tinjauan HR (PK-U1, tidak ada modul yang cocok): selama uji, "Pesan ke vendor" (ke Library) dan "Buat modul dengan
-  ELGOS" (ke Permintaan & pengembangan atau rancangan `req-draf`) tidak ditawarkan; "Ambil dari modul Pareto" dan "Unduh
+  ELGOS" (ke Permintaan & pengembangan atau rancangan `req-draf`) tidak ditawarkan; "Ambil dari katalog course" dan "Unduh
   daftar gap" tetap (review egm). `req-draf` sendiri tidak dikunci karena tidak lagi bisa dicapai dari skrip.
 - Kartu LI dan LD di Dashboard tetap tanpa tombol Buka (perilaku lama saat rute tertutup).
 - API tidak berubah: endpoint tetap diputus entitlement dan flag modul.
@@ -32,4 +32,4 @@ Bila nanti dipilih disembunyikan: hapus cabang `uji` di `buildMenu`/`buildFlowMe
 ## Test
 
 `apps/web/e2e/menu-terkunci-uji.spec.ts` (HR, alamat langsung, Admin Organisasi, flag mati),
-`apps/api/tests/unit/flag-profiles.test.js`, `apps/web/e2e/profil-flag.spec.ts` (48 flag).
+`apps/api/tests/unit/flag-profiles.test.js`, `apps/web/e2e/profil-flag.spec.ts`.

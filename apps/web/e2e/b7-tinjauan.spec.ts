@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { loginSebagai, type Peran } from './support/sesi'
-import { mockApi, permintaanBelumDimock } from './support/api'
+import { cocok, mockApi, permintaanBelumDimock } from './support/api'
 import { penanganDashboardHr } from './support/dashboard'
 import { papanGapTna, ID_KOMPETENSI } from './support/tna-gap'
 import { tinjauanGap, galatApi, RINCIAN_RAHASIA, T_DRAF, T_PERBAIKAN, T_PELATIHAN, TEMUAN_MOCKUP, KATALOG_PARETO, type OpsiTinjauan } from './support/tinjauan'
@@ -601,7 +601,7 @@ test('PK-U1 vendor: tanpa modul terkait ke Library; Learning Intervention mati t
 })
 
 // RV-1.19 E4: sejak flag tna.new_module_options, ini keadaan bawaan (docs/designs/rv-1-19-butir-kecil-impor-admin.md butir 4)
-test('PK-U1 vendor mati: hanya modul Pareto dan unduh daftar gap yang ditawarkan', async ({ page }) => {
+test('PK-U1 vendor mati: hanya katalog course dan unduh daftar gap yang ditawarkan', async ({ page }) => {
   await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: false, modules: [] } } }))
   await page.goto(ALAMAT)
   await expect(pilihan(page).getByRole('button')).toHaveText(['Ambil dari katalog course', 'Unduh daftar gap'])
@@ -888,6 +888,32 @@ test('pindah gap di tengah Tugaskan: temuan berikutnya dan gap lain tidak disent
   await tunggu(1500)
   expect(alur(sent)).toEqual([`plan ${T_DRAF}`, 'assign plan-1'])
   await expect(tugaskan).toBeEnabled()
+})
+
+test('pindah gap saat wawancara ulang diminta: penolakannya tidak muncul di gap lain', async ({ page }) => {
+  const sent = await setup(page, { temuan: [{
+    ...TEMUAN_MOCKUP[0]!, confidenceMin: 0.8, belowConfidenceMin: true, reinterview: { runsLeft: 1, limit: 3 },
+    basis: { conclusion: 'Perlu pelatihan', references: [], noModelBasis: true, confidenceReason: null, combinedNote: null },
+  }] })
+  let jawab = () => {}
+  const tahan = new Promise<void>((selesai) => { jawab = selesai })
+  await mockApi(page, async (req) => {
+    if (!cocok(req, 'POST /tna/findings/:id/reinterview')) return undefined
+    await tahan
+    return galatApi(409, 'OPEN_SESSION', 'Karyawan ini masih punya wawancara terbuka di proyek ini. Tunggu sampai selesai atau batalkan dulu.')
+  })
+  await page.goto(ALAMAT)
+  const ditolak = page.waitForResponse('**/reinterview')
+  await page.getByRole('button', { name: 'Minta wawancara ulang (sisa 1)' }).click()
+  await pindahGap(page)
+  await expect.poll(() => sent.filter((x) => x.path === 'GET /tna/review').length).toBe(2)
+  jawab()
+  expect((await ditolak).status()).toBe(409)
+  await page.evaluate('new Promise((lanjut) => { setTimeout(lanjut, 200) })') // layar selesai mengolah penolakannya
+  await expect(galatTeks(page)).toHaveCount(0)
+  // Penolakan untuk gap yang sedang tampil tetap ditulis
+  await page.getByRole('button', { name: 'Minta wawancara ulang (sisa 1)' }).click()
+  await expect(galatTeks(page)).toContainText('Karyawan ini masih punya wawancara terbuka di proyek ini.')
 })
 
 test('meninggalkan layar di tengah konfirmasi saran AI: tidak ada rencana, serah, atau permintaan tanpa rujukan gap', async ({ page }) => {

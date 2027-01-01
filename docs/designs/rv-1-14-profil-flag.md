@@ -95,12 +95,13 @@ Profil yang sudah diturunkan ditolak bila:
 3. flag di `WAJIB_MATI` (`ina.ai_verification`, `voice.realtime`) menyala;
 4. flag menyala tetapi prasyaratnya mati. `PRASYARAT` adalah daftar **minimal** dari komentar `FLAGS` dan router yang
    memasangnya, bukan daftar lengkap semua ketergantungan: flag `dna.*` dan `promotion.recommendation` (router `/dna/career`,
-   `modules/dna/index.js`) butuh `module.dna`; `dna.dacum_package` dan `dna.interview` butuh `dna.development`;
+   `modules/dna/index.js`) butuh `module.dna`; `dna.dacum_package`, `dna.interview`, dan `dna.pareto` butuh `dna.development`;
    `dna.dacum_agent` butuh `dna.dacum_package`; flag `tna.*` butuh `module.tna`; `tna.review_per_employee` butuh
    `tna.review_workspace`; `ina.dashboard` butuh `module.ina`; `ina.ai_verification` dan `ina.workflow` butuh
    `ina.dashboard`; `ina.impact_interview` dan `ina.evidence_file` butuh `ina.workflow`; `cca.interview` butuh
-   `module.cca`; `lim.reinterview` butuh `module.lim`; `em.module_start` butuh `em.lti`;
-   `tna.new_module_options` butuh `tna.catalog_fallback` dan `module.li`. Syarat di luar flag tidak divalidasi di profil: `ina.evidence_file` butuh `EWI_UPLOAD_DIR` (skrip memberi peringatan bila env itu kosong), dan
+   `module.cca`; `lim.reinterview` butuh `module.lim`; `tna.new_module_options` butuh `tna.catalog_fallback` dan
+   `module.li`; `dashboard.people_first` butuh `dashboard.main`. Syarat di luar flag tidak divalidasi di profil:
+   `ina.evidence_file` dan `dna.certifications` butuh `EWI_UPLOAD_DIR` (skrip memberi peringatan bila env itu kosong), dan
    modul butuh entitlement (bagian 6).
 
 Test unit memastikan kedua profil di repo lolos validasi, sehingga flag baru yang ditambah ke `FLAGS` tanpa dicatat di
@@ -149,17 +150,17 @@ yang dilampirkan di catatan rilis adalah bukti selesai paket.
 
 ## 7. Hasil wawancara ulang LIM di layar bukti promosi
 
-Teks persetujuan wawancara ulang `lim-consent-id-v1.0` (`apps/web/src/screens/b15-lim/ReinterviewSession.vue`) menulis
+Teks persetujuan wawancara ulang (`lim-consent-id-v1.0`, dan `lim-v1.x` di katalog sejak RV-1.4) menulis
 hasilnya "tidak dipakai untuk sanksi atau keputusan promosi", tetapi `career-routes.js` menampilkan verdict wawancara
 ulang terbaru ke HR di bukti promosi (C-8, LEG-3, DK-15).
 
-Perubahan: `core/consent` mendapat daftar `PROMOTION_USE_CONSENT_VERSIONS` (versi teks yang mengizinkan pemakaian untuk
-promosi) dan fungsi `consentPermitsPromotionUse(submodule, version)` (true bila versi ada di daftar). Untuk `lim`
+Perubahan: `core/consent` mendapat daftar `PROMOTION_USE_CONSENT_VERSIONS` (kode teks persetujuan yang mengizinkan
+pemakaian untuk promosi) dan fungsi `consentPermitsPromotionUse(submodule, version)` (true bila kodenya ada di daftar). Untuk `lim`
 daftarnya kosong. `career-routes.js` memanggilnya lewat objek modul (`consent.consentPermitsPromotionUse`) supaya test
 integrasi bisa menimpanya dengan `jest.spyOn`. `latestReinterviewScores` ikut mengembalikan `consentVersion` sesi, dan
-`reinterviewOf` mengembalikan `null` bila versi itu tidak ada di daftar. Layar tetap menampilkan baris yang sama
-("Belum ada"), jadi tampilan mockup tidak berubah. Teks persetujuan final yang mengizinkan (bila diputuskan) cukup
-menambah versinya ke daftar (RV-2.3, RV-3.21).
+`reinterviewOf` mengembalikan `null` bila kode itu tidak ada di daftar. Layar tetap menampilkan baris yang sama
+("Belum ada"), jadi tampilan mockup tidak berubah. Bila teks final mengizinkannya (RV-2.3, RV-3.21), kodenya
+didaftarkan satu per satu, satu untuk setiap kalimat lokasi AI, misalnya `lim-v2.1` dan `lim-v2.2`.
 
 Di kedua profil `module.lim` dan `lim.reinterview` mati, jadi perbaikan ini berdampak pada tenant di luar profil (seed
 demo, regresi, dan tenant yang flag-nya dinyalakan manual). Tetap dikerjakan karena janji teks persetujuan berlaku di
@@ -182,8 +183,8 @@ membuka layar Developmental Needs, bukan halaman POC; `/tna` menampilkan papan g
 Career & Promotion, Core Competencies, atau Learning Impact Measurement; tombol Asisten di shell (`b17-asisten/ShellExtra.vue`,
 bukan item menu) tidak ada; karyawan membuka Hasil saya tanpa menu wawancara visi & nilai, wawancara ulang, atau wawancara
 pengembangan. Ditambah: profil tahap ukur menyalakan tepat 11 flag (kelengkapan daftarnya dijaga test unit, bagian 9), dan
-dengan profil uji ulang HR melihat Improvement Needs, Career & Promotion, dan Asisten tetapi tidak Core Competencies atau
-LIM. Pensiun layar lama sendiri ada di RV-3.38.
+dengan profil uji ulang HR melihat Improvement Needs, Career & Promotion, dan Asisten, sedangkan Core Competencies dan LIM
+tampil terkunci dan tidak bisa dibuka (`ui.alur_modul`). Pensiun layar lama sendiri ada di RV-3.38.
 
 ## 9. Test yang ditulis
 

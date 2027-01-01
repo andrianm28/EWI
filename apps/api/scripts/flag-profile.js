@@ -49,6 +49,9 @@ async function tenantBySlug(db, slug) {
   return t;
 }
 
+/** Flag yang menyimpan berkas unggahan: bukti tindakan perbaikan dan sertifikat karyawan. */
+const BUTUH_FOLDER_UNGGAHAN = ['ina.evidence_file', 'dna.certifications'];
+
 /** Laporan perbandingan profil vs database satu tenant (lihat compareProfile), ditambah slug dan peringatan env. */
 async function bandingkan(db, { profil, slug, env = process.env }) {
   const profile = loadProfile(profil);
@@ -59,8 +62,8 @@ async function bandingkan(db, { profil, slug, env = process.env }) {
     'SELECT DISTINCT product FROM entitlements WHERE tenant_id = $1 AND starts_at <= now() AND (ends_at IS NULL OR ends_at > now())', [t.id],
   )).rows.map((r) => r.product);
   const report = compareProfile(profile, { tenantFlags, killSwitches, products });
-  const peringatan = [];
-  if (profile.flag['ina.evidence_file'].nilai && !env.EWI_UPLOAD_DIR) peringatan.push('ina.evidence_file menyala di profil tetapi EWI_UPLOAD_DIR kosong di env ini');
+  const peringatan = env.EWI_UPLOAD_DIR ? [] : BUTUH_FOLDER_UNGGAHAN.filter((k) => profile.flag[k].nilai)
+    .map((k) => `${k} menyala di profil tetapi EWI_UPLOAD_DIR kosong di env ini`);
   return { slug: t.slug, ...report, peringatan };
 }
 

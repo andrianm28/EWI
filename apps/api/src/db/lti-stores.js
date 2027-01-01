@@ -3,7 +3,6 @@
 // Setiap query data bisnis memfilter tenant_id. Rute LTI publik mendapat tenant dari tiket/token di server (ADR 0003).
 const { QueryTypes } = require('sequelize');
 const { planFrozen } = require('./frozen-sql');
-const { gapPct } = require('../modules/lti/domain');
 
 const TOOL_COLS = `id, tenant_id AS "tenantId", name, client_id AS "clientId", deployment_id AS "deploymentId", login_url AS "loginUrl",
   launch_url AS "launchUrl", redirect_uris AS "redirectUris", jwks_url AS "jwksUrl", status`;
@@ -127,38 +126,6 @@ function createLtiStores(sequelize) {
                    WHERE (lna_catalog_completions.completed_at IS NULL OR lna_catalog_completions.completed_at <= EXCLUDED.completed_at)
                      AND NOT (lna_catalog_completions.status = 'passed' AND EXCLUDED.status <> 'passed')`,
       { tenantId, userId, courseRef, status, score, at });
-    },
-    /**
-     * Gap kompetensi baris rencana untuk mentor EliteMentor (em-gap-pretest.md E2): nama kompetensi temuan,
-     * target kamus, dan skor asesmen terbaru karyawan. Temuan beku (persetujuan ditarik) tidak dipakai.
-     */
-    async gapForPlanItem(tenantId, planItemId) {
-      const row = await one(`SELECT c.name, c.required_score::float AS required,
-          (SELECT a.score::float FROM lna_assessments a WHERE a.tenant_id = p.tenant_id AND a.user_id = p.user_id AND a.competency_id = c.id
-            ORDER BY COALESCE(a.assessed_at, a.created_at) DESC, a.created_at DESC LIMIT 1) AS current
-        FROM lna_training_plan_items p
-        JOIN lna_findings f ON f.id = p.finding_id AND f.tenant_id = p.tenant_id
-        JOIN lna_competencies c ON c.id = f.competency_id AND c.tenant_id = p.tenant_id
-        WHERE p.tenant_id = :tenantId AND p.id = :planItemId AND NOT ${planFrozen('p')}`, { tenantId, planItemId });
-      const pct = row ? gapPct({ required: row.required, current: row.current }) : null;
-      return pct === null ? null : { competency: row.name, pct };
-    },
-    /** Skor pretest (sekali, yang pertama) atau posttest (terbaik) dalam persen pada baris rencana (E5). */
-    async recordPhaseScore(tenantId, planItemId, phase, score) {
-      if (phase === 'pretest') {
-        await write(`UPDATE lna_training_plan_items SET score_before = :score, updated_at = now()
-                      WHERE tenant_id = :tenantId AND id = :planItemId AND score_before IS NULL`, { tenantId, planItemId, score });
-      } else if (phase === 'posttest') {
-        await write(`UPDATE lna_training_plan_items SET score_after = :score, updated_at = now()
-                      WHERE tenant_id = :tenantId AND id = :planItemId AND (score_after IS NULL OR score_after < :score)`, { tenantId, planItemId, score });
-      }
-    },
-    /** Kelulusan course menutup gap training temuan baris itu (E6); temuan beku atau sudah ditutup tidak diubah. */
-    async resolveFindingOfPlan(tenantId, planItemId) {
-      await write(`UPDATE lna_findings f SET status = 'resolved'
-                    FROM lna_training_plan_items p
-                    WHERE p.tenant_id = :tenantId AND p.id = :planItemId AND f.id = p.finding_id AND f.tenant_id = p.tenant_id
-                      AND f.category = 'training' AND f.status IN ('open', 'planned', 'in_progress') AND NOT ${planFrozen('p')}`, { tenantId, planItemId });
     },
     /** Check-in offline lewat EliteMentor: peserta hadir. */
     async markAttendance(tenantId, trainingId, userId) {
