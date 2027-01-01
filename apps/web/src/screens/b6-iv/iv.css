@@ -3,6 +3,7 @@
 .iv-h3 { font-size: 15px; font-weight: 600; margin: 4px 0 0; }
 .iv-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .iv-small { font-size: 12px; }
+.iv-limit { margin: -4px 0 12px; }
 .iv-chat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .iv-h2 { font-size: 20px; font-weight: 500; margin: 0 0 8px; }
 /* P7 IV-9: gelembung `.msg` mockup (tanpa bingkai, radius 16 dengan sudut 4 di sisi pengirim) */

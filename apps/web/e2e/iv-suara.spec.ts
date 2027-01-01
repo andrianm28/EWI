@@ -213,15 +213,15 @@ test('A2: Pertanyaan n dari 5 naik per giliran pertanyaan AI walau AI disela', a
   await setup(page, 'boleh', { disela: true })
   await setujuSuara(page)
   await expect(page.getByTestId('turn-ai')).toHaveCount(2)
-  await expect(page.getByText('Pertanyaan 1 dari 5')).toBeVisible()
+  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
   await page.getByTestId('panel-suara').getByRole('button', { name: 'Selesai menjawab' }).click()
   await expect(page.getByTestId('turn-ai')).toHaveCount(3)
-  await expect(page.getByText('Pertanyaan 2 dari 5')).toBeVisible()
+  await expect(page.getByText('Pertanyaan ke-2', { exact: true })).toBeVisible()
 })
 
 test('A2: dua giliran AI tak disela berturut-turut tanpa jawaban dihitung satu pertanyaan', async ({ page }) => {
   await setup(page, 'boleh', { ganda: true })
   await setujuSuara(page)
   await expect(page.getByTestId('turn-ai')).toHaveCount(2)
-  await expect(page.getByText('Pertanyaan 1 dari 5')).toBeVisible()
+  await expect(page.getByText('Pertanyaan ke-1', { exact: true })).toBeVisible()
 })
