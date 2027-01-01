@@ -67,7 +67,7 @@ Severity breakdown: 🔴 2 · 🟡 7 · 🟢 8
 ### 🟡 8. A "Tinjau" link to an employee with no findings silently opens someone else - Severity: Major
 * **Reviewer Lens:** `egm-design` (edge cases / UX safety)
 * **Affected Scope:** Lines 48, 62
-* **Discrepancy Description**: HR clicks "Tinjau Budi" and lands on Aji with no explanation. The marker `[⏳ DITERIMA]` accepts this, but the spec does not weigh the risk: the feature exists precisely so that HR does not act on the wrong person (U-17). The `id` in the gap detail is a user id (`gap-routes.js:154, 167-169`), so it matches `ReviewItem.userId` (`lna.ts:35`). The match is correct; only the fallback is a problem.
+* **Discrepancy Description**: HR clicks "Tinjau Budi" and lands on Dimas with no explanation. The marker `[⏳ DITERIMA]` accepts this, but the spec does not weigh the risk: the feature exists precisely so that HR does not act on the wrong person (U-17). The `id` in the gap detail is a user id (`gap-routes.js:154, 167-169`), so it matches `ReviewItem.userId` (`lna.ts:35`). The match is correct; only the fallback is a problem.
 * **Rationale & Recommendation**: Add one short line (for example `UiNote`: "Belum ada temuan AI untuk {nama}. Menampilkan {nama lain}."), or hide the "Tinjau" link for rows with no session/findings (the gap detail already has `session.status`). If it is still accepted, give the reason in the marker.
 
 ### 🟡 9. feature-spec-standard: no alternatives section and no Risks & Mitigations section - Severity: Major
@@ -85,8 +85,8 @@ Severity breakdown: 🔴 2 · 🟡 7 · 🟢 8
 ### 🟢 11. Duplicate names and "Tanpa nama" cannot be told apart in the select - Severity: Nit
 * **Reviewer Lens:** `egm-design`
 * **Affected Scope:** Line 46
-* **Discrepancy Description**: Two "Aji" employees or several "Tanpa nama" produce identical options. Sorting by `userId` does not help a human. `ReviewItem` has no job title.
-* **Rationale & Recommendation**: Add a suffix for duplicate names (for example "Aji (2)"), or accept it explicitly.
+* **Discrepancy Description**: Two "Dimas" employees or several "Tanpa nama" produce identical options. Sorting by `userId` does not help a human. `ReviewItem` has no job title.
+* **Rationale & Recommendation**: Add a suffix for duplicate names (for example "Dimas (2)"), or accept it explicitly.
 
 ### 🟢 12. HR who is also an employee in the gap - Severity: Nit
 * **Reviewer Lens:** `egm-design` (privacy / conflict of interest)

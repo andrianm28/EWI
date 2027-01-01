@@ -100,8 +100,11 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
   // Hanya dipakai layar tinjauan per gap, jadi respons tanpa rincian dan catatan ringkasan (PO-6 A, P9 CD-3)
   const classifiedItem = (row, conf) => withoutDetail(toReviewItem(row, conf.tna.reviewTargetDays));
   r.post('/findings/:id/classify', hr, flag, wrap(async (req, res) => {
-    const { classification, note } = req.body || {};
+    const { classification, note, confirmSuggestion } = req.body || {};
     if (!CLASSIFICATIONS.includes(classification)) throw badRequest(`classification harus ${CLASSIFICATIONS.join(', ')}`);
+    // tombol solusi menyimpan saran AI yang tampil, bukan keputusan baru: keputusan atau tahanan HR lain tidak ditimpa
+    if (confirmSuggestion !== undefined && typeof confirmSuggestion !== 'boolean') throw badRequest('confirmSuggestion harus true atau false');
+    if (confirmSuggestion && classification === 'needs_review') throw badRequest('confirmSuggestion hanya untuk training atau improvement');
     const cleanNote = note == null ? undefined : String(note).trim();
     if (cleanNote && cleanNote.length > 2000) throw badRequest('note maksimal 2000 karakter');
     const current = UUID.test(req.params.id) ? await stores.tna.getReviewItem(req.tenantId, req.params.id) : null;
@@ -121,7 +124,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
         const category = categoryFor(classification);
         decision = category === current.category ? 'approved' : 'edited';
         out = await stores.tna.reviewFinding(req.tenantId, current.id, {
-          decision, category: decision === 'edited' ? category : undefined, note: cleanNote, reviewerId: base.reviewerId,
+          decision, category: decision === 'edited' ? category : undefined, note: cleanNote, reviewerId: base.reviewerId, requireNotHeld: confirmSuggestion === true,
         });
       }
       if (!out) throw reviewed;
@@ -130,6 +133,7 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     } else {
       const category = categoryFor(classification);
       if (category === current.category) return res.json({ data: classifiedItem(current, conf) });
+      if (confirmSuggestion) throw reviewed;
       out = await stores.tna.reclassifyFinding(req.tenantId, current.id, { category, reviewerId: base.reviewerId });
       if (!out) throw conflict('ALREADY_ACTIONED', 'Temuan ini sudah ditindaklanjuti, klasifikasinya tidak bisa diubah lagi');
       decision = 'reclassified';
@@ -178,8 +182,8 @@ function reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements,
     const training = [];
     for (const f of rows.filter((x) => x.category === 'training')) {
       let recommendation = null;
-      // PK-U1: dengan flag menyala, rencana yang belum punya course juga diberi rekomendasi (dipasang tombol utama)
-      const needsCourse = !f.planItem || (fallbackOn && !f.planItem.catalogItemRef);
+      // rencana yang belum punya course juga diberi rekomendasinya sendiri, supaya layar tidak meminjam course temuan lain
+      const needsCourse = !f.planItem || !f.planItem.catalogItemRef;
       if (needsCourse && f.competencyId) {
         const hit = await matchFor(f.competencyId);
         if (hit) {

@@ -7,7 +7,8 @@ import { ApiError } from '@/api/client'
 import { lna, type ReviewCatalogItem, type ReviewGapQuery } from '@/api/lna'
 import { UiButton, UiChip, UiDialog, UiErrorSummary } from '@/ui'
 
-const props = defineProps<{ open: boolean; gap: ReviewGapQuery | null; selectedId?: string | null }>()
+/** `target`: temuan yang mendapat course ini, mis. "2 temuan: Komunikasi" */
+const props = defineProps<{ open: boolean; gap: ReviewGapQuery | null; selectedId?: string | null; target?: string }>()
 const emit = defineEmits<{ close: []; choose: [course: ReviewCatalogItem] }>()
 
 const items = ref<ReviewCatalogItem[]>([])
@@ -20,10 +21,11 @@ const SOURCE_LABEL: Record<string, string> = { elitementor: 'EliteMentor', moodl
 
 let seq = 0
 async function load() {
+  if (!props.gap) return
   const mine = ++seq
   loading.value = true; errors.value = []; items.value = []
   try {
-    const res = await lna.reviewCatalog(props.gap ?? undefined)
+    const res = await lna.reviewCatalog(props.gap)
     if (mine === seq) items.value = res.data
   } catch (e) {
     if (mine === seq) errors.value = [{ message: e instanceof ApiError ? e.message : 'Katalog tidak bisa dimuat' }]
@@ -56,7 +58,7 @@ function submit() {
         >
       </search>
       <p id="b7-chooser-bantu" class="el-muted b7-small b7-gap-s">
-        Course dipasang saat Anda menekan tombol berikutnya.<template v-if="gap?.kind === 'okr'"> Course ini dipasang ke semua rencana di gap ini yang belum punya course.</template>
+        Course dipasang saat Anda menekan tombol berikutnya.<template v-if="target"> Course ini untuk {{ target }}.</template>
       </p>
       <UiErrorSummary v-if="errors.length" :errors="errors" />
       <p v-if="loading" class="el-muted" aria-busy="true">Memuat…</p>
