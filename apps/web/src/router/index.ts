@@ -75,7 +75,15 @@ const router = createRouter({ history: createWebHistory(), routes })
 type Session = Gates
 
 /** Status gerbang rute: `plan` = di luar plan organisasi, `plan_off` = sama dan flagnya juga mati, `off` = hanya flag yang mati. */
-export type RouteGate = 'open' | 'plan' | 'plan_off' | 'off' | 'hidden'
+export type RouteGate = 'open' | 'plan' | 'plan_off' | 'off' | 'uji' | 'hidden'
+
+/**
+ * RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): dengan flag uji.menu_terkunci, layar di luar skrip uji tampil terkunci
+ * walau modulnya menyala (module.li dan module.ld dibutuhkan jalur lain di skrip). Hanya di layar; API tidak berubah.
+ */
+export const UJI_TERKUNCI = ['req', 'ld', 'lib', 'prog']
+const ujiLocked = (name: unknown, session: Session) =>
+  session.access?.flags['uji.menu_terkunci'] === true && session.access.flags['ui.alur_modul'] === true && typeof name === 'string' && UJI_TERKUNCI.includes(name)
 
 /** Satu sumber aturan gerbang (spek ui-alur-modul 4.1): dipakai penjaga rute, menu, dan layar modul terkunci. */
 function gateOf(meta: RouteLocationNormalized['meta'], params: RouteLocationNormalized['params'], session: Session, view?: ViewKey): RouteGate {
@@ -100,7 +108,8 @@ export function routeGate(name: string, view: ViewKey, session: Session = useSes
   let target: ReturnType<typeof router.resolve>
   try { target = router.resolve({ name }) } catch { return 'hidden' }
   if (target.meta.views && !target.meta.views.includes(view)) return 'hidden'
-  return gateOf(target.meta, target.params, session, view)
+  const gate = gateOf(target.meta, target.params, session, view)
+  return gate === 'open' && ujiLocked(name, session) ? 'uji' : gate
 }
 
 /**
@@ -156,6 +165,7 @@ router.beforeEach(async (to) => {
   const home = homeFor(session.activeView, session)
   if (to.name === 'home') return home === 'home' ? true : { name: home }
   if (!passesGates(to.meta, to.params, session, session.activeView)) return { name: home }
+  if (ujiLocked(to.name, session)) return { name: 'modul-terkunci', params: { key: String(to.name) } }
   return true
 })
 

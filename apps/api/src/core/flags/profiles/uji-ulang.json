@@ -82,6 +82,11 @@
       "nilai": true,
       "alasan": "Butir 8 dan 9 UAT 23 Des: dashboard dan Training Needs dimulai dari karyawan",
       "pemilik": "Pak Eji"
+    },
+    "uji.menu_terkunci": {
+      "nilai": true,
+      "alasan": "MoM UAT 23 Des butir 1 dan pilihan pengguna 31 Des: menu di luar skrip uji (Permintaan & pengembangan, Learning Delivery, Library, Program & Course) tampil terkunci, module.li dan module.ld tetap menyala untuk impor DACUM dan nilai EliteMentor",
+      "pemilik": "Pak Eji"
     }
   }
 }

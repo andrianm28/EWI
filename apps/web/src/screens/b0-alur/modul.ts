@@ -8,4 +8,6 @@ export const KEGUNAAN: Record<string, string> = {
   cp: 'Menyiapkan keputusan promosi dari bukti kompetensi dan kinerja.',
   cc: 'Menilai kompetensi inti dari visi, misi, dan nilai perusahaan.',
   ina: 'Menindaklanjuti masalah di luar pelatihan, misalnya SOP, alat, atau sistem.',
+  lib: 'Mengelola modul belajar yang bisa dipakai untuk menutup gap.',
+  prog: 'Menyusun program dan course dari modul belajar.',
 }

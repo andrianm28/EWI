@@ -95,6 +95,8 @@ const FLAGS = Object.freeze({
   UI_ALUR_MODUL: 'ui.alur_modul',
   // UAT 23 Des butir 8 dan 9: dashboard dan Training Needs dimulai dari karyawan (total, punya gap, di atas target, wawancara)
   DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
+  // RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): menu di luar skrip uji tampil terkunci walau modulnya menyala. Hanya web
+  UJI_MENU_TERKUNCI: 'uji.menu_terkunci',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

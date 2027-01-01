@@ -105,7 +105,7 @@ export function menuShows(key: string, ctx: MenuContext): boolean {
 }
 
 export type MenuEntry =
-  | { type: 'item'; key: string; label: string; icon: IconName; level: 0 | 1 }
+  | { type: 'item'; key: string; label: string; icon: IconName; level: 0 | 1; locked?: boolean }
   | { type: 'group'; key: 'lna' | 'li'; label: string; icon: IconName; children: { key: string; label: string; icon: IconName }[] }
 
 export function labelOf(item: MenuItem, view: ViewKey): string {
@@ -126,6 +126,11 @@ export function isVisible(item: MenuItem, ctx: MenuContext): boolean {
 export function buildMenu(ctx: MenuContext): MenuEntry[] {
   const out: MenuEntry[] = []
   for (const item of MENU) {
+    // RV-1.31: butir tanpa grup yang dikunci untuk uji tetap tampil dengan gembok (menu lama, mis. Admin Organisasi)
+    if (!item.group && item.views.includes(ctx.view) && ctx.routeGate(item.key) === 'uji') {
+      out.push({ type: 'item', level: 0, key: item.key, label: labelOf(item, ctx.view), icon: item.icon, locked: true })
+      continue
+    }
     if (!isVisible(item, ctx)) continue
     const entry = { key: item.key, label: labelOf(item, ctx.view), icon: item.icon }
     if (!item.group) { out.push({ type: 'item', level: 0, ...entry }); continue }
@@ -160,6 +165,8 @@ const FLOW: { label: string; keys: string[] }[] = [
 ]
 /** Modul di luar alur yang juga tetap tampil saat terkunci. */
 const LOCKABLE_EXTRA = ['cc', 'ina']
+/** RV-1.31: layar Admin Organisasi yang bisa terkunci selama uji (lihat UJI_TERKUNCI di router). */
+const LOCKABLE_UJI = ['lib', 'prog']
 
 export interface FlowLink { key: string; label: string; icon: IconName; locked: boolean }
 export interface FlowStep { no: number; label: string; group: boolean; links: FlowLink[] }
@@ -171,6 +178,7 @@ export const usesFlowMenu = (ctx: MenuContext) => ctx.flags[FLOW_FLAG] === true 
 export function lockableName(key: string): string | null {
   const step = FLOW.find((s) => s.keys.includes(key))
   if (step && step.keys.length === 1) return step.label
+  if (LOCKABLE_UJI.includes(key)) return menuLabel(key, 'admin')
   return step || LOCKABLE_EXTRA.includes(key) ? menuLabel(key, 'hr') : null
 }
 
@@ -180,7 +188,7 @@ export function buildFlowMenu(ctx: MenuContext): FlowMenu {
     const link = { key: item.key, label: labelOf(item, ctx.view), icon: item.icon }
     if (isVisible(item, ctx)) return [{ ...link, locked: false }]
     if (!item.views.includes(ctx.view) || lockableName(item.key) === null) return []
-    return ['plan', 'plan_off', 'off'].includes(ctx.routeGate(item.key)) ? [{ ...link, locked: true }] : []
+    return ['plan', 'plan_off', 'off', 'uji'].includes(ctx.routeGate(item.key)) ? [{ ...link, locked: true }] : []
   })
   const steps = FLOW.map((s) => ({ ...s, group: s.keys.length > 1, links: links.filter((l) => s.keys.includes(l.key)) }))
     .filter((s) => s.links.length)

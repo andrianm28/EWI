@@ -65,8 +65,8 @@ watch(() => props.open, async (isOpen) => {
     <ul v-else class="el-drawer__list">
       <template v-for="e in menu" :key="`${e.type}-${e.key}`">
         <li v-if="e.type === 'item'">
-          <RouterLink :to="{ name: e.key }" :class="['el-nav', { 'is-active': e.key === activeKey }]" :aria-current="e.key === activeKey ? 'page' : undefined" @click="emit('close')">
-            <UiIcon :name="e.icon" /><span>{{ e.label }}</span>
+          <RouterLink :to="e.locked ? { name: 'modul-terkunci', params: { key: e.key } } : { name: e.key }" :class="['el-nav', { 'is-active': e.key === activeKey }]" :aria-current="e.key === activeKey ? 'page' : undefined" @click="emit('close')">
+            <UiIcon :name="e.icon" /><span>{{ e.label }}<span v-if="e.locked" class="el-sr-only"> (terkunci)</span></span><UiIcon v-if="e.locked" name="lock" :size="18" />
           </RouterLink>
         </li>
         <li v-else>
