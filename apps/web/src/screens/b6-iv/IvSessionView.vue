@@ -11,6 +11,7 @@ import { useSessionStore } from '@/stores/session'
 import PercakapanWawancara from './PercakapanWawancara.vue'
 import PersetujuanTna from './PersetujuanTna.vue'
 import PanelSuara from './PanelSuara.vue'
+import { focusIfLost } from '../b10-core-competencies/focus'
 import { CLASSIFICATION_LABEL } from '../b5-tna/labels'
 import { AI_PRODUCT_LABEL } from '@/api/ai'
 import { afterTurnIdOf, iv, stepOf, type AgreePayload, type Mode, type SessionView, type Step, type Summary, type Turn } from './api'
@@ -213,11 +214,14 @@ function send(text: string) {
 }
 const hasAnswer = computed(() => turns.value.some((t) => t.speaker === 'human'))
 
-const makeSummary = () => run(async () => {
-  working.value = 'AI sedang menyusun ringkasan…'
-  summary.value = (await iv.makeSummary(id.value)).data
-  await load({ keepSummary: true })
-}, 'Ringkasan gagal dibuat. Coba lagi.')
+async function makeSummary() {
+  await run(async () => {
+    working.value = 'AI sedang menyusun ringkasan…'
+    summary.value = (await iv.makeSummary(id.value)).data
+    await load({ keepSummary: true })
+  }, 'Ringkasan gagal dibuat. Coba lagi.')
+  await focusHeading()
+}
 const confirm = () => run(async () => { await iv.confirm(id.value, {}); await load() }, 'Ringkasan gagal dikirim')
 const confirmWithNote = () => {
   const t = note.value.trim()
@@ -253,14 +257,16 @@ const askRestart = () => {
 }
 // Tombol pembuka nonaktif atau hilang selama aksi berjalan, jadi fokus yang dikembalikan <dialog> jatuh ke body.
 // Sesudah aksi berhasil, fokus dipindah ke judul halaman supaya pembaca layar mulai dari langkah yang baru. Bila server
-// menolak, ringkasan galat yang memegang fokus (PR97-2).
+// menolak, ringkasan galat yang memegang fokus (PR97-2). Fokus yang sudah dipindah karyawan, misalnya ke Asisten ELGOS,
+// tidak direbut.
 const heading = ref<HTMLElement | null>(null)
+const focusHeading = async () => { if (!error.value) await focusIfLost(() => heading.value) }
 const askDescId = 'iv-konfirmasi-isi'
 async function doAsk() {
   const a = ask.value
   ask.value = null
   await a?.run()
-  if (!error.value) heading.value?.focus()
+  await focusHeading()
 }
 const complete = () => run(async () => {
   await iv.complete(id.value)

@@ -743,6 +743,28 @@ test('RV-1.17 S1: jawaban untuk pertanyaan terakhir saat kuota habis menampilkan
   await expect(page.getByLabel('Jawaban')).toHaveCount(0)
 })
 
+test('RV-1.17: sesudah ringkasan dibuat, fokus pindah ke judul halaman karena tombolnya hilang', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns: SESI_RINGKASAN.turns } })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Wawancara akar masalah' })).toBeFocused()
+})
+
+test('RV-1.17: fokus yang sudah dipindah karyawan tidak direbut saat ringkasannya selesai', async ({ page }) => {
+  await setup(page, { flags: SUMMARY_ON, state: { status: 'in_progress', turns: SESI_RINGKASAN.turns } })
+  let selesai = () => {}
+  const menyusun = new Promise<void>((r) => { selesai = r })
+  await page.route(/\/sessions\/s1\/summary$/, async (route) => { await menyusun; await route.fallback() })
+  await page.goto('/iv/s1')
+  await page.getByRole('button', { name: 'Lihat ringkasan temuan' }).click()
+  const tautan = page.getByRole('navigation', { name: 'Lokasi' }).getByRole('link')
+  await tautan.focus()
+  selesai()
+  await expect(page.getByRole('heading', { name: 'Ringkasan temuan AI' })).toBeVisible()
+  await expect(tautan).toBeFocused()
+})
+
 // Tinjauan independen PR #97 (review-draft-pr-25des/pr-97.md)
 test('PR97-2: konfirmasi yang ditolak server membiarkan fokus di ringkasan galat; pesan sukses diumumkan', async ({ page }) => {
   await setup(page, { flags: SUMMARY_ON, state: SESI_RINGKASAN, tolakKonfirmasi: true })
