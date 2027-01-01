@@ -28,6 +28,9 @@ async function login(page: Page) {
 /** Mock rute Admin; `over(path, method)` boleh menjawab lebih dulu. */
 async function mockAdmin(page: Page, { dacumPackage = true, over }: { dacumPackage?: boolean; over?: (r: Route, path: string, method: string) => Promise<void> | undefined } = {}) {
   const sent: string[] = []
+  // Playwright mencegat dialog berkas sejak ada pendengarnya, tanpa menunggu pencegatan itu aktif. Pendengar yang baru
+  // dipasang tepat sebelum tombolnya ditekan kadang terlambat, lalu test menunggu sampai batas waktunya.
+  page.on('filechooser', () => {})
   await page.route('**/api/tenant-admin/**', (r) => {
     const method = r.request().method()
     const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')

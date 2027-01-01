@@ -154,6 +154,7 @@ const CHOICES = { projects: [], programs: [], plans: [] }
 test('Impor data & integrasi: urutan langkah, kamus per jabatan dengan sumber DACUM, ringkasan KPI, status integrasi', async ({ page }) => {
   const previews: unknown[] = []
   let invited = 0
+  page.on('filechooser', () => {}) // dialog berkas sudah dicegat sebelum tombolnya diklik, seperti di dacum-paket.spec.ts
   await page.route('**/api/tenant-admin/**', (r) => {
     const method = r.request().method()
     const path = new URL(r.request().url()).pathname.replace(/^.*\/api\/tenant-admin/, '')
