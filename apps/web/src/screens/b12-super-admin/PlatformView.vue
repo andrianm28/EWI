@@ -84,12 +84,13 @@ const fmtNum = (n: number) => formatNumber(n)
 // Biaya: empat angka desimal (sen dolar per panggilan), di luar formatNumber yang membulatkan dua angka
 const fmtUsd = (n: number) => `US$${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
 const fmtTime = (iso: string) => new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })
-const RESOURCE: Record<string, string> = { tenant: 'Organisasi', 'tenant.invitation': 'Undangan', 'tenant.module': 'Modul organisasi', 'platform.setting': 'Konfigurasi platform' }
+const RESOURCE: Record<string, string> = { tenant: 'Organisasi', 'tenant.invitation': 'Undangan', 'tenant.module': 'Modul organisasi', 'platform.setting': 'Konfigurasi platform', 'consent.text': 'Teks persetujuan' }
 function logDetail(r: PlatformLogRow) {
   const m = r.meta
   if (r.resource === 'tenant.module') return `${String(m.module ?? '')} ${m.enabled ? 'dinyalakan' : 'dimatikan'}`
   if (r.resource === 'platform.setting') return `${String(m.key ?? '')}: ${String(m.from ?? '')} → ${String(m.to ?? '')}`
   if (r.resource === 'tenant') return `dibuat (${String(m.slug ?? '')})`
+  if (r.resource === 'consent.text') return `${String(m.version ?? '')} diterbitkan`
   return r.action === 'create' ? 'dikirim' : 'diubah'
 }
 

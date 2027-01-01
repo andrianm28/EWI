@@ -29,7 +29,7 @@ function slugify(name) {
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-function platformRouter({ service, settings, platformLog, limits = {} }) {
+function platformRouter({ service, settings, platformLog, consentTexts, limits = {} }) {
   const r = express.Router();
 
   r.param('tenantId', (_req, _res, next, value) => {
@@ -81,6 +81,15 @@ function platformRouter({ service, settings, platformLog, limits = {} }) {
   r.put('/settings', wrap(async (req, res) => {
     await settings.update(actorOf(req), req.body);
     res.json({ data: await settings.view() });
+  }));
+
+  // RV-1.4: memasang teks persetujuan. Berlaku untuk semua organisasi, jadi tanpa tenant sasaran (ADR 0006)
+  r.get('/consent-texts', wrap(async (_req, res) => res.json({ data: await consentTexts.overview() })));
+  r.post('/consent-texts', wrap(async (req, res) => {
+    const { dryRun, confirm } = req.query;
+    if (dryRun !== undefined && dryRun !== '1' && dryRun !== 'true') throw badRequest('dryRun harus 1 atau true');
+    const out = await consentTexts.publish(actorOf(req), req.body, { dryRun: dryRun !== undefined, confirm });
+    res.status(out.created ? 201 : 200).json({ data: out });
   }));
 
   // Path platform yang tidak dikenal berhenti di sini, tidak jatuh ke router /api (auth dua kali)

@@ -7,12 +7,12 @@ Paket PK-07 (sisi aplikasi). Menutup P1-7 (sisi aplikasi), I-6, I-5, R-3, dan me
 | Peran | Variabel | Hak |
 |---|---|---|
 | Pemilik schema (migrasi) | `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | Pemilik schema `ewi` dan semua tabelnya. Menjalankan `npm run migrate`, `ensure-schema`, `migrate:undo`, `db:grant-app`. Bukan superuser. |
-| Aplikasi (API) | `DB_USER`, `DB_PASSWORD` (dirakit jadi `DATABASE_URL` oleh `docker-entrypoint.sh`) | `SELECT, INSERT, UPDATE, DELETE` pada tabel bisnis. Tanpa DDL. `audit_logs` hanya `SELECT, INSERT`. `sequelize_meta` hanya `SELECT`. |
+| Aplikasi (API) | `DB_USER`, `DB_PASSWORD` (dirakit jadi `DATABASE_URL` oleh `docker-entrypoint.sh`) | `SELECT, INSERT, UPDATE, DELETE` pada tabel bisnis. Tanpa DDL. Tabel yang hanya bisa ditambah (`audit_logs`, `platform_audit_logs`, `consent_texts`) hanya `SELECT, INSERT`. `sequelize_meta` hanya `SELECT`. |
 
 Cara kerjanya di kode:
 
 - `src/db/urls.js`: migrasi memakai `MIGRATION_DATABASE_URL` bila diisi; bila tidak, `DATABASE_URL` dengan user dan password diganti `DB_MIGRATION_USER` dan `DB_MIGRATION_PASSWORD`. Host, nama database, dan opsi TLS tetap sama. Bila keduanya kosong (dev lokal, CI), migrasi memakai user yang sama dengan aplikasi.
-- Migrasi `20261117000200-app-role-grants.js` memberi hak ke role aplikasi (`DB_APP_ROLE`, atau `DB_USER`). Bila role aplikasi sama dengan user migrasi, migrasi ini tidak mengubah apa pun. Default privileges ikut dipasang, jadi tabel baru dari migrasi berikutnya otomatis mendapat DML yang sama. Tabel audit baru harus ditambahkan ke `AUDIT_TABLES` di `src/db/app-role.js` lalu `npm run db:grant-app` dijalankan.
+- Migrasi `20261117000200-app-role-grants.js` memberi hak ke role aplikasi (`DB_APP_ROLE`, atau `DB_USER`). Bila role aplikasi sama dengan user migrasi, migrasi ini tidak mengubah apa pun. Default privileges ikut dipasang, jadi tabel baru dari migrasi berikutnya otomatis mendapat DML yang sama. Tabel baru yang hanya bisa ditambah harus masuk `AUDIT_TABLES` di `src/db/app-role.js`, dan migrasinya menerapkan hak itu sendiri (contoh: `20261225010400-consent-texts.js`) atau `npm run db:grant-app` dijalankan sesudahnya. Di server, skrip deploy menerapkan hak dari daftar tabelnya sendiri, jadi daftar itu disamakan dengan `AUDIT_TABLES` setiap kali ada tabel hanya-tambah yang baru.
 - `npm run db:grant-app` menerapkan ulang hak yang sama (aman diulang). Pakai bila role aplikasi dibuat setelah migrasi 20261117000200 sudah jalan.
 - Saat boot, API memeriksa apakah ia tersambung sebagai superuser. `DB_REQUIRE_NON_SUPERUSER=true` membuat API menolak boot. Tanpa flag itu, produksi hanya menulis peringatan `P1-7` ke log.
 
@@ -55,7 +55,7 @@ Catatan untuk alur hapus user (B5/PK-15): aksi foreign key `ON DELETE SET NULL` 
 
 ## 4. Pengaman turun migrasi (R-3)
 
-Turunkan migrasi hanya lewat `npm run migrate:undo` (satu terakhir), `npm run migrate:undo:all`, atau `node scripts/migrate-undo.js --to <berkas>`. Skrip memeriksa daftar `GUARDS` di `src/db/undo-guard.js` sebelum memanggil sequelize-cli.
+Turunkan migrasi hanya lewat `npm run migrate:undo` (satu terakhir), `npm run migrate:undo:all`, atau `node scripts/migrate-undo.js --to <berkas>`. Skrip memeriksa daftar `GUARDS` di `src/db/undo-guard.js` sebelum memanggil sequelize-cli. Daftar lengkap dan alasan tiap pengaman ada di berkas itu; contohnya:
 
 - `20261113000008-tenant-keys.js` ditolak (kode keluar 2) bila ada baris `tenant_keys` atau nilai berawalan `enc:` di kolom terenkripsi atau `import_batches.rows`. Arah turunnya menghapus DEK terbungkus, jadi data terenkripsi tidak bisa dibaca lagi. Untuk kembali ke versi sebelum enkripsi, pulihkan dari backup.
 - Jangan memanggil `sequelize-cli db:migrate:undo` langsung di staging atau produksi.
