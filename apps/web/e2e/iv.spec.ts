@@ -134,9 +134,9 @@ test('RV-1.4: teks persetujuan belum terbit: ada pesan, tanpa kotak centang dan 
 const BERJALAN: Opts['state'] = {
   status: 'in_progress',
   turns: [
-    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '' },
-    { speaker: 'human', text: 'Minggu lalu, gangguan pembayaran.', at: '' },
-    { speaker: 'ai', text: 'Apa yang paling menghambat saat itu?', at: '' },
+    { speaker: 'ai', text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '', id: '201' },
+    { speaker: 'human', text: 'Minggu lalu, gangguan pembayaran.', at: '', id: '202' },
+    { speaker: 'ai', text: 'Apa yang paling menghambat saat itu?', at: '', id: '203' },
   ],
 }
 
@@ -150,6 +150,9 @@ for (const [jenis, sesi, fakta] of [
     await page.goto('/iv/s1')
     await ujiSetujuUlang(page, { jenis, berlaku, fakta, layar: page.getByTestId('consent') })
     expect(sent.filter((x) => x.path === 'consent').map((x) => x.body)).toEqual([{ consentVersion: `${jenis}-v1.2` }])
+    // Yang ditolak lalu yang dikirim lagi: keduanya menjawab pertanyaan yang sama
+    const jawaban = { text: 'Jawaban yang sempat ditolak.', afterTurnId: '203' }
+    expect(sent.filter((x) => x.path === 'turns').slice(0, 2).map((x) => x.body)).toEqual([jawaban, jawaban])
   })
 }
 
@@ -425,6 +428,7 @@ test('RV-1.4: jawaban yang sudah tersimpan dikirim lagi sesudah teksnya berganti
   await expect(page.getByTestId('turn-human').filter({ hasText: 'Jawaban yang terkirim dua kali.' })).toHaveCount(1)
   await expect(page.getByLabel('Jawaban')).toHaveValue('')
   expect(sent.map((x) => x.path)).toEqual(['turns', 'consent'])
+  expect(sent[0]?.body).toEqual({ text: 'Jawaban yang terkirim dua kali.', afterTurnId: '203' })
 })
 
 test('RV-1.29: pertanyaan berganti sebelum jawaban terkirim: teks dikembalikan dan pertanyaan baru tampil', async ({ page }) => {
