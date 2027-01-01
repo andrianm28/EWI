@@ -17,7 +17,7 @@ const KOMP = [
   { id: 'c2', code: 'KP-02', name: 'Kompetensi contoh dua', programTier: 'basic', requiredScore: 3, rank: 2 },
 ]
 
-async function mock(page: Page) {
+async function mock(page: Page, { adaCourse = true } = {}) {
   const tulis: PermintaanApi[] = []
   const st = { assigned: false }
   await mockApi(page, (req) => {
@@ -37,7 +37,7 @@ async function mock(page: Page) {
     if (cocok(req, 'GET /dna/employees/:id/pareto-plan')) {
       return data({ competencies: [
         { competencyId: 'c1', code: 'KP-01', name: KOMP[0]!.name, rank: 1, score: 2, target: 3, gapPercent: 33, status: 'gap',
-          course: { source: 'elitementor', ref: 'EM-01', title: 'Course contoh' }, module: null,
+          course: adaCourse ? { source: 'elitementor', ref: 'EM-01', title: 'Course contoh' } : null, module: null,
           plan: st.assigned ? { id: 'pl-1', status: 'new', assignmentStatus: 'sent', active: true } : null },
         { competencyId: 'c2', code: 'KP-02', name: KOMP[1]!.name, rank: 2, score: null, target: 3, gapPercent: null, status: 'not_assessed', course: null, module: null, plan: null },
       ] })
@@ -76,6 +76,22 @@ test('HR: usulan skor Pareto menampilkan gap perkiraan dan chip Pareto; modul Pa
   expect(tulis.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /dna/employees/e1/pareto-plan'])
   expect(tulis[0]!.body).toEqual({ competencyId: 'c1' })
 })
+
+// Spek Pareto §7: tautannya untuk HR bila Library terbuka. RV-1.31 (MoM UAT 23 Des butir 1): selama uji, Library terkunci
+for (const [keadaan, flags, jumlah] of [
+  ['membuka Library', { 'module.li': true }, 1],
+  ['tidak ditawarkan selama Library terkunci untuk uji', { 'module.li': true, 'ui.alur_modul': true, 'uji.menu_terkunci': true }, 0],
+  ['tidak ditawarkan bila modul Library mati', { 'module.li': false }, 0],
+] as const) {
+  test(`modul belum tersedia: "Pesan atau kembangkan" ${keadaan}`, async ({ page }) => {
+    await mock(page, { adaCourse: false })
+    await loginSebagai(page, 'hr', { flags: { ...FLAGS, ...flags } })
+    await page.goto('/dna?tab=peg')
+    const modul = page.getByTestId('dn-pareto-modules')
+    await expect(modul).toContainText('Modul belum tersedia')
+    await expect(modul.getByRole('link', { name: /Pesan atau kembangkan/ })).toHaveCount(jumlah)
+  })
+}
 
 // Review gabungan 31 Des: dengan hanya dna.pareto, HR tetap bisa menilai ulang wawancara Pareto yang gagal dinilai AI
 test('HR, hanya dna.pareto: kartu "Belum dinilai AI" tampil dan Nilai ulang menjalankan penilaian', async ({ page }) => {
