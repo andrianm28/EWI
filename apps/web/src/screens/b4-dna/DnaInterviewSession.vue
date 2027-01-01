@@ -75,8 +75,8 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
         Jabatan: {{ s.assignment.jobRoleName }}. Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit.
         <template v-if="partial">{{ s.competencies.covered }} dari {{ s.competencies.total }} modul di kamus jabatan ini dibahas.</template>
       </p>
-      <TeksPersetujuan id="dn-consent" v-model="agreed" :text="s.consentText" title-class="iv-h3">
-        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Mulai wawancara</UiButton></div>
+      <TeksPersetujuan id="dn-consent" v-model="agreed" :text="s.consentText" :reconsent="s.reconsent" title-class="iv-h3">
+        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">{{ s.reconsent ? 'Setujui dan lanjutkan' : 'Mulai wawancara' }}</UiButton></div>
       </TeksPersetujuan>
     </div>
 
@@ -132,7 +132,13 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
         <p class="el-muted iv-small">HR memutus setiap usulan. Kamus baru berubah setelah HR menerimanya.</p>
       </template>
       <template v-if="s.step === 'done'">
-        <UiNote tone="success">
+        <!-- RV-1.4: usulan skornya tertahan sampai karyawan setuju ulang -->
+        <div v-if="s.reconsent" class="iv-consent" data-testid="dn-persetujuan">
+          <TeksPersetujuan id="dn-consent" v-model="agreed" :text="s.consentText" reconsent title-class="iv-h3">
+            <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Setujui dan lanjutkan</UiButton></div>
+          </TeksPersetujuan>
+        </div>
+        <UiNote v-else tone="success">
           <b>Terkirim.</b>
           {{ isLeader ? 'Usulan dikirim ke HR. Anda bisa menugaskan wawancara ke tim setelah HR memutus semua usulan.' : 'Skor usulan AI ditinjau HR dulu sebelum masuk rencana pengembangan Anda.' }}
         </UiNote>

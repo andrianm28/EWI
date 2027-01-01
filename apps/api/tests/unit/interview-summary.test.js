@@ -115,13 +115,20 @@ describe('topik fokus kompetensi (A10)', () => {
     expect(withFocus).toMatch(/pengalaman kerja terakhir terkait topik/);
     expect(withFocus).not.toMatch(/Mulai dari target yang meleset/);
     expect(withFocus).not.toMatch(/Dimas/);
-    const plain = P.interviewSystemPrompt({ submodule: 'tna', context: { ...context, focus: null }, askedCount: 0, maxQuestions: 5 });
-    expect(plain).toMatch(/Mulai dari target yang meleset/);
-    expect(plain).not.toMatch(/Topik wawancara/);
     // target meleset tetap diutamakan walau ada fokus
     const trig = { id: 't1', metricType: 'sla', name: 'Waktu respons', target: 15, actual: 30, period: '2026-11', direction: 'lower' };
     const both = P.interviewSystemPrompt({ submodule: 'tna', context: { ...context, triggers: [trig] }, askedCount: 0, maxQuestions: 5 });
     expect(both).toMatch(/Mulai dari target yang meleset/);
+  });
+
+  it('prompt wawancara TNA tanpa target meleset dan tanpa topik menggali pekerjaan dan kompetensi jabatan karyawan', () => {
+    const context = { competencies: [{ name: 'Troubleshooting' }], triggers: [], focus: null };
+    const text = P.interviewSystemPrompt({ submodule: 'tna', context, askedCount: 2, maxQuestions: 5 });
+    expect(text).toMatch(/Tujuan: memahami kendala kerja dan kebutuhan belajar karyawan ini,/);
+    expect(text).toMatch(/- K1: Troubleshooting\./);
+    expect(text).toMatch(/gali kendala kerja sehari-hari dan kebutuhan belajar karyawan berdasarkan kompetensi jabatan di atas/);
+    expect(text).toMatch(/Sisa kuota pertanyaan: 3\. Bila kendala dan kebutuhan belajar utama sudah jelas atau kuota habis/);
+    expect(text).not.toMatch(/Topik wawancara|Mulai dari target yang meleset|penyebab setiap target/);
   });
 
   it('judul blok menyesuaikan fokus; label dipotong; fokus OKR menyebut targetnya', () => {
@@ -145,6 +152,10 @@ describe('topik fokus kompetensi (A10)', () => {
     expect(text).not.toMatch(/pengalaman kerja terakhir terkait topik/);
     const voice = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 0 });
     expect(voice).toMatch(/wawancara ulang setelah tindakan perbaikan/);
+    const okr = aiContext(ctx, { intervieweeId: 'u1', focusKind: 'okr', focusLabel: 'Waktu respons (ukur dampak)' });
+    for (const prompt of [P.interviewSystemPrompt, P.voiceSystemPrompt]) {
+      expect(prompt({ submodule: 'tna', context: okr, askedCount: 0, maxQuestions: 5 })).toMatch(/wawancara ulang setelah tindakan perbaikan untuk target kerja "Waktu respons" selesai/);
+    }
     // sesi suara yang dilanjutkan tidak menyapa ulang: aturan pembuka ukur dampak tidak ikut
     const lanjut = P.voiceSystemPrompt({ context: imp, maxQuestions: 5, askedCount: 1, transcript: [{ speaker: 'ai', text: 'Apa yang berubah?' }, { speaker: 'human', text: 'Lebih cepat.' }] });
     expect(lanjut).not.toMatch(/Di pertanyaan pertama, sebut hal itu/);

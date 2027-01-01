@@ -141,7 +141,7 @@ describe('RV-1.12 job analisis', () => {
     };
     const ai = { async analyzeTna() { throw Object.assign(AI_ERRORS.unavailable(), { cause: Object.assign(new Error(TRANSKRIP), { name: 'ValidationException' }) }); } };
     const lines = [];
-    const runner = createAnalysisRunner({ stores, ai, logger: { error: (l) => lines.push(l) } });
+    const runner = createAnalysisRunner({ stores, ai, consentTexts: { locationAgreed: async () => true }, logger: { error: (l) => lines.push(l) } });
     await expect(runner.processJob('t-1', 'job-1')).resolves.toMatchObject({ failed: true, code: 'AI_UNAVAILABLE' });
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0])).toMatchObject({ event: 'ai_failure', jobId: 'job-1', attempt: 1, code: 'AI_UNAVAILABLE', cause: 'ValidationException' });

@@ -2,6 +2,8 @@
 // DN-1 wawancara AI Developmental Needs (spek docs/designs/dn1-wawancara-ai-dna.md §4, §8). Setiap query memfilter
 // tenant_id. Giliran, ringkasan, alasan usulan, dan bukti skor dienkripsi per tenant (R2-3).
 const { QueryTypes } = require('sequelize');
+const { LOCATION_CHANGED, RECHECK_SECONDS } = require('../core/consent-texts/reconsent');
+const { createRenewConsent } = require('./renew-consent');
 
 const ASSIGNMENT_COLS = `a.id, a.job_role_id AS "jobRoleId", a.assignee_id AS "assigneeId", a.assigned_by AS "assignedBy", a.tier,
   a.parent_id AS "parentId", to_char(a.due_date, 'YYYY-MM-DD') AS "dueDate", a.duration_minutes AS "durationMinutes", a.status,
@@ -123,6 +125,8 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
           WHERE a.tenant_id = :tenantId AND a.id = :id AND a.status = 'assigned' RETURNING ${ASSIGNMENT_COLS}`,
         { tenantId, id, consentVersion, ids: `{${competencyIds.join(',')}}` });
     },
+    /** RV-1.4: setuju ulang. Usulan skor yang tertahan kembali ke antrean di UPDATE yang sama. */
+    renewConsent: createRenewConsent(sequelize, 'dna_assignments', { also: 'updated_at = now(), scoring_error = NULL' }),
     async listTurns(tenantId, assignmentId) {
       const rows = await select(`SELECT t.position, t.role, t.theme, t.text, t.options FROM dna_interview_turns t
                                   WHERE t.tenant_id = :tenantId AND t.assignment_id = :assignmentId ORDER BY t.position`, { tenantId, assignmentId });
@@ -428,13 +432,14 @@ function createDnaInterviewStores(sequelize, { cipher } = {}) {
             AND (a.scoring_error IS NOT NULL OR a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
           ORDER BY a.completed_at, a.id`, { tenantId, jobRoleId, lease: SCORING_LEASE_MINUTES });
     },
-    /** Penugasan employee selesai yang belum dinilai dan tidak sedang diklaim (penyapu saat server mulai). */
+    /** Penugasan employee selesai yang belum dinilai dan tidak sedang diklaim (penyapu). Yang tertahan (RV-1.4) diperiksa lagi tiap jam. */
     async scoringBacklog(limit = 50) {
       return select(
         `SELECT a.tenant_id AS "tenantId", a.id FROM dna_assignments a
-          WHERE a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL AND a.scoring_error IS NULL
+          WHERE a.tier = 'employee' AND a.status = 'completed' AND a.scored_at IS NULL
+            AND (a.scoring_error IS NULL OR (a.scoring_error = :held AND a.updated_at < now() - make_interval(secs => :recheck)))
             AND (a.scoring_started_at IS NULL OR a.scoring_started_at < now() - make_interval(mins => :lease))
-          ORDER BY a.completed_at LIMIT :limit`, { limit, lease: SCORING_LEASE_MINUTES });
+          ORDER BY a.completed_at LIMIT :limit`, { limit, lease: SCORING_LEASE_MINUTES, held: LOCATION_CHANGED, recheck: RECHECK_SECONDS });
     },
     async pendingCounts(tenantId, jobRoleId) {
       return one(

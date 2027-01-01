@@ -24,3 +24,15 @@ Dicek setelah ulangan review perubahan, terhadap semua berkas di bagian 7: `core
   - Bagian 9 disusun ulang menurut pemanggil AI yang ada di kode.
 - Drift di dokumen lain: spek B6 A11 menulis bahwa peran selain karyawan mendapat `summaryState`. Sudah disamakan.
 - Sisa: tidak ada drift.
+
+## rv-1-4-pr3-setuju-ulang.md
+
+Dicek 26 Des 2026 setelah ulangan review perubahan, terhadap semua berkas di bagian 7: `core/consent-texts/*`, `db/renew-consent.js` dan keempat store, `app.js`, modul `interviews`, `cca`, `dna`, `lim`, dan `voice`, `scripts/run-analysis.js`, `ai/prompts.js`, `TeksPersetujuan.vue`, keempat layar dan `PanelSuara.vue`, test di bagian 6 beserta `pemeriksa-janji.js`, dan dokumen di fase 3 dan 4. Daftar berkas di bagian 7 dicocokkan dua arah dengan `git diff`.
+
+- Drift yang ditemukan dan sudah diselaraskan di spek:
+  - `PanelSuara.vue` belum ada di daftar berkas, dan panduan operator masih disebut memuat satu tabel "Mengganti pengaturan AI server". Isinya sekarang empat bagian (bagian 7).
+  - Layar Training Needs mengabaikan jawaban server untuk wawancara yang sudah ditinggalkan. Semula tidak ada di rancangan (3.3). Batasnya ditulis di bagian 5.
+  - Pemeriksa tabel janji juga menolak nomor kembar, dan menganggap berkas yang memuat kelompok test yang dilewati tidak menjalankan apa pun (3.8).
+  - Kalimat tujuan di prompt suara ikut diperbaiki bersama prompt mengetiknya (6.3).
+- Drift di dokumen lain: baris "Setuju ulang" di `docs/ewi/privasi-audit-pk15.md` hanya menyebut langkah yang mengirim jawaban ke AI. Langkah yang mengirim hasilnya ke HR juga diperiksa. Sudah disamakan.
+- Sisa: tidak ada drift.

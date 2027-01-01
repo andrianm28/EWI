@@ -48,7 +48,7 @@ run('RV-1.29 jawaban ganda di wawancara TNA (Postgres)', () => {
       { replacements: { t: tenant.id, p: projectId, u: u[who] } },
     );
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u[who], triggerRecordIds: [rec.id] });
-    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), startedAt: new Date() });
+    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), consentVersion: 'tna-v1.1', startedAt: new Date() });
     const question = await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Apa penyebab target belum tercapai?');
     return { sid: s.id, questionId: question.id };
   }

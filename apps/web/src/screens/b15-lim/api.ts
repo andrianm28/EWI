@@ -1,6 +1,6 @@
 // Klien API Learning Impact Measurement (B15). Bentuk data mengikuti apps/api/src/modules/lim dan spek 5.1.
 import { api } from '@/api/client'
-import type { ConsentText } from '@/api/consent-texts'
+import type { SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 
 export type Coverage = 'measured' | 'partial' | 'missing'
@@ -39,10 +39,8 @@ export interface QueueRow {
 export type ReinterviewKind = 'scenario' | 'verify' | 'apply'
 export interface MyReinterview { planId: string; planTitle: string; scheduledOn: string | null; status: 'open' | 'in_progress' | 'completed'; competencies: string[] }
 export interface ReinterviewTurn { position: number; role: 'ai' | 'participant'; kind: ReinterviewKind; competency: string | null; text: string; options: string[] | null }
-export interface ReinterviewSession {
+export interface ReinterviewSession extends SessionConsent {
   step: 'consent' | 'chat' | 'scoring' | 'done'; competencies: string[]
-  /** RV-1.4: hanya di langkah persetujuan; null = belum ada teks yang berlaku. */
-  consentText?: ConsentText | null
   turns: ReinterviewTurn[]; answerCount: number; questionCount: number
 }
 export type Retention = 'retention_drop' | 'confirmed' | 'missing'
