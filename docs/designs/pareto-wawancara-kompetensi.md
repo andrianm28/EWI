@@ -244,7 +244,7 @@ Semua mengikuti pola layar yang ada (komponen `Ui*`), dicek dengan modern-web-gu
 - **Tab Kebutuhan pengembangan pegawai B4 (HR dan atasan):** detail karyawan mendapat blok "Modul Pareto" dari `GET pareto-plan`: per kompetensi gap %, status, lalu salah satu dari: tombol "Tugaskan modul <nama>", chip "Modul belum tersedia" + teks status modul (+ tautan "Pesan atau kembangkan" untuk HR bila `module.li` menyala), "Sudah ditugaskan", "Belum terkirim" + tombol "Kirim ulang", atau "Terpenuhi". Hasil diumumkan `role="status"`; galat lewat komponen galat yang ada.
 - **Usulan skor (HR):** kolom "Gap (perkiraan)" dan chip "Pareto".
 - **Tinjauan HR:** §6.5, dan teks tombol "Ambil dari modul Pareto" menjadi "Ambil dari katalog course".
-- **Career & Promotion:** alasan status menyebut modul Pareto bila flag menyala (§6.6).
+- **Career & Promotion:** bila flag menyala, alasan status, teks syarat, kolom peta, dan kartu bukti menyebut modul Pareto, bukan program (§6.6).
 
 ## 8. Aturan bisnis
 

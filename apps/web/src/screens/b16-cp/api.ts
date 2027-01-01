@@ -34,7 +34,7 @@ export interface Stage { decision: string; byName: string | null; at: string; no
 export interface DecisionRow {
   employee: { id: string; name: string | null; division: string | null; department?: string | null; jobRoleName: string | null }
   fromLevel: Ref | null; toLevel: Ref | null
-  requirement: { programPassed: boolean; okr: { achievement: number; min: number; met: boolean } | null }
+  requirement: { programPassed?: boolean; paretoMet?: boolean; okr: { achievement: number; min: number; met: boolean } | null }
   eligible: boolean; supervisor: Stage | null; hr: Stage | null; actions: Action[]; blockedReason: string | null
 }
 
