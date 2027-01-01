@@ -222,6 +222,11 @@
       "alasan": "Fungsi 5 lewat antrean lama; layar tinjauan per gap dan tombol solusi mati (Fable P0-6)",
       "pemilik": "Pak Eji"
     },
+    "tna.finding_basis": {
+      "nilai": false,
+      "alasan": "Kesimpulan, rujukan, dan batas keyakinan temuan dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
+    },
     "tna.stage_lag": {
       "nilai": false,
       "alasan": "Gap per tahap (B5b) di luar skrip UAT",
@@ -250,6 +255,11 @@
     "dashboard.people_first": {
       "nilai": false,
       "alasan": "Angka per karyawan dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
+    },
+    "dna.certifications": {
+      "nilai": false,
+      "alasan": "Sertifikat ke pemenuhan kompetensi (MoM UAT 23 Des butir 10, cadence 30 Des) di luar skrip tahap ukur",
       "pemilik": "Pak Eji"
     },
     "uji.menu_terkunci": {

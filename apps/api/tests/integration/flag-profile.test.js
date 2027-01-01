@@ -41,6 +41,16 @@ run('profil flag (Postgres)', () => {
     expect(r.tidakDikenal).toEqual(['flag.lama']);
   });
 
+  it('bandingkan: memberi peringatan bila folder unggahan belum diatur, untuk setiap flag yang membutuhkannya', async () => {
+    const peringatan = async (profil, env) => (await bandingkan(db, { profil, slug: pilot.slug, env })).peringatan;
+    expect(await peringatan('uji-ulang', {})).toEqual([
+      'ina.evidence_file menyala di profil tetapi EWI_UPLOAD_DIR kosong di env ini',
+      'dna.certifications menyala di profil tetapi EWI_UPLOAD_DIR kosong di env ini',
+    ]);
+    expect(await peringatan('uji-ulang', { EWI_UPLOAD_DIR: '/data/uploads' })).toEqual([]);
+    expect(await peringatan('tahap-ukur', {})).toEqual([]);
+  });
+
   it('--periksa tidak menyimpan apa pun', async () => {
     const before = await flagsOf(pilot.id);
     const r = await terapkan(db, { profil: 'tahap-ukur', slug: pilot.slug, periksa: true });

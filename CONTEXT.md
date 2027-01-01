@@ -150,7 +150,7 @@ Profil flag untuk tahap ukur pilot: hanya fungsi 1 sampai 5 skrip UAT (impor, da
 _Avoid_: profil pilot, profil produksi
 
 **Profil uji ulang**:
-Profil tahap ukur ditambah flag yang dibutuhkan langkah fungsi 6 sampai 9 skrip UAT (Improvement Needs, belajar di EliteMentor, promosi, Asisten). Dipakai di stack uji, bukan di organisasi pilot.
+Profil tahap ukur ditambah flag yang dibutuhkan langkah fungsi 6 sampai 9 skrip UAT (Improvement Needs, belajar di EliteMentor, promosi, Asisten) dan flag perbaikan yang diuji di UAT ketiga. Dipakai di stack uji, bukan di organisasi pilot.
 _Avoid_: profil UAT, profil lengkap
 
 **Admin Platform** (label layar sejak 13 Des 2026; dulu **Super Admin**, kode `eta_admin`):
