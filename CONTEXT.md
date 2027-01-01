@@ -11,7 +11,7 @@ Kumpulan produk yang dilanggan satu organisasi dan menentukan modul mana yang bo
 _Avoid_: paket (Paket DACUM adalah hal lain), lisensi
 
 **Modul terkunci**:
-Modul yang tampil di menu tetapi tidak bisa dibuka, karena di luar **Plan** atau belum aktif untuk organisasi itu.
+Modul yang tampil di menu tetapi tidak bisa dibuka, karena di luar **Plan**, belum aktif untuk organisasi itu, atau ditutup selama uji.
 _Avoid_: modul mati, modul tersembunyi
 
 ### Training Needs (TNA)

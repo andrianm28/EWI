@@ -560,7 +560,7 @@ test('RV-1.31 tanpa modul saat uji: Pesan ke vendor dan Buat modul tidak ditawar
   await setup(page, { ...tanpaModul(), submodules: ['cca', 'dna', 'tna', 'ina', 'li'], flags: { ...FLAGS, 'module.li': true, 'ui.alur_modul': true, 'uji.menu_terkunci': true } })
   await page.goto(ALAMAT)
   const grup = pilihan(page)
-  await expect(grup.getByRole('button', { name: 'Ambil dari modul Pareto' })).toBeVisible()
+  await expect(grup.getByRole('button', { name: 'Ambil dari katalog course' })).toBeVisible()
   await expect(grup.getByRole('button', { name: 'Unduh daftar gap' })).toBeVisible()
   await expect(grup.getByText(/Pesan ke vendor/)).toHaveCount(0)
   await expect(grup.getByText(/Buat modul dengan ELGOS/)).toHaveCount(0)
@@ -601,7 +601,7 @@ test('PK-U1 vendor: tanpa modul terkait ke Library; Learning Intervention mati t
 })
 
 // RV-1.19 E4: sejak flag tna.new_module_options, ini keadaan bawaan (docs/designs/rv-1-19-butir-kecil-impor-admin.md butir 4)
-test('PK-U1 vendor mati: hanya modul Pareto dan unduh daftar gap yang ditawarkan', async ({ page }) => {
+test('PK-U1 vendor mati: hanya katalog course dan unduh daftar gap yang ditawarkan', async ({ page }) => {
   await setup(page, tanpaModul({ fallback: { catalogCount: 3, vendor: { enabled: false, modules: [] } } }))
   await page.goto(ALAMAT)
   await expect(pilihan(page).getByRole('button')).toHaveText(['Ambil dari katalog course', 'Unduh daftar gap'])

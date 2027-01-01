@@ -59,7 +59,7 @@ temuan pelatihan di gap, berurutan:
 
 1. course yang sudah terpasang di rencananya;
 2. rekomendasi server untuk temuan itu sendiri;
-3. course pilihan HR **untuk kompetensi temuan itu** (dialog "Ambil dari modul Pareto"). Kunci = nama kompetensi yang dinormalisasi seperti di server;
+3. course pilihan HR **untuk kompetensi temuan itu** (dialog "Ambil dari katalog course"). Kunci = nama kompetensi yang dinormalisasi seperti di server;
    temuan tanpa kompetensi satu kelompok sendiri. Pilihan dikosongkan saat gap atau karyawan berganti dan setelah tombol solusi selesai;
 4. hanya bila `fallback` mati (HR tidak bisa memilih course di layar, jadi rencana tanpa course pasti ditolak `NEEDS_MODULE`): satu-satunya course milik
    orang itu; bila orang itu tidak punya course sama sekali, satu-satunya course di gap (UAT E-02). Temuan yang punya kompetensi hanya melihat temuan
@@ -75,7 +75,7 @@ Kartu dan tombol solusi memakai hasil yang sama:
 | --- | --- |
 | semua temuan memakai satu course | persis seperti sekarang (mockup tidak berubah) |
 | beberapa course | satu blok per course, urut kemunculan, meta ditambah "n temuan". Pilihan HR satu blok per kompetensi, supaya bisa diganti satu per satu; tingkatnya tidak tampil karena dialog tidak menerimanya |
-| ada temuan tanpa course, `fallback` menyala | blok course (bila ada), lalu pilihan PK-U1. Bila ada course lain atau lebih dari satu kompetensi, teksnya menyebut "untuk {kompetensi}"; lebih dari satu kompetensi = satu tombol "Ambil dari modul Pareto: {kompetensi}" masing-masing |
+| ada temuan tanpa course, `fallback` menyala | blok course (bila ada), lalu pilihan PK-U1. Bila ada course lain atau lebih dari satu kompetensi, teksnya menyebut "untuk {kompetensi}"; lebih dari satu kompetensi = satu tombol "Ambil dari katalog course: {kompetensi}" masing-masing |
 | ada temuan tanpa course, `fallback` mati | blok course (bila ada), lalu "Belum ada modul yang cocok di katalog… Rencana dibuat sebagai kebutuhan modul baru." |
 
 Tombol utama saat `fallback` menyala: tidak tampil bila tidak ada satu course pun (seperti sekarang). Bila semua course yang ada sudah diproses dan tinggal

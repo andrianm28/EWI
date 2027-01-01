@@ -47,7 +47,7 @@ run('UAT 11 dasar temuan AI (Postgres)', () => {
   async function openSession(who) {
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u[who], triggerRecordIds: [] });
     await db.query(`UPDATE lna_interview_sessions SET focus_kind = 'competency', focus_label = 'Root Cause Analysis', focus_competency_id = :c,
-                           status = 'in_progress', consent_at = now(), started_at = now() WHERE id = :id`, { replacements: { id: s.id, c: compId } });
+                           status = 'in_progress', consent_at = now(), consent_version = 'tna-v1.1', started_at = now() WHERE id = :id`, { replacements: { id: s.id, c: compId } });
     await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Bagaimana Anda menganalisis insiden?');
     await stores.interviews.addTurn(tenant.id, s.id, 'human', 'Saya belum paham root cause analysis, dan tools tiket lambat.');
     return s.id;
