@@ -5,7 +5,7 @@ import AppShell from '@/components/AppShell.vue'
 import AdminLinks from './AdminLinks.vue'
 import { ApiError } from '@/api/client'
 import { tenantAdmin, SOURCE_LABEL, type Competency, type JobRole } from '@/api/tenantAdmin'
-import { EMPTY, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiNote, type UiColumn, type UiSortState } from '@/ui'
+import { EMPTY, formatList, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiField, UiNote, type UiColumn, type UiSortState } from '@/ui'
 
 const jobs = ref<JobRole[]>([])
 const loading = ref(true)
@@ -33,15 +33,12 @@ const COLUMNS: UiColumn[] = [
 ]
 const rows = computed(() => jobs.value as unknown as Record<string, unknown>[])
 // P-D JOB-1: kalimat mockup "Saat ini baru {jabatan} yang tersedia." dari jabatan yang kamusnya tersedia (≤ 3 nama)
-// Intl.ListFormat: Baseline luas sejak 2021; lib TypeScript proyek belum memuat tipenya (ES2021.Intl)
-type ListFormatCtor = new (locale: string, o: { type: 'conjunction' }) => { format(items: string[]): string }
-const LIST = new (Intl as typeof Intl & { ListFormat: ListFormatCtor }).ListFormat('id', { type: 'conjunction' })
 const MAX_NAMES = 3
 const availableSentence = computed(() => {
   const names = jobs.value.filter((j) => j.dictionary === 'tersedia').map((j) => j.name).sort((a, b) => a.localeCompare(b, 'id'))
   if (!names.length) return ''
   const shown = names.length > MAX_NAMES ? [...names.slice(0, MAX_NAMES), `${names.length - MAX_NAMES} jabatan lain`] : names
-  return `Saat ini baru ${LIST.format(shown)} yang tersedia.`
+  return `Saat ini baru ${formatList(shown)} yang tersedia.`
 })
 const asJob = (row: Record<string, unknown>) => row as unknown as JobRole
 const sourceText = (j: JobRole) => {

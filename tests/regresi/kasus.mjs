@@ -306,7 +306,8 @@ const KASUS_LAYAR = [
     async jalan(U) {
       await U.ke('/cp'); await U.ada(/Service Delivery/, 'filter divisi'); await U.tab('Jalur jenjang'); await U.tab('Keputusan promosi')
       await U.ada('Tunda'); await U.ada(/Belum memenuhi syarat/)
-      await U.klik('Rekomendasikan'); await U.jeda(1500); const d = U.page.getByRole('dialog'); if (await d.count()) await U.klik(d.getByRole('button', { name: /Rekomendasikan|Simpan|Ya/ }).last())
+      // baris Budi: tombol karyawan lain bisa nonaktif karena keputusannya sudah tercatat (RV-1.19)
+      await U.klik(U.page.getByRole('row').filter({ hasText: 'Budi' }).getByRole('button', { name: /Rekomendasikan/ })); await U.jeda(1500); const d = U.page.getByRole('dialog'); if (await d.count()) await U.klik(d.getByRole('button', { name: /Rekomendasikan|Simpan|Ya/ }).last())
     } },
   { id: 'AT-09', peran: AT, akun: 'spv', modul: 'Core Competencies', layar: 'atasan--aiv--list', judul: 'Wawancara AI atasan: hasil sendiri, tugaskan tim',
     prasyarat: 'Login spv@', langkah: ['Menu Wawancara AI', 'Lihat status Selesai / Menunggu karyawan', '"Lihat ringkasan"', '"Tugaskan" anggota tim'],

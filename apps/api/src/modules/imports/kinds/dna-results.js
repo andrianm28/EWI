@@ -26,8 +26,9 @@ function pickForPosition(all, u) {
 
 module.exports = {
   key: 'dna_results',
-  label: 'Hasil DNA manual (gap)',
-  description: 'Skor 0-4 per karyawan per kompetensi dari wawancara manual; gap dihitung terhadap skor minimal.',
+  // RV-1.19 (U8-10): dulu "Hasil DNA manual (gap)", dikira tempat unggah OKR
+  label: 'Skor kompetensi karyawan',
+  description: 'Skor 0-4 per karyawan per kompetensi dari wawancara manual, dasar gap kompetensi. Bukan untuk data KPI atau OKR.',
   submodules: ['dna'],
   // PK-U4: data karyawan, ditolak untuk Super Admin (fail closed)
   configData: false,
