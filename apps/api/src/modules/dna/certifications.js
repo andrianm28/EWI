@@ -6,7 +6,7 @@
 const express = require('express');
 const { FLAGS, requireFlag } = require('../../core/flags');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
-const { HttpError, badRequest, notFound, forbidden } = require('../../core/errors');
+const { HttpError, badRequest, notFound, forbidden, logAiFailure } = require('../../core/errors');
 const { ROLES } = require('../../core/rbac');
 const { estimateCost } = require('../../ai');
 const { detectType, safeFilename, newKey } = require('../../integrations/storage');
@@ -110,7 +110,7 @@ function certificationRouter({ stores, flags, audit, ai, aiConfig = {}, settings
       });
     } catch (e) {
       await recordUsage(req, e && e.usage);
-      console.error('[dna.certification] saran AI gagal:', e && e.message);
+      logAiFailure(console, req, e && e.isAiError ? e : { code: 'AI_UNEXPECTED', status: 502, cause: e }); // RV-1.12
       throw new HttpError(502, 'AI_FAILED', 'Saran AI belum bisa dibuat. Coba lagi nanti.');
     }
     await recordUsage(req, out.usage);
