@@ -101,7 +101,14 @@ describe('PK-07 / R-3 pengaman turun migrasi enkripsi', () => {
       '20261123001000-cca-wawancara.js', '20261123003000-lim-wawancara-ulang.js', '20261125001900-b19-wawancara-suara.js',
       '20261225010400-consent-texts.js', '20261225010410-consent-text-drafts.js',
       '20261225010500-rv-1-5-versi-analisis.js',
+      '20261231000200-dna-sertifikat.js',
     ]);
+  });
+
+  it('sertifikat: turun ditolak selama ada sertifikat karyawan', async () => {
+    const guard = GUARDS['20261231000200-dna-sertifikat.js'];
+    expect(await guard(async () => [{ n: 2 }])).toMatch(/2 sertifikat karyawan/);
+    expect(await guard(async () => [{ n: 0 }])).toBeNull();
   });
 });
 

@@ -233,6 +233,24 @@ _Avoid_: tiket privasi, request DSR
 Course di katalog modul Pareto tenant: course yang diimpor HR lewat "Katalog course" (kolom LMS) atau masuk lewat sinkron EliteMentor. Di Tinjauan HR, tombol "Ambil dari modul Pareto" memilih dari daftar ini bila tidak ada course yang cocok otomatis.
 _Avoid_: prioritas Pareto (itu subset modul Library dengan gap terbesar), modul Library
 
+### Sertifikat
+
+**Sertifikat**:
+Bukti kelulusan karyawan dari program atau ujian di luar ELGOS (misalnya AWS Cloud Practitioner atau PMP), dengan judul, penyelenggara, tanggal lulus, dan tanggal kedaluwarsa (kosong = tidak kedaluwarsa). Masuk lewat impor HR atau unggahan karyawan beserta berkasnya.
+_Avoid_: status lulus program (itu Learning Program basic/intermediate/advanced), sertifikasi internal
+
+**Saran kompetensi sertifikat**:
+Satu kompetensi jabatan yang menurut AI kemungkinan dipenuhi oleh satu sertifikat, dengan alasannya. Hanya saran; tidak mengubah skor apa pun.
+_Avoid_: kompetensi otomatis, pemetaan sertifikat
+
+**Persetujuan sertifikat**:
+Keputusan atasan langsung dan/atau HR atas satu saran kompetensi sertifikat, menurut **Aturan persetujuan sertifikat** organisasi (atasan dan HR sebagai bawaan, atau atasan atau HR). Satu penolakan cukup untuk menolak.
+_Avoid_: approval sertifikat, validasi sertifikat
+
+**Terpenuhi lewat sertifikat**:
+Keadaan kompetensi yang skornya berasal dari saran kompetensi sertifikat yang disetujui, sehingga karyawan tidak perlu diwawancarai atau belajar lagi untuk kompetensi itu. Hilang bila atasan atau HR menolaknya kemudian.
+_Avoid_: lulus kompetensi, kompetensi tercentang
+
 ### Integrasi EliteMentor (LTI)
 
 **Tool LTI**:
