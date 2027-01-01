@@ -1,7 +1,7 @@
 // Menu per tampilan, terjemahan fungsi `N` di mockup Pak Eji. Aturan tampil: docs/designs/b0-fondasi-ui.md bagian 5.2.
 // `key` adalah nama rute. Butir baru muncul begitu sebuah paket mendaftarkan rute dengan nama itu.
 import { reactive } from 'vue'
-import { routeOpen } from '@/router'
+import { routeGate, routeOpen, type RouteGate } from '@/router'
 import type { useSessionStore } from '@/stores/session'
 import type { IconName } from '@/ui/icons'
 import type { SubmoduleKey } from '@/modules'
@@ -76,6 +76,8 @@ export interface MenuContext {
   view: ViewKey
   /** Rute terdaftar dan gerbang meta-nya (views, flag, submodul, peran, entitlement) lolos. */
   routeOpen: (name: string) => boolean
+  /** Status gerbang rute, untuk butir terkunci di menu alur modul. */
+  routeGate: (name: string) => RouteGate
   /** Layar beranda tampilan aktif sudah bisa dibuka. */
   homeReady: boolean
   flags: Record<string, boolean>
@@ -90,6 +92,7 @@ export function menuContext(session: Session): MenuContext {
   return {
     view,
     routeOpen: (name) => routeOpen(name, view, session),
+    routeGate: (name) => routeGate(name, view, session),
     homeReady: session.homeReady(view),
     flags: session.access?.flags ?? {},
     canOpen: session.canOpen,
@@ -141,4 +144,50 @@ export function buildMenu(ctx: MenuContext): MenuEntry[] {
 export function menuLabel(key: string, view: ViewKey): string | null {
   const item = MENU.find((m) => m.key === key && m.views.includes(view)) ?? MENU.find((m) => m.key === key)
   return item ? labelOf(item, view) : null
+}
+
+// --- Menu alur modul (flag ui.alur_modul, spek docs/designs/ui-alur-modul.md bagian 3 dan 4) ---
+
+const FLOW_FLAG = 'ui.alur_modul'
+const FLOW_VIEWS: ViewKey[] = ['hr', 'atasan']
+/** Urutan dari Pak Eji (cadence 30 Des): hasil tiap langkah dipakai langkah berikutnya. */
+const FLOW: { label: string; keys: string[] }[] = [
+  { label: 'DNA · Developmental Needs', keys: ['dna'] },
+  { label: 'TNA · Training Needs', keys: ['tna'] },
+  { label: 'Intervention', keys: ['req', 'ld'] },
+  { label: 'Impact Measurement', keys: ['lim'] },
+  { label: 'Promotion', keys: ['cp'] },
+]
+/** Modul di luar alur yang juga tetap tampil saat terkunci. */
+const LOCKABLE_EXTRA = ['cc', 'ina']
+
+export interface FlowLink { key: string; label: string; icon: IconName; locked: boolean }
+export interface FlowStep { no: number; label: string; group: boolean; links: FlowLink[] }
+export interface FlowMenu { top: FlowLink[]; steps: FlowStep[]; rest: FlowLink[] }
+
+export const usesFlowMenu = (ctx: MenuContext) => ctx.flags[FLOW_FLAG] === true && FLOW_VIEWS.includes(ctx.view)
+
+/** Nama modul di layar terkunci; null bila kuncinya bukan modul yang bisa terkunci. */
+export function lockableName(key: string): string | null {
+  const step = FLOW.find((s) => s.keys.includes(key))
+  if (step && step.keys.length === 1) return step.label
+  return step || LOCKABLE_EXTRA.includes(key) ? menuLabel(key, 'hr') : null
+}
+
+/** Beranda, langkah alur modul bernomor, lalu sisanya. Modul tertutup tetap ada dengan `locked`. */
+export function buildFlowMenu(ctx: MenuContext): FlowMenu {
+  const links = MENU.flatMap((item): FlowLink[] => {
+    const link = { key: item.key, label: labelOf(item, ctx.view), icon: item.icon }
+    if (isVisible(item, ctx)) return [{ ...link, locked: false }]
+    if (!item.views.includes(ctx.view) || lockableName(item.key) === null) return []
+    return ['plan', 'plan_off', 'off'].includes(ctx.routeGate(item.key)) ? [{ ...link, locked: true }] : []
+  })
+  const steps = FLOW.map((s) => ({ ...s, group: s.keys.length > 1, links: links.filter((l) => s.keys.includes(l.key)) }))
+    .filter((s) => s.links.length)
+    .map(({ label, group, links: own }, i) => ({ no: i + 1, label, group, links: own }))
+  const inFlow = new Set(FLOW.flatMap((s) => s.keys))
+  const isHome = (l: FlowLink) => l.key === 'home' || l.key === 'dash'
+  const others = links.filter((l) => !isHome(l) && !inFlow.has(l.key))
+  const isModule = (l: FlowLink) => LOCKABLE_EXTRA.includes(l.key)
+  return { top: links.filter(isHome), steps, rest: [...others.filter(isModule), ...others.filter((l) => !isModule(l))] }
 }

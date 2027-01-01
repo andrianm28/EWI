@@ -3,6 +3,8 @@
 // Mengikuti layar "Career & Promotion" mockup final. Sistem hanya menandai yang memenuhi syarat; promosi tetap keputusan atasan dan HR.
 import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import { useRingkas } from '@/shell/ringkas'
+import UiTentang from '@/ui/UiTentang.vue'
 import { useSessionStore } from '@/stores/session'
 import { UiAuditLine, UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiErrorSummary, UiKpiCard, UiNote, UiSegmented, UiTabs, type ChipTone, type UiColumn } from '@/ui'
 import { cpApi, TIER_LABEL, type Action, type CareerMap, type CareerStatus, type DecisionRow, type Evidence, type MapRow, type Paths, type ReinterviewVerdict } from './api'
@@ -34,6 +36,8 @@ async function guard<T>(fn: () => Promise<T>): Promise<T | null> {
 }
 
 const okrMin = computed(() => map.value?.okrMin ?? paths.value?.okrMin ?? 80)
+const ringkas = useRingkas()
+const INTRO = 'Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA).'
 // CP-1: copy mockup untuk HR; atasan tetap bawahan langsung (PK-8, RG-3)
 const scopeText = computed(() => (role.value === 'supervisor' ? 'Anda melihat bawahan langsung Anda.' : 'Seluruh divisi dan departemen.'))
 const NO_DIVISION = '__none__'
@@ -178,7 +182,8 @@ function ruleFor(i: number): string {
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Career & Promotion' }]" />
     <h1 class="el-h1">Career &amp; Promotion</h1>
-    <p class="el-muted" style="margin:0 0 4px">Posisi karyawan pada jenjang jabatan berdasarkan program kompetensi yang sudah lulus dan pencapaian kinerja (OKR, KPI, SLA). {{ scopeText }}</p>
+    <UiTentang v-if="ringkas"><p class="el-muted">{{ INTRO }}</p></UiTentang>
+    <p class="el-muted" style="margin:0 0 4px">{{ ringkas ? scopeText : `${INTRO} ${scopeText}` }}</p>
     <UiNote tone="warning" style="margin:12px 0">
       <b>{{ paretoMode ? 'Modul Pareto terpenuhi' : 'Lulus program' }} bukan berarti otomatis naik jabatan.</b> Promosi mensyaratkan dua hal sekaligus: {{ requirementText }} dan kinerja memenuhi ambang (≥ {{ okrMin }}%).
       Itu pun baru syarat; kenaikan jabatan tetap keputusan atasan dan HR.

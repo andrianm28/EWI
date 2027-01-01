@@ -3,6 +3,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import { useRingkas } from '@/shell/ringkas'
 import { EMPTY, formatNumber, formatPercent, UiButton, UiCard, UiChip, UiKpiCard, UiNote, UiProgressBar } from '@/ui'
 import { ApiError } from '@/api/client'
 import { routeOpen } from '@/router'
@@ -27,6 +28,7 @@ onMounted(async () => {
 // Label dan kartu mengikuti cakupan data yang benar-benar dikirim API (peran utama), bukan tampilan aktif:
 // pengguna multi-peran di tampilan Atasan bisa saja menerima data seluruh tenant (spek B3 bagian 4).
 const isTeam = computed(() => (data.value ? data.value.scope === 'team' : session.activeView === 'atasan'))
+const ringkas = useRingkas()
 const OFF = 'Modul belum aktif'
 const num = (n: number | null) => (n == null ? EMPTY : formatNumber(n))
 
@@ -137,7 +139,7 @@ const modules = computed(() => {
 <template>
   <AppShell>
     <h1 class="el-h1">{{ isTeam ? 'Dashboard tim' : 'Dashboard utama' }}</h1>
-    <p class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
+    <p v-if="!ringkas || isTeam" class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
     <p v-if="loading" class="el-muted">Memuat…</p>
     <UiNote v-else-if="error" tone="critical" data-testid="dash-galat">Dashboard tidak bisa dimuat. {{ error }}</UiNote>
     <div v-if="data" :class="['el-grid', isTeam ? 'el-grid-2' : 'el-grid-4']">
@@ -145,8 +147,9 @@ const modules = computed(() => {
     </div>
 
     <template v-if="data">
-      <h2 class="el-h2 dash-section">Status modul</h2>
-      <div class="el-grid el-grid-3 dash-mods">
+      <!-- Menu alur modul sudah menampilkan modul mana yang terbuka dan terkunci -->
+      <h2 v-if="!ringkas" class="el-h2 dash-section">Status modul</h2>
+      <div v-if="!ringkas" class="el-grid el-grid-3 dash-mods">
         <UiCard v-for="m in modules" :key="m.key" data-testid="modul" class="dash-mod">
           <div class="dash-row">
             <UiChip :tone="m.active ? 'success' : 'neutral'">{{ m.active ? 'Aktif' : 'Belum aktif' }}</UiChip>
@@ -203,6 +206,7 @@ const modules = computed(() => {
 </template>
 
 <style>
+.el-h1 + .el-grid { margin-top: 12px; }
 .dash-sub { margin: 0 0 20px; }
 .dash-section { margin-top: 28px; }
 .dash-mods { grid-auto-rows: 1fr; }

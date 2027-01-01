@@ -91,6 +91,8 @@ const FLAGS = Object.freeze({
   // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
   // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
   TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
+  // Cadence 30 Des (docs/designs/ui-alur-modul.md): menu alur modul, modul terkunci tetap tampil, isi tengah ringkas. Hanya web
+  UI_ALUR_MODUL: 'ui.alur_modul',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

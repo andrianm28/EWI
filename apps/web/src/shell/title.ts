@@ -2,12 +2,13 @@
 // router/index.ts tidak mengimpor shell/menu.ts (menu sudah mengimpor routeOpen dari router; P9 IR-3).
 import type { Router } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
-import { menuLabel } from './menu'
+import { lockableName, menuLabel } from './menu'
 
 export function installTitle(router: Router) {
   router.afterEach((to) => {
     const session = useSessionStore()
-    const title = to.meta.title ?? menuLabel(to.meta.menuKey ?? String(to.name ?? ''), session.activeView)
+    const locked = to.name === 'modul-terkunci' ? lockableName(String(to.params.key)) : null
+    const title = to.meta.title ?? locked ?? menuLabel(to.meta.menuKey ?? String(to.name ?? ''), session.activeView)
     document.title = title ? `${title} · ELGOS` : 'ELGOS'
   })
 }
