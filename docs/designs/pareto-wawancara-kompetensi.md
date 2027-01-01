@@ -85,6 +85,8 @@ Di luar cakupan:
 
 Asesmen yang sudah disetujui HR (`lna_assessments`) tidak tersentuh `down`.
 
+`npm run migrate:undo` menolak turun selama masih ada kompetensi di daftar Pareto, wawancara Pareto, atau rencana modul Pareto (entri `GUARDS` di `src/db/undo-guard.js`). Basis data kosong tetap bisa turun.
+
 Kompetensi yang dipensiunkan (DN-1 A5, `decideDictionaryProposal` di `dna-interview-stores.js`) dikosongkan `pareto_rank`-nya dalam transaksi yang sama. Mengaktifkan lagi (RV-3.17) tidak mengembalikan peringkat.
 
 ## 5. Flag, setelan, teks persetujuan, profil
