@@ -25,6 +25,9 @@ const DEFAULTS = Object.freeze({
     // Sertifikat (spek docs/designs/sertifikat-kompetensi.md K1): atasan DAN HR, diputuskan pengguna 31 Des 2026
     // (komentar Pak Eji di MoM UAT 23 Des). 'supervisor_or_hr' (rapat cadence) tetap bisa dipilih HR di layar.
     certificationApproval: 'supervisor_and_hr',
+    // Kompetensi Pareto: siapa menugaskan wawancara Pareto. 'hr_or_leader' = pilihan draf 31 Des (HR atau atasan, setelah
+    // kamus sah); 'leader_after_validation' = aturan 8 Des (K2/K6: atasan setelah validasi kamus). Dibaca paretoSettings.
+    pareto: { assignBy: 'hr_or_leader' },
   },
   lms: {
     // K-1 terbuka: EliteMentor jalur default (adapter masih kosong). PK-18: katalog statis 'moodle' (hasil impor

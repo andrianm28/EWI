@@ -18,6 +18,7 @@ const PRASYARAT_KHUSUS = Object.freeze({
   'promotion.recommendation': ['module.dna'], // router /dna/career (modules/dna/index.js)
   'dna.dacum_package': ['dna.development'],
   'dna.interview': ['dna.development'],
+  'dna.pareto': ['dna.development'],
   'dna.dacum_agent': ['dna.dacum_package'],
   'tna.review_per_employee': ['tna.review_workspace'],
   'ina.dashboard': ['module.ina'],

@@ -64,6 +64,8 @@ export interface OpsiTinjauan {
    */
   fallback?: { catalogCount: number; vendor: { enabled: boolean; modules: { id: string; code: string; name: string }[] } }
   katalog?: KursusKatalog[]
+  /** Kompetensi Pareto §6.5 (flag dna.pareto): id temuan pelatihan di luar Pareto. undefined = flag mati (tanpa kunci outsidePareto). */
+  luarPareto?: string[]
 }
 
 export interface KursusKatalog { id: string; source: string; ref: string; title: string; url: string | null; modules: { code: string; name: string }[]; related: boolean }
@@ -140,6 +142,7 @@ export function tinjauanGap(o: OpsiTinjauan = {}): { penangan: Penangan; terkiri
           return {
             findingId: t.id, userId: t.userId, userName: t.userName, title: t.title, competencyName: kompetensiDari(t.id),
             recommendation: p?.course ? null : courseDari(t.id),
+            ...(o.luarPareto ? { outsidePareto: o.luarPareto.includes(t.id) } : {}),
             planItem: p ? {
               id: p.id, status: 'new', needsModule: !p.course, catalogSource: p.course?.source ?? null, catalogItemRef: p.course?.ref ?? null,
               catalogItemTitle: p.course?.title ?? null, assignmentStatus: p.assignmentStatus, assignmentTarget: p.assignmentStatus ? 'elitementor' : null, assignedAt: null,

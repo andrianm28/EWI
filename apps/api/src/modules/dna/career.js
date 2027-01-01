@@ -86,11 +86,28 @@ function okrAchievement(records, metricTypes = DEFAULT_METRIC_TYPES) {
   return { achievement: round2(scores.reduce((a, b) => a + b, 0) / scores.length), period, count: scores.length };
 }
 
-/** C3-C5: status jenjang. career = hasil careerStatus(); okr = hasil okrAchievement() atau null. */
-function careerState({ career, hasPosition, hasDictionary, okr, okrMin }) {
+/**
+ * C3-C5: status jenjang. career = hasil careerStatus(); okr = hasil okrAchievement() atau null.
+ * Kompetensi Pareto §6.6 (flag dna.pareto, keputusan user 31 Des): pareto = { total, met } dari daftar Pareto jabatan;
+ * "Pareto terpenuhi" (total > 0 dan met = total) menggantikan kelulusan program tingkat. undefined = aturan lama.
+ */
+function careerState({ career, hasPosition, hasDictionary, okr, okrMin, pareto }) {
   const next = career.nextLevel;
-  const programPassed = Boolean(next && career.currentTierPassed !== false && career.nextTierPassed === true);
   const achievement = okr ? okr.achievement : null;
+  if (pareto !== undefined) {
+    const paretoMet = Boolean(pareto && pareto.total > 0 && pareto.met === pareto.total);
+    const passed = Boolean(next) && paretoMet;
+    const eligible = passed && achievement !== null && achievement >= okrMin;
+    let status;
+    if (!hasPosition || !career.currentLevel || !hasDictionary || !pareto || !pareto.total) status = 'no_path';
+    else if (!next) status = 'top_level';
+    else if (eligible) status = 'eligible';
+    else if (passed) status = achievement === null ? 'program_passed_no_okr' : 'program_passed_okr_low';
+    else status = 'on_track';
+    const ok = status !== 'no_path';
+    return { status, eligible: ok && eligible, candidate: ok && passed, paretoMet };
+  }
+  const programPassed = Boolean(next && career.currentTierPassed !== false && career.nextTierPassed === true);
   const eligible = programPassed && achievement !== null && achievement >= okrMin;
   let status;
   if (!hasPosition || !career.currentLevel || !hasDictionary) status = 'no_path';

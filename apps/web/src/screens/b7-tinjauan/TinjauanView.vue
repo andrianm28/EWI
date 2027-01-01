@@ -62,7 +62,7 @@ onMounted(load)
 onUnmounted(() => { loadSeq += 1 })
 // PK-U6: hanya kunci gap yang memuat ulang; `userId` (pemilih karyawan) dan `tab` tidak (spek 4.2)
 const gapKey = computed(() => JSON.stringify(gapRef.value))
-// PK-U1: course pilihan HR (dialog modul Pareto) hanya berlaku untuk gap dan karyawan yang sedang tampil.
+// PK-U1: course pilihan HR (dialog katalog course) hanya berlaku untuk gap dan karyawan yang sedang tampil.
 // Kartu gap lama langsung dikosongkan: klik saat gap baru dimuat tidak boleh memakai data gap lama atau baru yang belum dilihat.
 watch(gapKey, () => {
   errors.value = []; handedCount.value = null; selected.value = null
@@ -228,11 +228,13 @@ async function classify(f: ReviewItem, key: string) {
 // PK-U6: semua turunan memakai temuan/solusi karyawan terpilih (`uid`; ALL = seluruh gap)
 const trainingOf = (uid: string) => scope(items.value, solutions.value, uid).training
 const training = computed(() => scoped.value.training)
+// Kompetensi Pareto §6.5: temuan di luar Pareto tidak diberi modul, hanya dicatat
+const stored = computed(() => scoped.value.stored)
 const delivery = computed(() => solutions.value?.delivery ?? null)
-// PK-U1: course pilihan HR dari dialog "Ambil dari modul Pareto", per kompetensi; hanya di layar sampai tombol utama ditekan
+// PK-U1: course pilihan HR dari dialog "Ambil dari katalog course", per kompetensi; hanya di layar sampai tombol utama ditekan
 const picks = ref(new Map<string, ReviewCatalogItem>())
 /** Course per temuan di gap ini. Kartu dan tombol solusi memakai hasil yang sama: yang ditugaskan = yang tampil. */
-const courses = computed(() => coursesFor(solutions.value?.training ?? [], picks.value, !!solutions.value?.fallback))
+const courses = computed(() => coursesFor(scope([], solutions.value, ALL).training, picks.value, !!solutions.value?.fallback))
 const groups = computed(() => groupCourses(training.value, courses.value))
 const uncovered = computed(() => uncoveredOf(training.value, courses.value))
 const groupMeta = (g: CourseGroup) => [
@@ -243,6 +245,7 @@ const uncoveredFor = computed(() => (groups.value.length || uncovered.value.leng
   ? ` untuk ${uncovered.value.map((u) => u.label).join(', ')}` : ''))
 const card = computed(() => cardState(scoped.value, solutions.value))
 const hasTraining = computed(() => training.value.length > 0 || unconfirmed('training').length > 0)
+const hasStored = computed(() => stored.value.length > 0)
 /** Kartu tanpa tombol pelatihan: semua terkirim (penugasan langsung) atau semua punya rencana (ekspor). Sama dengan status pemilih. */
 const trainingDone = computed(() => hasTraining.value && !card.value.trainingPending)
 // PK-U1 (flag tna.catalog_fallback, spek 3.1): temuan tanpa course dari rencana, server, atau pilihan HR -> tiga pilihan
@@ -517,7 +520,7 @@ async function handoff() {
               </div>
               <div class="b7-options" role="group" aria-label="Cara melengkapi modul">
                 <template v-if="fallback.catalogCount > 0">
-                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari modul Pareto: ${u.label}` : 'Ambil dari modul Pareto' }}</UiButton>
+                  <UiButton v-for="u in uncovered" :key="`pilih-${u.key}`" variant="outlined" :disabled="solutionBlocked" @click="chooserFor = u.key">{{ uncovered.length > 1 ? `Ambil dari katalog course: ${u.label}` : 'Ambil dari katalog course' }}</UiButton>
                 </template>
                 <UiButton v-for="l in vendorLinks" :key="l.key" variant="outlined" :to="l.to" :disabled="solutionBlocked">{{ l.label }}</UiButton>
                 <template v-for="b in buildOptions" :key="`buat-${b.key}`">
@@ -551,7 +554,15 @@ async function handoff() {
               </template>
             </template>
           </template>
-          <div v-else class="el-muted b7-gap-s">Belum ada temuan yang diklasifikasi sebagai pelatihan.</div>
+          <div v-else-if="!hasStored" class="el-muted b7-gap-s">Belum ada temuan yang diklasifikasi sebagai pelatihan.</div>
+          <template v-if="hasStored">
+            <ul class="b7-stored" aria-label="Temuan di luar Pareto">
+              <li v-for="t in stored" :key="t.findingId" class="b7-row b7-gap-xs">
+                <span>{{ t.title }}</span><UiChip tone="neutral">Di luar Pareto · disimpan</UiChip>
+              </li>
+            </ul>
+            <div class="el-muted b7-small b7-gap-s">Temuan di luar daftar Pareto disimpan sebagai masukan, tanpa modul.</div>
+          </template>
         </UiCard>
 
         <UiCard>
