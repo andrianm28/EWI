@@ -37,7 +37,7 @@ module.exports = {
     { key: 'competencyId', header: 'ID Kompetensi', oneOf: 'competency', aliases: ['competency id'], example: '', help: 'Opsional, pengganti nama kompetensi.' },
     { key: 'score', header: 'Skor', required: true, aliases: ['nilai', 'score', 'skor aktual', 'level kompetensi'], example: 2, help: 'Bilangan bulat 0-4.' },
     { key: 'evidence', header: 'Bukti', aliases: ['catatan', 'evidence', 'keterangan'], example: 'Belum bisa menjelaskan klausul SLA' },
-    { key: 'assessor', header: 'Pewawancara', aliases: ['asesor', 'assessor', 'penilai'], example: 'Abdan', help: 'Kosong = memakai isian Pewawancara di layar impor.' },
+    { key: 'assessor', header: 'Pewawancara', aliases: ['asesor', 'assessor', 'penilai'], example: 'Budi Santoso', help: 'Kosong = memakai isian Pewawancara di layar impor.' },
     { key: 'assessedAt', header: 'Tanggal Wawancara', aliases: ['tanggal', 'tgl wawancara', 'assessed at', 'tanggal asesmen'], example: '2026-11-10' },
   ],
   options: [
