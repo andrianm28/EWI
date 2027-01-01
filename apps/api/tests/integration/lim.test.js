@@ -107,7 +107,7 @@ run('B15 Learning Impact Measurement (Postgres)', () => {
   });
 
   const planBody = (o = {}) => ({
-    title: 'Pilot L1', jobRoleId: role.id, periodFrom: '2026-09-01', periodUntil: '2026-12-31',
+    title: 'Pilot L1', jobRoleId: role.id, periodFrom: '2026-09-01', periodUntil: day(1), // Course LMS tanpa tanggal dihitung dari hari test berjalan
     businessProblem: 'Penyelesaian insiden P1 lambat', desiredBehavior: 'Engineer menganalisis akar masalah',
     priorityCapabilities: 'RCA dan Ticket Life Cycle', evidencePlan: 'Skor asesmen, wawancara ulang AI, review atasan',
     existingMetrics: 'MTTR P1, SLA', baselineLabel: 'Sep 2026', afterLabel: 'Nov 2026', moduleIds: [m1, m2], ...o,
