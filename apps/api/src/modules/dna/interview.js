@@ -6,7 +6,7 @@
 const express = require('express');
 const { ROLES } = require('../../core/rbac');
 const { FLAGS, requireFlag } = require('../../core/flags');
-const { badRequest, notFound, HttpError } = require('../../core/errors');
+const { badRequest, notFound, HttpError, logAiFailure } = require('../../core/errors');
 const { currentConsentVersion, isAcceptedConsentVersion } = require('../../core/consent');
 const { DNA_THEMES } = require('../../ai/prompts');
 const { AiError } = require('../../ai/errors');
@@ -339,7 +339,10 @@ function dnaInterviewRouter({ stores, flags, audit, ai, aiConfig = {}, scoring }
     if (!started) throw invalidState('Persetujuan sudah diberikan atau penugasan tidak aktif');
     await audit.record(req, 'create', 'dna.interview_consent', { assignmentId: a.id, consentVersion: version });
     let question = null;
-    try { question = await askNext(req, started, []); } catch (e) { if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e; }
+    try { question = await askNext(req, started, []); } catch (e) {
+      if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e;
+      if (e.isAiError) logAiFailure(console, req, e); // RV-1.12: galat AI yang ditelan tetap tercatat
+    }
     res.json({ data: { question, competencies: { covered: rows.length, total } } });
   }));
 

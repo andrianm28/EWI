@@ -51,7 +51,8 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => {
-  console.error(e.message);
+  // RV-1.12: galat AI saat boot membawa rincian operator di hint (pesan untuk pengguna sengaja umum)
+  console.error(e.hint ? `${e.code}: ${e.hint}` : e.message);
   process.exit(1);
 });
 

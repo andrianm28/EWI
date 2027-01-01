@@ -2,7 +2,8 @@
 // B15 tahap 3: wawancara ulang AI yang dijalankan karyawan sendiri, penilaian per kompetensi, dan hasil HR (benchmark,
 // rantai bukti per karyawan, keyakinan, rekomendasi aturan). Spek: docs/designs/b15-impact-measurement.md bagian 12.
 // Transkrip hanya untuk karyawan itu (T-6); HR membaca skor dan alasan. Pola sesi mengikuti B10 (modules/cca/interview.js).
-const { badRequest, notFound, HttpError } = require('../../core/errors');
+const { badRequest, notFound, HttpError, logAiFailure } = require('../../core/errors');
+const { AiError } = require('../../ai/errors');
 const { currentConsentVersion, isAcceptedConsentVersion } = require('../../core/consent');
 const { callAiOr502 } = require('../interviews/ai-calls');
 const rules = require('./reinterview-rules');
@@ -63,7 +64,9 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate }) {
     const out = await askAi(req, () => ai.summarizeLim({ competencies: comps.map(forPrompt), turns: plainTurns(turns) }));
     const byId = new Map((out.scores || []).map((s) => [s.competencyId, s]));
     const scores = comps.map((c) => byId.get(c.id));
-    if (scores.some((s) => !s)) throw new HttpError(502, 'AI_UNAVAILABLE', 'Penilaian belum lengkap. Coba lagi beberapa saat lagi.');
+    if (scores.some((s) => !s)) {
+      throw new AiError('AI_UNAVAILABLE', 'Penilaian belum lengkap. Coba lagi beberapa saat lagi.', { status: 502, sourceCode: 'AI_BAD_OUTPUT', hint: 'skor wawancara ulang tidak lengkap' });
+    }
     const closed = await stores.lim.completeReinterview(req.tenantId, ri.id, {
       scores, summary: { competencies: scores.map(({ competencyId, score: s, reason }) => ({ competencyId, score: s, reason })) },
     });
@@ -120,7 +123,10 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate }) {
     const comps = await stores.lim.competenciesByIds(req.tenantId, ri.competencyIds);
     // persetujuan sudah tersimpan; AI gagal atau kalah balapan -> layar meminta lagi lewat POST /turns tanpa text
     let question = null;
-    try { question = await askNext(req, ri, comps, []); } catch (e) { if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e; }
+    try { question = await askNext(req, ri, comps, []); } catch (e) {
+      if (e.status !== 502 && e.code !== 'INVALID_STATE') throw e;
+      if (e.isAiError) logAiFailure(console, req, e); // RV-1.12: galat AI yang ditelan tetap tercatat
+    }
     res.json({ data: { question } });
   }));
 

@@ -107,7 +107,7 @@ async function main(argv, env = process.env, log = { tulis: console.log, galat: 
     return laporan.kode;
   } catch (e) {
     // Konfigurasi, pengaman, dan galat AI (kredensial, kuota, region) dicetak singkat; galat lain dengan jejaknya.
-    log.galat(PESAN_SINGKAT.has(e.code) || /^AI_/.test(e.code || '') ? `${e.code}: ${e.message}` : e.stack || String(e));
+    log.galat(PESAN_SINGKAT.has(e.code) || /^AI_/.test(e.code || '') ? `${e.code}: ${e.hint || e.message}` : e.stack || String(e));
     return KODE.GAGAL_INFRA;
   } finally {
     if (db) await db.close();
