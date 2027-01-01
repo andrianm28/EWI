@@ -43,7 +43,7 @@ run('Katalog course + toleransi KPI (Postgres)', () => {
     }
     for (const t of [tenant.id, other.id]) {
       await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t } });
-      await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.dna', true), (:t, 'module.tna', true)`, { replacements: { t } });
+      await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.dna', true), (:t, 'module.tna', true), (:t, 'module.li', true)`, { replacements: { t } });
     }
     comp = await stores.dna.createCompetency(tenant.id, {
       jobRoleId: null, careerLevelId: null, kind: 'core', name: 'Memahami kontrak proyek', definition: null, indicators: [], source: 'hr_rule', requiredScore: 3, importance: 4,

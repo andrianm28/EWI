@@ -69,7 +69,7 @@ run('LTI 1.3 Platform (Postgres)', () => {
     }
     for (const t of [tenant.id, other.id]) {
       await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t } });
-      for (const k of ['module.tna', 'module.ld', 'learner.home', 'em.lti', 'tna.review_workspace']) await flag(k, true, t);
+      for (const k of ['module.tna', 'module.li', 'module.ld', 'learner.home', 'em.lti', 'tna.review_workspace']) await flag(k, true, t);
     }
     clientId = `em-${slug}`; otherClientId = `em-${slug}-x`;
     for (const [t, cid] of [[tenant.id, clientId], [other.id, otherClientId]]) {
