@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Sesi wawancara akar masalah (mockup layar `iv`): Undangan → Persetujuan → Wawancara → Ringkasan → Selesai.
 // Spek: docs/designs/b6-wawancara-akar-masalah.md bagian 4 (aturan A2–A12) dan 15 (kontrak layar).
-import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import { ApiError } from '@/api/client'
@@ -154,10 +154,20 @@ const backToVoice = () => run(async () => {
 }, 'Gagal kembali ke mode suara')
 // Pesan dari gateway/API kadang sudah berakhir "Lanjutkan dengan mengetik."; buang dulu supaya ajakan mengetik tidak tampil dua kali
 const withoutTypeHint = (m: string) => m.replace(/\s*(Lanjutkan|Anda bisa melanjutkan) dengan mengetik\.?\s*$/i, '').trim()
+// MoM UAT 23 Des butir 6: sesudah jawaban terakhir (teks) atau AI menutup sesi suara, pesan selesai dan tombol langkah
+// berikutnya digulir ke layar supaya tidak tertutup di laptop. Hanya di jalur sukses itu (review egm): saat memuat atau
+// sesudah galat (ringkasan galat memegang fokus di atas) tidak digulir. Fokus tidak dipindah; pesan diumumkan wilayah status.
+const nextAction = ref<HTMLElement | null>(null)
+function revealNext() {
+  nextTick(() => {
+    const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    nextAction.value?.scrollIntoView({ block: 'nearest', behavior: motion ? 'smooth' : 'auto' })
+  })
+}
 function onVoiceEnded(reason: string, message?: string) {
   caption.value = null
   releaseMic()
-  if (reason === 'done') { aiDone.value = true; return }
+  if (reason === 'done') { aiDone.value = true; revealNext(); return }
   if (reason === 'time') return toText('Batas waktu wawancara suara habis. Lanjutkan dengan mengetik.', false)
   if (reason === 'provider') return toText(`${withoutTypeHint(message || '') || 'Sambungan suara terputus.'} Anda bisa melanjutkan dengan mengetik.`, true)
   if (reason === 'blocked') return toText(`${withoutTypeHint(message || '') || 'Wawancara suara tidak bisa dilanjutkan.'} Lanjutkan dengan mengetik.`, false)
@@ -196,6 +206,7 @@ function send(text: string) {
     }
     if (r.question) list.push(r.question)
     aiDone.value = r.done
+    if (r.done) revealNext()
     if (s.value && typeof s.value.answerCount === 'number') s.value.answerCount += 1
   }, 'Jawaban gagal dikirim')
 }
@@ -295,7 +306,7 @@ const audit = computed(() => {
 
         <template v-else-if="step === 'chat'">
           <PercakapanWawancara
-            v-model:answer="answer" :turns="turns" :question-limit="s.questionLimit" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
+            v-model:answer="answer" :turns="turns" :can-answer="!aiDone" :busy="busy" :mode="mode" :pending="caption" :can-edit="voiceFlagOn"
             @send="send" @edit="editTurn"
           >
             <template #masukan-suara>
@@ -320,7 +331,7 @@ const audit = computed(() => {
           <div v-if="mode === 'text' && !aiDone && s.voiceAvailable && s.hasVoiceConsent && canReturnToVoice" class="iv-actions iv-mt">
             <UiButton variant="outlined" :disabled="busy" @click="backToVoice">Kembali ke suara</UiButton>
           </div>
-          <div class="iv-actions iv-mt">
+          <div ref="nextAction" class="iv-actions iv-mt iv-next">
             <template v-if="summaryOn">
               <UiButton v-if="aiDone && hasAnswer" :disabled="busy" @click="makeSummary">Lihat ringkasan temuan</UiButton>
             </template>
