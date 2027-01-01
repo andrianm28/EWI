@@ -257,7 +257,7 @@ run('Sertifikat: unggah, saran AI, persetujuan (Postgres)', () => {
   });
 
   it('review: kedaluwarsa tidak bisa disetujui (tolak tetap bisa); klaim yang macet karena atasan dihapus kembali ke antrean HR', async () => {
-    const c = (await post('', { title: 'Cloud Engineer Bootcamp', issuer: 'Dicoding', passedAt: '2026-01-01', expiresAt: '2027-01-01' }, 'robby')).body.data;
+    const c = (await post('', { title: 'Cloud Engineer Bootcamp', issuer: 'Dicoding', passedAt: '2026-01-01' }, 'robby')).body.data;
     await putFile(c.id, PDF, 'robby');
     const k = (await post(`/${c.id}/suggest`, {}, 'robby')).body.data.claims[0];
     await db.query("UPDATE lna_certifications SET expires_at = '2026-02-01' WHERE id = :c", { replacements: { c: c.id } });
