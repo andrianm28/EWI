@@ -23,6 +23,7 @@ async function setup(page: Page, { peran = 'hr', flags, ...papan }: Opts = {}) {
 }
 
 const BOARD = { 'tna.gap_board': true }
+const ARTI_BATANG = 'Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya.'
 
 // Layar tidak boleh bergantung pada endpoint yang tidak di-mock (jaring pengaman support/api.ts)
 test.afterEach(({ page }) => { expect(permintaanBelumDimock(page)).toEqual([]) })
@@ -290,9 +291,17 @@ test('P5 TN-3/TN-5/TN-10/TN-12 + RV-1.18: copy KPI dan note mockup, tombol Lihat
   await expect(bar).toHaveAttribute('aria-valuenow', '81')
   await expect(bar).toHaveAccessibleName('Terpenuhi Analisis insiden, gap 19')
   await expect(page.getByRole('table', { name: 'Gap kompetensi' }).getByRole('row', { name: /Analisis insiden/ })).toContainText('−19')
-  await expect(page.getByRole('note')).toContainText('Batang penuh berarti kompetensi terpenuhi')
+  await expect(page.getByText(ARTI_BATANG)).toBeVisible()
   await page.getByRole('tab', { name: 'Gap OKR' }).click()
   await expect(page.getByRole('note')).toContainText('pencapaian OKR operasional')
+})
+
+test('RV-1.18: arti batang tetap terlihat di tampilan ringkas, walau penjelasan halamannya tertutup', async ({ page }) => {
+  await setup(page, { flags: { ...BOARD, 'ui.alur_modul': true } })
+  await page.goto('/tna?tab=kompetensi')
+  await expect(page.getByText('Arti gap kompetensi dan cara menugaskan wawancara')).toBeVisible()
+  await expect(page.getByText('Klik baris untuk membuka detail')).toBeHidden()
+  await expect(page.getByText(ARTI_BATANG)).toBeVisible()
 })
 
 test('RV-1.18: panjang batang = 100 − gap pada skala tetap, jadi urutannya sama dengan gap walau target berbeda', async ({ page }) => {
