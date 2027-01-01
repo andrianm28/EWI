@@ -102,6 +102,11 @@ function fakeStores({ flags = ALL_ON, entitlements = ['dna', 'tna'], grant = fal
           return [{ id: 'n1', userId: 'u-a' }, { id: 'n2', userId: 'u-c' }].filter((f) => !userIds || userIds.includes(f.userId));
         },
       },
+      ina: {
+        countAssigned: async (tenantId, userId) => { note('ina.countAssigned', tenantId, { userIds: [userId] }); return 2; },
+        countUnseenDone: async (tenantId) => { note('ina.countUnseenDone', tenantId); return 3; },
+        countPending: async (tenantId, userId) => { note('ina.countPending', tenantId, { userIds: [userId] }); return 1; },
+      },
     },
   };
 }
@@ -199,6 +204,43 @@ describe('GET /api/dashboard', () => {
     const res = await get('u-hr', 'hr_admin');
     expect(res.body.data.actions.map((a) => a.key)).not.toContain('non_training_findings');
     expect(calls.map((c) => c.name)).not.toContain('tna.listNonTrainingSummary');
+  });
+
+  // RV-1.19 butir 6 (U8-18): pengingat menyebut ada tindakan baru, sedangkan "Perlu tindakan" menulis tidak ada
+  describe('pengingat Improvement Needs punya baris di "Perlu tindakan"', () => {
+    const INA_ON = { ...ALL_ON, 'module.ina': true, 'ina.dashboard': true, 'ina.workflow': true, 'ina.ai_verification': true };
+    const baca = async (who, role, { flags = INA_ON, entitlements = ['dna', 'tna', 'ina'] } = {}) => {
+      const { get, calls } = setup({ flags, entitlements });
+      const { actions } = (await get(who, role)).body.data;
+      return { actions, ina: actions.filter((a) => a.key.startsWith('ina_')), dibaca: calls.filter((c) => c.name.startsWith('ina.')) };
+    };
+
+    it('HR: tindakan miliknya, laporan penyelesaian atasan, dan verifikasi untuknya, sesudah butir lain', async () => {
+      const { actions, ina } = await baca('u-hr', 'hr_admin');
+      expect(ina).toEqual([{ key: 'ina_assigned', count: 2 }, { key: 'ina_completed', count: 3 }, { key: 'ina_verifications', count: 1 }]);
+      expect(actions.slice(-3)).toEqual(ina);
+    });
+
+    it('atasan: hanya miliknya sendiri, tanpa izin K1 pun; laporan penyelesaian hanya untuk HR', async () => {
+      const { ina, dibaca } = await baca('u-spv', 'supervisor');
+      expect(ina).toEqual([{ key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }]);
+      expect(dibaca.map((c) => [c.name, c.scope && c.scope.userIds])).toEqual([['ina.countAssigned', ['u-spv']], ['ina.countPending', ['u-spv']]]);
+    });
+
+    it('tiap baris mengikuti flag pengingatnya', async () => {
+      const kunci = async (mati) => (await baca('u-hr', 'hr_admin', { flags: { ...INA_ON, [mati]: false } })).ina.map((a) => a.key);
+      expect(await kunci('ina.workflow')).toEqual(['ina_verifications']);
+      expect(await kunci('ina.ai_verification')).toEqual(['ina_assigned', 'ina_completed']);
+    });
+
+    it.each([
+      ['flag module.ina mati', { flags: { ...INA_ON, 'module.ina': false } }],
+      ['flag ina.dashboard mati', { flags: { ...INA_ON, 'ina.dashboard': false } }],
+      ['tidak berlangganan Improvement Needs', { entitlements: ['dna', 'tna'] }],
+    ])('%s: barisnya tidak dikirim dan datanya tidak dibaca', async (_kasus, opsi) => {
+      const { ina, dibaca } = await baca('u-hr', 'hr_admin', opsi);
+      expect([ina, dibaca]).toEqual([[], []]);
+    });
   });
 
   it('atasan tanpa bawahan mendapat dashboard kosong', async () => {
@@ -305,6 +347,27 @@ describe('GET /api/dashboard', () => {
     const res = await request(app).get('/api/dashboard').set({ Authorization: `Bearer ${await tokens.sign({ id: 'u-spv', tenantId: T, role: 'supervisor', email: 's@elgos.test' })}` });
     expect(res.status).toBe(500);
     expect(res.body.data).toBeUndefined();
+  });
+
+  describe('workforce (flag dashboard.people_first)', () => {
+    const PEOPLE = { ...ALL_ON, 'dashboard.people_first': true };
+    it('flag mati: tidak dikirim', async () => {
+      expect((await setup().get('u-hr', 'hr_admin')).body.data).not.toHaveProperty('workforce');
+    });
+    it('HR: jumlah status sama dengan total; sesi kedaluwarsa tetap dihitung ditugaskan, orang di luar cakupan tidak', async () => {
+      const { workforce } = (await setup({ flags: PEOPLE }).get('u-hr', 'hr_admin')).body.data;
+      expect(workforce).toEqual({ total: 4, competency: { gap: 1, above: 0, met: 0, incomplete: 3 }, interviews: { assigned: 4, completed: 1 } });
+    });
+    it('atasan: hanya bawahan langsung, tanpa dirinya', async () => {
+      const { workforce } = (await setup({ flags: PEOPLE }).get('u-spv', 'supervisor')).body.data;
+      expect(workforce).toEqual({ total: 2, competency: { gap: 1, above: 0, met: 0, incomplete: 1 }, interviews: { assigned: 3, completed: 1 } });
+    });
+    it('modul yang tertutup bernilai null, bukan nol', async () => {
+      const tnaSaja = (await setup({ flags: PEOPLE, entitlements: ['tna'] }).get('u-hr', 'hr_admin')).body.data.workforce;
+      expect(tnaSaja).toEqual({ total: 4, competency: null, interviews: { assigned: 4, completed: 1 } });
+      const dnaSaja = (await setup({ flags: PEOPLE, entitlements: ['dna'] }).get('u-hr', 'hr_admin')).body.data.workforce;
+      expect(dnaSaja.interviews).toBeNull();
+    });
   });
 
   it('semua pembacaan memakai tenant dari token', async () => {

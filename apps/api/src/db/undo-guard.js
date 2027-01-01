@@ -6,6 +6,9 @@
 // 255 karakter. Bila sudah ada data terenkripsi (hasil enkripsi kolom atau scripts/encrypt-existing.js), turun
 // berarti data tidak bisa dibaca lagi selamanya. Karena itu undo ditolak selama ada kunci tenant atau nilai "enc:".
 
+const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+const { DRAFT_HASH: PARETO_HASH } = require('../../migrations/20261231000400-teks-persetujuan-dna-pareto.js');
+
 // Kolom terenkripsi (sama dengan scripts/encrypt-existing.js).
 const ENCRYPTED_COLUMNS = [
   ['lna_assessments', 'evidence'],
@@ -47,6 +50,26 @@ function rowsCheck(items) {
   };
 }
 
+// Turun = teks yang disetujui karyawan hilang, padahal persetujuannya hanya menyimpan kodenya (RV-1.4). Teks awal
+// boleh ikut turun, karena migrasinya bisa memasangnya lagi.
+const consentTextCheck = rowsCheck([
+  ['versi teks persetujuan selain teks awal', `SELECT count(*)::int AS n FROM consent_texts
+    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${[...Object.values(DRAFT_HASHES), PARETO_HASH].map((h) => `'${h}'`).join(', ')}))`],
+  ['persetujuan yang menunjuk katalog', `SELECT count(*)::int AS n FROM (
+      SELECT consent_version AS code FROM lna_interview_sessions
+      UNION ALL SELECT voice_consent_version FROM lna_interview_sessions
+      UNION ALL SELECT consent_version FROM cca_assignments
+      UNION ALL SELECT consent_version FROM dna_assignments
+      UNION ALL SELECT consent_version FROM lim_reinterviews
+    ) c JOIN consent_texts t ON starts_with(c.code, t.kind || '-v' || t.sequence || '.')`],
+]);
+
+// Turun = hanya teks awal dna-pareto yang hilang, jadi teks dan persetujuan jenis lain tidak menahannya.
+const paretoTextCheck = rowsCheck([
+  ['versi teks persetujuan dna-pareto selain teks awal', `SELECT count(*)::int AS n FROM consent_texts WHERE kind = 'dna-pareto' AND (sequence > 1 OR hash <> '${PARETO_HASH}')`],
+  ['persetujuan wawancara Pareto', "SELECT count(*)::int AS n FROM dna_assignments WHERE starts_with(consent_version, 'dna-pareto-v')"],
+]);
+
 /** Nama migrasi -> pemeriksaan async(query) yang mengembalikan alasan penolakan (string) atau null. */
 const GUARDS = {
   '20261113000008-tenant-keys.js': encryptedDataCheck,
@@ -81,6 +104,29 @@ const GUARDS = {
   '20261125001900-b19-wawancara-suara.js': rowsCheck([
     ['persetujuan wawancara suara', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE voice_consent_at IS NOT NULL'],
     ['koreksi jawaban wawancara', 'SELECT count(*)::int AS n FROM lna_interview_turns WHERE corrected_text IS NOT NULL'],
+  ]),
+  '20261225010400-consent-texts.js': consentTextCheck,
+  '20261225010410-consent-text-drafts.js': consentTextCheck,
+  '20261231000400-teks-persetujuan-dna-pareto.js': paretoTextCheck,
+  // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
+  '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
+    ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
+    ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
+  ]),
+  // turun = daftar Pareto per jabatan, wawancara Pareto (beserta persetujuannya), dan rencana modul Pareto hilang
+  // (docs/designs/pareto-wawancara-kompetensi.md bagian 4)
+  '20261231000100-pareto-kompetensi.js': rowsCheck([
+    ['kompetensi di daftar Pareto', 'SELECT count(*)::int AS n FROM lna_competencies WHERE pareto_rank IS NOT NULL'],
+    ['wawancara Pareto', "SELECT count(*)::int AS n FROM dna_assignments WHERE tier = 'pareto'"],
+    ['rencana modul Pareto', "SELECT count(*)::int AS n FROM lna_training_plan_items WHERE origin = 'pareto'"],
+  ]),
+  // turun = sertifikat karyawan, keputusan atasan/HR, dan skor kompetensi dari sertifikat hilang tanpa jejak
+  // (docs/designs/sertifikat-kompetensi.md bagian 6). Alasan saran dan alasan penolakan terenkripsi ikut tertahan di sini.
+  '20261231000200-dna-sertifikat.js': rowsCheck([
+    ['sertifikat karyawan', 'SELECT count(*)::int AS n FROM lna_certifications'],
+  ]),
+  '20261231000900-uat11-dasar-temuan.js': rowsCheck([
+    ['temuan dengan dasar temuan', 'SELECT count(*)::int AS n FROM lna_findings WHERE conclusion IS NOT NULL OR confidence_reason IS NOT NULL OR source_refs IS NOT NULL'],
   ]),
 };
 

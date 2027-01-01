@@ -11,11 +11,13 @@ const {
   HYPOTHESES, latestScores, competencyGaps, okrGaps, gapKeyOf, linkSessions, findingsByGap, visibility, decorate, summarize, evidenceFor,
   stageLag, largestStage, learnerStageLags, curriculumMismatch, STAGES,
 } = require('./gaps');
+const { EMPLOYEE_ROLES, employeeScope, withCompetencies, workforceOf } = require('./workforce');
+const { submoduleActive } = require('../../core/entitlement/guard');
 const { validateAssignment, eligibleEmployees, isUuid, parseGapQuery } = require('./assignment');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
-function gapRouter({ stores, flags, audit }) {
+function gapRouter({ stores, flags, entitlements, audit }) {
   const r = express.Router();
   // R1: HR, Admin ETA (selalu lolos requireRole), dan atasan. Peran lain 403.
   const staff = requireRole(ROLES.HR_ADMIN, ROLES.SUPERVISOR);
@@ -48,17 +50,6 @@ function gapRouter({ stores, flags, audit }) {
     return rows.filter((m) => m.role !== ROLES.ETA_ADMIN);
   }
 
-  async function withCompetencies(tenantId, members) {
-    const cache = new Map();
-    const out = [];
-    for (const m of members) {
-      const key = `${m.jobRoleId || ''}|${m.careerLevelId || ''}`;
-      if (!cache.has(key)) cache.set(key, await stores.dna.competenciesForPosition(tenantId, { jobRoleId: m.jobRoleId, careerLevelId: m.careerLevelId }));
-      out.push({ ...m, competencies: cache.get(key) });
-    }
-    return out;
-  }
-
   async function parseFilters(req) {
     const { period, jobRoleId } = req.query;
     if (period !== undefined && (typeof period !== 'string' || !period || period.length > 32)) throw badRequest('Periode tidak valid');
@@ -72,7 +63,7 @@ function gapRouter({ stores, flags, audit }) {
   /** Semua data papan gap untuk pemanggil: baris kompetensi dan OKR yang sudah berklasifikasi. */
   async function board(req, { period, jobRoleId } = {}) {
     const { tenantId } = req;
-    const members = await withCompetencies(tenantId, await membersInScope(req, jobRoleId));
+    const members = await withCompetencies(stores, tenantId, await membersInScope(req, jobRoleId));
     const ids = { userIds: members.map((m) => m.id) };
     const [assessments, periods, records, sessions, findings, vis] = await Promise.all([
       stores.dna.assessmentsFor(tenantId, ids.userIds),
@@ -110,12 +101,31 @@ function gapRouter({ stores, flags, audit }) {
     res.json({ data: { rows: b.okrRows, period: b.period, periods: b.periods } });
   }));
 
+  // UAT 23 Des butir 9: Training Needs dimulai dari karyawan. Cakupannya sama dengan dashboard, bukan dengan papan gap di atas.
+  const peopleFlag = requireFlag(flags, FLAGS.DASHBOARD_PEOPLE_FIRST, 'Daftar gap per karyawan belum diaktifkan untuk organisasi Anda');
+
+  r.get('/gaps/employees', staff, boardFlag, peopleFlag, wrap(async (req, res) => {
+    const { tenantId } = req;
+    const scope = await employeeScope(req, stores.people);
+    const people = await stores.people.list(tenantId, scope, { roles: EMPLOYEE_ROLES });
+    const ids = people.map((p) => p.id);
+    const dnaOn = await submoduleActive({ entitlements, flags }, tenantId, 'dna');
+    const [members, assessments, sessions] = await Promise.all([
+      dnaOn ? withCompetencies(stores, tenantId, people) : people,
+      dnaOn ? stores.dna.assessmentsFor(tenantId, ids) : null,
+      stores.interviews.list(tenantId, 'tna', scope),
+    ]);
+    const data = workforceOf({ members, assessments, sessions });
+    if (ids.length) await audit.readIndividual(req, 'tna.gap_employees', { employeeIds: ids, objectType: 'tna_gap' });
+    res.json({ data });
+  }));
+
   // --- B5b (docs/designs/b5b-gap-per-tahap.md bagian 6): gap per tahap Plan-Evaluate dan Curriculum Mismatch ---
   const stageFlag = requireFlag(flags, FLAGS.TNA_STAGE_LAG, 'Gap per tahap belum diaktifkan untuk organisasi Anda');
 
   r.get('/gaps/stages', staff, boardFlag, stageFlag, wrap(async (req, res) => {
     const { jobRoleId } = await parseFilters(req);
-    const members = await withCompetencies(req.tenantId, await membersInScope(req, jobRoleId));
+    const members = await withCompetencies(stores, req.tenantId, await membersInScope(req, jobRoleId));
     const assessments = await stores.dna.assessmentsFor(req.tenantId, members.map((m) => m.id));
     const { rows } = competencyGaps({ members, assessments });
     const stages = stageLag(rows);
@@ -135,7 +145,7 @@ function gapRouter({ stores, flags, audit }) {
 
   r.get('/gaps/curriculum-mismatch', staff, boardFlag, stageFlag, wrap(async (req, res) => {
     const { jobRoleId } = await parseFilters(req);
-    const members = await withCompetencies(req.tenantId, await membersInScope(req, jobRoleId));
+    const members = await withCompetencies(stores, req.tenantId, await membersInScope(req, jobRoleId));
     const { rows } = competencyGaps({ members, assessments: await stores.dna.assessmentsFor(req.tenantId, members.map((m) => m.id)) });
     const covered = new Set(await stores.catalog.coveredCompetencyIds(req.tenantId, rows.filter((x) => x.gap > 0).map((x) => x.competencyId)));
     const out = curriculumMismatch(rows, covered).map(({ competencyId, code, name, stage, gap, gapPct, peopleWithGap }) => ({ competencyId, code, name, stage, gap, gapPct, peopleWithGap }));
@@ -214,6 +224,9 @@ function gapRouter({ stores, flags, audit }) {
     const result = await stores.interviews.assign(tenantId, {
       projectId: input.projectId, assignedBy: req.user.id, eligible, dueAt: input.dueAt, durationMinutes: input.durationMinutes, focus, now,
     });
+    if (!result.assigned.length && result.skipped.length && result.skipped.every((x) => x.reason === 'limit')) {
+      throw new HttpError(409, 'INTERVIEW_LIMIT', `Batas ${result.limit} wawancara untuk gap ini sudah tercapai. Tinjau hasil wawancara sebelumnya.`);
+    }
     if (result.assigned.length) {
       await audit.record(req, 'create', 'tna.interview_assignment', {
         employeeIds: result.assigned.map((a) => a.employeeId), objectType: 'interview_session', objectIds: result.assigned.map((a) => a.sessionId),

@@ -41,13 +41,15 @@ api ──HTTPS──> AWS ap-southeast-1: KMS (GenerateDataKey/Decrypt, kunci p
 Alur lengkap, pengaman, dan aturan migrasi: [alur-rilis.md](alur-rilis.md).
 
 `deploy/vps/deploy.sh` di runner etavm2:
-cek `.env` + `db.env` → pull image → backup schema `ewi` dan verifikasi terbaca (`pg_restore --list`) →
+cek `.env` + `db.env` → pull image (di staging, image yang sudah ada di host dipakai tanpa pull, karena image
+yang dibangun di etavm2 tidak ada di GHCR; prod selalu pull) → backup schema `ewi` dan verifikasi terbaca (`pg_restore --list`) →
 migrasi sebagai pemilik `elgos` → pasang role aplikasi `elgos_app` (`ops/app-role.sql`) → ganti
-container → `/api/ready` lokal + publik. Gagal sebelum siap lokal = rollback ke image sebelumnya. Di
-staging schema direstore otomatis bila backupnya terverifikasi; di prod tidak pernah (audit 3-2: tulisan
-pengguna selama migrasi bisa hilang), log menuliskan perintah `ops/restore.sh` untuk restore manual. `ROLLBACK_RESTORE_DB=1` memaksa
-restore otomatis di prod; pakai hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
-Gagal cek publik sesudah siap lokal tidak memicu rollback, job hanya gagal dengan peringatan Caddy/DNS. Diuji lokal: deploy pertama, deploy ulang, v2 dengan migrasi baru + API
+container → `/api/ready` lokal + publik. Gagal sebelum siap lokal = rollback ke image sebelumnya. Schema
+tidak direstore otomatis, di staging maupun prod (audit 3-2, RV-1.3: tulisan pengguna selama migrasi bisa
+hilang); log menuliskan perintah `restore.sh` dari repo yang sedang dipasang (bukan `ops/` server, yang baru diganti sesudah deploy berhasil) untuk restore manual. `ROLLBACK_RESTORE_DB=1` memaksa
+restore otomatis; pakai hanya untuk deploy manual yang diawasi saat tidak ada tulisan pengguna.
+Gagal cek publik sesudah siap lokal tidak memicu rollback: versi baru tetap terpasang (`current.env`), job hanya
+gagal dengan peringatan Caddy/DNS. Diuji lokal: deploy pertama, deploy ulang, v2 dengan migrasi baru + API
 crash (rollback, data tetap, role dipasang ulang).
 
 ### Pemisahan kredensial DB (PD-8 A)
@@ -63,7 +65,7 @@ kedua role, memindahkan kepemilikan objek `ewi` ke `elgos_owner` (tanpa REASSIGN
 hak dan default privileges, lalu memeriksa tidak ada hak berbahaya. Password `elgos_owner` sengaja di
 `db.env`, bukan `.env`, supaya tidak masuk container API; deploy.sh memberikannya hanya ke container
 migrasi. Diuji lokal: tabel milik `elgos_owner`, `elgos_app` ditolak CREATE dan DELETE `audit_logs`,
-rollback v2 di staging memulihkan schema dan kepemilikannya (prod tidak merestore otomatis, audit 3-2). Sesuai `docs/ewi/database-role-dan-migrasi.md` (PR #14).
+rollback v2 yang merestore schema (sekarang hanya dengan `ROLLBACK_RESTORE_DB=1`) memulihkan kepemilikannya juga. Sesuai `docs/ewi/database-role-dan-migrasi.md` (PR #14).
 
 ### Job terjadwal (PD-15 A)
 
@@ -82,7 +84,7 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
 
 | Jenis | Jadwal | Lokal | S3 `elgos-backup-<akun>` |
 |---|---|---|---|
-| hourly (prod) | Sen–Jum tiap jam 08.05–18.05 WIB | 7 hari | 7 hari |
+| hourly | prod Sen–Jum, staging Sen–Sab (selama pilot) tiap jam 08.05–18.05 WIB | 7 hari | 7 hari |
 | nightly | prod 02.15 WIB, staging 02.45 WIB | 30 hari | 30 hari |
 | pre-deploy | setiap deploy | 30 hari | – |
 | manual | `ops/backup.sh manual` | 30 hari | 30 hari |
@@ -95,8 +97,13 @@ atau nama job tidak dikenal image (exit 2). Dilewati bila lingkungan belum perna
 - `ops/restore.sh uji <s3://… | berkas>`: pulihkan ke Postgres sementara tanpa jaringan, hitung baris
   per tabel, catat lama pemulihan di `/srv/elgos-restore-uji.log`, lalu hapus. Data prod tidak pernah
   masuk staging. Diuji lokal: 16 tabel, 4 detik.
-- `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan (prod butuh `KONFIRMASI=prod`), didahului
-  backup pengaman. Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
+- `ops/restore.sh pulihkan <env> <src>`: pemulihan sungguhan, butuh `KONFIRMASI=<env>` (staging juga),
+  didahului backup pengaman. `TANPA_PENGAMAN=1` melewati backup pengaman bila database kosong atau
+  rusak; `BERHENTI_SEBELUM_APP=1` membiarkan api dan web mati (deploy.sh ikut ditahan lewat
+  `.tahan-app`) sampai `ops/restore.sh nyalakan <env>` dijalankan. Nama backup harus diawali
+  `elgos-<env>-`, jadi backup prod tidak bisa dipulihkan ke staging. Selama `.tahan-app` ada, job
+  terjadwal (`run-job.sh`) juga dilewati.
+  Langkah insiden: [runbook-insiden.md](runbook-insiden.md).
 
 ## Pemantauan (PK-21)
 
@@ -146,7 +153,9 @@ hanya dengan `GCP_KEY_PROD=1` sampai ada project GCP produksi. Dev per worktree 
 ini (elgos-dev tidak bisa membaca `/etc/elgos`).
 
 Uji asap staging 24 Nov: `.env` staging `VOICE_PROVIDER=gemini-vertex` (bawaan `fake`), `VOICE_MODEL`,
-`VOICE_LOCATION=asia-southeast1`. WebSocket `/api/voice/sessions/:id/stream` diteruskan Caddy apa
+`VOICE_LOCATION=asia-southeast1` (catatan 25 Des: lokasi itu tidak didukung; staging kini `asia-south1`).
+Lokasi atau profil yang tidak punya kalimat di katalog menutup wawancara atau menyembunyikan pilihan Suara. Pasang teksnya dulu (docs/ewi/teks-persetujuan.md).
+`BEDROCK_REGION` dikunci di `docker-compose.yml`, jadi mengubah `.env` saja tidak mengganti lokasi AI teks. WebSocket `/api/voice/sessions/:id/stream` diteruskan Caddy apa
 adanya dan nginx web (`location /api/voice/`, timeout 1 jam). Keluar ke
 `asia-southeast1-aiplatform.googleapis.com:443` diizinkan (ufw hanya membatasi masuk).
 

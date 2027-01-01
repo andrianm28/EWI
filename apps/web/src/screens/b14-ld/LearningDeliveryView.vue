@@ -2,6 +2,7 @@
 // Learning Delivery (mockup Pak Eji, layar `ld`): Ringkasan, Sedang berjalan, Akan datang, Pelatihan offline.
 import { computed, nextTick, onMounted, ref } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import UiTentang from '@/ui/UiTentang.vue'
 import { ApiError } from '@/api/client'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiDataTable, UiField, UiKpiCard, UiNote, UiProgressBar, UiSegmented, UiTabs, type UiColumn } from '@/ui'
 import { ld, type Dashboard, type Training } from './api'
@@ -86,7 +87,7 @@ const ready = (t: Training) => t.checks.length > 0 && t.checks.every((c) => c.ok
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Learning Delivery' }]" />
     <h1 class="el-h1">Learning Delivery</h1>
-    <p class="el-muted ld-sub">Pelatihan yang sedang dan akan berjalan. Pelatihan online diambil otomatis dari ELGOS, EliteMentor, atau LMS; pelatihan offline diinput ke ELGOS.</p>
+    <UiTentang><p class="el-muted ld-sub">Pelatihan yang sedang dan akan berjalan. Pelatihan online diambil otomatis dari ELGOS, EliteMentor, atau LMS; pelatihan offline diinput ke ELGOS.</p></UiTentang>
     <UiNote v-if="error" tone="critical" data-testid="galat">{{ error }}</UiNote>
     <div v-if="notice" role="status"><UiNote tone="success" data-testid="info">{{ notice }}</UiNote></div>
     <UiTabs id="ld" v-model="tab" :tabs="TABS" label="Bagian Learning Delivery" class="ld-gap" />

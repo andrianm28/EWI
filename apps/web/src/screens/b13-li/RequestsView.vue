@@ -3,6 +3,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import UiTentang from '@/ui/UiTentang.vue'
 import './li.css'
 import { ApiError } from '@/api/client'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiNote } from '@/ui'
@@ -42,7 +43,7 @@ async function develop(moduleId: string) {
   <AppShell>
     <UiBreadcrumb :items="[{ label: 'Learning Intervention' }, { label: 'Permintaan & pengembangan' }]" />
     <h1 class="el-h1">Permintaan &amp; pengembangan modul</h1>
-    <p class="el-muted">Dua jalur untuk memiliki modul: meminta dari {{ vendor }}, atau mengembangkan sendiri dengan bantuan templat ELGOS berdasarkan tujuan pembelajaran dari DACUM Tool 1 dan 2.</p>
+    <UiTentang><p class="el-muted">Dua jalur untuk memiliki modul: meminta dari {{ vendor }}, atau mengembangkan sendiri dengan bantuan templat ELGOS berdasarkan tujuan pembelajaran dari DACUM Tool 1 dan 2.</p></UiTentang>
     <UiNote v-if="error" tone="critical" data-testid="galat">{{ error }}</UiNote>
 
     <div v-if="res" class="li-split li-gap">

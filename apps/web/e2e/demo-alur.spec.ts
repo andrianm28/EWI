@@ -142,13 +142,16 @@ test('demo HR: Library ke Program & Course, Permintaan, draf modul, lalu Learnin
   await masukDemo(page, 'hr')
 
   await test.step('Library: daftar dan detail modul', async () => {
-    await bukaMenu(page, 'Library', page.getByTestId('detail-modul').filter({ hasText: 'Root Cause Analysis' }))
+    // MoM UAT final (b): Library dan Program & Course pindah ke menu Admin Organisasi; HR membukanya lewat tautan
+    await page.goto('/lib')
+    await mendarat(page, 'Library', page.getByTestId('detail-modul').filter({ hasText: 'Root Cause Analysis' }))
     await expect(page.getByTestId('detail-modul')).toContainText('Root Cause Analysis')
     await page.getByRole('button', { name: /ITIL Foundation/ }).click()
     await expect(page.getByTestId('detail-modul')).toContainText('ITIL Foundation')
   })
   await test.step('Program & Course', async () => {
-    await bukaMenu(page, 'Program & Course', page.getByText('Root Cause Analysis'))
+    await page.goto('/prog')
+    await mendarat(page, 'Program & Course', page.getByText('Root Cause Analysis'))
   })
   await test.step('Permintaan & pengembangan: buka draf modul', async () => {
     await bukaMenu(page, 'Permintaan & pengembangan', page.getByRole('link', { name: 'Buka' }), 'Permintaan & pengembangan modul')

@@ -3,6 +3,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import KartuKaryawan from '@/components/KartuKaryawan.vue'
+import { useRingkas } from '@/shell/ringkas'
 import { EMPTY, formatNumber, formatPercent, UiButton, UiCard, UiChip, UiKpiCard, UiNote, UiProgressBar } from '@/ui'
 import { ApiError } from '@/api/client'
 import { routeOpen } from '@/router'
@@ -27,6 +29,10 @@ onMounted(async () => {
 // Label dan kartu mengikuti cakupan data yang benar-benar dikirim API (peran utama), bukan tampilan aktif:
 // pengguna multi-peran di tampilan Atasan bisa saja menerima data seluruh tenant (spek B3 bagian 4).
 const isTeam = computed(() => (data.value ? data.value.scope === 'team' : session.activeView === 'atasan'))
+// UAT 23 Des butir 8: dashboard dimulai dari karyawan bila API mengirim workforce (flag dashboard.people_first)
+const workforce = computed(() => data.value?.workforce ?? null)
+const ringkas = useRingkas()
+const karyawanOpen = computed(() => session.hasFlag('tna.gap_board') && routeOpen('tna', session.activeView, session))
 const OFF = 'Modul belum aktif'
 const num = (n: number | null) => (n == null ? EMPTY : formatNumber(n))
 
@@ -38,8 +44,11 @@ const kpis = computed(() => {
   const tnaOn = k.okrGaps != null
   const gapNote = tnaOn ? `${k.competencyGaps == null ? '' : 'dan '}${k.okrGaps} target KPI/OKR meleset` : (k.competencyGaps == null ? OFF : 'kompetensi di bawah standar jabatan')
   const cards = [
-    { label: 'Pegawai dianalisis', value: num(k.employeesAnalyzed), note: k.employeesAnalyzed == null ? OFF : `dari ${num(d.people)} pegawai` },
-    { label: 'Gap kompetensi aktif', value: num(k.competencyGaps), note: gapNote },
+    ...(workforce.value ? [] : [{ label: 'Pegawai dianalisis', value: num(k.employeesAnalyzed), note: k.employeesAnalyzed == null ? OFF : `dari ${num(d.people)} pegawai` }]),
+    workforce.value
+      // Satuannya kompetensi, bukan orang: angkanya bisa 0 walau ada karyawan yang punya gap
+      ? { label: 'Kompetensi di bawah target', value: num(k.competencyGaps), note: [k.competencyGaps == null ? '' : 'dari rata-rata skor, bukan jumlah orang', tnaOn ? `${k.okrGaps} target KPI/OKR meleset` : ''].filter(Boolean).join(' · ') || OFF }
+      : { label: 'Gap kompetensi aktif', value: num(k.competencyGaps), note: gapNote },
   ]
   if (isTeam.value) return cards
   const ag = k.aiHrAgreement
@@ -47,9 +56,10 @@ const kpis = computed(() => {
   return [
     ...cards,
     {
-      label: 'Kesepakatan AI–HR',
+      // "Kesepakatan AI–HR" di CONTEXT.md; namanya di sini menyebut yang dihitung supaya tidak dibaca sebagai ketepatan AI (RV-1.19)
+      label: 'Temuan AI disetujui HR',
       value: formatPercent(ag?.percent),
-      note: !ag ? OFF : ag.percent == null ? 'Belum ada temuan yang ditinjau HR' : `target pilot ≥ ${ag.targetPercent}% · pemantauan tinjauan HR`,
+      note: !ag ? OFF : ag.percent == null ? 'Belum ada temuan yang ditinjau HR' : `tanpa diubah · target pilot ≥ ${ag.targetPercent}% · bukan ukuran ketepatan AI`,
     },
     {
       label: 'Waktu analisis',
@@ -76,19 +86,27 @@ const paretoNote = computed(() => {
 })
 
 // Urutan, teks, dan tujuan butir "Perlu tindakan" (spek bagian 3.5). Tombol hanya muncul bila layarnya bisa dibuka.
-const ACTIONS: { key: ActionKey; text: (n: number) => string; desc: string; cta: string; routes: string[] }[] = [
+// reminder: butir yang juga tampil sebagai pengingat melayang di kanan bawah, tepat di atas kartu ini
+const ACTIONS: { key: ActionKey; text: (n: number) => string; desc: string; cta: string; routes: string[]; query?: Record<string, string>; reminder?: true }[] = [
   { key: 'review_pending', text: (n) => `${n} temuan menunggu tinjauan HR`, desc: 'Temuan belum terlihat atasan dan karyawan sebelum ditinjau.', cta: 'Tinjau', routes: ['tna-review'] }, // antrean seluruh tenant; layar `review` per gap butuh rujukan gap (paritas B7 web)
   { key: 'interviews_open', text: (n) => `${n} wawancara akar masalah belum selesai`, desc: 'Terjadwal atau sedang berjalan.', cta: 'Lihat', routes: ['tna'] },
   { key: 'plan_needs_module', text: (n) => `${n} rencana belajar butuh modul baru`, desc: 'Belum ada materi di katalog yang cocok.', cta: 'Lihat', routes: ['tna'] },
   { key: 'non_training_findings', text: (n) => `${n} temuan Improvement Needs (di luar pelatihan)`, desc: 'Untuk diketahui: ditindaklanjuti di luar program belajar.', cta: 'Lihat', routes: ['ina'] },
   { key: 'competencies_unapproved', text: (n) => `${n} kompetensi di kamus belum disetujui`, desc: 'Kamus kompetensi menunggu persetujuan HR.', cta: 'Lihat', routes: ['dna'] },
+  // RV-1.19: teks, angka, dan tujuan sama dengan pengingat Improvement Needs (screens/b9-ina/ShellExtra.vue)
+  { key: 'ina_assigned', text: (n) => `${n} tindakan perbaikan baru untuk Anda`, desc: 'Disetujui HR dan ditugaskan kepada Anda.', cta: 'Buka tindakan', routes: ['ina'], reminder: true },
+  { key: 'ina_completed', text: (n) => `${n} tindakan perbaikan diselesaikan atasan`, desc: 'Laporan penyelesaiannya belum dibuka HR.', cta: 'Lihat', routes: ['ina'], query: { selesai: '1' }, reminder: true },
+  { key: 'ina_verifications', text: (n) => `${n} verifikasi tindakan perbaikan menunggu jawaban Anda`, desc: 'Wawancara singkat AI tentang status tindakan Anda.', cta: 'Buka', routes: ['ina-verifikasi'], reminder: true },
 ]
 // Urutan butir mengikuti API (spek 3.5); kunci yang belum dikenal layar dilewati
 const actions = computed(() => (data.value?.actions ?? []).flatMap((item) => {
   const a = ACTIONS.find((x) => x.key === item.key)
   if (!a) return []
-  return [{ key: a.key, text: a.text(item.count), desc: a.desc, cta: a.cta, to: a.routes.find((r) => routeOpen(r, session.activeView, session)) }]
+  const name = a.routes.find((r) => routeOpen(r, session.activeView, session))
+  return [{ key: a.key, text: a.text(item.count), desc: a.desc, cta: a.cta, reminder: a.reminder, to: name && { name, query: a.query } }]
 }))
+// Banyaknya pengingat yang bisa menutupi bagian bawah halaman ini: beri ruang gulir sebanyak itu
+const reminders = computed(() => actions.value.filter((a) => a.reminder).length)
 
 // D1 paritas: baris kompetensi membuka Detail gap bila layarnya bisa dibuka; temuan tanpa kompetensi tetap teks
 const gapOpen = computed(() => routeOpen('tna-gap', session.activeView, session))
@@ -128,16 +146,18 @@ const modules = computed(() => {
 <template>
   <AppShell>
     <h1 class="el-h1">{{ isTeam ? 'Dashboard tim' : 'Dashboard utama' }}</h1>
-    <p class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
+    <p v-if="!ringkas || isTeam" class="el-muted dash-sub">{{ isTeam ? 'Ringkasan tim Anda. Hanya bawahan langsung yang dihitung.' : 'Ringkasan seluruh modul ELGOS, dari analisis kebutuhan sampai dampak.' }}</p>
     <p v-if="loading" class="el-muted">Memuat…</p>
     <UiNote v-else-if="error" tone="critical" data-testid="dash-galat">Dashboard tidak bisa dimuat. {{ error }}</UiNote>
-    <div v-if="data" :class="['el-grid', isTeam ? 'el-grid-2' : 'el-grid-4']">
+    <KartuKaryawan v-if="workforce" :workforce="workforce" :tautan="karyawanOpen" class="dash-orang" />
+    <div v-if="data" :class="['el-grid', isTeam ? 'el-grid-2' : workforce ? 'el-grid-3' : 'el-grid-4']">
       <UiKpiCard v-for="k in kpis" :key="k.label" data-testid="kpi" :label="k.label" :value="k.value" :note="k.note" />
     </div>
 
     <template v-if="data">
-      <h2 class="el-h2 dash-section">Status modul</h2>
-      <div class="el-grid el-grid-3 dash-mods">
+      <!-- Menu alur modul sudah menampilkan modul mana yang terbuka dan terkunci -->
+      <h2 v-if="!ringkas" class="el-h2 dash-section">Status modul</h2>
+      <div v-if="!ringkas" class="el-grid el-grid-3 dash-mods">
         <UiCard v-for="m in modules" :key="m.key" data-testid="modul" class="dash-mod">
           <div class="dash-row">
             <UiChip :tone="m.active ? 'success' : 'neutral'">{{ m.active ? 'Aktif' : 'Belum aktif' }}</UiChip>
@@ -156,7 +176,7 @@ const modules = computed(() => {
         </UiCard>
       </div>
 
-      <div class="el-grid el-grid-2 dash-section dash-top">
+      <div :class="['el-grid el-grid-2 dash-section dash-top', { 'dash-reminded': reminders }]" :style="{ '--dash-reminders': reminders }">
         <UiCard data-testid="pareto">
           <h2 class="el-h2">Pareto 20/80: gap yang perlu diprioritaskan</h2>
           <p v-if="!data.pareto" class="el-muted">Modul Training Needs belum aktif.</p>
@@ -185,7 +205,7 @@ const modules = computed(() => {
               <div class="dash-strong">{{ a.text }}</div>
               <div class="el-muted dash-small">{{ a.desc }}</div>
             </div>
-            <UiButton v-if="a.to" variant="tonal" size="sm" :to="{ name: a.to }">{{ a.cta }}</UiButton>
+            <UiButton v-if="a.to" variant="tonal" size="sm" :to="a.to">{{ a.cta }}</UiButton>
           </div>
         </UiCard>
       </div>
@@ -194,6 +214,8 @@ const modules = computed(() => {
 </template>
 
 <style>
+.dash-orang { margin-bottom: 16px; }
+.el-h1 + .el-grid { margin-top: 12px; }
 .dash-sub { margin: 0 0 20px; }
 .dash-section { margin-top: 28px; }
 .dash-mods { grid-auto-rows: 1fr; }
@@ -206,6 +228,9 @@ const modules = computed(() => {
 .dash-num { white-space: nowrap; text-align: right; }
 .dash-flat { margin: 0; }
 .dash-top { align-items: start; }
+/* tombol asisten beserta jaraknya dan cincin fokus (88px) serta tiap pengingat (78px), lihat .el-app__extras di AppShell.vue */
+.dash-reminded { --dash-clear: calc(88px + var(--dash-reminders) * 78px); padding-bottom: var(--dash-clear); }
+.dash-reminded :is(.el-btn, .dash-pareto--link) { scroll-margin-bottom: var(--dash-clear); }
 .dash-note { margin: -4px 0 12px; }
 .dash-pareto { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
 .dash-pareto--link { color: inherit; text-decoration: none; border-radius: 8px; margin-left: -8px; margin-right: -8px; padding: 0 8px; }

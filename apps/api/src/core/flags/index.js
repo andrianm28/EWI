@@ -21,6 +21,12 @@ const FLAGS = Object.freeze({
   DNA_DACUM_AGENT: 'dna.dacum_agent',
   // DN-1 (8 Des): wawancara AI DNA dua tahap (atasan validasi kamus, karyawan posisi BIA), usulan ditinjau HR. Butuh dna.development
   DNA_INTERVIEW: 'dna.interview',
+  // Sertifikat (MoM UAT 23 Des + cadence 30 Des): impor 5.4, unggah karyawan, saran AI kompetensi, persetujuan atasan/HR
+  // (docs/designs/sertifikat-kompetensi.md)
+  DNA_CERTIFICATIONS: 'dna.certifications',
+  // Kompetensi Pareto (31 Des, MoM UAT 23 Des + cadence 30 Des): daftar Pareto per jabatan, wawancara tier pareto, penugasan
+  // modul Pareto, temuan di luar Pareto, promosi = Pareto terpenuhi. Butuh dna.development (docs/designs/pareto-wawancara-kompetensi.md)
+  DNA_PARETO: 'dna.pareto',
   VOICE_REALTIME: 'voice.realtime',
   VOICE_TTS: 'voice.tts',
   LANG_EN: 'lang.en',
@@ -47,6 +53,9 @@ const FLAGS = Object.freeze({
   // B7 (19 Nov): tinjauan HR versi mockup Pak Eji: klasifikasi tiga tombol, solusi pelatihan, penugasan, ekspor gap,
   // dan serah temuan ke Improvement Needs
   TNA_REVIEW_WORKSPACE: 'tna.review_workspace',
+  // PK-U6 (UAT 11 Des U-17): layar tinjauan HR dipecah per karyawan (pemilih karyawan, solusi per orang). Hanya web;
+  // butuh tna.review_workspace (docs/designs/pk-u6-tinjauan-per-karyawan.md)
+  TNA_REVIEW_PER_EMPLOYEE: 'tna.review_per_employee',
   // B8 (19 Nov): beranda karyawan (Hasil saya, Rencana belajar)
   LEARNER_HOME: 'learner.home',
   // B17 (19 Nov): Asisten ELGOS, jawaban dari data yang boleh dilihat peran penanya
@@ -56,6 +65,10 @@ const FLAGS = Object.freeze({
   // PK-U5 (11 Des, keputusan D3): saran AI + persetujuan HR + tindakan diteruskan ke atasan langsung + penyelesaian
   // oleh pemilik dengan catatan dan tautan bukti (butuh ina.dashboard)
   INA_WORKFLOW: 'ina.workflow',
+  // MoM UAT final putaran 2 (15 Des): HR memicu wawancara ulang karyawan asal temuan setelah tindakan Selesai (butuh ina.workflow)
+  INA_IMPACT_INTERVIEW: 'ina.impact_interview',
+  // MoM UAT final putaran 2 (15 Des): pemilik melampirkan berkas bukti (PDF/gambar) saat Selesai (butuh ina.workflow + EWI_UPLOAD_DIR)
+  INA_EVIDENCE_FILE: 'ina.evidence_file',
   // B5 (19 Nov): papan gap Training Needs (gap kompetensi + gap OKR, klasifikasi, detail gap)
   TNA_GAP_BOARD: 'tna.gap_board',
   // B5b (10 Des): Competency Lag per tahap Plan-Evaluate, tahap gap terbesar, Curriculum Mismatch (b5b-gap-per-tahap.md)
@@ -64,6 +77,9 @@ const FLAGS = Object.freeze({
   TNA_INTERVIEW_ASSIGNMENT: 'tna.interview_assignment',
   // B6: karyawan memeriksa ringkasan temuan AI (sesuai / ulangi) sebelum dikirim ke HR
   TNA_INTERVIEW_SUMMARY: 'tna.interview_summary',
+  // UAT 11 (MoM 23 Des 4.5): analisis AI menulis kesimpulan, rujukan model kompetensi, dan alasan keyakinan; layar tinjauan
+  // menandai temuan di bawah batas tna.confidenceMin (docs/designs/uat11-kesimpulan-rujukan-keyakinan.md)
+  TNA_FINDING_BASIS: 'tna.finding_basis',
   // B10: wawancara AI berjenjang visi-misi-nilai (pimpinan lalu karyawan); hasil program dan persyaratan tetap bisa dibuka tanpa ini
   CCA_INTERVIEW: 'cca.interview',
   // B15 tahap 3: karyawan menjalankan wawancara ulang AI sendiri; HR membaca skor, benchmark, dan rekomendasi aturan
@@ -72,6 +88,18 @@ const FLAGS = Object.freeze({
   DASHBOARD_MAIN: 'dashboard.main',
   // EM-LTI (25 Nov, ADR 0003): EliteMentor sebagai Tool LTI 1.3 (peluncuran dari Rencana belajar, penugasan = resource link, nilai lewat AGS)
   ELITEMENTOR_LTI: 'em.lti',
+  // PK-U1 (14 Des, UAT 11 Des U-18): course dicocokkan juga lewat modul Library, dan Tinjauan HR menawarkan pilihan bila
+  // tidak ada modul (ambil dari katalog course, pesan ke vendor, unduh daftar gap)
+  TNA_CATALOG_FALLBACK: 'tna.catalog_fallback',
+  // RV-1.19 (rapat 23 Des): "Pesan ke vendor" dan "Buat modul dengan ELGOS" di Tinjauan HR, disembunyikan sampai alurnya siap
+  // dipakai. Butuh tna.catalog_fallback dan Learning Intervention
+  TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
+  // Cadence 30 Des (docs/designs/ui-alur-modul.md): menu alur modul, modul terkunci tetap tampil, isi tengah ringkas. Hanya web
+  UI_ALUR_MODUL: 'ui.alur_modul',
+  // UAT 23 Des butir 8 dan 9: dashboard dan Training Needs dimulai dari karyawan (total, punya gap, di atas target, wawancara)
+  DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
+  // RV-1.31 (MoM UAT 23 Des butir 1, pengguna 31 Des): menu di luar skrip uji tampil terkunci walau modulnya menyala. Hanya web
+  UJI_MENU_TERKUNCI: 'uji.menu_terkunci',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));

@@ -41,3 +41,32 @@ env_compose() {
   ELGOS_API_IMAGE="${ELGOS_API_IMAGE:-none}" ELGOS_WEB_IMAGE="${ELGOS_WEB_IMAGE:-none}" \
     docker compose -f "$dir/docker-compose.yml" --env-file "$dir/.env" "${@:2}"
 }
+
+# Periksa dump -Fc terbaca dan memuat tabel skema ewi. Daftar isi dibaca sampai habis dulu, baru
+# dicari: pola `pg_restore --list | grep -q` gagal acak di bawah pipefail karena grep -q menutup
+# pipa lebih awal (SIGPIPE), sehingga dump yang sah dianggap rusak (OPS-1, P0-8).
+dump_valid() {   # dump_valid <env> <berkas.dump>
+  local list
+  [ -s "$2" ] || return 1
+  list="$(env_compose "$1" exec -T db pg_restore --list < "$2")" || return 1
+  grep -q 'TABLE ewi ' <<<"$list" || return 1
+  # Daftar isi ada di awal berkas: dump terpotong tetap punya daftar lengkap. Baca seluruh isi
+  # (pg_restore ke /dev/null) supaya bagian data yang hilang ketahuan sebelum dump dipakai.
+  env_compose "$1" exec -T db pg_restore -f /dev/null < "$2" >/dev/null 2>&1
+}
+
+# Batas umur backup terakhir (detik) untuk monitor.sh. Backup tiap jam berjalan 08.05-18.05 WIB:
+# prod Senin-Jumat, staging Senin-Sabtu selama pilot (keputusan 26 Des; Sabtu ikut supaya pemeriksa
+# luar server tidak mengirim alarm palsu tiap Minggu). Batas 2 jam mulai 09.00 WIB, setelah backup
+# pertama hari itu sempat jalan, dan hanya bila timer hourly env itu aktif (argumen ke-3 = 1);
+# selain itu 26 jam (backup malam). Jadi mematikan timer hourly tidak memicu alarm palsu.
+batas_umur_backup() {   # batas_umur_backup <env> <epoch> <hourly_aktif 0|1>
+  local now="$2" d h hari=5
+  d="$(date -u -d "@$now" +%u)"; h="$(date -u -d "@$now" +%H)"; h="${h#0}"
+  [ "$1" = staging ] && hari=6
+  if [ "$3" = 1 ] && [ "$d" -le "$hari" ] && [ "$h" -ge 2 ] && [ "$h" -le 11 ]; then
+    echo $((2 * 3600))
+  else
+    echo $((26 * 3600))
+  fi
+}

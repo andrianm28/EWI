@@ -2,6 +2,8 @@
 // B6 Wawancara akar masalah: langkah ringkasan temuan yang diperiksa karyawan (docs/designs/b6-wawancara-akar-masalah.md).
 // Fungsi murni tanpa DB.
 const { isExpired } = require('./invitation');
+const { isImpactLabel } = require('./focus-impact');
+const { basisOf } = require('../tna/finding-basis');
 
 const MAX_RESTARTS = 2;
 const SHORT_SESSION_QUESTIONS = 5; // durasi 15 menit (A10)
@@ -37,31 +39,38 @@ function questionLimit(session, aiConfig = {}) {
 }
 
 /** Temuan untuk layar karyawan: judul, rincian, kategori, keyakinan. ID kompetensi/target tidak ikut (A3). */
-function publicSummary(findings) {
-  return (findings || []).map((f) => ({
-    title: f.title, detail: f.detail ?? null, category: f.category,
-    confidence: typeof f.confidence === 'number' && Number.isFinite(f.confidence) ? f.confidence : null,
-  }));
+function publicSummary(findings, { basis = false } = {}) {
+  return (findings || []).map((f) => {
+    const out = {
+      title: f.title, detail: f.detail ?? null, category: f.category,
+      confidence: typeof f.confidence === 'number' && Number.isFinite(f.confidence) ? f.confidence : null,
+    };
+    // UAT 11: karyawan melihat dasar temuan yang sama dengan HR; batas keyakinan hanya untuk HR
+    return basis ? { ...out, basis: basisOf(f) } : out;
+  });
 }
 
 // A11: daftar putih kolom sesi untuk semua peran yang boleh melihat sesi. Kolom baru di store tidak ikut otomatis.
 const SHARED_FIELDS = [
   'id', 'projectId', 'submodule', 'intervieweeId', 'jobRoleId', 'status', 'mode', 'consentAt', 'consentVersion', 'triggerRecordIds',
-  'startedAt', 'endedAt', 'inviteExpiresAt', 'inviteExtendedCount', 'durationMinutes', 'focusKind', 'focusLabel', 'assignedBy', 'assignedByName',
+  'startedAt', 'endedAt', 'inviteExpiresAt', 'inviteExtendedCount', 'durationMinutes', 'focusKind', 'focusLabel', 'focusMetricType', 'assignedBy', 'assignedByName',
 ];
 
 /**
- * Sesi untuk respons GET (A11). Kolom ringkasan mentah dibuang; semua peran mendapat `step` dan `summaryState`.
+ * Sesi untuk respons GET (A11). Kolom ringkasan mentah dibuang; semua peran mendapat `step`.
  * Orang yang diwawancarai mendapat tambahan untuk stepper dan footer audit.
  */
-function sessionView(session, { interviewee = false, withdrawal = false, answerCount = 0, aiConfig = {}, now = new Date() } = {}) {
+function sessionView(session, { interviewee = false, hr = false, answerCount = 0, aiConfig = {}, now = new Date() } = {}) {
   const view = {};
   for (const k of SHARED_FIELDS) if (session[k] !== undefined) view[k] = session[k];
-  // B8: tanda penarikan persetujuan hanya untuk yang diwawancarai dan HR (withdrawal). Atasan dan Super Admin tidak
-  // melihatnya: persetujuan harus bebas dari tekanan atasan (UU PDP).
-  if ((interviewee || withdrawal) && session.consentWithdrawnAt !== undefined) view.consentWithdrawnAt = session.consentWithdrawnAt;
+  view.focusImpact = isImpactLabel(session.focusLabel);
   view.step = stepOf(session, now);
-  view.summaryState = summaryStateOf(session);
+  // B8, RV-1.4: penarikan persetujuan dan sikap karyawan atas ringkasannya hanya untuk yang diwawancarai dan HR. Atasan
+  // melihat status wawancaranya saja, seperti yang tertulis di teks persetujuan (UU PDP: bebas dari tekanan atasan).
+  if (interviewee || hr) {
+    if (session.consentWithdrawnAt !== undefined) view.consentWithdrawnAt = session.consentWithdrawnAt;
+    view.summaryState = summaryStateOf(session);
+  }
   if (!interviewee) return view;
   const restartCount = session.restartCount || 0;
   return {
@@ -73,7 +82,8 @@ function sessionView(session, { interviewee = false, withdrawal = false, answerC
 
 /** Baris daftar sesi: consentWithdrawnAt dibuang kecuali untuk HR dan sesi milik pengguna sendiri (aturan sessionView). */
 function listView(rows, { userId, hr }) {
-  return rows.map((r) => {
+  return rows.map((row) => {
+    const r = { ...row, focusImpact: isImpactLabel(row.focusLabel) };
     if (hr || r.intervieweeId === userId) return r;
     const { consentWithdrawnAt, ...rest } = r; // eslint-disable-line no-unused-vars
     return rest;

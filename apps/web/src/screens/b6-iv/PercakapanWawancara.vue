@@ -3,23 +3,23 @@
 // `masukan-suara` (panel suara) menggantikan kotak teks dan caption sementara tampil di luar log supaya pembaca layar
 // tidak dibanjiri potongan caption. Jawaban terakhir karyawan bisa diubah (V5) di kedua mode.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { UiButton, UiChip } from '@/ui'
+import { UiButton } from '@/ui'
 import type { Mode, Turn } from './api'
 import './iv.css'
-import { questionTurnCount } from './turns'
 import { AI_NAME } from '@/api/ai'
 
 const props = withDefaults(defineProps<{
-  turns: Turn[]; questionLimit?: number; canAnswer: boolean; busy?: boolean
+  turns: Turn[]; canAnswer: boolean; busy?: boolean
   mode?: Mode; pending?: { speaker: 'ai' | 'human'; text: string } | null; canEdit?: boolean
   /** Label giliran manusia; "Anda" untuk karyawan yang diwawancarai, "Karyawan" di contoh yang dibuka HR. */
   humanLabel?: string
 }>(), { mode: 'text', pending: null, canEdit: false, humanLabel: 'Anda' })
 const emit = defineEmits<{
-  send: [text: string, restore: (t: string) => void]
+  send: [text: string]
   edit: [turn: Turn, text: string, done: (ok: boolean) => void]
 }>()
-const text = ref('')
+/** Isi kotak jawaban. Dipegang induk, supaya jawaban yang belum terkirim tidak hilang saat langkah lain menggantikan percakapan ini. */
+const text = defineModel<string>('answer', { default: '' })
 
 // Kotak percakapan menggulir di dalam dirinya (tinggi dibatasi di iv.css), jadi halaman tidak memanjang ke bawah.
 // Pesan baru menggulir kotak ke bawah selama pengguna masih di dekat dasar; bila ia sedang membaca ke atas, posisinya dibiarkan.
@@ -46,7 +46,7 @@ function submit() {
   text.value = ''
   stick.value = true
   // Bila server menolak (AI gagal), induk mengembalikan jawaban ke kotak teks untuk dikirim ulang
-  emit('send', answer, (t) => { text.value = t })
+  emit('send', answer)
 }
 
 // Jawaban karyawan terbaru yang sudah tersimpan (punya id) boleh diubah
@@ -62,14 +62,12 @@ function saveEdit(t: Turn) {
   if (!v) return
   emit('edit', t, v, (ok) => { if (ok) editing.value = false })
 }
-// A2: per giliran pertanyaan AI, termasuk yang disela di mode suara (lihat turns.ts)
-const askedCount = computed(() => questionTurnCount(props.turns))
 </script>
 
 <template>
   <div class="iv-chat-head">
     <h2 class="iv-h2">Percakapan</h2>
-    <UiChip v-if="questionLimit">Pertanyaan {{ Math.min(askedCount, questionLimit) }} dari {{ questionLimit }}</UiChip>
+    <!-- MoM UAT 23 Des butir 6: karyawan tidak diberi tahu jumlah, urutan, atau batas pertanyaan (kuota tetap di server) -->
   </div>
   <div ref="logEl" class="iv-chat" role="log" tabindex="0" @scroll.passive="onScroll" aria-live="polite" aria-label="Percakapan wawancara">
     <div v-for="(t, i) in turns" :key="t.id ?? i" :class="['iv-msg', t.speaker === 'ai' ? 'iv-msg--ai' : 'iv-msg--me']" :data-testid="`turn-${t.speaker}`">

@@ -1,23 +1,26 @@
 import { test, expect, type Page } from '@playwright/test'
+import type { ConsentText } from '../src/api/consent-texts'
 import { loginSebagai } from './support/sesi'
 import { mockApi, cocok, type PermintaanApi } from './support/api'
+import { persetujuanTiruan, teksPersetujuan, ujiPersetujuan, ujiSetujuUlang } from './support/teks-persetujuan'
 
 // B10 tahap 2 (docs/designs/b10-core-competencies.md 11.8): sesi wawancara peserta dan kartu sintesis HR. API di-mock.
 const FLAGS = { 'cca.interview': true }
-const CONSENT = 'cca-consent-id-v1.0'
 const THEMES = ['vision', 'mission', 'values', 'support']
 const assignment = (status: string) => ({ id: 'as-1', tier: 'employee', status, dueDate: '2026-11-30', durationMinutes: 10, completedAt: null })
 const question = (i: number) => ({ role: 'ai', theme: THEMES[i], text: `Pertanyaan contoh ${i + 1}?`, options: i === 0 ? ['Sangat jelas', 'Cukup jelas', 'Belum jelas'] : [] })
 
 /** Mock sesi peserta dengan state: persetujuan, giliran, ringkasan, kirim. Mengembalikan daftar permintaan tulis. */
-async function mockSesi(page: Page, o: { aiGagalSekali?: boolean } = {}) {
+async function mockSesi(page: Page, o: { aiGagalSekali?: boolean; tier?: 'leader' | 'employee'; teks?: () => ConsentText | null } = {}) {
+  const { tier = 'employee', teks = () => teksPersetujuan('cca-karyawan') } = o
   const tulis: PermintaanApi[] = []
+  const persetujuan = persetujuanTiruan(teks)
   const st = { status: 'assigned', turns: [] as Record<string, unknown>[], summary: false, gagal: !!o.aiGagalSekali, restartsLeft: 1 }
   const answers = () => st.turns.filter((t) => t.role === 'participant').length
   const session = () => ({
-    assignment: { ...assignment(st.status), restartsLeft: st.restartsLeft },
-    step: st.status === 'assigned' ? 'consent' : st.status === 'completed' ? 'done' : st.summary ? 'summary' : 'chat',
-    consentVersionRequired: CONSENT, turns: st.turns, answerCount: answers(), questionCount: 4,
+    assignment: { ...assignment(st.status), tier, restartsLeft: st.restartsLeft },
+    ...persetujuan.sesi(st.status === 'assigned' ? 'consent' : st.status === 'completed' ? 'done' : st.summary ? 'summary' : 'chat'),
+    turns: st.turns, answerCount: answers(), questionCount: 4,
     summary: st.summary ? { themes: THEMES.map((theme) => ({ theme, question: 'Q', answer: `Ringkasan ${theme}.` })), createdAt: '2026-11-23T03:00:00Z' } : null,
   })
   const ask = () => {
@@ -28,9 +31,22 @@ async function mockSesi(page: Page, o: { aiGagalSekali?: boolean } = {}) {
   }
   await mockApi(page, (req) => {
     if (req.method !== 'GET' && req.path.startsWith('/cca/')) tulis.push(req)
-    if (req.method === 'GET' && req.path === '/cca/assignments') return { json: { data: { role: 'employee', mine: { leader: null, employee: assignment(st.status) } } } }
+    if (req.method === 'GET' && req.path === '/cca/assignments') {
+      const mine = { leader: null, employee: null, [tier]: { ...assignment(st.status), tier } }
+      return { json: { data: tier === 'leader' ? { role: tier, mine, canAssign: false, team: [] } : { role: tier, mine } } }
+    }
     if (cocok(req, 'GET /cca/assignments/:id/session')) return { json: { data: session() } }
-    if (cocok(req, 'POST /cca/assignments/:id/consent')) { st.status = 'in_progress'; return { json: { data: { question: ask() } } } }
+    if (cocok(req, 'POST /cca/assignments/:id/consent')) {
+      const ditolak = persetujuan.setuju((req.body as { consentVersion?: string }).consentVersion)
+      if (ditolak) return ditolak
+      if (st.status !== 'assigned') return { json: { data: { question: null } } }
+      st.status = 'in_progress'
+      return { json: { data: { question: ask() } } }
+    }
+    if (req.method === 'POST' && req.path.startsWith('/cca/assignments/as-1/')) {
+      const ditolak = persetujuan.tolakLangkah()
+      if (ditolak) return ditolak
+    }
     if (cocok(req, 'POST /cca/assignments/:id/turns')) {
       const text = (req.body as { text?: string }).text
       if (text !== undefined) st.turns.push({ role: 'participant', theme: THEMES[answers()], text, options: null })
@@ -53,7 +69,7 @@ test('karyawan: persetujuan, empat pertanyaan dengan pilihan atau isian bebas, r
 
   const sesi = page.getByTestId('cc-sesi')
   await expect(sesi.getByText('bukan penilaian kinerja')).toBeVisible()
-  await expect(sesi.getByText('hanya angka gabungan seluruh karyawan')).toBeVisible()
+  await expect(sesi.getByText('angka gabungan seluruh karyawan')).toBeVisible()
   await sesi.getByRole('button', { name: 'Mulai wawancara' }).click()
   await expect(page.getByText('Centang persetujuan untuk melanjutkan').first()).toBeVisible()
   await sesi.getByLabel('Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.').check()
@@ -79,8 +95,40 @@ test('karyawan: persetujuan, empat pertanyaan dengan pilihan atau isian bebas, r
   expect(tulis.map((r) => `${r.method} ${r.path.replace('/cca/assignments/as-1', '')}`)).toEqual([
     'POST /consent', 'POST /turns', 'POST /turns', 'POST /turns', 'POST /turns', 'POST /summary', 'POST /summary/confirm',
   ])
-  expect(tulis[0].body).toEqual({ consentVersion: CONSENT })
+  expect(tulis[0].body).toEqual({ consentVersion: 'cca-karyawan-v1.1' })
   expect(tulis[1].body).toEqual({ text: 'Cukup jelas' })
+})
+
+for (const [tier, peran, jenis, khas] of [
+  ['leader', 'atasan', 'cca-pimpinan', ['HR: status selesai atau belum, ringkasan per tema, dan angka kesepakatan para pimpinan, bukan percakapan lengkap.']],
+  ['employee', 'karyawan', 'cca-karyawan', ['HR: status selesai atau belum, dan angka gabungan seluruh karyawan (paling sedikit 5 orang), bukan jawaban Anda per orang.']],
+] as const) {
+  test(`RV-1.4: persetujuan ${jenis} datang dari API, ikut berganti, dan kodenya yang dikirim`, async ({ page }) => {
+    const berlaku: { teks: ConsentText | null } = { teks: null }
+    const tulis = await mockSesi(page, { tier, teks: () => berlaku.teks })
+    await loginSebagai(page, peran, { flags: FLAGS })
+    await ujiPersetujuan(page, {
+      jenis, berlaku, khas, layar: page.getByTestId('cc-persetujuan'), fakta: 'Asisten AI mengajukan 4 pertanyaan, sekitar 10 menit.',
+      buka: async () => { await page.goto('/aiv'); await page.getByRole('button', { name: 'Mulai wawancara' }).click() },
+    })
+    await expect(page.getByTestId('cc-turn-ai')).toContainText('Pertanyaan contoh 1?')
+    expect(tulis.map((r) => r.body)).toEqual([{ consentVersion: `${jenis}-v1.1` }, { consentVersion: `${jenis}-v1.2` }])
+  })
+}
+
+test('RV-1.4: teks berganti selagi mengisi: karyawan setuju ulang, lalu melanjutkan percakapan yang sama', async ({ page }) => {
+  const berlaku: { teks: ConsentText | null } = { teks: teksPersetujuan('cca-karyawan') }
+  const tulis = await mockSesi(page, { teks: () => berlaku.teks })
+  await loginSebagai(page, 'karyawan', { flags: FLAGS })
+  await page.goto('/aiv')
+  await page.getByRole('button', { name: 'Mulai wawancara' }).click()
+  const sesi = page.getByTestId('cc-sesi')
+  await sesi.getByRole('checkbox').check()
+  await sesi.getByRole('button', { name: 'Mulai wawancara' }).click()
+  await sesi.getByRole('button', { name: 'Cukup jelas' }).click()
+  await expect(sesi.getByText('Pertanyaan 2 dari 4')).toBeVisible()
+  await ujiSetujuUlang(page, { jenis: 'cca-karyawan', berlaku, layar: page.getByTestId('cc-persetujuan'), fakta: 'Asisten AI mengajukan 4 pertanyaan, sekitar 10 menit.' })
+  expect(tulis.filter((r) => r.path.endsWith('/consent')).map((r) => r.body)).toEqual([{ consentVersion: 'cca-karyawan-v1.1' }, { consentVersion: 'cca-karyawan-v1.2' }])
 })
 
 test('P7 AIV-2/4/6/7/9: daftar ber-bullet, sesi di kartu mandiri, audit agen, ringkasan berbingkai, kembali ke penugasan', async ({ page }) => {

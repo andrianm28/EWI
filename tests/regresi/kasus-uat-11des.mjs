@@ -140,9 +140,9 @@ const UAT_1B = { ...dasar, id: 'UAT-1b', peran: HR, akun: 'uat-hr', modul: 'Impo
   } }
 
 const UAT_1C = { ...dasar, id: 'UAT-1c', peran: HR, akun: 'uat-hr', modul: 'Import data', layar: 'admin--impor-karyawan',
-  judul: 'Fungsi 1c: data karyawan tim lalu hasil DNA manual (kamus per jenjang)',
-  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Hasil DNA manual'],
-  harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor DNA tersimpan walau satu kompetensi punya baris per jenjang (T4).',
+  judul: 'Fungsi 1c: data karyawan tim lalu skor kompetensi karyawan (kamus per jenjang)',
+  prasyarat: 'UAT-1b', langkah: ['Tampilan Admin: langkah 3.1 Data karyawan & posisi', 'Langkah 5.1 Skor kompetensi karyawan'],
+  harapan: '3 karyawan tersimpan (atasan + 2 karyawan); 16 skor kompetensi tersimpan walau satu kompetensi punya baris per jenjang (T4).',
   async jalan(U) {
     const b = await berkas()
     await diAdmin(U, async () => {
@@ -243,7 +243,8 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
       'Kalau ada contoh laporan dan pelatihan 5 Whys, saya rasa saya bisa menulis laporan yang lengkap.',
       'Itu saja yang bisa saya ceritakan.',
     ]
-    for (const [i, j] of jawaban.entries()) {
+    // RV-1.19: tombol ringkasan baru ada setelah AI selesai bertanya, jadi jawab terus sampai kotaknya hilang (paling banyak 8 pertanyaan)
+    for (let i = 0; i <= 8; i++) {
       const kotak = p.getByPlaceholder('Ketik jawaban Anda').filter({ visible: true })
       if (!(await kotak.count())) {
         U.catat(`AI berhenti bertanya setelah ${i} jawaban`)
@@ -251,12 +252,14 @@ const UAT_4 = { ...dasar, id: 'UAT-4', peran: KY, akun: 'uat-k1', modul: 'Wawanc
         await U.ada(p.getByTestId('iv-ai-selesai'), 'pesan "AI sudah selesai bertanya" saat kotak jawaban hilang (T10)')
         break
       }
-      await kotak.fill(j)
+      await kotak.fill(jawaban[i] ?? jawaban.at(-1))
       await U.S.klik(p.getByRole('button', { name: 'Kirim', exact: true }))
       await p.waitForTimeout(1200)
     }
     await U.klik('Lihat ringkasan temuan')
     await U.klik('Sesuai, kirim ke HR')
+    // RV-1.17: kirim final minta konfirmasi di dialog
+    await U.klik(p.getByRole('dialog').getByRole('button', { name: 'Kirim ke HR' }))
     await U.ada(/Ringkasan sudah dikirim ke HR/, 'ringkasan dikirim ke HR')
   } }
 
@@ -330,9 +333,9 @@ const UAT_6A = { ...dasar, id: 'UAT-6a', peran: HR, akun: 'uat-hr', modul: 'Impr
   } }
 
 const UAT_6B = { ...dasar, id: 'UAT-6b', peran: AT, akun: 'uat-atasan', modul: 'Improvement Needs', layar: 'atasan--ina',
-  judul: 'Fungsi 6 (atasan): menerima tindakan, Mulai kerjakan, Tandai selesai dengan catatan + tautan bukti',
-  prasyarat: 'UAT-6a', langkah: ['Pengingat "tindakan perbaikan baru untuk Anda": Buka tindakan', 'Klik tindakan: Mulai kerjakan', 'Klik lagi: Tandai selesai, isi catatan + tautan bukti, Simpan penyelesaian'],
-  harapan: 'Tindakan tampil tanpa "Beri akses" (U-14) dan bisa diklik (U-16); status menjadi Berjalan lalu Selesai.',
+  judul: 'Fungsi 6 (atasan): menerima tindakan, Mulai kerjakan, Tandai selesai dengan catatan + berkas bukti (SOP baru)',
+  prasyarat: 'UAT-6a', langkah: ['Pengingat "tindakan perbaikan baru untuk Anda": Buka tindakan', 'Klik tindakan: Mulai kerjakan', 'Klik lagi: Tandai selesai, isi catatan, lampirkan berkas bukti PDF (tautan dikosongkan), Simpan penyelesaian'],
+  harapan: 'Tindakan tampil tanpa "Beri akses" (U-14) dan bisa diklik (U-16); isian "Berkas bukti (PDF atau gambar)" tampil (MoM 3.4); status menjadi Berjalan lalu Selesai.',
   async jalan(U) {
     const p = U.page
     await U.ke('/dashboard')
@@ -346,35 +349,53 @@ const UAT_6B = { ...dasar, id: 'UAT-6b', peran: AT, akun: 'uat-atasan', modul: '
     await U.ada(/menjadi Berjalan/, 'status Berjalan')
     await U.klik(tautan())
     await U.klik(panel.getByRole('button', { name: 'Tandai selesai' }))
-    await panel.getByLabel('Catatan penyelesaian').fill('Sesi kesepakatan tim sudah dilakukan; notulen di tautan.')
-    await panel.getByLabel('Tautan bukti').fill('https://drive.google.com/uat-notulen')
+    await panel.getByLabel('Catatan penyelesaian').fill('Sesi kesepakatan tim sudah dilakukan; SOP baru terlampir.')
+    const berkas = panel.getByLabel('Berkas bukti (PDF atau gambar)')
+    await U.ada(berkas, 'isian berkas bukti (MoM 3.4)')
+    await berkas.setInputFiles({ name: 'SOP serah terima shift.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% SOP serah terima shift (UAT)\n%%EOF\n') })
     await U.klik(panel.getByRole('button', { name: 'Simpan penyelesaian' }))
     await U.ada(/menjadi Selesai/, 'status Selesai')
   } }
 
+// MoM UAT final (a): laporan Selesai ke HR. Pengingat "N tindakan perbaikan diselesaikan atasan." lalu ringkasan baca-saja.
 const UAT_6C = { ...dasar, id: 'UAT-6c', peran: HR, akun: 'uat-hr', modul: 'Improvement Needs', layar: 'hr--ina--selesai',
-  judul: 'Fungsi 6 (HR): melihat penyelesaian dari atasan',
-  prasyarat: 'UAT-6b', langkah: ['Improvement Needs: klik tindakan berstatus Selesai'],
-  harapan: 'Blok Penyelesaian berisi catatan, nama Atasan UAT, dan tautan bukti (tab baru).',
+  judul: 'Fungsi 6 (HR): menerima laporan penyelesaian dari atasan',
+  prasyarat: 'UAT-6b', langkah: ['Pengingat "tindakan perbaikan diselesaikan atasan": Lihat', 'Klik tindakan berchip Baru selesai', 'Ringkasan penyelesaian: catatan, Atasan UAT, Unduh berkas bukti', 'Wawancara ulang untuk ukur dampak; Tutup'],
+  harapan: 'Pengingat laporan tampil; ringkasan baca-saja (tanpa formulir Ubah tindakan) berisi catatan, nama Atasan UAT, dan berkas bukti yang bisa diunduh; wawancara ukur dampak dijadwalkan (MoM 3.4); setelah dibuka chip Baru selesai hilang.',
   async jalan(U) {
     const p = U.page
-    await U.ke('/ina')
-    const baris = p.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row').filter({ hasText: 'Selesai' }).first()
+    await U.ke('/dashboard')
+    const laporan = p.getByTestId('ina-laporan')
+    await U.ada(laporan.getByText(/tindakan perbaikan diselesaikan atasan/), 'pengingat laporan penyelesaian (in-app)')
+    await U.klik(laporan.getByRole('link', { name: 'Lihat' }))
+    const baris = p.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row').filter({ hasText: 'Baru selesai' }).first()
     await U.klik(baris.getByRole('link').first())
+    const ringkasan = p.getByTestId('ina-ringkasan')
+    await U.ada(ringkasan.getByRole('heading', { name: 'Ringkasan penyelesaian' }), 'ringkasan penyelesaian baca-saja')
+    U.harap(!(await p.getByTestId('ina-form').count()), 'formulir Ubah tindakan tidak tampil')
     const blok = p.getByTestId('ina-penyelesaian')
     await U.ada(blok.getByText(/Sesi kesepakatan tim sudah dilakukan/), 'catatan penyelesaian')
     await U.ada(blok.getByText(/Atasan UAT/), 'penyelesai Atasan UAT')
-    U.harap((await blok.getByRole('link', { name: /Buka tautan bukti/ }).getAttribute('href')) === 'https://drive.google.com/uat-notulen', 'tautan bukti')
+    const unduh = p.waitForEvent('download')
+    await U.klik(blok.getByRole('button', { name: 'Unduh berkas bukti (SOP serah terima shift.pdf)' }))
+    U.harap((await unduh).suggestedFilename() === 'SOP serah terima shift.pdf', 'berkas bukti terunduh')
+    // MoM 3.4: wawancara ulang karyawan untuk mengukur dampak tindakan
+    await U.klik(ringkasan.getByRole('button', { name: 'Wawancara ulang untuk ukur dampak' }))
+    await U.ada(ringkasan.getByTestId('ina-dampak').getByText('Wawancara ukur dampak: Dijadwalkan'), 'wawancara ukur dampak dijadwalkan')
+    await U.klik(ringkasan.getByRole('button', { name: 'Tutup' }))
+    await U.ada(p.getByRole('table', { name: 'Tindakan perbaikan' }).getByRole('row').filter({ hasText: 'Selesai' }).first(), 'kembali ke daftar')
+    U.harap(!(await p.getByText('Baru selesai').count()), 'chip Baru selesai hilang setelah dilihat')
   } }
 
 const UAT_7 = { ...dasar, id: 'UAT-7', peran: KY, akun: 'uat-k1', modul: 'EliteMentor (LTI)', layar: 'karyawan--em',
   judul: 'Fungsi 7: belajar 1 modul Pareto di EliteMentor (simulasi) sampai lulus',
   prasyarat: 'UAT-5b; em.lti + tool LTI tenant uat (client simulator kedua)', langkah: ['Rencana belajar: Belajar dengan EliteMentor', 'Video, bacaan, tanya jawab, kuis sampai lulus', 'Kembali ke ELGOS'],
-  harapan: 'Status kartu menjadi Selesai · skor.',
-  async jalan(U) {
+  harapan: 'EliteMentor terbuka di tab baru; status kartu menjadi Selesai · skor.',
+  async jalan(asal) {
+    await asal.ke('/li')
+    const U = await asal.klikTabBaru('Belajar dengan EliteMentor'); if (!U) return
     const p = U.page
-    await U.ke('/li')
-    await U.klik('Belajar dengan EliteMentor'); await p.waitForTimeout(2500)
+    await p.waitForTimeout(2500)
     for (const t of ['Putar video interaktif', 'Buka bahan bacaan', 'Lanjut ke tanya jawab', 'Lanjut ke mini quiz']) await U.klik(p.getByRole('button', { name: t }))
     // Jawaban benar diambil dari konten simulator yang sama (modul generik untuk kode katalog SDL1-RCA)
     for (const [, opsi, benar] of moduleFor('SDL1-RCA').quiz) await U.klik(p.getByRole('button', { name: opsi[benar], exact: true }))

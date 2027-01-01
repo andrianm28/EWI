@@ -51,7 +51,7 @@ run('PK-14 review hasil AI (Postgres)', () => {
     await add('beni', 'learner');
     await db.query('UPDATE users SET supervisor_id = :spv WHERE id IN (:ids)', { replacements: { spv: u.spv, ids: [u.ani, u.beni] } });
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t: tenant.id } });
-    await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.tna', true), (:t, 'tna.training_request', true)`, { replacements: { t: tenant.id } });
+    await db.query(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.tna', true), (:t, 'module.li', true), (:t, 'tna.training_request', true)`, { replacements: { t: tenant.id } });
     const [[p]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'Review') RETURNING id`, { replacements: { t: tenant.id } });
     projectId = p.id;
   });
@@ -73,7 +73,7 @@ run('PK-14 review hasil AI (Postgres)', () => {
     );
     recordId = rec.id;
     const s = await stores.interviews.create(tenant.id, { projectId, submodule: 'tna', intervieweeId: u[who], triggerRecordIds: [rec.id] });
-    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), startedAt: new Date() });
+    await stores.interviews.update(tenant.id, s.id, { status: 'in_progress', consentAt: new Date(), consentVersion: 'tna-v1.1', startedAt: new Date() });
     await stores.interviews.addTurn(tenant.id, s.id, 'ai', 'Apa penyebab target belum tercapai?');
     await stores.interviews.addTurn(tenant.id, s.id, 'human', 'Saya belum paham SLA di kontrak, dan tools tiket lambat.');
     return s.id;

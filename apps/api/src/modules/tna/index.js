@@ -12,8 +12,10 @@ const crypto = require('crypto');
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
 const { scopeFor, inScope } = require('../../core/rbac/scope');
-const { INTERVIEW_SCOPES } = require('../../core/settings');
+const { INTERVIEW_SCOPES, allowedSources } = require('../../core/settings');
 const { FLAGS, requireFlag } = require('../../core/flags');
+const { withBasis } = require('./finding-basis');
+const { reinterviewRouter, withReinterview } = require('./reinterview');
 const { badRequest, notFound, forbidden, HttpError } = require('../../core/errors');
 const { interviewRouter, wrap } = require('../interviews');
 const { inviteExpiry } = require('../interviews/invitation');
@@ -25,18 +27,20 @@ const { getKind } = require('../imports/kinds');
 const { validateRows, commitRows } = require('../imports/engine');
 const { PLAN_STATUSES, PLAN_STATUS_LABEL, initialStatus, canTransition } = require('./plan-status');
 const {
-  reviewWorkspaceRouter, toReviewItem, withoutDetail, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
+  reviewWorkspaceRouter, toReviewItem, gapItem, basisOptions, hasGapFilter, gapFilterOf, projectIdOf, assertNotWithdrawn, frozenError,
 } = require('./review-workspace');
 const { gapRouter } = require('./gap-routes');
+const { createOutsidePareto, outsideParetoError } = require('./outside-pareto');
 
 const REVIEW_DECISIONS = { approve: 'approved', edit: 'edited', reject: 'rejected' };
 const { REVIEWED } = require('./review-status');
+const { isUuid } = require('./assignment');
 const CATEGORIES = ['training', 'non_training'];
 
 module.exports = {
   key: 'tna',
   title: 'Training Needs Analysis',
-  router({ stores, ai, aiConfig, settings, catalog, flags, audit, analysis, assignments, ltiAssignments, voice } = {}) {
+  router({ stores, ai, aiConfig, settings, catalog, flags, entitlements, audit, analysis, assignments, ltiAssignments, voice, consentTexts } = {}) {
     const r = express.Router();
     const hr = requireRole(ROLES.HR_ADMIN);
 
@@ -151,9 +155,9 @@ module.exports = {
     }));
 
     // B5: papan gap dan penugasan wawancara akar masalah (flag tna.gap_board, tna.interview_assignment)
-    r.use(gapRouter({ stores, flags, audit }));
+    r.use(gapRouter({ stores, flags, entitlements, audit }));
 
-    r.use('/sessions', interviewRouter({ submodule: 'tna', stores, ai, aiConfig, audit, analysis, flags, voice }));
+    r.use('/sessions', interviewRouter({ submodule: 'tna', stores, ai, aiConfig, audit, analysis, flags, voice, consentTexts }));
 
     // --- Review hasil AI oleh HR (PK-14: PD-14 ★A, PM-3 ★A, PM-5 ★A) ---
     // Temuan dari analisis AI berstatus draf. Draf tidak terlihat atasan dan karyawan, dan tidak dihitung di
@@ -182,13 +186,14 @@ module.exports = {
       // proyek yang sama, bukan hanya baris yang difilter status.
       const targetDays = conf.tna.reviewTargetDays;
       const now = new Date();
+      const basis = await basisOptions(flags, req.tenantId, conf);
       const data = rows.map((f) => toReviewItem(f, targetDays, now));
       const drafts = statuses.includes('draft')
         ? data.filter((f) => f.reviewStatus === 'draft')
         : (await stores.tna.reviewQueue(req.tenantId, { projectId, statuses: ['draft'] })).map((f) => toReviewItem(f, targetDays, now));
       await audit.readIndividual(req, 'tna.review_queue', { employeeIds: rows.map((f) => f.userId), objectType: 'tna_finding', objectIds: rows.map((f) => f.id) });
       res.json({
-        data,
+        data: await withReinterview(stores, req.tenantId, data.map((f) => withBasis(f, basis))),
         counts: { ...counts, held: drafts.filter((f) => f.held).length, overdue: drafts.filter((f) => f.overdue).length },
         targetDays,
       });
@@ -202,7 +207,8 @@ module.exports = {
       const now = new Date();
       // Agregat yang sama dengan reviewCounts: temuan dari sesi yang persetujuannya ditarik tidak dihitung
       const inGap = gap.keep(all).filter((f) => !f.consentWithdrawnAt).map((f) => toReviewItem(f, conf.tna.reviewTargetDays, now));
-      const data = inGap.filter((f) => statuses.includes(f.reviewStatus)).map(withoutDetail);
+      const basis = await basisOptions(flags, req.tenantId, conf);
+      const data = await withReinterview(stores, req.tenantId, inGap.filter((f) => statuses.includes(f.reviewStatus)).map((f) => gapItem(f, basis)));
       const counts = Object.fromEntries(['draft', ...Object.values(REVIEW_DECISIONS)].map((st) => [st, inGap.filter((f) => f.reviewStatus === st).length]));
       const drafts = inGap.filter((f) => f.reviewStatus === 'draft');
       await audit.readIndividual(req, 'tna.review_queue', { employeeIds: data.map((f) => f.userId), objectType: 'tna_finding', objectIds: data.map((f) => f.id) });
@@ -237,11 +243,14 @@ module.exports = {
       await audit.record(req, 'update', 'tna.finding_review', {
         employeeIds: [current.userId], objectType: 'tna_finding', objectIds: [current.id], decision: status, confidence: current.confidence,
       });
-      res.json({ data: toReviewItem(out, (await settings.get(req.tenantId)).tna.reviewTargetDays) });
+      const conf = await settings.get(req.tenantId);
+      res.json({ data: withBasis(toReviewItem(out, conf.tna.reviewTargetDays), await basisOptions(flags, req.tenantId, conf)) });
     }));
 
     // B7: klasifikasi tiga tombol, solusi, penugasan, ekspor gap, serah ke Improvement Needs (flag tna.review_workspace)
-    r.use(reviewWorkspaceRouter({ stores, settings, catalog, flags, audit, assignments, ltiAssignments, wrap }));
+    // UAT 11: wawancara ulang untuk temuan di bawah batas keyakinan (flag tna.finding_basis)
+    r.use(reinterviewRouter({ stores, settings, flags, audit, wrap }));
+    r.use(reviewWorkspaceRouter({ stores, settings, catalog, flags, entitlements, audit, assignments, ltiAssignments, wrap }));
 
     // PM-6 (jawaban user 17 Nov): temuan "bukan masalah pelatihan" tampil untuk HR secara bawaan, ringkas,
     // tanpa rencana aksi. Atasan langsung melihat temuan timnya hanya bila HR memberinya akses (bisa dicabut,
@@ -320,13 +329,19 @@ module.exports = {
     }));
 
     // --- Training plan ---
-    r.post('/findings/:id/plan', hr, wrap(async (req, res) => {
+    // RV-1.14 bagian 14: membuat dan membaca rencana ikut flag module.li (flag saja). PATCH tetap terbuka.
+    const planFlag = requireFlag(flags, FLAGS.MODULE_LI, 'Rencana belajar belum diaktifkan untuk organisasi Anda');
+    const outsidePareto = createOutsidePareto({ stores, flags });
+    r.post('/findings/:id/plan', hr, planFlag, wrap(async (req, res) => {
       const f = await stores.tna.getFinding(req.tenantId, req.params.id);
       if (!f || f.category !== 'training') throw notFound('Temuan training tidak ditemukan');
       if (!REVIEWED.includes(f.reviewStatus)) throw new HttpError(409, 'REVIEW_PENDING', 'Setujui temuan ini di antrean review sebelum membuat training plan');
+      if (await outsidePareto.isOutside(req.tenantId, f)) throw outsideParetoError(); // Kompetensi Pareto §6.5
       const conf = await settings.get(req.tenantId);
       const competency = f.competencyId ? await stores.dna.getCompetency(req.tenantId, f.competencyId) : null;
-      const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, tier: req.body?.programTier });
+      // PK-U1: flag menyala -> course juga dicari lewat modul Library (sumber yang bisa ditugaskan saja)
+      const moduleSources = (await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK)) ? allowedSources(conf) : [];
+      const hit = await catalog.match({ tenantId: req.tenantId, targets: conf.lms.targets, competency, tier: req.body?.programTier, moduleSources });
       // B7: temuan dikunci dan diperiksa ulang saat rencana disimpan (klasifikasi bisa berubah sejak dibaca di atas)
       const item = await stores.tna.planFromFinding(req.tenantId, f.id, {
         userId: f.userId, origin: 'hr', status: initialStatus('hr'),
@@ -346,7 +361,7 @@ module.exports = {
 
     // Request training oleh learner (RG-2). PM-8 B: BT-31 ditunda, jadi endpoint di balik flag (default mati)
     // dan tombolnya disembunyikan di web. Bila dinyalakan, HR dan atasan memproses lewat PATCH.
-    r.post('/training-requests', requireFlag(flags, FLAGS.TNA_TRAINING_REQUEST, 'Permintaan training belum dibuka selama POC'), wrap(async (req, res) => {
+    r.post('/training-requests', requireFlag(flags, FLAGS.TNA_TRAINING_REQUEST, 'Permintaan training belum dibuka selama POC'), planFlag, wrap(async (req, res) => {
       const { findingId, note } = req.body || {};
       if (!findingId && !note) throw badRequest('findingId atau note wajib diisi');
       if (findingId) {
@@ -361,7 +376,7 @@ module.exports = {
       res.status(201).json({ data: item });
     }));
 
-    r.get('/plan-items', wrap(async (req, res) => {
+    r.get('/plan-items', planFlag, wrap(async (req, res) => {
       const scope = await scopeFor(req, stores.people);
       const rows = await stores.tna.listPlanItems(req.tenantId, scope);
       await audit.readIndividual(req, 'tna.plan_items', { employeeIds: rows.map((p) => p.userId), objectType: 'tna_plan_item', objectIds: rows.map((p) => p.id) });
@@ -373,9 +388,12 @@ module.exports = {
       const item = await stores.tna.getPlanItem(req.tenantId, req.params.id);
       const scope = await scopeFor(req, stores.people);
       if (!item || !inScope(scope, item.userId)) throw notFound('Item training plan tidak ditemukan');
-      const { status, catalogItemRef, catalogItemTitle, catalogSource } = req.body || {};
+      const { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId } = req.body || {};
       if (status && !PLAN_STATUSES.includes(status)) throw badRequest(`status harus salah satu: ${PLAN_STATUSES.join(', ')}`);
       if (await stores.tna.isPlanFrozen(req.tenantId, item.id)) throw frozenError();
+      // Kompetensi Pareto §6.5: course tidak dipasang ke rencana dari temuan di luar Pareto; status tetap boleh diubah
+      if ([catalogItemId, catalogItemRef, catalogItemTitle, catalogSource].some((v) => v !== undefined)) await outsidePareto.assertFinding(req.tenantId, item.findingId);
+      if (catalogItemId !== undefined) return setCourseFromCatalog(req, res, item, { status, catalogItemRef, catalogItemTitle, catalogSource, catalogItemId });
       if (status && status !== item.status && !canTransition(item.status, status)) {
         throw new HttpError(409, 'INVALID_TRANSITION', `Status "${PLAN_STATUS_LABEL[item.status]}" tidak bisa diubah menjadi "${PLAN_STATUS_LABEL[status]}"`);
       }
@@ -386,6 +404,29 @@ module.exports = {
       await audit.record(req, 'update', 'tna.plan_item', { employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status }, changed });
       res.json({ data: saved });
     }));
+
+    /**
+     * PK-U1 (flag tna.catalog_fallback): pasang course pilihan HR dari katalog. Sumber, kode, dan judul diambil dari
+     * katalog tenant (aktif, sumber yang bisa ditugaskan), dan hanya ditulis bila rencana belum punya course dan belum
+     * ditugaskan (pilihan HR tidak menimpa course yang diisi orang lain atau impor katalog sementara itu).
+     */
+    async function setCourseFromCatalog(req, res, item, body) {
+      if (!(await flags.isEnabled(req.tenantId, FLAGS.TNA_CATALOG_FALLBACK))) throw forbidden('FEATURE_DISABLED', 'Pilihan katalog belum diaktifkan untuk organisasi Anda');
+      if (['status', 'catalogItemRef', 'catalogItemTitle', 'catalogSource'].some((k) => body[k] !== undefined)) {
+        throw badRequest('catalogItemId tidak boleh digabung dengan isian lain');
+      }
+      if (!isUuid(body.catalogItemId)) throw badRequest('catalogItemId tidak valid');
+      const conf = await settings.get(req.tenantId);
+      const course = await stores.catalog.getActiveItem(req.tenantId, body.catalogItemId, allowedSources(conf));
+      if (!course) throw new HttpError(400, 'COURSE_NOT_FOUND', 'Course tidak ditemukan di katalog');
+      const saved = await stores.tna.setPlanCourseIfEmpty(req.tenantId, item.id, course);
+      if (!saved) throw new HttpError(409, 'COURSE_ALREADY_SET', 'Rencana ini sudah punya course. Muat ulang untuk melihatnya.');
+      await audit.record(req, 'update', 'tna.plan_item', {
+        employeeIds: [item.userId], objectType: 'tna_plan_item', objectIds: [item.id], from: { status: item.status },
+        changed: { catalogItemId: course.id, catalogSource: course.source, catalogItemRef: course.ref },
+      });
+      return res.json({ data: saved });
+    }
 
     // Ringkasan dashboard sesuai peran
     r.get('/dashboard', wrap(async (req, res) => {

@@ -1,5 +1,6 @@
 // Klien API Core Competencies (B10). Bentuk respons: docs/designs/b10-core-competencies.md bagian 5.
 import { api } from '@/api/client'
+import type { SessionConsent } from '@/api/consent-texts'
 import { useSessionStore } from '@/stores/session'
 import { formatNumber, EMPTY } from '@/ui/format'
 
@@ -94,10 +95,9 @@ export type ThemeKey = 'vision' | 'mission' | 'values' | 'behavior' | 'support'
 export interface InterviewTurn { role: 'ai' | 'participant'; theme: ThemeKey; text: string; options: string[] | null }
 export interface InterviewQuestion { position: number; theme: ThemeKey; text: string; options: string[] }
 export interface SummaryTheme { theme: ThemeKey | null; question: string | null; answer: string | null }
-export interface InterviewSession {
+export interface InterviewSession extends SessionConsent {
   assignment: { id: string; tier: 'leader' | 'employee'; status: AssignmentStatus; dueDate: string; durationMinutes: number; restartsLeft: number }
   step: InterviewStep
-  consentVersionRequired: string | null
   turns: InterviewTurn[]
   answerCount: number
   questionCount: number
@@ -152,8 +152,8 @@ export const THEME_LABEL: Record<ThemeKey, string> = {
   support: 'Dukungan',
 }
 
-/** Gap persyaratan bernada merah (bar tabel CC-5 dan KPI Detail gap): gap 20 atau lebih. */
-export const GAP_CRITICAL = 20
+/** Gap persyaratan bernada merah (batang tabel dan KPI Detail gap): satu sumber di ui/format (RV-1.18). */
+export { GAP_CRITICAL } from '@/ui/format'
 
 export const CLASS_LABEL: Record<Classification, string> = {
   dalam_batas: 'Dalam batas',

@@ -23,7 +23,8 @@ const MATRIKS: { peran: Peran; grup: string[]; menu: string[] }[] = [
     menu: [
       'Dashboard utama',
       'Core Competencies', 'Developmental Needs', 'Training Needs', 'Improvement Needs',
-      'Library', 'Program & Course', 'Permintaan & pengembangan',
+      // MoM UAT final (b): Library dan Program & Course di menu Admin Organisasi
+      'Permintaan & pengembangan',
       'Learning Delivery', 'Learning Impact Measurement', 'Career & Promotion', 'Permintaan data karyawan',
     ],
   },
@@ -33,7 +34,7 @@ const MATRIKS: { peran: Peran; grup: string[]; menu: string[] }[] = [
     // K1: butir Improvement Needs tetap tampil; tanpa akses dari HR layarnya terkunci (diuji di improvement-needs.spec.ts)
     menu: ['Dashboard tim', 'Wawancara AI', 'Developmental Needs', 'Training Needs', 'Improvement Needs', 'Learning Impact Measurement', 'Career & Promotion'],
   },
-  { peran: 'admin', grup: [], menu: ['Pengguna & peran', 'Jabatan & kamus kompetensi', 'Impor data & integrasi'] },
+  { peran: 'admin', grup: [], menu: ['Pengguna & peran', 'Jabatan & kamus kompetensi', 'Library', 'Program & Course', 'Impor data & integrasi'] },
   { peran: 'super', grup: [], menu: ['Organisasi', 'Konfigurasi platform'] },
 ]
 
@@ -57,7 +58,7 @@ test('HR, satu flag modul mati: butir modul itu hilang, butir lain tetap', async
   await loginSebagai(page, 'hr', semuaModulDengan({ 'module.tna': false }))
   await expect(await butirMenu(page)).toHaveText([
     'Dashboard utama', 'Core Competencies', 'Developmental Needs', 'Improvement Needs',
-    'Library', 'Program & Course', 'Permintaan & pengembangan', 'Learning Delivery', 'Learning Impact Measurement', 'Career & Promotion', 'Permintaan data karyawan',
+    'Permintaan & pengembangan', 'Learning Delivery', 'Learning Impact Measurement', 'Career & Promotion', 'Permintaan data karyawan',
   ])
 })
 
@@ -70,6 +71,6 @@ test('submodul tidak dilanggan walau flag menyala: butirnya hilang (Developmenta
   await loginSebagai(page, 'hr', { ...SEMUA_MODUL, submodules: ['cca', 'tna', 'ina', 'li', 'ld'] })
   await expect(await butirMenu(page)).toHaveText([
     'Dashboard utama', 'Core Competencies', 'Training Needs', 'Improvement Needs',
-    'Library', 'Program & Course', 'Permintaan & pengembangan', 'Learning Delivery', 'Learning Impact Measurement', 'Permintaan data karyawan',
+    'Permintaan & pengembangan', 'Learning Delivery', 'Learning Impact Measurement', 'Permintaan data karyawan',
   ])
 })

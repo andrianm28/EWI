@@ -27,11 +27,16 @@ export default [
   // DN-1: wawancara AI khusus Developmental Needs (flag dna.development + dna.interview); tidak pernah ke /cc atau /aiv
   {
     path: '/dna/wawancara', name: 'dna-aiv', component: () => import('./DnaInterviewView.vue'),
-    meta: { views: ['hr', 'atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
+    meta: { views: ['hr', 'atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development'], anyFlags: ['dna.interview', 'dna.pareto'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
   },
   {
     path: '/dna/wawancara/:id', name: 'dna-aiv-sesi', component: () => import('./DnaInterviewSessionView.vue'), props: true,
-    meta: { views: ['atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development', 'dna.interview'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
+    meta: { views: ['atasan', 'karyawan'], submodule: 'dna', flags: ['dna.development'], anyFlags: ['dna.interview', 'dna.pareto'], menuKey: 'dna-aiv', title: 'Wawancara AI · Developmental Needs' },
+  },
+  // Sertifikat (MoM UAT 23 Des butir 10, spek sertifikat-kompetensi.md 8.4): antrean persetujuan atasan dan HR
+  {
+    path: '/dna/sertifikat', name: 'dna-cert', component: () => import('./CertificationApprovalView.vue'),
+    meta: { views: ['hr', 'atasan'], roles: ['hr_admin', 'supervisor'], submodule: 'dna', flag: 'dna.certifications', menuKey: 'dna-cert', title: 'Persetujuan sertifikat' },
   },
   {
     path: '/m/dna', name: 'dna-poc', component: () => import('@/views/DnaView.vue'),

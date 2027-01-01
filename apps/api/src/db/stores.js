@@ -8,6 +8,7 @@ const { createInaStores } = require('./ina-stores');
 const { createCcaStores } = require('./cca-stores');
 const { createDnaInterviewStores } = require('./dna-interview-stores');
 const { createLtiStores } = require('./lti-stores');
+const { createCertificationStores } = require('./certification-stores');
 const { createFieldCipher, createProvider } = require('../core/crypto');
 const { PRIVILEGED_ROLES, ROLES } = require('../core/rbac/roles');
 
@@ -181,6 +182,7 @@ function userRoleStore(sequelize) {
 const { createPlatformStore } = require('../modules/platform/store');
 const { createPlatformLogStore } = require('../core/platform-log/store');
 const { createPlatformSettingsStore } = require('../core/platform-settings/store');
+const { createConsentTextStore } = require('../core/consent-texts/store');
 
 function createStores(sequelize, { encryption } = {}) {
   const q = (sql, replacements, type = QueryTypes.SELECT) => sequelize.query(sql, { replacements, type });
@@ -197,6 +199,7 @@ function createStores(sequelize, { encryption } = {}) {
     platform: createPlatformStore(sequelize),
     platformLog: createPlatformLogStore(sequelize),
     platformSettings: createPlatformSettingsStore(sequelize),
+    consentTexts: createConsentTextStore(sequelize),
     db: sequelize,
     /** PK-07: kesiapan database (kueri sungguhan, bukan sekadar koneksi terbuka). */
     async ping() { await sequelize.query('SELECT 1', { type: QueryTypes.SELECT }); },
@@ -215,6 +218,8 @@ function createStores(sequelize, { encryption } = {}) {
     ...createDnaInterviewStores(sequelize, { cipher }),
     // EM-LTI (ADR 0003): ELGOS sebagai LTI 1.3 Platform
     ...createLtiStores(sequelize),
+    // Sertifikat dan pemenuhan kompetensi (docs/designs/sertifikat-kompetensi.md)
+    ...createCertificationStores(sequelize, { cipher }),
     users: {
       async listActiveTenants() {
         return q(`SELECT slug, name FROM tenants WHERE status = 'active' ORDER BY name`);

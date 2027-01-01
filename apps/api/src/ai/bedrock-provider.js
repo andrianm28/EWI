@@ -3,6 +3,7 @@
 // Kredensial: BEDROCK_ACCESS_KEY_ID/BEDROCK_SECRET_ACCESS_KEY bila diisi (akun AI terpisah), selain itu rantai
 // bawaan AWS SDK (kunci IAM yang sama dengan KMS dan SES di etavm2).
 // Setiap panggilan model mengembalikan catatan pemakaian token (R3-6) untuk disimpan pemanggil.
+const crypto = require('crypto');
 const { BedrockRuntimeClient, ConverseCommand } = require('@aws-sdk/client-bedrock-runtime');
 const { AiError, AI_ERRORS } = require('./errors');
 const P = require('./prompts');
@@ -10,9 +11,12 @@ const P = require('./prompts');
 // Batas keluaran per operasi. Claude asli menulis pertanyaan berformat JSON yang lebih panjang dari stub;
 // batas 400/500 memotong JSON di tengah (stopReason max_tokens) sehingga parser menolak (AI_BAD_OUTPUT).
 // Biaya tetap mengikuti token yang benar-benar dipakai, bukan batas ini.
-const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 3000, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000 });
+const MAX_TOKENS = Object.freeze({ next_question: 1500, assess_competencies: 2000, analyze_tna: 4500, assistant_reply: 500, summarize_cca: 3000, lim_question: 1500, summarize_lim: 2500, convert_dacum: 32000, dna_question: 1500, summarize_dna: 3000, suggest_certification: 1500 });
 // Batas waktu per operasi (default config.timeoutMs). PK-U3: Ubah DACUM menulis paket panjang dan berjalan di latar.
 const TIMEOUT_MS = Object.freeze({ convert_dacum: 300000 });
+// RV-1.5 (C-13): temperatur analisis TNA ditetapkan eksplisit. null = tidak dikirim (bawaan model), karena Claude
+// Sonnet 5.x (PD-2b) menolak temperatur selain bawaan dengan galat 400. Spek: docs/designs/rv-1-5-topik-versi-analisis.md.
+const ANALYZE_TNA_TEMPERATURE = null;
 
 /** Ubah galat SDK menjadi AiError dengan pesan yang jelas. */
 function mapError(err, modelId, region) {
@@ -49,8 +53,15 @@ function bedrockClientOptions(config) {
 function createBedrockProvider(config, { client } = {}) {
   const { modelId, region } = config;
   const bedrock = client || new BedrockRuntimeClient(bedrockClientOptions(config));
+  // RV-1.5: catatan per analisis. BEDROCK_EXTRA_FIELDS ikut dicatat (sidik JSON) karena bisa membawa pengaturan model.
+  const extra = config.extraFields && Object.keys(config.extraFields).length ? config.extraFields : null;
+  const analysisMeta = Object.freeze({
+    model: modelId,
+    temperature: extra && typeof extra.temperature === 'number' ? extra.temperature : ANALYZE_TNA_TEMPERATURE,
+    extraFields: extra ? crypto.createHash('sha256').update(JSON.stringify(extra)).digest('hex').slice(0, 12) : null,
+  });
 
-  async function converse(operation, { system, messages }) {
+  async function converse(operation, { system, messages, temperature = null }) {
     const started = Date.now();
     const input = {
       modelId,
@@ -58,6 +69,7 @@ function createBedrockProvider(config, { client } = {}) {
       messages: messages.map((m) => ({ role: m.role, content: [{ text: m.text }] })),
       inferenceConfig: { maxTokens: MAX_TOKENS[operation] },
     };
+    if (temperature !== null && temperature !== undefined) input.inferenceConfig.temperature = temperature;
     if (config.extraFields) input.additionalModelRequestFields = config.extraFields;
     let response;
     try {
@@ -85,7 +97,7 @@ function createBedrockProvider(config, { client } = {}) {
     const usage = [];
     const messages = [...prompt.messages];
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const r = await converse(operation, { system: prompt.system, messages });
+      const r = await converse(operation, { system: prompt.system, messages, temperature: prompt.temperature });
       usage.push(r.usage);
       try {
         return { value: parse(r.text), usage };
@@ -128,11 +140,14 @@ function createBedrockProvider(config, { client } = {}) {
       return { results: value, usage };
     },
 
-    async analyzeTna({ transcript, triggers, competencies }) {
-      const p = P.analyzeTnaPrompt({ transcript, triggers, competencies });
-      const { value, usage } = await converseParsed('analyze_tna', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+    // UAT 11: basis = minta kesimpulan, rujukan, dan alasan keyakinan (flag tna.finding_basis)
+    async analyzeTna({ transcript, triggers, competencies, focus = null, basis = false }) {
+      const p = P.analyzeTnaPrompt({ transcript, triggers, competencies, focus, basis });
+      const { value, usage } = await converseParsed('analyze_tna',
+        { system: p.system, messages: [{ role: 'user', text: p.user }], temperature: ANALYZE_TNA_TEMPERATURE },
         (raw) => P.parseTnaFindings(raw, p.codes), 'analisis TNA');
-      return { findings: value, usage };
+      const promptVersion = basis ? P.ANALYZE_TNA_BASIS_PROMPT_VERSION : P.ANALYZE_TNA_PROMPT_VERSION;
+      return { findings: value, usage, meta: { ...analysisMeta, promptVersion } };
     },
 
     // B10 tahap 2: pertanyaan wawancara Core Competencies { text, options }
@@ -150,16 +165,17 @@ function createBedrockProvider(config, { client } = {}) {
     },
 
     // DN-1: pertanyaan dan ringkasan wawancara Developmental Needs
-    async dnaQuestion({ tier, theme, position, jobRole, competencies, turns }) {
-      const p = P.dnaQuestionPrompt({ tier, theme, position, jobRole, competencies, turns });
+    async dnaQuestion({ tier, theme, position, total, jobRole, competencies, competency, turns }) {
+      const p = P.dnaQuestionPrompt({ tier, theme, position, total, jobRole, competencies, competency, turns });
       const { value, usage } = await converseParsed('dna_question', p, P.parseDnaQuestion, 'pertanyaan');
-      return { question: value, usage };
+      // wawancara Pareto: pertanyaan terbuka; pilihan dari model dibuang
+      return { question: tier === 'pareto' ? { ...value, options: [] } : value, usage };
     },
 
-    async summarizeDna({ tier, turns, competencies }) {
-      const p = P.dnaSummaryPrompt({ tier, turns, competencies });
+    async summarizeDna({ tier, turns, competencies, themes }) {
+      const p = P.dnaSummaryPrompt({ tier, turns, competencies, themes });
       const { value, usage } = await converseParsed('summarize_dna', { system: p.system, messages: [{ role: 'user', text: p.user }] },
-        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes }), 'ringkasan wawancara');
+        (raw) => P.parseDnaSummary(raw, { tier, turns, codes: p.codes, themes }), 'ringkasan wawancara');
       return { ...value, usage };
     },
 
@@ -209,6 +225,15 @@ function createBedrockProvider(config, { client } = {}) {
       return { ...value, usage };
     },
 
+    // Sertifikat (spek sertifikat-kompetensi 8.2): saran kompetensi dari judul + penyelenggara saja (K2)
+    async suggestCertificationCompetencies({ title, issuer, competencies }) {
+      const p = P.certificationSuggestionPrompt({ title, issuer, competencies });
+      const ids = (competencies || []).slice(0, P.CERT_MAX_COMPETENCIES).map((c) => c.id);
+      const { value, usage } = await converseParsed('suggest_certification', { system: p.system, messages: [{ role: 'user', text: p.user }] },
+        (raw) => P.parseCertificationSuggestions(raw, ids), 'saran kompetensi sertifikat');
+      return { suggestions: value, usage };
+    },
+
     // B17: jawaban Asisten ELGOS dari fakta yang sudah disaring server
     async assistantReply({ roleLabel, facts, pages, question }) {
       const p = P.assistantPrompt({ roleLabel, facts, pages, question });
@@ -220,4 +245,4 @@ function createBedrockProvider(config, { client } = {}) {
   };
 }
 
-module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS, TIMEOUT_MS };
+module.exports = { createBedrockProvider, bedrockClientOptions, mapError, MAX_TOKENS, TIMEOUT_MS, ANALYZE_TNA_TEMPERATURE };

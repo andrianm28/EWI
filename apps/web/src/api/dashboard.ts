@@ -6,6 +6,14 @@ export interface AnalysisDays { median: number; sessions: number; targetDays: nu
 export interface DashboardModule { no: number; key: 'lna' | 'li' | 'ld' | 'lim' | 'cp'; active: boolean; parts?: { key: string; active: boolean }[] }
 export interface ParetoRow { key: string; label: string; competencyId: string | null; people: number; score: number; share: number; cumulativeShare: number; hot: boolean }
 export type ActionKey = 'review_pending' | 'interviews_open' | 'plan_needs_module' | 'non_training_findings' | 'competencies_unapproved'
+  | 'ina_assigned' | 'ina_completed' | 'ina_verifications'
+
+/** Angka yang dimulai dari karyawan; null = modul sumbernya tertutup. Spek: docs/designs/ui-alur-modul.md bagian 6. */
+export interface Workforce {
+  total: number
+  competency: { gap: number; above: number; met: number; incomplete: number } | null
+  interviews: { assigned: number; completed: number } | null
+}
 
 export interface DashboardSummary {
   scope: 'all' | 'team'
@@ -20,6 +28,8 @@ export interface DashboardSummary {
   modules: DashboardModule[]
   pareto: { rows: ParetoRow[]; total: number; hotCount: number } | null
   actions: { key: ActionKey; count: number }[]
+  /** Hanya dikirim bila flag dashboard.people_first menyala. */
+  workforce?: Workforce
 }
 
 export async function fetchDashboard(token: string | null): Promise<DashboardSummary> {

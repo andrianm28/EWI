@@ -97,6 +97,67 @@ test('Atasan merekomendasikan dengan catatan; keputusan tercatat dengan nama', a
   await expect(page.getByTestId('cp-dec')).toContainText('Merekomendasikan')
 })
 
+test('Atasan: tombol keputusan yang sudah tercatat nonaktif sampai ada catatan baru, tombol satunya tetap aktif (RV-1.19)', async ({ page }) => {
+  const atasan = (keputusan: string) => ({ decision: keputusan, byName: 'Sari', at: '2026-11-19T09:00:00Z', note: null })
+  const bisa = { actions: ['recommend', 'hold'], blockedReason: null }
+  // siklus sebelumnya sudah ditunda HR, jadi atasan boleh merekomendasikan lagi
+  const posts = await mockCp(page, [decision({ ...bisa, supervisor: atasan('recommend'), hr: { decision: 'hold', byName: 'Rina', at: '2026-11-19T10:00:00Z', note: null } })],
+    (aksi) => decision({ ...bisa, supervisor: atasan(aksi) }))
+  await loginSebagai(page, 'atasan', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  const status = page.getByTestId('cp-dec').getByRole('status')
+  const rekomendasikan = page.getByRole('button', { name: 'Rekomendasikan Ani' })
+  const tunda = page.getByRole('button', { name: 'Tunda Ani' })
+  await rekomendasikan.dblclick()
+  await expect(status).toHaveText('Rekomendasikan: Ani tercatat.')
+  await expect(rekomendasikan).toHaveAttribute('aria-disabled', 'true')
+  await expect(rekomendasikan).toHaveAccessibleDescription('Sudah tercatat. Tulis catatan baru untuk memperbaruinya.')
+  await expect(rekomendasikan).toBeFocused()
+  await rekomendasikan.click({ force: true })
+  await expect(tunda).toBeEnabled()
+
+  await page.getByText('Tambah catatan').click()
+  await page.getByLabel('Catatan untuk Ani').fill('Sudah siap memimpin shift')
+  await rekomendasikan.click()
+  await expect(rekomendasikan).toHaveAttribute('aria-disabled', 'true')
+  await tunda.click()
+  await expect(status).toHaveText('Tunda: Ani tercatat.')
+  await expect(tunda).toHaveAttribute('aria-disabled', 'true')
+  await expect(rekomendasikan).toBeEnabled()
+  expect(posts.map((p) => p.body)).toEqual([{ decision: 'recommend' }, { decision: 'recommend', note: 'Sudah siap memimpin shift' }, { decision: 'hold' }])
+})
+
+test('Atasan: keputusan yang gagal dikirim bisa dicoba lagi (RV-1.19)', async ({ page }) => {
+  const posts = await mockCp(page, [decision({ actions: ['recommend', 'hold'], blockedReason: null })])
+  await page.route('**/api/dna/career/decisions/e1/supervisor', (r) => r.fulfill({ status: 503, json: { error: { code: 'X', message: 'Layanan sedang gangguan' } } }), { times: 1 })
+  await loginSebagai(page, 'atasan', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  const rekomendasikan = page.getByRole('button', { name: 'Rekomendasikan Ani' })
+  await rekomendasikan.click()
+  await expect(page.getByText('Layanan sedang gangguan')).toBeVisible()
+  await expect(rekomendasikan).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Tunda Ani' })).toBeEnabled()
+  expect(posts).toHaveLength(0)
+  await rekomendasikan.click()
+  await expect(page.getByTestId('cp-dec').getByRole('status')).toHaveText('Rekomendasikan: Ani tercatat.')
+  await expect(page.getByText('Layanan sedang gangguan')).toHaveCount(0)
+})
+
+test('HR tetap bisa menunda walaupun atasan sudah menunda (RV-1.19)', async ({ page }) => {
+  const atasan = { decision: 'hold', byName: 'Sari', at: '2026-11-19T09:00:00Z', note: null }
+  const posts = await mockCp(page, [decision({ supervisor: atasan, actions: ['hold'], blockedReason: null })],
+    () => decision({ supervisor: atasan, hr: { decision: 'hold', byName: 'Pengguna Contoh', at: '2026-11-19T10:00:00Z', note: null }, actions: [], blockedReason: 'held' }))
+  await loginSebagai(page, 'hr', B16)
+  await page.goto('/cp')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  await page.getByRole('button', { name: 'Tunda Ani' }).click()
+  await expect(page.getByTestId('cp-dec').getByRole('status')).toHaveText('Tunda: Ani tercatat.')
+  expect(posts).toEqual([{ path: '/dna/career/decisions/e1/hr', body: { decision: 'hold' } }])
+  await expect(page.getByTestId('cp-dec')).toContainText('Ditunda HR')
+})
+
 test('HR yang mencatat rekomendasi itu sendiri tidak mendapat tombol keputusan', async ({ page }) => {
   await mockCp(page, [decision({ supervisor: { decision: 'recommend', byName: 'Rina', at: '2026-11-19T09:00:00Z', note: null }, actions: [], blockedReason: 'self_recommended' })])
   await loginSebagai(page, 'hr', B16)
@@ -229,4 +290,116 @@ test('NFR-01: Career & Promotion HR tidak melebar di ponsel 390 px; tabel bergul
     await tab.click()
     expect(await muat(), `tab ${await tab.textContent()}`).toBe(true)
   }
+})
+
+// Kompetensi Pareto §6.6 (flag dna.pareto, keputusan user 31 Des): syarat program diganti "Pareto terpenuhi"
+const PARETO = { flags: { ...B16.flags, 'dna.pareto': true } }
+test('Pareto: alasan status menyebut modul Pareto, bukan kelulusan program', async ({ page }) => {
+  const pareto = (met: number, total = 10) => ({ paretoMet: met === total, pareto: { met, total } })
+  const map = { ...MAP, employees: [
+    { ...MAP.employees[0], ...pareto(10) },
+    { ...MAP.employees[1], status: 'on_track', ...pareto(4) },
+    { ...MAP.employees[2], ...pareto(10) },
+    { ...MAP.employees[0], id: 'e4', name: 'Dodi', ...pareto(10), decisionState: 'approved' },
+    { ...MAP.employees[1], id: 'e5', name: 'Eka', status: 'no_path', level: null, nextLevel: null, programs: [], noPathReason: 'no_level', ...pareto(0, 0), pareto: null },
+  ] }
+  await mockApi(page, (req) => {
+    if (cocok(req, 'GET /dna/career/map')) return { json: { data: map } }
+    if (cocok(req, 'GET /dna/career/decisions')) return { json: { data: [] } }
+    if (cocok(req, 'GET /dna/career/paths')) return { json: { data: { jobRole: null, okrMin: 80, levels: [] } } }
+    return undefined
+  })
+  await loginSebagai(page, 'hr', PARETO)
+  await page.goto('/cp')
+  const m = page.getByTestId('cp-map')
+  await expect(m).toContainText('Modul Pareto dan kinerja terpenuhi; menunggu keputusan')
+  await expect(m).toContainText('4 dari 10 modul Pareto terpenuhi')
+  await expect(m).toContainText('Modul Pareto terpenuhi, kinerja belum 80%')
+  await expect(m).not.toContainText('Perlu lulus')
+  // keputusan sudah tercatat: tidak lagi "menunggu keputusan"; tanpa jenjang: alasan yang benar
+  await expect(m.getByRole('row', { name: /Dodi/ })).toContainText('Promosi disetujui')
+  await expect(m.getByRole('row', { name: /Eka/ })).toContainText('Jenjang belum diatur')
+  await expect(m.getByRole('row', { name: /Eka/ })).not.toContainText('Daftar Pareto belum diatur')
+})
+
+test('Pareto: bukti, jalur jenjang, dan tabel keputusan memakai syarat modul Pareto', async ({ page }) => {
+  const pareto = { paretoMet: true, pareto: { met: 10, total: 10 } }
+  const [ani] = MAP.employees
+  await mockApi(page, (req) => {
+    const data = (d: unknown) => ({ json: { data: d } })
+    if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...ani, ...pareto }] })
+    if (cocok(req, 'GET /dna/career/employees/:id/evidence')) {
+      return data({ person: { id: ani!.id, name: ani!.name, division: ani!.division, jobRoleName: ani!.jobRoleName, level: ani!.level }, status: ani!.status, nextLevel: ani!.nextLevel,
+        programsPassed: [], okr: { ...ani!.okr, min: 80, met: true }, reinterview: null, supervisorRecommendation: null, ...pareto })
+    }
+    if (cocok(req, 'GET /dna/career/decisions')) return data([decision({ requirement: { paretoMet: true, okr: { achievement: 92.5, min: 80, met: true } } })])
+    if (cocok(req, 'GET /dna/career/paths')) return data({ jobRole: { id: 'jr1', name: 'Engineer' }, okrMin: 80, levels: [
+      { id: 'l1', order: 0, name: 'Junior', requiredProgramTier: 'basic', moduleCount: 4, employees: 1, readyForNext: 1 },
+      { id: 'l2', order: 1, name: 'Senior', requiredProgramTier: null, moduleCount: 0, employees: 0, readyForNext: 0 },
+    ] })
+    return undefined
+  })
+  await loginSebagai(page, 'hr', PARETO)
+  await page.goto('/cp')
+  await expect(page.getByText('modul Pareto dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
+  const peta = page.getByTestId('cp-map').getByRole('table')
+  await expect(peta.getByRole('columnheader', { name: 'Modul Pareto terpenuhi' })).toBeVisible()
+  await expect(peta.getByRole('cell', { name: '10 dari 10', exact: true })).toBeVisible()
+  await expect(peta).not.toContainText(/program/i)
+  await expect(page.getByTestId('cp-evidence')).toContainText('Modul Pareto terpenuhi10 dari 10')
+  await page.getByRole('tab', { name: 'Jalur jenjang' }).click()
+  await expect(page.getByTestId('cp-path')).toContainText('Naik ke Senior: semua modul Pareto jabatan terpenuhi dan kinerja ≥ 80%, lalu disetujui atasan dan HR.')
+  await expect(page.getByTestId('cp-path')).not.toContainText('program')
+  await page.getByRole('tab', { name: 'Keputusan promosi' }).click()
+  await expect(page.getByTestId('cp-dec')).toContainText('Modul Pareto dan kinerja terpenuhi')
+  await expect(page.getByTestId('cp-dec')).not.toContainText(/program/i)
+})
+
+for (const [siapa, noPathReason, jabatan, tertulis] of [
+  ['karyawan yang daftar Pareto jabatannya belum diatur', 'no_pareto', 'Service Desk L1', 'Daftar belum diatur'],
+  ['karyawan tanpa jabatan', 'no_job_role', null, 'Jabatan belum diatur'],
+] as const) {
+  test(`Pareto: bukti untuk ${siapa} menulis "${tertulis}", bukan kelulusan program`, async ({ page }) => {
+    const [, budi] = MAP.employees
+    const belum = { status: 'no_path', nextLevel: null, programs: [], noPathReason, paretoMet: false, pareto: null }
+    await mockApi(page, (req) => {
+      const data = (d: unknown) => ({ json: { data: d } })
+      if (cocok(req, 'GET /dna/career/map')) return data({ ...MAP, employees: [{ ...budi, jobRoleName: jabatan, ...belum }] })
+      if (cocok(req, 'GET /dna/career/employees/:id/evidence')) {
+        return data({ person: { id: budi!.id, name: budi!.name, division: budi!.division, jobRoleName: jabatan, level: budi!.level }, ...belum,
+          programsPassed: [], okr: null, reinterview: null, supervisorRecommendation: null })
+      }
+      if (cocok(req, 'GET /dna/career/decisions')) return data([])
+      return undefined
+    })
+    await loginSebagai(page, 'hr', PARETO)
+    await page.goto('/cp')
+    const bukti = page.getByTestId('cp-evidence')
+    await expect(bukti).toContainText(`Modul Pareto terpenuhi${tertulis}`)
+    await expect(bukti).not.toContainText('Program lulus')
+    await expect(page.getByTestId('cp-map').getByRole('row', { name: /Budi/ })).not.toContainText('Belum ada kamus')
+  })
+}
+
+// Flag dimuat saat masuk, sedangkan isi peta datang dari API. Yang tampil mengikuti isi petanya.
+test('Pareto baru dimatikan saat layar terbuka: judul kolom dan isinya sama-sama kembali ke program', async ({ page }) => {
+  await mockCp(page, [])
+  await loginSebagai(page, 'hr', PARETO)
+  await page.goto('/cp')
+  const peta = page.getByTestId('cp-map').getByRole('table')
+  const ani = peta.getByRole('row').filter({ hasText: 'Ani' })
+  await expect(ani).toContainText('Program dan kinerja terpenuhi; menunggu keputusan')
+  await expect(peta.getByRole('columnheader', { name: 'Program kompetensi' })).toBeVisible()
+  await expect(ani.getByText('Intermediate lulus', { exact: true })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/Pareto/)
+})
+
+test('Pareto: tanpa karyawan di peta, teks layarnya tetap menyebut modul Pareto', async ({ page }) => {
+  await mockApi(page, (req) => (cocok(req, 'GET /dna/career/map')
+    ? { json: { data: { ...MAP, kpi: { employees: 0, divisions: 0, eligible: 0, awaitingDecision: 0, belowCurrent: 0 }, divisions: [], employees: [] } } }
+    : undefined))
+  await loginSebagai(page, 'hr', PARETO)
+  await page.goto('/cp')
+  await expect(page.getByText('modul Pareto dan kinerja ≥ 80%; belum keputusan')).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(/program/i)
 })

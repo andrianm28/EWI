@@ -348,6 +348,19 @@ describe('R3-3 template', () => {
       expect(csv.headers).toEqual(kind.fields.map((f) => f.header));
     }
   });
+
+  // RV-1.19 butir 2 (UAT 23 Des, U8-10): "Hasil DNA manual (gap)" dikira tempat unggah OKR
+  it('skor kompetensi: nama dan keterangan menyebut isinya, dan template dengan nama lembar lama tetap terbaca', async () => {
+    const kind = getKind('dna_results');
+    expect(kind.label).toBe('Skor kompetensi karyawan');
+    expect(kind.description).toBe('Skor 0-4 per karyawan per kompetensi dari wawancara manual, dasar gap kompetensi. Bukan untuk data KPI atau OKR.');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await templateXlsx(kind));
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Skor kompetensi karyawan', 'Petunjuk']);
+    wb.worksheets[0].name = 'Hasil DNA manual (gap)';
+    const { headers } = await parseUpload(Buffer.from(await wb.xlsx.writeBuffer()), 'template-lama.xlsx');
+    expect(headers).toEqual(kind.fields.map((f) => f.header));
+  });
 });
 
 describe('Temuan UAT 10 Des: jebakan urutan impor (docs/designs/uat-11des-temuan.md)', () => {

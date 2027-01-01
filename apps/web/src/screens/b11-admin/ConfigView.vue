@@ -10,7 +10,7 @@ import { tenantAdmin, SOURCE_LABEL, type ImportChoices, type ImportStep, type Im
 import { UiButton, UiCard, UiChip, UiField, UiIcon, UiNote } from '@/ui'
 import AdminLinks from './AdminLinks.vue'
 import ImportStepBlock from './ImportStepBlock.vue'
-import { IMPORT_CARDS, prerequisiteText } from './importSteps'
+import { IMPORT_CARDS, missingText, prerequisiteText, skippedText } from './importSteps'
 import DacumPackagePanel from '@/components/DacumPackagePanel.vue'
 
 
@@ -56,6 +56,8 @@ const steps = computed<ImportStep[]>(() => summary.value?.steps ?? [])
 const stepOf = (key: string) => steps.value.find((s) => s.key === key)
 const cards = computed(() => IMPORT_CARDS.map((c) => ({ ...c, steps: c.keys.map(stepOf).filter((s): s is ImportStep => !!s) })))
 const prereq = (key: string) => prerequisiteText(key, steps.value)
+const missing = (key: string) => missingText(key, steps.value)
+const skipped = computed(() => skippedText(steps.value))
 
 /** Hash #impor-<jenis> atau #cfg-<kartu>: buka lipatan langkah, gulir, dan fokus judulnya (dari tautan HR atau daftar urutan). */
 function openFromHash(hash: string) {
@@ -85,7 +87,7 @@ const emDetail = computed(() => {
   const e = em.value
   if (!e) return ''
   // status ini hanya berarti konfigurasi lengkap, bukan uji koneksi langsung
-  const parts = [e.sso ? 'SSO' : '', e.webhookSync ? 'sync-back' : ''].filter(Boolean)
+  const parts = [e.lti ? 'LTI' : '', e.sso ? 'SSO' : '', e.webhookSync ? 'sync-back' : ''].filter(Boolean)
   if (e.status !== 'terkonfigurasi') return 'Belum dikonfigurasi'
   // CFG-2 tidak dikerjakan: B11 §7/§13 mewajibkan "Terkonfigurasi", karena belum ada uji koneksi langsung
   return parts.length ? `Terkonfigurasi (${parts.join(' · ')})` : 'Terkonfigurasi'
@@ -118,7 +120,8 @@ async function invite() {
       <!-- PK-U4 (UAT 11 Des AI-3): urutan impor terlihat di satu tempat -->
       <UiCard v-if="steps.length" class="adm__order" data-testid="cfg-urutan">
         <h2 class="el-h3">Urutan impor</h2>
-        <p class="el-muted">Impor berurutan dari atas. Tiap langkah menulis prasyaratnya; berkas yang belum memenuhi prasyarat akan ditolak per baris saat diperiksa.</p>
+        <p class="el-muted">Impor berurutan dari atas. Tiap langkah menulis prasyaratnya; baris yang merujuk data yang belum ada di ELGOS ditolak saat diperiksa.</p>
+        <UiNote v-if="skipped" tone="warning" class="adm__section"><b>Urutan terlewat.</b> {{ skipped }}</UiNote>
         <ol class="adm__steps" role="list">
           <li v-for="s in steps" :key="s.key">
             <a :href="`#impor-${s.key}`" @click.prevent="goTo(s.key)">{{ s.no }} {{ s.label }}</a>
@@ -162,7 +165,7 @@ async function invite() {
               <p v-if="!summary.performance.length" class="el-muted">Belum ada data kinerja.</p>
             </template>
 
-            <ImportStepBlock v-for="s in c.steps" :key="s.key" :step="s" :prerequisite="prereq(s.key)" :choices="choices"
+            <ImportStepBlock v-for="s in c.steps" :key="s.key" :step="s" :prerequisite="prereq(s.key)" :missing="missing(s.key)" :choices="choices"
               :options="s.key === 'dna_competencies' ? dnaOptions : s.key === 'tna_performance' ? tnaOptions : undefined" @imported="load">
               <UiField v-if="s.key === 'dna_competencies'" id="cfg-jabatan" v-slot="{ attrs }" label="Impor kamus untuk jabatan" class="adm__section">
                 <select v-bind="attrs" v-model="jobRoleId" class="el-input">
@@ -199,7 +202,7 @@ async function invite() {
           <UiChip>Tujuan pembelajaran: {{ summary.integrations.lms.targets.map((t) => LMS_LABEL[t] ?? t).join(', ') || 'belum dipilih' }}</UiChip>
           <UiChip v-if="summary.integrations.lms.gapExport">LMS perusahaan: ekspor gap bila EliteMentor tidak dipakai</UiChip>
         </div>
-        <p v-if="em && !em.organizationMapped" class="el-muted adm__section">Perusahaan Anda belum disambungkan ke EliteMentor. Hubungi ETA untuk menyambungkannya.</p>
+        <p v-if="em && !em.organizationMapped && !em.lti" class="el-muted adm__section">Perusahaan Anda belum disambungkan ke EliteMentor. Hubungi ETA untuk menyambungkannya.</p>
       </UiCard>
     </template>
   </AppShell>

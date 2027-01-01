@@ -61,7 +61,7 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     await db.query('UPDATE users SET supervisor_id = :spv WHERE id IN (:ids)', { replacements: { spv: u.spv, ids: [u.ani, u.beni] } });
     for (const t of [tenant.id, other.id]) {
       await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t } });
-      for (const key of ['assistant', 'module.tna', 'module.dna', 'module.ina', 'learner.home', 'tna.review_workspace']) await setFlag(key, true, t);
+      for (const key of ['assistant', 'module.tna', 'module.dna', 'module.ina', 'module.li', 'learner.home', 'tna.review_workspace']) await setFlag(key, true, t);
     }
     [[{ id: projectId }]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'B17') RETURNING id`, { replacements: { t: tenant.id } });
     [[{ id: roleId }]] = await db.query(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'Service Delivery L1') RETURNING id`, { replacements: { t: tenant.id } });
@@ -145,6 +145,13 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     await ask(app(ai2), 'ani', 'Apa rencana belajar saya?');
     expect(Object.keys(ai2.calls[0].facts)).toEqual(['saya']);
     await setFlag('learner.home', true);
+
+    // RV-1.14 bagian 14: fakta rencana ikut gerbang module.li (tahap ukur)
+    await setFlag('module.li', false);
+    const ai3 = recorder();
+    await ask(app(ai3), 'ani', 'Apa rencana belajar saya?');
+    expect(Object.keys(ai3.calls[0].facts).sort()).toEqual(['kompetensiSaya', 'saya', 'undanganSaya']);
+    await setFlag('module.li', true);
   });
 
   it('penolakan pasti: tanpa panggilan model, tetap tercatat', async () => {
@@ -232,9 +239,39 @@ run('B17 Asisten ELGOS (Postgres)', () => {
     const [a] = await sql(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'assistant.answer' ORDER BY id DESC LIMIT 1`, { t: tenant.id });
     expect(a.meta.employeeIds.sort()).toEqual([u.ani, u.beni].sort());
 
+    // UAT 9-3: karyawan yang menyebut rekan ditolak pasti, tanpa panggilan model
     const ai2 = recorder();
-    await ask(app(ai2), 'ani', 'apa rencana Dodi Luar?');
-    expect(ai2.calls[0].question).toBe('apa rencana [[ORANG_LAIN]]?');
+    for (const q of ['apa rencana Dodi Luar?', 'Berapa nilai kinerja Dodi?', 'berapa nilai kinerja dodi?', 'bagaimana kinerja saputra?']) {
+      const r2 = await ask(app(ai2), 'ani', q);
+      expect(r2.body.data).toMatchObject({ outcome: 'refused', action: null });
+      expect(r2.body.data.answer).toContain('data pribadi orang lain');
+    }
+    expect(ai2.calls).toHaveLength(0);
+    const [named] = await sql("SELECT outcome FROM assistant_logs WHERE user_id = :id ORDER BY created_at DESC LIMIT 1", { id: u.ani });
+    expect(named.outcome).toBe('refused');
+
+    // kata umum yang juga bagian nama rekan ("luar" dari Dodi Luar) tidak membuat pertanyaan ditolak
+    const ai4 = recorder();
+    const r4 = await ask(app(ai4), 'ani', 'apa rencana saya di luar jam kerja?');
+    expect(r4.body.data.outcome).not.toBe('refused');
+    expect(ai4.calls).toHaveLength(1);
+
+    // Review PR 90: tim/peran lain tanpa nama dan atasan sendiri ditolak pasti dengan teks yang jelas
+    const ai5 = recorder();
+    const tim = await ask(app(ai5), 'ani', 'Gap terbesar tim saya apa?');
+    expect(tim.body.data).toMatchObject({ outcome: 'refused', action: null });
+    expect(tim.body.data.answer).toContain('data tim');
+    for (const q of ['Berapa nilai atasan saya?', 'Berapa nilai kinerja Sari?']) {
+      const r5 = await ask(app(ai5), 'ani', q);
+      expect(r5.body.data.outcome).toBe('refused');
+      expect(r5.body.data.answer).toContain('data atasan Anda');
+    }
+    const lain = await ask(app(ai5), 'ani', 'siapa saja yang belum wawancara?');
+    expect(lain.body.data.answer).toBe('Saya tidak bisa menampilkan data tim atau karyawan lain. Di sini saya hanya menjawab tentang data Anda sendiri, misalnya rencana belajar atau wawancara Anda. Untuk data tim, tanyakan kepada atasan atau HR.');
+    expect(ai5.calls).toHaveLength(0);
+    const ai6 = recorder();
+    await ask(app(ai6), 'ani', 'apakah atasan saya sudah menyetujui rencana saya?');
+    expect(ai6.calls).toHaveLength(1);
 
     // nama penanya sendiri bukan "orang lain"
     const ai3 = recorder();

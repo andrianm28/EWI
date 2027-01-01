@@ -7,14 +7,14 @@
 // yang bergantung pada temuan draf, sehingga tidak bisa menyimpulkan ada draf (PM-5).
 const express = require('express');
 const { requireRole, ROLES } = require('../../core/rbac');
-const { scopeFor } = require('../../core/rbac/scope');
 const { FLAGS } = require('../../core/flags');
 const { rankFindings } = require('../tna/pareto');
 const { competencyGaps, okrGaps, isOpen } = require('../tna/gaps');
+const { inaReminders } = require('../ina/access');
+const { EMPLOYEE_ROLES, employeeScope, withCompetencies, workforceOf } = require('../tna/workforce');
 const { markHot, median, agreement, ANALYSIS_TARGET_DAYS, PARETO_LIMIT } = require('./summary');
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const EMPLOYEE_ROLES = [ROLES.LEARNER, ROLES.SUPERVISOR, ROLES.ROLE_LEADER, ROLES.SME];
 const LNA_PARTS = ['cca', 'dna', 'tna', 'ina'];
 // Modul 2–5: status "aktif" memakai gerbang yang sama dengan API modulnya, supaya dashboard tidak menyebut aktif
 // modul yang API-nya menolak. li/ld dipasang lewat requireSubmodule (entitlement full_suite + flag, B13/B14);
@@ -33,14 +33,7 @@ const TEAM_MODULES = ['lna', 'lim', 'cp']; // modul yang ada di menu tampilan At
  * dengan rata-rata skor terbaru karyawan dalam cakupan di bawah skor minimal. Supaya angka dashboard dan papan
  * Training Needs sama untuk tenant yang sama.
  */
-async function competencyGapCount(stores, tenantId, people, assessments) {
-  const cache = new Map();
-  const members = [];
-  for (const p of people) {
-    const key = `${p.jobRoleId || ''}|${p.careerLevelId || ''}`;
-    if (!cache.has(key)) cache.set(key, await stores.dna.competenciesForPosition(tenantId, { jobRoleId: p.jobRoleId, careerLevelId: p.careerLevelId }));
-    members.push({ id: p.id, competencies: cache.get(key) });
-  }
+function competencyGapCount(members, assessments) {
   return competencyGaps({ members, assessments }).rows.filter((r) => r.gap > 0).length;
 }
 
@@ -52,8 +45,7 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
     const isHr = [ROLES.HR_ADMIN, ROLES.ETA_ADMIN].includes(req.user.role);
 
     // Cakupan: HR semua; atasan bawahan langsung saja (dirinya dikeluarkan supaya "tim" berarti bawahan).
-    const visible = await scopeFor(req, stores.people);
-    const scope = visible.all ? visible : { userIds: visible.userIds.filter((id) => id !== req.user.id) };
+    const scope = await employeeScope(req, stores.people);
 
     const [allFlags, owned] = await Promise.all([flags.all(tenantId), entitlements.submodules(tenantId)]);
     const open = (key) => owned.includes(key) && allFlags[`module.${key}`] === true;
@@ -74,10 +66,15 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
     let unapproved = 0;
     let planNeedsModule = 0; // hanya HR
 
+    let members = people;
+    let assessments = null; // null = modul DNA tertutup
+    let interviews = null; // null = modul TNA tertutup
+
     if (dnaOn) {
-      const assessments = await stores.dna.assessmentsFor(tenantId, ids);
+      assessments = await stores.dna.assessmentsFor(tenantId, ids);
+      members = await withCompetencies(stores, tenantId, people);
       for (const a of assessments) analyzed.add(a.userId);
-      kpis.competencyGaps = await competencyGapCount(stores, tenantId, people, assessments);
+      kpis.competencyGaps = competencyGapCount(members, assessments);
       if (isHr) unapproved = (await stores.dna.listCompetencies(tenantId, { activeOnly: true })).filter((c) => !c.approvedAt).length;
     }
 
@@ -93,6 +90,7 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
         stores.tna.performancePeriods(tenantId, { userIds: ids }),
         settings.get(tenantId),
       ]);
+      interviews = sessions;
       // "Dianalisis" di sisi TNA = punya temuan (pelatihan atau non-pelatihan) yang sudah ditinjau. Sesi selesai
       // yang temuannya masih draf tidak dihitung (PM-5), jadi angka ini tidak membocorkan adanya draf.
       for (const f of reviewed) analyzed.add(f.userId);
@@ -140,6 +138,16 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
       }
     }
     if (dnaOn && isHr) add('competencies_unapproved', unapproved);
+    // RV-1.19: setiap pengingat Improvement Needs punya baris dengan angka yang sama di sini. Hanya milik pengguna sendiri
+    // (kecuali laporan penyelesaian untuk HR), jadi tidak butuh izin K1
+    if (open('ina')) {
+      const mine = await inaReminders(req, stores, {
+        dashboard: allFlags[FLAGS.INA_DASHBOARD], workflow: allFlags[FLAGS.INA_WORKFLOW], aiVerification: allFlags[FLAGS.INA_AI_VERIFICATION],
+      });
+      add('ina_assigned', mine.assigned);
+      add('ina_completed', mine.completed);
+      add('ina_verifications', mine.verifications);
+    }
     if (dnaOn || tnaOn) kpis.employeesAnalyzed = ids.filter((id) => analyzed.has(id)).length;
 
     const parts = LNA_PARTS.map((key) => ({ key, active: open(key) }));
@@ -157,7 +165,9 @@ function dashboardRouter({ stores, flags, entitlements, settings, audit }) {
     }
     else await audit.readIndividual(req, 'dashboard.summary', { employeeIds: ids });
 
-    res.json({ data: { scope: scope.all ? 'all' : 'team', people: people.length, kpis, modules, pareto, actions } });
+    // UAT 23 Des butir 8: hanya dikirim bila flag menyala, jadi respons lama tidak berubah
+    const extra = allFlags[FLAGS.DASHBOARD_PEOPLE_FIRST] === true ? { workforce: workforceOf({ members, assessments, sessions: interviews }).workforce } : {};
+    res.json({ data: { scope: scope.all ? 'all' : 'team', people: people.length, kpis, modules, pareto, actions, ...extra } });
   }));
 
   return r;

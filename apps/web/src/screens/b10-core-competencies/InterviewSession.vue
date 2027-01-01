@@ -5,7 +5,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { cca, THEME_LABEL, type InterviewSession } from '@/api/cca'
-import { CCA_CONSENT_VERSION } from '@/content/consent'
+import TeksPersetujuan from '@/components/TeksPersetujuan.vue'
 import { UiAuditLine, UiButton, UiChatBubble, UiChip, UiChoiceGroup, UiErrorSummary, UiNote } from '@/ui'
 import '../b6-iv/iv.css'
 import { AI_NAME, AI_PRODUCT_LABEL } from '@/api/ai'
@@ -16,7 +16,8 @@ const emit = defineEmits<{ finished: []; close: [] }>()
 const s = ref<InterviewSession | null>(null)
 const busy = ref(false)
 const errors = ref<{ message: string; fieldId?: string }[]>([])
-const agreed = ref(false)
+/** Kode teks persetujuan yang dicentang; '' bila belum. */
+const agreed = ref('')
 const text = ref('')
 
 async function load() {
@@ -39,9 +40,8 @@ const allAnswered = computed(() => !!s.value && s.value.answerCount >= s.value.q
 const isLeader = computed(() => s.value?.assignment.tier === 'leader')
 
 function agree() {
-  if (!agreed.value) { errors.value = [{ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'cc-consent' }]; return }
-  // versi teks yang ditampilkan layar ini; server menolak bila sudah tidak berlaku (CONSENT_VERSION_INVALID)
-  act(() => cca.consent(props.assignmentId, CCA_CONSENT_VERSION))
+  if (agreed.value !== s.value?.consentText?.code) { errors.value = [{ message: 'Centang persetujuan untuk melanjutkan', fieldId: 'cc-consent' }]; return }
+  act(() => cca.consent(props.assignmentId, agreed.value))
 }
 function answer(value: string) {
   const v = value.trim()
@@ -63,34 +63,10 @@ const confirm = () => act(async () => { await cca.confirm(props.assignmentId); e
     <p v-if="!s" class="el-muted">Memuat…</p>
 
     <div v-else-if="s.step === 'consent'" class="iv-consent" data-testid="cc-persetujuan">
-      <h2 class="iv-h3">Sebelum mulai: tentang wawancara ini</h2>
-      <p>
-        Wawancara ini memetakan pemahaman Anda tentang visi, misi, dan nilai perusahaan. Wawancara ini <strong>bukan penilaian kinerja</strong>
-        dan tidak dipakai untuk sanksi atau keputusan promosi.
-      </p>
-      <h3 class="iv-h3">Yang akan terjadi</h3>
-      <ul class="iv-bullets">
-        <li>Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit. Anda bisa memilih jawaban yang disarankan atau menulis sendiri.</li>
-        <li>Setelah itu AI meringkas jawaban Anda per tema. Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali.</li>
-      </ul>
-      <h3 class="iv-h3">Siapa melihat apa</h3>
-      <ul class="iv-bullets">
-        <li><strong>Anda:</strong> seluruh percakapan dan ringkasan.</li>
-        <li v-if="isLeader"><strong>HR:</strong> ringkasan per tema, bukan percakapan lengkap.</li>
-        <li v-else><strong>HR:</strong> hanya angka gabungan seluruh karyawan (paling sedikit 5 orang), bukan jawaban Anda per orang.</li>
-        <li><strong>Atasan Anda:</strong> hanya status selesai atau belum.</li>
-      </ul>
-      <p>Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Singapura, disimpan terenkripsi, dan tidak dipakai untuk melatih model AI.</p>
-      <ul class="iv-bullets">
-        <li>Ikut wawancara ini sukarela. Menolak atau berhenti tidak berdampak pada penilaian atau status kerja Anda.</li>
-        <li>Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain.</li>
-      </ul>
-      <label class="el-check">
-        <input id="cc-consent" v-model="agreed" type="checkbox">
-        <span>Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara.</span>
-      </label>
-      <div class="iv-actions"><UiButton :disabled="busy" @click="agree">Mulai wawancara</UiButton></div>
-      <p class="el-muted iv-small">{{ CCA_CONSENT_VERSION }}</p>
+      <p>Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit.</p>
+      <TeksPersetujuan id="cc-consent" v-model="agreed" :text="s.consentText" :reconsent="s.reconsent" title-class="iv-h3">
+        <div class="iv-actions"><UiButton :disabled="busy" @click="agree">{{ s.reconsent ? 'Setujui dan lanjutkan' : 'Mulai wawancara' }}</UiButton></div>
+      </TeksPersetujuan>
     </div>
 
     <template v-else-if="s.step === 'chat'">

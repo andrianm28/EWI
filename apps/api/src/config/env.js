@@ -3,7 +3,6 @@
 // (keputusan B22: ELGOS punya secret & audience JWT sendiri, tanpa fallback hardcoded).
 require('dotenv').config();
 const { DEFAULT_PRICES: DEFAULT_VOICE_PRICES } = require('../voice/pricing');
-const { voiceConsentCoversLocation, currentVoiceConsentVersion } = require('../core/consent');
 
 // Domain internal yang boleh menerima email dari staging bila MAIL_ALLOWED_DOMAINS kosong.
 const STAGING_DEFAULT_MAIL_DOMAINS = Object.freeze(['eliteacademy.id', 'elitery.com']);
@@ -275,11 +274,6 @@ function loadVoiceConfig(env, errors) {
   if (locations.some((l) => !/^[a-z0-9-]+$/.test(l))) errors.push('VOICE_LOCATION hanya boleh huruf kecil, angka, tanda hubung, dan koma (mis. asia-south1,us-central1)');
   // Spek 4.5: endpoint global bisa memproses audio di region mana pun; harus dipilih sadar saat deploy.
   if (locations.includes('global') && env.VOICE_ALLOW_GLOBAL !== 'true') errors.push('VOICE_LOCATION=global perlu VOICE_ALLOW_GLOBAL=true (audio bisa diproses di luar Asia)');
-  if (provider === 'gemini-vertex') {
-    // Audio hanya boleh diproses di wilayah yang disebut teks persetujuan suara yang disetujui karyawan.
-    const uncovered = locations.filter((l) => !voiceConsentCoversLocation('tna', l));
-    if (uncovered.length) errors.push(`VOICE_LOCATION ${uncovered.join(', ')} tidak disebut teks persetujuan suara ${currentVoiceConsentVersion('tna')}; ganti teks dan versinya dulu (src/core/consent)`);
-  }
   const attemptTimeoutMs = numberOr(env.VOICE_ATTEMPT_TIMEOUT_MS, 4000);
   if (Number.isNaN(attemptTimeoutMs) || attemptTimeoutMs < 1000 || attemptTimeoutMs > 8000
     || attemptTimeoutMs * Math.max(locations.length - 1, 0) >= VOICE_READY_TIMEOUT_MS) {

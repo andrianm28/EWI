@@ -1,5 +1,6 @@
 // Klien API papan gap dan penugasan wawancara (B5). Bentuk data: docs/designs/b5-training-needs.md bagian 6 dan 16.
 import { api } from '@/api/client'
+import type { Workforce } from '@/api/dashboard'
 import { useSessionStore } from '@/stores/session'
 
 export type Classification = 'training' | 'non_training' | 'review' | 'pending' | 'ok'
@@ -19,6 +20,14 @@ export interface GapSummary {
   classification: Record<'training' | 'non_training' | 'review' | 'pending', number>
   unapprovedCompetencies: number
 }
+// Gap per karyawan (docs/designs/ui-alur-modul.md bagian 6), flag dashboard.people_first
+export type EmployeeStatus = 'gap' | 'above' | 'met' | 'incomplete'
+export type EmployeeGap = {
+  id: string; name: string | null; jobRoleName: string | null; status: EmployeeStatus | null
+  assessed: number | null; required: number | null; below: number | null; above: number | null
+  interviews: { assigned: number; completed: number } | null
+}
+export interface EmployeeGapBoard { workforce: Workforce; rows: EmployeeGap[] }
 export interface DetailSession { id: string; status: string; inviteExpiresAt: string | null; projectId: string | null; assignedBy: string | null; open: boolean }
 export type DetailEmployee = {
   id: string; name: string | null; jobRoleId: string | null; jobRoleName: string | null; value: number | null; target: number | null
@@ -27,7 +36,12 @@ export type DetailEmployee = {
 export type GapDetail = (CompetencyGap | OkrGap) & { evidence: string[]; hypotheses: { text: string; verified: boolean }[]; jobRoles: string[]; employees: DetailEmployee[] }
 export type GapRef = { kind: 'competency'; competencyId: string } | { kind: 'okr'; metricType: string; name: string; period: string }
 export interface AssignBody { projectId: string; gap: GapRef; mode: 'affected' | 'all_job_role'; jobRoleId?: string; employeeIds?: string[]; dueDate: string; durationMinutes: 15 | 30 }
-export interface AssignResult { assigned: { sessionId: string; employeeId: string; inviteExpiresAt: string }[]; skipped: { employeeId: string; reason: string }[] }
+export interface AssignResult {
+  assigned: { sessionId: string; employeeId: string; inviteExpiresAt: string }[]
+  skipped: { employeeId: string; reason: 'in_progress' | 'open_session' | 'limit' }[]
+  /** Batas run wawancara per karyawan per gap per proyek (MoM UAT final). */
+  limit: number
+}
 export interface Project { id: string; name: string; status: string }
 
 const call = <T>(path: string, init: RequestInit = {}) => api<T>(path, init, useSessionStore().token)
@@ -48,6 +62,7 @@ export interface MismatchRow { competencyId: string; code: string | null; name: 
 
 export const gaps = {
   summary: (period?: string) => call<{ data: GapSummary }>(`/tna/gaps/summary${qs({ period })}`),
+  employees: () => call<{ data: EmployeeGapBoard }>('/tna/gaps/employees'),
   competencies: () => call<{ data: { rows: CompetencyGap[]; unapprovedCompetencies: number } }>('/tna/gaps/competencies'),
   okr: (period?: string) => call<{ data: { rows: OkrGap[]; period: string | null; periods: string[] } }>(`/tna/gaps/okr${qs({ period })}`),
   detail: (ref: GapRef) => call<{ data: GapDetail }>(`/tna/gaps/detail${qs(ref as unknown as Record<string, string>)}`),

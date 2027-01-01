@@ -9,8 +9,9 @@
 //     -> { question: string | null, usage: UsageRecord[] }                 (null = wawancara selesai)
 //   assessCompetencies({ transcript, competencies })
 //     -> { results: [{ competencyId, score 0-4, confidence 0-1, evidence }], usage }
-//   analyzeTna({ transcript, triggers, competencies, focus? })  (focus: topik sesi gap; dipakai stub, Bedrock mengabaikan)
-//     -> { findings: [{ category training|non_training, title, detail, competencyId?, performanceRecordId?, confidence? }], usage }
+//   analyzeTna({ transcript, triggers, competencies, focus? })  (focus: { kind, label, competencyId?, impact? }, topik sesi gap; RV-1.5)
+//     -> { findings: [{ category training|non_training, title, detail, competencyId?, performanceRecordId?, confidence? }], usage,
+//          meta: { model, promptVersion, temperature|null, extraFields|null } }   (catatan per analisis, RV-1.5)
 //   assistantReply({ view, roleLabel, facts, pages: [{ key, label }], question })                     (B17)
 //     -> { answer: string | null, page: string | null, refused: boolean, usage }      (answer null = tidak tahu)
 //   ccaQuestion({ tier, theme, position, sources, requirements: [{ name }], turns })                                       (B10 tahap 2)
@@ -28,9 +29,14 @@
 //     Penyedia tanpa metode ini (stub) -> saran aturan di modules/ina/suggestion-ai.js
 //   dnaQuestion({ tier, theme, position, jobRole: { name }, competencies: [{ code, name, programTier, requiredScore }], turns })   (DN-1)
 //     -> { question: { text, options[<=3] }, usage }                    (operasi dna_question)
+//   tier 'pareto' (Kompetensi Pareto): + total, competency: { name, definition, indicators }; options selalu []
+//   summarizeDna tier 'pareto': + themes: [{ theme: 'p1'.., label }]
 //   summarizeDna({ tier, turns, competencies: [{ id, code, name, programTier, requiredScore }] })
 //     -> { themes: [{ theme, question, answer }], proposals?: [{ kind, competencyId, name, programTier, requiredScore, reason }], usage }
 //        (operasi summarize_dna; proposals hanya tier leader)
+//   suggestCertificationCompetencies({ title, issuer, competencies: [{ id, name, definition }] })                        (sertifikat 8.2)
+//     -> { suggestions: [{ competencyId, reason<=200, confidence 0-1 }]<=10, usage }   (operasi suggest_certification; wajib di
+//        stub dan Bedrock; masukan hanya judul + penyelenggara, tanpa nama karyawan, tanggal, atau berkas)
 //   UsageRecord = { operation, provider, model, inputTokens, outputTokens, latencyMs }   (satu per panggilan model, R3-6)
 //
 // context = { competencies, triggers } sudah diminimalkan oleh pemanggil (lihat aiContext di modul interviews):

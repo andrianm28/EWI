@@ -370,7 +370,9 @@ run('B12 Super Admin (Postgres)', () => {
       const log = await get('/log?limit=3');
       expect(log.status).toBe(200);
       expect(log.body.data).toHaveLength(3);
-      expect(log.body.data[0]).toMatchObject({ actorEmail: `super-${stamp}@b12.test`, action: expect.any(String), resource: expect.any(String) });
+      // suite lain menulis log yang sama secara paralel, jadi baris teratas belum tentu milik akun ini
+      const milikSaya = (await get('/log?limit=200')).body.data.filter((r) => r.actorEmail === `super-${stamp}@b12.test`);
+      expect(milikSaya[0]).toMatchObject({ action: expect.any(String), resource: expect.any(String) });
       const count = async () => ((await get('/attempts?days=1')).body.data.find((r) => r.outcome === 'unknown_org') || { count: 0 }).count;
       const before = await count();
       await db.query(`INSERT INTO platform_attempt_counters (hour, outcome, count) VALUES (date_trunc('hour', now()), 'unknown_org', 4)

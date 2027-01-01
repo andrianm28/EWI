@@ -7,6 +7,7 @@ const { scopeFor, inScope } = require('../../core/rbac/scope');
 const { badRequest, notFound, conflict } = require('../../core/errors');
 const { wrap } = require('../interviews');
 const { TIERS, developmentPlan, stageDistribution, dictionaryStatus } = require('./development');
+const { gapPercent, paretoMet } = require('./pareto');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isUuid = (v) => typeof v === 'string' && UUID.test(v);
@@ -226,7 +227,17 @@ function developmentRoutes(r, { stores, audit, flags }) {
       stores.dna.assessmentsFor(req.tenantId, [person.id]),
     ]);
     await audit.readIndividual(req, 'dna.development_plan', { employeeIds: [person.id], objectType: 'dna_development' });
-    res.json({ data: { person: { id: person.id, name: person.name, jobRoleId: person.jobRoleId, jobRoleName: person.jobRoleName || null }, ...developmentPlan({ competencies, assessments }) } });
+    const plan = developmentPlan({ competencies, assessments });
+    // Kompetensi Pareto §6.3: peringkat dan gap % per modul, ringkasan Pareto. Flag mati = bentuk lama
+    if (person.jobRoleId && await flags.isEnabled(req.tenantId, FLAGS.DNA_PARETO)) {
+      const list = await stores.dna.paretoList(req.tenantId, person.jobRoleId);
+      const rank = new Map(list.map((c) => [c.competencyId, c.rank]));
+      plan.tiers = plan.tiers.map((t) => ({ ...t, modules: t.modules.map((m) => ({ ...m, paretoRank: rank.get(m.competencyId) ?? null, gapPercent: gapPercent(m.score, m.target) })) }));
+      const scores = new Map(plan.tiers.flatMap((t) => t.modules).filter((m) => m.score != null).map((m) => [m.competencyId, m.score]));
+      const sum = paretoMet(list, scores);
+      plan.pareto = list.length ? { total: sum.total, met: sum.metCount, assessed: sum.assessed } : null;
+    }
+    res.json({ data: { person: { id: person.id, name: person.name, jobRoleId: person.jobRoleId, jobRoleName: person.jobRoleName || null }, ...plan } });
   }));
 }
 

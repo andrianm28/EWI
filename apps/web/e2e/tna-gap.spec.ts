@@ -23,6 +23,7 @@ async function setup(page: Page, { peran = 'hr', flags, ...papan }: Opts = {}) {
 }
 
 const BOARD = { 'tna.gap_board': true }
+const ARTI_BATANG = 'Batang penuh berarti kompetensi terpenuhi; bagian yang kosong adalah gapnya.'
 
 // Layar tidak boleh bergantung pada endpoint yang tidak di-mock (jaring pengaman support/api.ts)
 test.afterEach(({ page }) => { expect(permintaanBelumDimock(page)).toEqual([]) })
@@ -273,7 +274,7 @@ test('P5 TN-2: papan mati, pengelolaan tetap di /tna tanpa gaya Tailwind', async
   expect(tailwind).toEqual([])
 })
 
-test('P5 TN-3/TN-5/TN-9/TN-10/TN-12: copy KPI dan note mockup, tombol Lihat gap kompetensi, bar gap di bawah 20 tidak merah', async ({ page }) => {
+test('P5 TN-3/TN-5/TN-10/TN-12 + RV-1.18: copy KPI dan note mockup, tombol Lihat gap kompetensi, batang terpenuhi bila gap di bawah 20 tidak merah', async ({ page }) => {
   await setup(page, { flags: BOARD })
   await page.goto('/tna')
   await expect(page.getByText('terhadap Job Competency Model', { exact: true })).toBeVisible()
@@ -284,11 +285,40 @@ test('P5 TN-3/TN-5/TN-9/TN-10/TN-12: copy KPI dan note mockup, tombol Lihat gap 
   await expect(page.getByRole('tab', { name: 'Gap kompetensi' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('note')).toContainText('Job Competency Model')
   await expect(page.getByRole('note')).toContainText('Klik baris untuk membuka detail')
-  const bar = page.getByRole('progressbar', { name: 'Gap Analisis insiden' })
+  // RV-1.18: batang penuh = kompetensi terpenuhi; bagian kosong = gap (UAT 23 Des [113:28])
+  const bar = page.getByRole('progressbar', { name: 'Terpenuhi Analisis insiden' })
   await expect(bar).not.toHaveClass(/el-bar--critical/)
-  await expect(bar).toHaveAttribute('aria-valuenow', '100')
+  await expect(bar).toHaveAttribute('aria-valuenow', '81')
+  await expect(bar).toHaveAccessibleName('Terpenuhi Analisis insiden, gap 19')
+  await expect(page.getByRole('table', { name: 'Gap kompetensi' }).getByRole('row', { name: /Analisis insiden/ })).toContainText('−19')
+  await expect(page.getByText(ARTI_BATANG)).toBeVisible()
   await page.getByRole('tab', { name: 'Gap OKR' }).click()
   await expect(page.getByRole('note')).toContainText('pencapaian OKR operasional')
+})
+
+test('RV-1.18: arti batang tetap terlihat di tampilan ringkas, walau penjelasan halamannya tertutup', async ({ page }) => {
+  await setup(page, { flags: { ...BOARD, 'ui.alur_modul': true } })
+  await page.goto('/tna?tab=kompetensi')
+  await expect(page.getByText('Arti gap kompetensi dan cara menugaskan wawancara')).toBeVisible()
+  await expect(page.getByText('Klik baris untuk membuka detail')).toBeHidden()
+  await expect(page.getByText(ARTI_BATANG)).toBeVisible()
+})
+
+test('RV-1.18: panjang batang = 100 − gap pada skala tetap, jadi urutannya sama dengan gap walau target berbeda', async ({ page }) => {
+  await setup(page, { flags: BOARD })
+  const baris = (code: string, name: string, targetPct: number, actualPct: number) =>
+    ({ ...COMP, key: `c:${code}`, competencyId: code, code, name, targetPct, actualPct, gapPct: Math.max(0, targetPct - actualPct) })
+  await mockApi(page, (req) => (cocok(req, 'GET /tna/gaps/competencies')
+    ? responsData({ rows: [baris('A', 'Gap besar', 100, 70), baris('B', 'Gap kecil', 50, 40), baris('C', 'Sudah terpenuhi', 60, 75)], unapprovedCompetencies: 0 })
+    : undefined))
+  await page.goto('/tna?tab=kompetensi')
+  const tabel = page.getByRole('table', { name: 'Gap kompetensi' })
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap besar' })).toHaveAttribute('aria-valuenow', '70')
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap besar' })).toHaveClass(/el-bar--critical/)
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap kecil' })).toHaveAttribute('aria-valuenow', '90')
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Gap kecil' })).not.toHaveClass(/el-bar--critical/)
+  await expect(tabel.getByRole('progressbar', { name: 'Terpenuhi Sudah terpenuhi' })).toHaveAttribute('aria-valuenow', '100')
+  await expect(tabel.getByRole('columnheader', { name: /^Gap/ })).toBeVisible()
 })
 
 // Triase review independen P5 (p5-code-review.md, bagian "Review independen")
@@ -428,6 +458,39 @@ test('P8 R2: dialog penugasan bisa ditutup dengan tombol Tutup dan Esc', async (
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('MoM UAT final: pesan penugasan menyebut alasan dilewati per jenis, termasuk batas 3 wawancara per gap', async ({ page }) => {
+  await setup(page, {
+    flags: { ...BOARD, 'tna.interview_assignment': true },
+    assign: responsData({
+      assigned: [{ sessionId: 's-new', employeeId: ID_DIMAS, inviteExpiresAt: akhirHariWib(7), durationMinutes: 15, replaced: false }],
+      skipped: [{ employeeId: 'a', reason: 'open_session' }, { employeeId: 'b', reason: 'limit' }, { employeeId: 'c', reason: 'in_progress' }],
+      limit: 3,
+    }, 201),
+  })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}`)
+  await page.getByRole('button', { name: 'Mulai wawancara akar masalah' }).click()
+  const form = page.getByRole('form', { name: 'Tugaskan wawancara' })
+  await form.getByRole('checkbox', { name: 'Dimas' }).check()
+  await form.getByLabel('Tenggat').fill(TENGGAT)
+  await form.getByRole('button', { name: 'Tugaskan wawancara' }).click()
+  await expect(page.getByRole('status')).toHaveText('1 wawancara ditugaskan, 2 dilewati (sudah punya sesi terbuka), 1 dilewati (batas 3 wawancara per gap).')
+})
+
+test('MoM UAT final: 409 INTERVIEW_LIMIT tampil sebagai galat formulir penugasan', async ({ page }) => {
+  await setup(page, {
+    flags: { ...BOARD, 'tna.interview_assignment': true },
+    assign: { status: 409, json: { error: { code: 'INTERVIEW_LIMIT', message: 'Batas 3 wawancara untuk gap ini sudah tercapai. Tinjau hasil wawancara sebelumnya.' } } },
+  })
+  await page.goto(`/tna/gap?kind=competency&competencyId=${ID_KOMPETENSI}`)
+  await page.getByRole('button', { name: 'Mulai wawancara akar masalah' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tugaskan wawancara akar masalah' })
+  const form = dialog.getByRole('form', { name: 'Tugaskan wawancara' })
+  await form.getByRole('checkbox', { name: 'Dimas' }).check()
+  await form.getByLabel('Tenggat').fill(TENGGAT)
+  await form.getByRole('button', { name: 'Tugaskan wawancara' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('Batas 3 wawancara untuk gap ini sudah tercapai')
 })
 
 test('P8 review: galat jaringan saat menugaskan tampil di dialog, bukan di balik latar modal', async ({ page }) => {

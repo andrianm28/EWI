@@ -48,6 +48,7 @@ run('Aturan bisnis wajib live (Postgres)', () => {
     await add('eta', 'eta_admin');
     await db.query(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite')`, { replacements: { t: tenant.id } });
     await flag('module.tna', true);
+    await flag('module.li', true); // RV-1.14 bagian 14
     [[{ id: projectId }]] = await db.query(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'L1') RETURNING id`, { replacements: { t: tenant.id } });
     await request(app).post('/api/tna/performance/import').set(as('hr')).send({
       period: '2026-11', projectId, rows: [{ employeeId: 'R-dimas', metricType: 'sla', name: 'Waktu respons', target: 15, actual: 30, direction: 'lower' }],
@@ -116,7 +117,7 @@ run('Aturan bisnis wajib live (Postgres)', () => {
   });
 
   it('PM-6: temuan non-training untuk HR; atasan hanya dengan akses dari HR (bisa dicabut, diaudit)', async () => {
-    await request(app).post(`/api/tna/sessions/${sessionId}/consent`).set(as('dimas')).send({ consentVersion: 'tna-consent-id-v1.0' }).expect(200);
+    await request(app).post(`/api/tna/sessions/${sessionId}/consent`).set(as('dimas')).send({ consentVersion: 'tna-v1.1' }).expect(200);
     await request(app).post(`/api/tna/sessions/${sessionId}/turns`).set(as('dimas')).send({ text: 'Saya belum paham kontrak; SOP juga belum diperbarui dan tools lambat.' }).expect(200);
     await request(app).post(`/api/tna/sessions/${sessionId}/complete`).set(as('dimas')).expect(202);
     await app.locals.analysis.drain();
@@ -186,6 +187,24 @@ run('Aturan bisnis wajib live (Postgres)', () => {
       await flag('ina.dashboard', false);
     }
     findingId = spvFindings[0].id;
+  });
+
+  // RV-1.4: teks persetujuan menulis bahwa atasan melihat temuan yang sudah ditinjau HR
+  it('PM-5 dan PM-6: judul temuan pelatihan yang terkait ikut tampil hanya bila HR sudah meninjaunya', async () => {
+    const add = (f) => stores.tna.insertFinding(tenant.id, { projectId, userId: u.dimas, ...f });
+    for (const reviewStatus of ['draft', 'rejected', 'approved', 'edited']) {
+      const training = await add({ category: 'training', title: `Pelatihan ${reviewStatus}`, reviewStatus });
+      await add({ category: 'non_training', title: `Terkait ${reviewStatus}`, reviewStatus: 'approved', linkedFindingId: training.id });
+    }
+    await flag('tna.non_training_hr', true);
+    await request(app).put(`/api/tna/non-training-access/${u.spv}`).set(as('hr')).expect(200);
+    for (const who of ['spv', 'hr']) {
+      const rows = (await request(app).get('/api/tna/findings/non-training').set(as(who)).expect(200)).body.data;
+      const linked = rows.filter((f) => f.title.startsWith('Terkait ')).map((f) => [f.title, f.linkedTrainingTitle]);
+      expect(Object.fromEntries(linked)).toEqual({
+        'Terkait draft': null, 'Terkait rejected': null, 'Terkait approved': 'Pelatihan approved', 'Terkait edited': 'Pelatihan edited',
+      });
+    }
   });
 
   it('PM-8 B: permintaan training dari karyawan ditolak selama BT-31 ditunda', async () => {

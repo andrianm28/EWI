@@ -1,0 +1,17 @@
+{
+  "kind": "uji-suara",
+  "sequence": 1,
+  "legalStatus": "draft",
+  "text": {
+    "blocks": [
+      { "type": "heading", "text": "Persetujuan menjawab dengan suara" },
+      { "type": "ai_location" },
+      { "type": "paragraph", "text": "**ELGOS tidak menyimpan rekaman suara**, hanya teks percakapannya." }
+    ],
+    "aiLocations": [
+      { "scopes": ["asia-south1"], "text": "Suara Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India." },
+      { "scopes": ["asia-south1,us-central1"], "text": "Suara Anda diproses oleh Google Gemini Live di Google Cloud wilayah Mumbai, India, atau, bila wilayah itu sedang tidak tersedia, wilayah Amerika Serikat." }
+    ],
+    "statement": "Saya setuju suara saya diproses seperti keterangan di atas."
+  }
+}

@@ -11,6 +11,8 @@ const { TIERS } = require('./development');
 const { isUuid } = require('./development-routes');
 const { submoduleActive } = require('../../core/entitlement/guard');
 const { reinterviewVerdict } = require('../lim/reinterview-rules');
+// Dipanggil lewat objek modul (bukan destrukturisasi) supaya test integrasi bisa mensimulasikan teks yang mengizinkan
+const consent = require('../../core/consent');
 const { promotionSettings, careerStatus, okrAchievement, careerState, findCycle, decisionState, decisionView } = require('./career');
 
 const forbidden = (message) => forbiddenWith('ROLE_FORBIDDEN', message);
@@ -42,16 +44,28 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
       stores.promotion.decisionsFor(req.tenantId, ids), stores.dna.dictionaryCounts(req.tenantId),
     ]);
     const withDictionary = new Set(dictionaries.map((d) => d.jobRoleId));
+    // Kompetensi Pareto §6.6: dengan dna.pareto, syarat program diganti "Pareto terpenuhi"
+    const paretoOn = await flags.isEnabled(req.tenantId, FLAGS.DNA_PARETO);
+    const progress = paretoOn ? await stores.dna.paretoProgress(req.tenantId, ids) : [];
+    const paretoOf = (userId) => {
+      const list = progress.filter((x) => x.userId === userId);
+      if (!list.length) return null;
+      return { total: list.length, met: list.filter((x) => x.score !== null && Number(x.score) >= (x.requiredScore ?? 3)).length };
+    };
     const rows = people.map((p) => {
       const mine = completions.filter((c) => c.userId === p.id);
       const career = careerStatus({ levels: levels.filter((l) => l.jobRoleId === p.jobRoleId), currentLevelId: p.careerLevelId, completions: mine });
       const okr = okrAchievement(records.filter((x) => x.userId === p.id), metricTypes);
-      const state = careerState({ career, hasPosition: Boolean(p.jobRoleId && p.careerLevelId), hasDictionary: withDictionary.has(p.jobRoleId), okr, okrMin });
+      const pareto = paretoOn ? paretoOf(p.id) : undefined;
+      const state = careerState({ career, hasPosition: Boolean(p.jobRoleId && p.careerLevelId), hasDictionary: withDictionary.has(p.jobRoleId), okr, okrMin, pareto });
       const known = state.status !== 'no_path';
       const next = known ? career.nextLevel : null;
       const cycle = findCycle(decisions.filter((d) => d.userId === p.id), p.careerLevelId, next ? next.id : null);
       const passed = new Set(mine.filter((c) => c.status === 'passed').map((c) => c.programTier));
-      return { person: p, career, okr, ...state, known, next, cycle, passed };
+      // alasan tanpa jalur, supaya layar tidak menulis "belum ada kamus" untuk karyawan yang hanya belum punya jenjang
+      const noPathReason = known ? null : !p.jobRoleId ? 'no_job_role' : !p.careerLevelId || !career.currentLevel ? 'no_level'
+        : !withDictionary.has(p.jobRoleId) ? 'no_dictionary' : 'no_pareto';
+      return { person: p, career, okr, ...state, known, next, cycle, passed, pareto, noPathReason };
     });
     return { okrMin, rows, levels };
   }
@@ -59,11 +73,17 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
   /** Identitas karyawan yang sama di peta, keputusan, dan bukti (CP-4/CP-9: divisi dari jabatan, departemen dari karyawan). */
   const personRef = (p) => ({ id: p.id, name: p.name, division: p.division || null, department: p.department || null, jobRoleName: p.jobRoleName || null });
 
+  /** Nama syarat kompetensi di pesan galat: program tingkat (B16) atau modul Pareto (§6.6). */
+  const requirementName = (x) => (x.pareto === undefined ? 'program' : 'modul Pareto');
+  /** Kompetensi Pareto §6.6: kunci hanya ada bila flag dna.pareto menyala. */
+  const paretoView = (x) => (x.pareto === undefined ? {} : { paretoMet: x.paretoMet, pareto: x.pareto });
   const mapRow = (x) => ({
     ...personRef(x.person), jobRoleId: x.person.jobRoleId,
     level: x.known ? level(x.career.currentLevel) : null,
     programs: x.known ? TIERS.map((tier) => ({ tier, passed: x.passed.has(tier) })) : [],
     okr: x.okr, status: x.status, nextLevel: x.next, decisionState: decisionState(x.cycle),
+    noPathReason: x.noPathReason,
+    ...paretoView(x),
   });
 
   const stage = (decision, byName, at, note) => (decision ? { decision, byName: byName || null, at, note: note || null } : null);
@@ -74,7 +94,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     return {
       employee: personRef(x.person),
       fromLevel: level(x.career.currentLevel), toLevel: level(x.next),
-      requirement: { programPassed: true, okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin } : null },
+      requirement: { ...(x.pareto === undefined ? { programPassed: true } : { paretoMet: true }), okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin } : null },
       eligible: x.eligible,
       supervisor: d ? stage(d.supervisorDecision, d.supervisorByName, d.supervisorAt, d.supervisorNote) : null,
       hr: d ? stage(d.hrDecision, d.hrByName, d.hrAt, d.hrNote) : null,
@@ -120,7 +140,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
 
   /**
    * P-C CP-7: verdict wawancara ulang LIM terbaru (tanpa skor dan alasan). null bila modul LIM tidak aktif untuk tenant,
-   * flag lim.reinterview mati, atau belum ada wawancara ulang selesai. Karyawan sudah dipastikan dalam scope oleh target().
+   * flag lim.reinterview mati, belum ada wawancara ulang selesai, atau teks persetujuannya melarang pemakaian untuk promosi. Karyawan sudah dipastikan dalam scope oleh target().
    * Khusus HR (gerbang sama dengan hasil HR LIM, requireRole(HR_ADMIN)): atasan selalu null (LIM-9/E-09, poc30-pc.md 13).
    */
   async function reinterviewOf(req, userId) {
@@ -130,7 +150,11 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     if (!(await submoduleActive({ entitlements, flags }, req.tenantId, 'lim'))) return null;
     if (!(await flags.isEnabled(req.tenantId, FLAGS.LIM_REINTERVIEW))) return null;
     const latest = await stores.lim.latestReinterviewScores(req.tenantId, userId);
-    return latest ? { verdict: reinterviewVerdict(latest.rows), completedAt: latest.completedAt } : null;
+    if (!latest) return null;
+    // RV-1.14: hasil hanya tampil bila teks persetujuan sesi terbaru mengizinkan pemakaian untuk promosi. Sesi lama dengan
+    // teks yang mengizinkan tidak dipakai sebagai pengganti (spek rv-1-14-profil-flag.md bagian 7).
+    if (!consent.consentPermitsPromotionUse('lim', latest.consentVersion)) return null;
+    return { verdict: reinterviewVerdict(latest.rows), completedAt: latest.completedAt };
   }
 
   r.get('/employees/:userId/evidence', wrap(async (req, res) => {
@@ -139,11 +163,12 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     await audit.readIndividual(req, 'dna.career_evidence', { employeeIds: [x.person.id], objectType: 'promotion' });
     res.json({ data: {
       person: { ...personRef(x.person), level: x.known ? level(x.career.currentLevel) : null },
-      status: x.status, nextLevel: x.next,
+      status: x.status, nextLevel: x.next, noPathReason: x.noPathReason,
       programsPassed: x.known ? TIERS.filter((t) => x.passed.has(t)) : [],
       okr: x.okr ? { achievement: x.okr.achievement, min: okrMin, met: x.okr.achievement >= okrMin, period: x.okr.period, count: x.okr.count } : null,
       reinterview: await reinterviewOf(req, x.person.id),
       supervisorRecommendation: d ? { decision: d.supervisorDecision, byName: d.supervisorByName || null, at: d.supervisorAt } : null,
+      ...paretoView(x),
     } });
   }));
 
@@ -187,7 +212,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     if (x.cycle.approved) throw conflictCode('ALREADY_DECIDED', 'Promosi ke jenjang ini sudah disetujui HR');
     // rekomendasi terbuka boleh ditarik (tunda) walau karyawan tidak lagi memenuhi syarat
     const withdraw = body.decision === 'hold' && x.cycle.open;
-    if (!x.eligible && !withdraw) throw conflictCode('NOT_ELIGIBLE', 'Karyawan belum memenuhi syarat program dan OKR untuk jenjang berikutnya');
+    if (!x.eligible && !withdraw) throw conflictCode('NOT_ELIGIBLE', `Karyawan belum memenuhi syarat ${requirementName(x)} dan OKR untuk jenjang berikutnya`);
     const id = await stores.promotion.supervisorDecide(req.tenantId, {
       userId: x.person.id, fromLevelId: x.person.careerLevelId, toLevelId: x.next.id, okrAchievement: x.okr ? x.okr.achievement : null, decision: body.decision, note: body.note, by: req.user.id,
     }, await auditMeta(req, x, 'supervisor_decision', body.decision));
@@ -209,7 +234,7 @@ function careerRoutes({ stores, settings, flags, audit, entitlements }) {
     if (open.supervisorBy === req.user.id) throw forbidden('Anda yang memberi rekomendasi ini; keputusan HR harus oleh orang lain');
     if (decision === 'approved') {
       if (open.supervisorDecision !== 'recommend') throw conflictCode('SUPERVISOR_NOT_RECOMMEND', 'Atasan tidak merekomendasi; HR hanya bisa menunda');
-      if (!x.eligible) throw conflictCode('NOT_ELIGIBLE', 'Karyawan tidak lagi memenuhi syarat program dan OKR');
+      if (!x.eligible) throw conflictCode('NOT_ELIGIBLE', `Karyawan tidak lagi memenuhi syarat ${requirementName(x)} dan OKR`);
     }
     const ok = await stores.promotion.hrDecide(req.tenantId, { id: open.id, decision, note: body.note, by: req.user.id }, await auditMeta(req, x, 'hr_decision', decision));
     const fresh = await target(req);

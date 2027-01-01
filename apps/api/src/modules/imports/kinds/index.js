@@ -19,6 +19,8 @@ const KINDS = [
   require('./lim-measurements'),
   // B4: job function DACUM; diimpor sebelum kamus kompetensi, tetapi ditaruh di akhir agar nomor template tidak bergeser (nomor 12)
   require('./job-functions'),
+  // Sertifikat butir 1 (MoM UAT 23 Des): langkah 5.4, nomor template 13
+  require('./certifications'),
 ];
 const byKey = new Map(KINDS.map((k) => [k.key, k]));
 module.exports = { KINDS, getKind: (key) => byKey.get(key) || null };

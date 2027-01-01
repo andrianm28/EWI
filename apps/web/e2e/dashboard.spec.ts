@@ -43,8 +43,11 @@ test('HR: mendarat di Dashboard utama dengan empat KPI', async ({ page }) => {
   await expect(kpi.nth(0)).toContainText('dari 42 pegawai')
   await expect(kpi.nth(1)).toContainText('12')
   await expect(kpi.nth(1)).toContainText('dan 7 target KPI/OKR meleset')
+  // RV-1.19 E5: nama kartu menyebut apa yang dihitung; "Kesepakatan AI–HR" dibaca sebagai ketepatan AI
+  await expect(kpi.nth(2)).toContainText('Temuan AI disetujui HR')
   await expect(kpi.nth(2)).toContainText('88%')
-  await expect(kpi.nth(2)).toContainText('target pilot ≥ 85%')
+  await expect(kpi.nth(2)).toContainText('tanpa diubah · target pilot ≥ 85% · bukan ukuran ketepatan AI')
+  await expect(page.getByText('Kesepakatan AI–HR')).toHaveCount(0)
   await expect(kpi.nth(3)).toContainText('9 hari')
   await expect(kpi.nth(3)).toContainText('median 14 sesi · target ≤ 14 hari')
 })
@@ -70,7 +73,7 @@ test('atasan: Dashboard tim tanpa angka khusus HR', async ({ page }) => {
   const kpi = page.getByTestId('kpi')
   await expect(kpi).toHaveCount(2)
   await expect(kpi.nth(0)).toContainText('dari 5 pegawai')
-  await expect(page.getByText('Kesepakatan AI–HR')).toHaveCount(0)
+  await expect(page.getByText(/Temuan AI disetujui HR|Kesepakatan AI–HR/)).toHaveCount(0)
 })
 
 test('multi-peran di tampilan Atasan: label ikut cakupan data dari API, bukan tampilan aktif', async ({ page }) => {
@@ -256,6 +259,65 @@ test('Perlu tindakan: satu baris per butir, tombol hanya ke layar yang bisa dibu
 test('Perlu tindakan kosong', async ({ page }) => {
   await loginAs(page, { dashboard: { ...HR_DATA, actions: [] } })
   await expect(page.getByTestId('tindakan')).toContainText('Tidak ada yang menunggu tindakan.')
+})
+
+// RV-1.19 E6: pengingat menyebut ada tindakan baru, sedangkan "Perlu tindakan" menulis tidak ada (UAT 23 Des, U8-18)
+const INA_ON = { 'module.ina': true, 'ina.dashboard': true, 'ina.workflow': true, 'ina.ai_verification': true }
+const inaMe = (page: Page, me: Record<string, unknown>) => page.route('**/api/ina/**', (r) => r.fulfill({ json: { data: r.request().url().endsWith('/access/me') ? me : [] } }))
+
+test('Perlu tindakan atasan: tindakan dan verifikasi Improvement Needs miliknya sama dengan pengingat', async ({ page }) => {
+  await inaMe(page, { level: 'owner', assignedActions: 2, pendingVerifications: 1 })
+  await loginAs(page, { role: 'supervisor', flags: INA_ON, dashboard: { ...TEAM_DATA, actions: [...TEAM_DATA.actions, { key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }] } })
+  const rows = page.getByTestId('tindakan').getByTestId('tindakan-baris')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toContainText('2 tindakan perbaikan baru untuk Anda')
+  await expect(rows.nth(1)).toContainText('Disetujui HR dan ditugaskan kepada Anda.')
+  await expect(page.getByTestId('ina-tugas')).toContainText('2 tindakan perbaikan baru untuk Anda.')
+  await expect(rows.nth(2)).toContainText('1 verifikasi tindakan perbaikan menunggu jawaban Anda')
+  await expect(rows.nth(2).getByRole('link', { name: 'Buka' })).toHaveAttribute('href', '/ina/verifikasi')
+  await expect(page.getByTestId('ina-pengingat')).toContainText('1 verifikasi tindakan perbaikan menunggu jawaban Anda.')
+  await rows.nth(1).getByRole('link', { name: 'Buka tindakan' }).click()
+  await expect(page).toHaveURL(/\/ina$/)
+})
+
+for (const [layar, width, height] of [['lebar', 1280, 900], ['ponsel', 390, 844]] as const) {
+  test(`Layar ${layar}: tautan Pareto dan "Perlu tindakan" yang difokus tidak tertutup pengingat melayang`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await inaMe(page, { level: 'owner', assignedActions: 2, pendingVerifications: 1 })
+    await loginAs(page, {
+      role: 'supervisor', flags: { ...INA_ON, assistant: true, 'tna.gap_board': true },
+      dashboard: { ...TEAM_DATA, pareto: HR_DATA.pareto, actions: [...TEAM_DATA.actions, { key: 'ina_assigned', count: 2 }, { key: 'ina_verifications', count: 1 }] },
+    })
+    await expect(page.getByTestId('ina-pengingat')).toBeVisible()
+    const tautan = page.getByTestId('pareto').or(page.getByTestId('tindakan')).getByRole('link')
+    await expect(tautan).toHaveCount(5)
+    for (let i = 0; i < 5; i += 1) {
+      // pengguna menggulir sampai tautan berikutnya ada di balik pengingat, lalu memindahkan fokus ke sana
+      await tautan.nth(i).evaluate((el) => {
+        const layarIni = el.ownerDocument.defaultView!
+        layarIni.scrollBy(0, el.getBoundingClientRect().bottom + 40 - layarIni.innerHeight)
+      })
+      if (i) await page.keyboard.press('Tab')
+      else await tautan.first().focus()
+      await expect(tautan.nth(i)).toBeFocused()
+      // elemen teratas di tepi atas dan bawah tautan adalah tautan itu sendiri, bukan pengingat atau tombol asisten
+      expect(await tautan.nth(i).evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return [r.top + 2, r.bottom - 2].every((y) => el.contains(el.ownerDocument.elementFromPoint(r.x + r.width / 2, y)))
+      }), `tautan ke-${i + 1}`).toBe(true)
+    }
+  })
+}
+
+test('Perlu tindakan HR: laporan penyelesaian atasan membuka daftar tindakan yang selesai', async ({ page }) => {
+  await inaMe(page, { level: 'manage', assignedActions: 0, completedForHr: 3, pendingVerifications: 0 })
+  await loginAs(page, { flags: INA_ON, dashboard: { ...HR_DATA, actions: [...HR_DATA.actions, { key: 'ina_completed', count: 3 }] } })
+  const baris = page.getByTestId('tindakan').getByTestId('tindakan-baris').last()
+  await expect(baris).toContainText('3 tindakan perbaikan diselesaikan atasan')
+  await expect(baris).toContainText('Laporan penyelesaiannya belum dibuka HR.')
+  await expect(page.getByTestId('ina-laporan')).toContainText('3 tindakan perbaikan diselesaikan atasan.')
+  await baris.getByRole('link', { name: 'Lihat' }).click()
+  await expect(page).toHaveURL(/\/ina\?selesai=1$/)
 })
 
 test('galat API tampil di halaman dengan pesannya', async ({ page }) => {

@@ -5,11 +5,12 @@ const { createDb } = require('../../src/db');
 const { createStores } = require('../../src/db/stores');
 const { createApp } = require('../../src/app');
 const { makeConfig, sessionSigner } = require('../helpers');
+const consent = require('../../src/core/consent');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 
 run('B16 Career & Promotion (Postgres)', () => {
-  let db; let app; let tokens; let tenant; let otherTenant; const u = {}; const tok = {};
+  let db; let stores; let app; let tokens; let tenant; let otherTenant; const u = {}; const tok = {};
   const as = (who) => ({ Authorization: `Bearer ${tok[who]}` });
   const get = (path, who) => request(app).get(`/api/dna/career${path}`).set(as(who));
   const post = (path, who, body) => request(app).post(`/api/dna/career${path}`).set(as(who)).send(body);
@@ -26,7 +27,7 @@ run('B16 Career & Promotion (Postgres)', () => {
   beforeAll(async () => {
     const config = makeConfig();
     db = createDb({ databaseUrl: process.env.DATABASE_URL, dbSchema: process.env.DB_SCHEMA || 'ewi' });
-    const stores = createStores(db);
+    stores = createStores(db);
     app = createApp({ config, stores });
     tokens = sessionSigner(config, stores.authSessions);
     const slug = `b16-${Date.now()}`;
@@ -395,6 +396,12 @@ run('B16 Career & Promotion (Postgres)', () => {
     await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'module.lim', true)`, { t: tenant.id });
     expect(await ev('ani')).toBeNull(); // flag lim.reinterview mati
     await q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, 'lim.reinterview', true)`, { t: tenant.id });
+    // RV-1.14 (C-8, LEG-3, DK-15): teks persetujuan wawancara ulang melarang pemakaian untuk keputusan promosi, jadi
+    // hasilnya tidak tampil di bukti promosi walau modul dan flag menyala
+    expect(await ev('ani')).toBeNull();
+    expect(await ev('budi')).toBeNull();
+    // Teks persetujuan yang mengizinkan (belum ada; disimulasikan untuk versi 'v1') membuka kembali verdict
+    const izin = jest.spyOn(consent, 'consentPermitsPromotionUse').mockImplementation((s, v) => s === 'lim' && v === 'v1');
 
     const ani = await ev('ani');
     expect(ani).toEqual({ verdict: 'confirmed', completedAt: expect.any(String) });
@@ -430,5 +437,108 @@ run('B16 Career & Promotion (Postgres)', () => {
     expect((await ev('cici')).verdict).toBe('missing');
     // tenant lain tidak membaca wawancara tenant ini
     expect((await get(`/employees/${u.ani}/evidence`, 'luar')).status).toBe(404);
+    expect(izin).toHaveBeenCalledWith('lim', 'v1');
+    izin.mockRestore();
+  });
+
+  // RV-1.4: teks persetujuan kedua modul berjanji hasilnya tidak dipakai untuk keputusan promosi (docs/ewi/janji-persetujuan.md)
+  it('hasil wawancara Training Needs dan Core Competencies tidak mengubah apa pun di modul promosi', async () => {
+    for (const key of ['module.tna', 'module.cca', 'cca.interview']) await q('INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, true)', { t: tenant.id, key });
+    const kirim = async (path, who, body = {}, method = 'post') => {
+      const res = await request(app)[method](`/api${path}`).set(as(who)).send(body);
+      if (res.status >= 300) throw new Error(`${path}: ${res.status} ${JSON.stringify(res.body)}`);
+      return res.body.data;
+    };
+    const modulPromosi = async () => {
+      const isi = {};
+      for (const who of ['hr', 'spv']) {
+        for (const path of ['/map', '/paths', '/decisions', `/employees/${u.ani}/evidence`]) isi[`${who} ${path}`] = (await get(path, who)).body.data;
+      }
+      return isi;
+    };
+    const sebelum = await modulPromosi();
+    expect(Object.values(sebelum)).toEqual(Array(8).fill(expect.anything()));
+
+    const [project] = await q(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'RV-1.4') RETURNING id`, { t: tenant.id });
+    const sesi = await stores.interviews.create(tenant.id, { projectId: project.id, submodule: 'tna', intervieweeId: u.ani, triggerRecordIds: [] });
+    await kirim(`/tna/sessions/${sesi.id}/consent`, 'ani', { consentVersion: 'tna-v1.1' });
+    await kirim(`/tna/sessions/${sesi.id}/turns`, 'ani', { text: 'Saya belum pernah belajar membaca log.' });
+    await kirim(`/tna/sessions/${sesi.id}/complete`, 'ani');
+    await app.locals.analysis.drain();
+    const temuan = await q('SELECT id FROM lna_findings WHERE session_id = :id', { id: sesi.id });
+    expect(temuan).not.toEqual([]);
+    for (const { id } of temuan) await kirim(`/tna/findings/${id}/review`, 'hr', { decision: 'approve' });
+
+    const visi = await kirim('/cca/sources', 'hr', { kind: 'vision', title: 'Visi', text: 'Menjadi mitra tepercaya.' });
+    const syarat = await kirim(`/cca/sources/${visi.id}/requirements`, 'hr', { name: 'Kolaborasi lintas tim', targetScore: 80 });
+    await kirim(`/cca/requirements/${syarat.id}`, 'hr', { status: 'validated' }, 'patch');
+    const tugas = await stores.cca.createAssignment(tenant.id, { assigneeId: u.ani, assignedBy: u.spv, tier: 'employee', dueDate: '2099-12-31', durationMinutes: 10 });
+    await kirim(`/cca/assignments/${tugas.id}/consent`, 'ani', { consentVersion: 'cca-karyawan-v1.1' });
+    for (let i = 0; i < 4; i += 1) await kirim(`/cca/assignments/${tugas.id}/turns`, 'ani', { text: 'Kolaborasi lintas tim tidak penting bagi saya.' });
+    await kirim(`/cca/assignments/${tugas.id}/summary`, 'ani');
+    await kirim(`/cca/assignments/${tugas.id}/summary/confirm`, 'ani');
+    expect(await q('SELECT stance FROM cca_interview_stances WHERE assignment_id = :id', { id: tugas.id })).not.toEqual([]);
+
+    expect(await modulPromosi()).toEqual(sebelum);
+  });
+
+  // Kompetensi Pareto §6.6 (keputusan user 31 Des): "Pareto terpenuhi dan OKR di atas ambang" menggantikan kelulusan program
+  describe('promosi berbasis Pareto (flag dna.pareto)', () => {
+    const flagOn = (key, on) => q(`INSERT INTO feature_flags (tenant_id, key, enabled) VALUES (:t, :key, :on)
+                                   ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = EXCLUDED.enabled`, { t: tenant.id, key, on });
+    const score = (who, code, value) => q(`INSERT INTO lna_assessments (tenant_id, user_id, competency_id, score, source, assessor, assessed_at)
+      SELECT :t, :u, id, :value, 'manual_interview', 'HR', now() FROM lna_competencies WHERE tenant_id = :t AND job_role_id = :r AND code = :code`,
+    { t: tenant.id, u: u[who], value, r: role.id, code });
+    const setRank = (code, rank) => q('UPDATE lna_competencies SET pareto_rank = :rank WHERE tenant_id = :t AND job_role_id = :r AND code = :code', { rank, t: tenant.id, r: role.id, code });
+    const byName = async () => { const r = await get('/map', 'hr'); if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return byNameOf(r); };
+    const byNameOf = (r) => Object.fromEntries(r.body.data.employees.map((e) => [e.name, e]));
+    beforeAll(async () => {
+      await flagOn('dna.development', true);
+      await score('ani', 'ST-B1', 3); await score('ani', 'TC-I1', 4);
+      await score('budi', 'ST-B1', 3); await score('budi', 'TC-I1', 3);
+      await score('cici', 'ST-B1', 3); await score('cici', 'TC-I1', 1);
+    });
+    afterAll(() => flagOn('dna.pareto', false));
+
+    it('daftar Pareto kosong: tidak ada jalur promosi berbasis Pareto', async () => {
+      await flagOn('dna.pareto', true);
+      const by = await byName();
+      expect(by.ani).toMatchObject({ status: 'no_path', pareto: null });
+    });
+
+    it('Pareto terpenuhi dan OKR di atas ambang = memenuhi syarat; kelulusan program tidak lagi dipakai', async () => {
+      await setRank('ST-B1', 1); await setRank('TC-I1', 2);
+      const by = await byName();
+      expect(by.ani).toMatchObject({ status: 'eligible', paretoMet: true, pareto: { total: 2, met: 2 } });
+      expect(by.budi).toMatchObject({ status: 'program_passed_okr_low', paretoMet: true });
+      expect(by.cici).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 1 } });
+      // dedi lulus kedua program tetapi belum punya asesmen Pareto: belum calon
+      expect(by.dedi).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 0 } });
+      const ev = (await get(`/employees/${u.ani}/evidence`, 'hr')).body.data;
+      expect(ev).toMatchObject({ status: 'eligible', paretoMet: true, pareto: { total: 2, met: 2 } });
+      // tabel keputusan: syaratnya modul Pareto, bukan kelulusan program
+      expect(rowOf(await get('/decisions', 'hr'), 'ani').requirement).toEqual({ paretoMet: true, okr: expect.objectContaining({ met: true }) });
+    });
+
+    it('skor terbaru yang turun membatalkan Pareto terpenuhi', async () => {
+      await q('UPDATE lna_assessments SET assessed_at = now() - interval \'1 day\' WHERE tenant_id = :t AND user_id = :u', { t: tenant.id, u: u.ani });
+      await score('ani', 'TC-I1', 2);
+      expect((await byName()).ani).toMatchObject({ status: 'on_track', paretoMet: false, pareto: { total: 2, met: 1 } });
+    });
+
+    it('tanpa jenjang: no_path dengan alasan no_level (undangan tanpa isian jenjang)', async () => {
+      await q('UPDATE users SET career_level_id = NULL WHERE id = :u', { u: u.cici });
+      try {
+        expect((await byName()).cici).toMatchObject({ status: 'no_path', noPathReason: 'no_level' });
+        expect((await byName()).gita).toMatchObject({ status: 'no_path', noPathReason: 'no_job_role' });
+      } finally { await place('cici', L.junior); }
+    });
+
+    it('flag mati: aturan B16 lama, tanpa kunci Pareto', async () => {
+      await flagOn('dna.pareto', false);
+      const by = await byName();
+      expect(by.dedi.status).toBe('next_no_requirement'); // dedi sudah Senior (test keputusan di atas); aturan lama tanpa syarat program
+      expect(by.dedi.pareto).toBeUndefined();
+    });
   });
 });

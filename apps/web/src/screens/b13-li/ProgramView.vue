@@ -3,6 +3,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
+import { useSessionStore } from '@/stores/session'
 import './li.css'
 import { ApiError } from '@/api/client'
 import { UiBreadcrumb, UiButton, UiCard, UiChip, UiKpiCard, UiNote, UiTabs } from '@/ui'
@@ -16,6 +17,9 @@ const notice = ref('')
 const busy = ref(false)
 const level = ref<Level>('basic')
 const jobRoleId = ref<string | null>(null)
+// MoM UAT final (b): dibuka juga dari menu Admin Organisasi; Pareto dan aksi permintaan tetap milik HR
+const session = useSessionStore()
+const asAdmin = computed(() => session.activeView === 'admin')
 
 async function load() {
   try {
@@ -50,7 +54,7 @@ const requestAll = () => act(async () => {
   return data.created ? `${data.created} permintaan dicatat.` : 'Tidak ada modul generik tanpa sumber di program ini.'
 })
 function primary(m: ModuleRow) {
-  if (m.status.key !== 'none') return null
+  if (asAdmin.value || m.status.key !== 'none') return null
   return m.recommendation === 'dev'
     ? { label: 'Kembangkan', run: async () => { const { data } = await li.startDraft(m.id); await router.push({ name: 'req-draf', params: { id: data.id } }); return '' } }
     : { label: `Minta ke ${shortVendor(vendor.value)}`, run: async () => { await li.requestModule(m.id); return `Permintaan ${m.code} dicatat.` } }
@@ -86,11 +90,17 @@ function primary(m: ModuleRow) {
               <UiKpiCard label="Diminta / draf" :value="p.kpis.inProgress" note="sedang diproses" />
               <UiKpiCard label="Belum ada sumber" :value="p.kpis.noSource" note="perlu diminta atau dikembangkan" />
             </div>
+            <template v-if="asAdmin">
+              <UiNote class="li-gap" data-testid="li-admin-pareto">Prioritas Pareto dari gap karyawan dilihat HR.</UiNote>
+              <UiNote class="li-gap" data-testid="li-admin-aksi">Permintaan modul ke vendor dan pengembangan dilakukan HR di Permintaan &amp; pengembangan.</UiNote>
+            </template>
+            <template v-else>
             <UiNote tone="warning" class="li-gap"><b>Prioritas Pareto:</b> {{ paretoNote }}<template v-if="prioCodes.length"> Course prioritas tampil paling atas di tiap rumpun.</template></UiNote>
             <UiNote class="li-row li-gap">
               <span><b>{{ vendor }}</b> menyediakan modul yang bersifat generik. Modul spesifik proses perusahaan perlu dikembangkan bersama ELGOS.</span>
               <UiButton size="sm" :disabled="busy || !p.kpis.noSource" @click="requestAll">Minta semua modul generik di program ini</UiButton>
             </UiNote>
+            </template>
             <UiCard v-for="g in p.groups" :key="g.stream" as="section" class="li-gap" :aria-label="g.stream">
               <h2 class="el-h3">{{ g.stream }} <span class="el-muted li-normal">· {{ g.modules.length }} course</span></h2>
               <div v-for="m in g.modules" :key="m.id" class="li-line li-row" :data-testid="`course-${m.code}`">

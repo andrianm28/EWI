@@ -3,9 +3,10 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
-import { buildMenu, menuContext, openGroups } from '@/shell/menu'
+import { buildFlowMenu, buildMenu, menuContext, openGroups, usesFlowMenu } from '@/shell/menu'
 import { theme, toggleTheme } from '@/shell/theme'
 import { UiIcon } from '@/ui'
+import FlowLinkItem from './FlowLinkItem.vue'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -13,10 +14,12 @@ const emit = defineEmits<{ close: [] }>()
 const session = useSessionStore()
 const route = useRoute()
 
-const menu = computed(() => buildMenu(menuContext(session)))
+const ctx = computed(() => menuContext(session))
+const flow = computed(() => (usesFlowMenu(ctx.value) ? buildFlowMenu(ctx.value) : null))
+const menu = computed(() => (flow.value ? [] : buildMenu(ctx.value)))
 
 // Rute sesi wawancara lama (/m/:key/sessions/:id) menyalakan butir submodulnya
-const activeKey = computed(() => route.meta.menuKey ?? (route.name === 'interview' ? String(route.params.key) : String(route.name ?? '')))
+const activeKey = computed(() => (route.name === 'modul-terkunci' ? String(route.params.key) : route.meta.menuKey) ?? (route.name === 'interview' ? String(route.params.key) : String(route.name ?? '')))
 
 // Layar sempit: saat drawer dibuka, fokus pindah ke butir pertama
 const root = ref<HTMLElement | null>(null)
@@ -36,11 +39,34 @@ watch(() => props.open, async (isOpen) => {
         <div class="el-drawer__sub">Elite Learning &amp; Growth OS</div>
       </div>
     </div>
-    <ul class="el-drawer__list">
+    <template v-if="flow">
+      <ul class="el-drawer__list"><li v-for="l in flow.top" :key="l.key"><FlowLinkItem :link="l" :active="l.key === activeKey" @go="emit('close')" /></li></ul>
+      <template v-if="flow.steps.length">
+        <div id="nav-alur" class="el-drawer__judul">Alur modul</div>
+        <ol class="el-drawer__list" aria-labelledby="nav-alur">
+          <li v-for="s in flow.steps" :key="s.label">
+            <template v-if="s.group">
+              <button type="button" class="el-nav" :aria-expanded="openGroups.li" aria-controls="nav-alur-grup" @click="openGroups.li = !openGroups.li">
+                <span class="el-nav__no" aria-hidden="true">{{ s.no }}</span><span>{{ s.label }}</span><UiIcon :name="openGroups.li ? 'expand_less' : 'expand_more'" :size="20" />
+              </button>
+              <ul v-show="openGroups.li" id="nav-alur-grup" class="el-drawer__list">
+                <li v-for="l in s.links" :key="l.key"><FlowLinkItem :link="l" child :active="l.key === activeKey" @go="emit('close')" /></li>
+              </ul>
+            </template>
+            <FlowLinkItem v-for="l in s.links" v-else :key="l.key" :link="{ ...l, label: s.label }" :no="s.no" :active="l.key === activeKey" @go="emit('close')" />
+          </li>
+        </ol>
+      </template>
+      <template v-if="flow.rest.length">
+        <div id="nav-lain" class="el-drawer__judul">Lainnya</div>
+        <ul class="el-drawer__list" aria-labelledby="nav-lain"><li v-for="l in flow.rest" :key="l.key"><FlowLinkItem :link="l" :active="l.key === activeKey" @go="emit('close')" /></li></ul>
+      </template>
+    </template>
+    <ul v-else class="el-drawer__list">
       <template v-for="e in menu" :key="`${e.type}-${e.key}`">
         <li v-if="e.type === 'item'">
-          <RouterLink :to="{ name: e.key }" :class="['el-nav', { 'is-active': e.key === activeKey }]" :aria-current="e.key === activeKey ? 'page' : undefined" @click="emit('close')">
-            <UiIcon :name="e.icon" /><span>{{ e.label }}</span>
+          <RouterLink :to="e.locked ? { name: 'modul-terkunci', params: { key: e.key } } : { name: e.key }" :class="['el-nav', { 'is-active': e.key === activeKey }]" :aria-current="e.key === activeKey ? 'page' : undefined" @click="emit('close')">
+            <UiIcon :name="e.icon" /><span>{{ e.label }}<span v-if="e.locked" class="el-sr-only"> (terkunci)</span></span><UiIcon v-if="e.locked" name="lock" :size="18" />
           </RouterLink>
         </li>
         <li v-else>
@@ -89,6 +115,12 @@ watch(() => props.open, async (isOpen) => {
 .el-nav.is-active { background: var(--el-secondary-container); color: var(--el-on-secondary-container); font-weight: 500; }
 .el-drawer__foot { margin-top: auto; padding-top: 12px; }
 .el-nav--l1 { margin-left: 12px; width: calc(100% - 12px); min-height: 44px; }
+.el-drawer__judul { padding: 16px 16px 4px; font-size: 12px; font-weight: 500; color: var(--el-on-surface-variant); }
+.el-nav__no {
+  flex: 0 0 24px !important; height: 24px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--el-outline); font-size: 13px; font-weight: 500;
+}
+.el-nav.is-active .el-nav__no { background: var(--el-primary); border-color: var(--el-primary); color: var(--el-on-primary); }
 .el-nav:focus-visible { outline-offset: -2px; }
 
 @media (max-width: 900px) {

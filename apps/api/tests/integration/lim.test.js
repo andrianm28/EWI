@@ -107,7 +107,7 @@ run('B15 Learning Impact Measurement (Postgres)', () => {
   });
 
   const planBody = (o = {}) => ({
-    title: 'Pilot L1', jobRoleId: role.id, periodFrom: '2026-09-01', periodUntil: '2026-12-31',
+    title: 'Pilot L1', jobRoleId: role.id, periodFrom: '2026-09-01', periodUntil: day(1), // Course LMS tanpa tanggal dihitung dari hari test berjalan
     businessProblem: 'Penyelesaian insiden P1 lambat', desiredBehavior: 'Engineer menganalisis akar masalah',
     priorityCapabilities: 'RCA dan Ticket Life Cycle', evidencePlan: 'Skor asesmen, wawancara ulang AI, review atasan',
     existingMetrics: 'MTTR P1, SLA', baselineLabel: 'Sep 2026', afterLabel: 'Nov 2026', moduleIds: [m1, m2], ...o,
@@ -283,6 +283,9 @@ run('B15 Learning Impact Measurement (Postgres)', () => {
     const d = (await get(`/plans/${plan.id}/overview`, 'spv')).body.data;
     expect(d.participants).toBe(2);
     expect(d.competencies.find((c) => c.competencyId === k3).postN).toBe(0); // c bukan timnya
+    // RV-1.4: baru b yang diwawancara ulang, jadi rata-rata tim sama dengan skornya
+    expect(d.chain[2].finding).toBe('1 dari 2 karyawan sudah diwawancara ulang');
+    expect(d.competencies.find((c) => c.competencyId === k1)).toMatchObject({ reinterview: 66, reinterviewN: 1 });
     expect((await get(`/plans/${plan.id}/overview`, 'dir')).body.data.participants).toBe(1); // pimpinan: bawahan langsung (c)
     expect((await get(`/plans/${plan.id}/measurements`, 'spv')).status).toBe(403);
     expect((await get(`/plans/${plan.id}/queue`, 'spv')).status).toBe(403);

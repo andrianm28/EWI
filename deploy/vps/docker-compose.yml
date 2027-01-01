@@ -47,9 +47,13 @@ services:
     # GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcp-voice.json; tanpa itu berkas kosong diabaikan.
     volumes:
       - ${ELGOS_SECRETS_DIR:-/srv/elgos-${ELGOS_ENV}/secrets}/gcp-voice.json:/run/secrets/gcp-voice.json:ro
+      # Berkas bukti unggahan (flag ina.evidence_file): folder host milik uid 1000, mode 0700, ikut
+      # backup.sh. Sebelumnya hanya ada di salinan compose server (OPS-5).
+      - ${ELGOS_UPLOAD_DIR:-/srv/elgos-${ELGOS_ENV}/uploads}:/data/uploads
     environment:
       NODE_ENV: production
       EWI_ENV: ${ELGOS_ENV}
+      EWI_UPLOAD_DIR: /data/uploads # dibaca fitur bukti unggahan (flag ina.evidence_file, PR 89)
       PORT: 4100
       DB_HOST: db
       DB_PORT: 5432

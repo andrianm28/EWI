@@ -1,4 +1,5 @@
 .iv-consent { display: grid; gap: 12px; font-size: 14px; }
+.iv-consent__text { display: grid; gap: inherit; }
 .iv-consent ul { margin: 0; padding-left: 20px; list-style: disc; }
 .iv-h3 { font-size: 15px; font-weight: 600; margin: 4px 0 0; }
 .iv-actions { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -60,3 +61,5 @@
 .iv-mode { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 .iv-mode legend { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
 .iv-mode__options { display: flex; gap: 16px; flex-wrap: wrap; }
+/* MoM UAT 23 Des butir 6: ruang di bawah tombol langkah berikutnya saat digulir ke layar (tidak mengubah tampilan) */
+.iv-next { scroll-margin-block: 24px; }
