@@ -102,6 +102,7 @@ describe('PK-07 / R-3 pengaman turun migrasi enkripsi', () => {
       '20261225010400-consent-texts.js', '20261225010410-consent-text-drafts.js',
       '20261225010500-rv-1-5-versi-analisis.js',
       '20261231000200-dna-sertifikat.js',
+      '20261231000400-teks-persetujuan-dna-pareto.js',
       '20261231000900-uat11-dasar-temuan.js',
     ]);
   });
@@ -132,6 +133,8 @@ describe('Audit 24 Nov: pengaman turun migrasi yang menghapus data hukum/akses',
     ['20261225010400-consent-texts.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
     ['20261225010410-consent-text-drafts.js', { 'sequence > 1': 1 }, /1 versi teks persetujuan selain teks awal/],
     ['20261225010410-consent-text-drafts.js', { lna_interview_sessions: 2 }, /2 persetujuan yang menunjuk katalog/],
+    ['20261231000400-teks-persetujuan-dna-pareto.js', { 'sequence > 1': 1 }, /1 versi teks persetujuan dna-pareto selain teks awal/],
+    ['20261231000400-teks-persetujuan-dna-pareto.js', { "starts_with(consent_version, 'dna-pareto-v')": 2 }, /2 persetujuan wawancara Pareto/],
     ['20261225010500-rv-1-5-versi-analisis.js', { summary_ai_meta: 2 }, /catatan versi analisis/],
     ['20261225010500-rv-1-5-versi-analisis.js', { 'ai_meta IS NOT NULL': 1 }, /catatan versi analisis/],
     ['20261231000900-uat11-dasar-temuan.js', { source_refs: 3 }, /dasar temuan/],
@@ -141,6 +144,10 @@ describe('Audit 24 Nov: pengaman turun migrasi yang menghapus data hukum/akses',
     expect(r && r.migration).toBe(migration);
     expect(r.reason).toMatch(reason);
     expect(r.reason).toMatch(/Pulihkan dari backup/);
+  });
+  it('persetujuan jenis lain tidak menahan migrasi teks dna-pareto, karena teksnya tidak ikut turun', async () => {
+    const lain = { lna_interview_sessions: 2, cca_assignments: 1, lim_reinterviews: 1 };
+    expect(await checkUndo(q(lain), ['20261231000400-teks-persetujuan-dna-pareto.js'])).toEqual([]);
   });
   it('basis data kosong (CI naik-turun-naik): semua boleh diturunkan', async () => {
     expect(await checkUndo(q({}), [...new Set(cases.map(([m]) => m))])).toEqual([]);

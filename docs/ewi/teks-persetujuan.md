@@ -9,6 +9,7 @@ Paket RV-1.4. Teks persetujuan wawancara AI disimpan di satu katalog per server 
 | `tna-suara` | Pilihan "Suara" di kedua wawancara di atas. Disetujui terpisah, di samping teks utamanya |
 | `cca-pimpinan`, `cca-karyawan` | Wawancara Core Competencies, untuk pimpinan dan untuk karyawan |
 | `dna-validasi`, `dna-posisi` | Wawancara Developmental Needs, untuk atasan yang memeriksa kamus jabatan dan untuk karyawan |
+| `dna-pareto` | Wawancara kompetensi Pareto, untuk karyawan. Satu-satunya jenis yang teksnya menyebut skornya dapat menjadi dasar rekomendasi promosi |
 | `lim` | Wawancara ulang hasil pelatihan (Learning Impact Measurement) |
 | `uji`, `uji-suara` | Tidak ditampilkan ke karyawan. Untuk berlatih memasang teks |
 
@@ -53,7 +54,7 @@ Kerjakan bagian ini untuk tiap server tujuan, masing-masing di jendela terminal 
 
 Satu versi adalah satu berkas JSON. Mulailah dari salinan versi terakhir jenis itu:
 
-- Versi 1 ada di `apps/api/migrations/20261225010410-consent-text-drafts/`, misalnya `tna-v1.json`. Salin ke luar folder itu. Berkas aslinya bagian dari migrasi dan tidak boleh diubah.
+- Versi 1 ada di `apps/api/migrations/20261225010410-consent-text-drafts/`, misalnya `tna-v1.json`, dan untuk `dna-pareto` di `apps/api/migrations/20261231000400-teks-persetujuan-dna-pareto/`. Salin ke luar folder itu. Berkas aslinya bagian dari migrasi dan tidak boleh diubah.
 - Versi 2 dan seterusnya ada di [`docs/ewi/teks-persetujuan/`](teks-persetujuan/README.md).
 - Untuk berlatih, pakai `uji-v1.json` atau `uji-suara-v1.json` di `apps/api/tests/fixtures/consent-texts/`.
 
@@ -72,7 +73,7 @@ Aturan untuk isinya:
 - **Teksnya harus benar di semua organisasi**, apa pun modul dan flag yang menyala di sana. Yang dijanjikan ke karyawan harus selalu tersedia. Yang ditulis untuk HR, atasan, dan pihak lain adalah batas paling banyak yang bisa mereka lihat.
 - **Tiap kalimat yang baru atau berubah butuh penjaga** di [tabel janji](janji-persetujuan.md): test, atau prosedur bila yang menepatinya orang. Tim produk mencocokkannya dengan aplikasi (siapa melihat apa, data apa yang dikirim ke AI, dan di mana data itu disimpan) sebelum teksnya dikirim ke legal, supaya kalimat yang ternyata tidak bisa ditepati masih bisa diubah.
 - **Perubahan tentang siapa yang melihat hasilnya, atau untuk apa hasilnya dipakai,** hanya berlaku untuk wawancara yang menyetujui versi baru. Hasil wawancara dengan teks lama tetap mengikuti teks lama, dan tim produk memastikan aplikasinya begitu.
-- **Yang berbeda tiap wawancara tidak ditulis di teks.** Topik, jabatan, jumlah pertanyaan, dan lama wawancara ditampilkan aplikasi sendiri di atas teks.
+- **Yang berbeda tiap wawancara tidak ditulis di teks.** Topik, jabatan, dan lama wawancara ditampilkan aplikasi sendiri di atas teks. Jumlah pertanyaan juga, kecuali di wawancara Training Needs dan wawancara kompetensi Pareto, yang tidak menampilkannya.
 
 Aturan untuk kalimat lokasi AI:
 
@@ -197,6 +198,8 @@ Flag itu ditulis di [berkas onboarding](onboarding-tenant.md) organisasinya. Unt
 
 **Sebelum menyalakan suara untuk organisasi sungguhan** (flag `voice.realtime`). Versi terbaru `tna-suara` di server itu harus berstatus `final`, dan DPIA serta DPA sudah memuat transfer ke Amerika Serikat ([ADR 0005](../adr/0005-lokasi-cadangan-gemini-live.md)). Aplikasi tidak memeriksa ini. Versi 1 berstatus `draft`, jadi suara hanya untuk demo dan organisasi uji.
 
+**Sebelum menyalakan wawancara kompetensi Pareto untuk organisasi sungguhan** (flag `dna.pareto`). Versi terbaru `dna-pareto` di server itu harus berstatus `final`, karena teksnya menyebut promosi dan flag ini mengganti syarat promosi. Jangan nyalakan di organisasi yang memakai, atau pernah memakai, `dna.interview`: skor yang sudah disetujui dari wawancara karyawan Developmental Needs ikut dihitung sebagai syarat promosi, padahal teksnya tidak menyebut promosi, dan boleh atau tidaknya belum diputuskan. Aplikasi tidak memeriksa kedua hal ini. Versi 1 berstatus `draft`, jadi wawancaranya hanya untuk demo, UAT, dan organisasi uji.
+
 **Setelah rilis yang membawa setuju ulang pertama kali terpasang di sebuah server.** Pemilik infra mengerjakan langkah 4 di "Mengganti lokasi AI server" di sana, karena sebagian hasil lama yang belum selesai diproses menunggu karyawannya setuju ulang (bagian 6).
 
 **Kueri di bagian ini** dijalankan pemilik infra di `psql` server itu:
@@ -209,7 +212,7 @@ cd /srv/elgos-<env> && . ops/common.sh; env_compose <env> exec db psql -U elgos 
 
 Hanya untuk tiga keadaan: nama model atau penyedia AI berganti, basis data dipulihkan dari backup, dan rilis dikembalikan ke sebelum setuju ulang.
 
-Perintah ini menutup semua wawancara AI di semua organisasi untuk sementara. Modul Training Needs ikut tertutup seluruhnya, termasuk tombol **Tarik persetujuan wawancara** di **Hasil saya**. Bila ada karyawan yang memintanya selama tertutup, HR mencatatnya dan menghubungi tim produk. Kerjakan di terminal dari bagian 1, sebagai Admin Platform.
+Perintah ini menutup semua wawancara AI di semua organisasi untuk sementara. Modul Training Needs ikut tertutup seluruhnya, termasuk tombol **Tarik persetujuan wawancara** di **Hasil saya**. Bila ada karyawan yang memintanya selama tertutup, HR mencatatnya dan menghubungi tim produk. Syarat promosi juga kembali ke kelulusan program selama `dna.pareto` tertutup, jadi HR menunda keputusan promosi sampai dibuka lagi. Kerjakan di terminal dari bagian 1, sebagai Admin Platform.
 
 1. Siapkan perintahnya, lalu lihat fitur yang sudah dimatikan sebelumnya:
 
@@ -222,13 +225,13 @@ Perintah ini menutup semua wawancara AI di semua organisasi untuk sementara. Mod
 2. Tutup. Tiap baris jawabannya harus memuat `"active":true`:
 
    ```bash
-   saklar true module.tna cca.interview dna.interview lim.reinterview
+   saklar true module.tna cca.interview dna.interview dna.pareto lim.reinterview
    ```
 
 3. Buka lagi, hanya bila prosedurnya sudah menyuruh. Tiap baris jawabannya harus memuat `"active":false`:
 
    ```bash
-   saklar false module.tna cca.interview dna.interview lim.reinterview
+   saklar false module.tna cca.interview dna.interview dna.pareto lim.reinterview
    ```
 
 ### Mengganti lokasi AI server
@@ -283,7 +286,7 @@ Tentukan dulu cakupan barunya dari tabel di bagian 2, lalu bandingkan dengan `se
          FROM ewi.lna_analysis_jobs WHERE submodule = 'tna' AND status <> 'done' AND last_error IS DISTINCT FROM 'CONSENT_WITHDRAWN'
        UNION ALL
        SELECT tenant_id, 'Usulan skor Developmental Needs', scoring_error
-         FROM ewi.dna_assignments WHERE tier = 'employee' AND status = 'completed' AND scored_at IS NULL
+         FROM ewi.dna_assignments WHERE tier IN ('employee', 'pareto') AND status = 'completed' AND scored_at IS NULL
      ) w
      JOIN ewi.tenants o ON o.id = w.tenant_id
     GROUP BY 1, 2 ORDER BY 1, 2;

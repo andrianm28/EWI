@@ -7,6 +7,8 @@ import type { ResponsApi } from './api'
 // RV-1.4: teks persetujuan untuk API tiruan. Isinya dari berkas teks awal yang dipasang migrasi dan disusun dengan kode API
 // yang sama, jadi e2e menampilkan teks dan kode yang sama dengan yang dibaca karyawan.
 const MIGRASI = '../../../api/migrations/20261225010410-consent-text-drafts'
+/** Jenis yang teks awalnya datang lewat migrasinya sendiri. */
+const MIGRASI_LAIN: Record<string, string> = { 'dna-pareto': '../../../api/migrations/20261231000400-teks-persetujuan-dna-pareto' }
 const { prepare, textsOf } = createRequire(import.meta.url)('../../../api/src/core/consent-texts/document.js')
 
 /** Pesan API untuk langkah yang ditolak karena teks yang disetujui karyawan tidak berlaku lagi. */
@@ -16,7 +18,7 @@ const CATATAN_BERUBAH = 'Teks persetujuan wawancara ini sudah berubah. Jawaban A
 
 /** Teks `<jenis>-v1.<n>`. n = nomor kalimat lokasi AI; untuk wawancara ketik 1 = Singapura dan 2 = Jakarta. */
 export function teksPersetujuan(jenis: string, n = 1): ConsentText {
-  const dokumen = JSON.parse(readFileSync(new URL(`${MIGRASI}/${jenis}-v1.json`, import.meta.url), 'utf8'))
+  const dokumen = JSON.parse(readFileSync(new URL(`${MIGRASI_LAIN[jenis] ?? MIGRASI}/${jenis}-v1.json`, import.meta.url), 'utf8'))
   const { code, kind, blocks, statement, textHash } = textsOf(prepare(dokumen))[n - 1]
   return { code, kind, blocks, statement, textHash }
 }

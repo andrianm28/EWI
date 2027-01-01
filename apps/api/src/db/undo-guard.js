@@ -7,6 +7,7 @@
 // berarti data tidak bisa dibaca lagi selamanya. Karena itu undo ditolak selama ada kunci tenant atau nilai "enc:".
 
 const { DRAFT_HASHES } = require('../../migrations/20261225010410-consent-text-drafts.js');
+const { DRAFT_HASH: PARETO_HASH } = require('../../migrations/20261231000400-teks-persetujuan-dna-pareto.js');
 
 // Kolom terenkripsi (sama dengan scripts/encrypt-existing.js).
 const ENCRYPTED_COLUMNS = [
@@ -53,7 +54,7 @@ function rowsCheck(items) {
 // boleh ikut turun, karena migrasinya bisa memasangnya lagi.
 const consentTextCheck = rowsCheck([
   ['versi teks persetujuan selain teks awal', `SELECT count(*)::int AS n FROM consent_texts
-    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${Object.values(DRAFT_HASHES).map((h) => `'${h}'`).join(', ')}))`],
+    WHERE kind NOT IN ('uji', 'uji-suara') AND (sequence > 1 OR hash NOT IN (${[...Object.values(DRAFT_HASHES), PARETO_HASH].map((h) => `'${h}'`).join(', ')}))`],
   ['persetujuan yang menunjuk katalog', `SELECT count(*)::int AS n FROM (
       SELECT consent_version AS code FROM lna_interview_sessions
       UNION ALL SELECT voice_consent_version FROM lna_interview_sessions
@@ -61,6 +62,12 @@ const consentTextCheck = rowsCheck([
       UNION ALL SELECT consent_version FROM dna_assignments
       UNION ALL SELECT consent_version FROM lim_reinterviews
     ) c JOIN consent_texts t ON starts_with(c.code, t.kind || '-v' || t.sequence || '.')`],
+]);
+
+// Turun = hanya teks awal dna-pareto yang hilang, jadi teks dan persetujuan jenis lain tidak menahannya.
+const paretoTextCheck = rowsCheck([
+  ['versi teks persetujuan dna-pareto selain teks awal', `SELECT count(*)::int AS n FROM consent_texts WHERE kind = 'dna-pareto' AND (sequence > 1 OR hash <> '${PARETO_HASH}')`],
+  ['persetujuan wawancara Pareto', "SELECT count(*)::int AS n FROM dna_assignments WHERE starts_with(consent_version, 'dna-pareto-v')"],
 ]);
 
 /** Nama migrasi -> pemeriksaan async(query) yang mengembalikan alasan penolakan (string) atau null. */
@@ -100,6 +107,7 @@ const GUARDS = {
   ]),
   '20261225010400-consent-texts.js': consentTextCheck,
   '20261225010410-consent-text-drafts.js': consentTextCheck,
+  '20261231000400-teks-persetujuan-dna-pareto.js': paretoTextCheck,
   // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
   '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
     ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],

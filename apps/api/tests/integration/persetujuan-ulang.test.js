@@ -25,6 +25,7 @@ const SAMPAI_TERKIRIM = {
   tna: [...jawab(1), ['summary'], ['summary/confirm', { accurate: true }]],
   'cca karyawan': [...jawab(4), ['summary'], ['summary/confirm']],
   'dna karyawan': [...jawab(4), ['summary'], ['summary/confirm']],
+  'dna pareto': [...jawab(3), ['summary'], ['summary/confirm']],
   lim: jawab(3),
 };
 
@@ -41,7 +42,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
   /** Server dengan pengaturan AI itu yang log auditnya diganti. */
   const denganAudit = (pengaturan, insert) => createApp({ config: cfg(PENGATURAN[pengaturan]), stores: { ...stores, audit: { ...stores.audit, insert } }, ai });
   let ai;
-  let db; let stores; let tenantId; let projectId; let hr; let atasan; let jobRoleId; let competencyId;
+  let db; let stores; let tenantId; let projectId; let hr; let atasan; let jobRoleId; let jobRoleParetoId; let competencyId;
   const tok = {};
   /** Nama tiap panggilan ke AI, dari server mana pun. aiMati: semua panggilan sesudah itu gagal. */
   const panggilanAi = [];
@@ -75,8 +76,9 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
     const { id } = await stores.cca.createAssignment(tenantId, { assigneeId: siapa, assignedBy: hr, tier, dueDate: BATAS, durationMinutes: 10 });
     return { id, rute: `/api/cca/assignments/${id}`, sesi: '/session' };
   };
+  const jabatanDna = (tier) => (tier === 'pareto' ? jobRoleParetoId : jobRoleId);
   const undangDna = (tier) => async (siapa) => {
-    const { id } = await stores.dnaInterview.createAssignment(tenantId, { jobRoleId, assigneeId: siapa, assignedBy: hr, tier, dueDate: BATAS, durationMinutes: 10 });
+    const { id } = await stores.dnaInterview.createAssignment(tenantId, { jobRoleId: jabatanDna(tier), assigneeId: siapa, assignedBy: hr, tier, dueDate: BATAS, durationMinutes: 10 });
     return { id, rute: `/api/dna/interview/assignments/${id}`, sesi: '/session' };
   };
   /** Rencana pengukuran untuk satu kompetensi, jadi wawancaranya tiga pertanyaan dan jawaban ketiga memberi skor. */
@@ -102,6 +104,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
     'tna dengan suara': { undang: undangTna, setuju: { consentVersion: 'tna-v1.1', mode: 'voice', voiceConsentVersion: 'tna-suara-v1.1' } },
     'cca karyawan': { undang: undangCca('employee'), setuju: { consentVersion: 'cca-karyawan-v1.1' } },
     'dna karyawan': { undang: undangDna('employee'), setuju: { consentVersion: 'dna-posisi-v1.1' } },
+    'dna pareto': { undang: undangDna('pareto'), setuju: { consentVersion: 'dna-pareto-v1.1' } },
     lim: { undang: undangLim, setuju: { consentVersion: 'lim-v1.1' } },
   };
   const buka = async (app, w, siapa = w.siapa) => (await request(app).get(w.rute + w.sesi).set(as(siapa))).body.data;
@@ -136,12 +139,17 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
     stores = createStores(db, { encryption: cfg().encryption });
     [{ id: tenantId }] = await db.query('INSERT INTO tenants (slug, name) VALUES (:s, :s) RETURNING id', { replacements: { s: `rv14c-${stamp}` }, type: 'SELECT' });
     await sel(`INSERT INTO entitlements (tenant_id, product) VALUES (:t, 'full_suite') RETURNING id`);
-    for (const key of ['module.tna', 'tna.interview_summary', 'voice.realtime', 'module.cca', 'cca.interview', 'module.dna', 'dna.development', 'dna.interview', 'module.lim', 'lim.reinterview']) await flag(key, true);
+    for (const key of ['module.tna', 'tna.interview_summary', 'voice.realtime', 'module.cca', 'cca.interview', 'module.dna', 'dna.development', 'dna.interview', 'dna.pareto', 'module.lim', 'lim.reinterview']) await flag(key, true);
     [{ id: projectId }] = await sel(`INSERT INTO lna_projects (tenant_id, name) VALUES (:t, 'RV-1.4') RETURNING id`);
     hr = await orang('hr_admin');
     atasan = await orang('supervisor');
     [{ id: jobRoleId }] = await sel(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'Service Desk L1') RETURNING id`);
     [{ id: competencyId }] = await sel(`INSERT INTO lna_competencies (tenant_id, job_role_id, kind, name, program_tier) VALUES (:t, :jobRoleId, 'job', 'Analisis log', 'basic') RETURNING id`, { jobRoleId });
+    // wawancara Pareto: satu pertanyaan dan satu skor untuk tiap kompetensi di daftar Pareto jabatannya
+    [{ id: jobRoleParetoId }] = await sel(`INSERT INTO lna_job_roles (tenant_id, name) VALUES (:t, 'Network Engineer') RETURNING id`);
+    for (const [i, name] of ['Routing', 'Switching', 'Firewall'].entries()) {
+      await sel(`INSERT INTO lna_competencies (tenant_id, job_role_id, kind, name, program_tier, pareto_rank) VALUES (:t, :jobRoleParetoId, 'job', :name, 'basic', :rank) RETURNING id`, { jobRoleParetoId, name, rank: i + 1 });
+    }
     rencana = await buatRencana();
 
     const stub = createStubProvider();
@@ -173,7 +181,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
 
   describe('membuka wawancara berjalan yang teksnya sudah berganti', () => {
     it.each([
-      ['tna', 'tna-v1.4'], ['cca karyawan', 'cca-karyawan-v1.4'], ['dna karyawan', 'dna-posisi-v1.4'], ['lim', 'lim-v1.4'],
+      ['tna', 'tna-v1.4'], ['cca karyawan', 'cca-karyawan-v1.4'], ['dna karyawan', 'dna-posisi-v1.4'], ['dna pareto', 'dna-pareto-v1.4'], ['lim', 'lim-v1.4'],
     ])('%s: karyawan menerima langkah persetujuan dengan teks server itu, dan percakapannya tetap terbaca', async (modul, code) => {
       const w = await mulai(modul, jawab(1));
       const asal = await buka(server.singapura, w);
@@ -184,7 +192,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       });
     });
 
-    it.each(['tna', 'cca karyawan', 'dna karyawan', 'lim'])('%s: di server yang tidak punya teks yang berlaku, langkah persetujuannya tertutup', async (modul) => {
+    it.each(['tna', 'cca karyawan', 'dna karyawan', 'dna pareto', 'lim'])('%s: di server yang tidak punya teks yang berlaku, langkah persetujuannya tertutup', async (modul) => {
       const w = await mulai(modul, jawab(1));
       const asal = await buka(server.singapura, w);
       expect(await buka(server.tanpaKalimat, w)).toEqual({ ...asal, step: 'consent', reconsent: true, consentText: null, voiceConsentText: modul === 'tna' ? null : undefined });
@@ -207,6 +215,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       ['tna', 'tna.interview_consent', 'tna-v1'],
       ['cca karyawan', 'cca.interview_consent', 'cca-karyawan-v1'],
       ['dna karyawan', 'dna.interview_consent', 'dna-posisi-v1'],
+      ['dna pareto', 'dna.interview_consent', 'dna-pareto-v1'],
       ['lim', 'lim.reinterview_consent', 'lim-v1'],
     ])('%s: kode teksnya berganti, percakapannya utuh, dan wawancaranya lanjut di langkah semula', async (modul, resource, versi) => {
       const w = await mulai(modul, jawab(1));
@@ -242,7 +251,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(await ringkasan()).toEqual(sebelum);
     });
 
-    it.each([['cca karyawan', 'cca-karyawan-v1.4'], ['dna karyawan', 'dna-posisi-v1.4']])('%s: ringkasan yang sudah dibuat tampil lagi', async (modul, consentVersion) => {
+    it.each([['cca karyawan', 'cca-karyawan-v1.4'], ['dna karyawan', 'dna-posisi-v1.4'], ['dna pareto', 'dna-pareto-v1.4']])('%s: ringkasan yang sudah dibuat tampil lagi', async (modul, consentVersion) => {
       const w = await mulai(modul, SAMPAI_TERKIRIM[modul].slice(0, -1));
       const asal = await buka(server.singapura, w);
       expect(asal).toMatchObject({ step: 'summary', summary: { themes: expect.any(Array) } });
@@ -352,6 +361,10 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       ['dna karyawan', 'summary', {}, jawab(4)],
       ['dna karyawan', 'summary/confirm', {}, [...jawab(4), ['summary']]],
       ['dna karyawan', 'restart', {}, [...jawab(4), ['summary']]],
+      ['dna pareto', 'turns', JAWABAN, []],
+      ['dna pareto', 'summary', {}, jawab(3)],
+      ['dna pareto', 'summary/confirm', {}, [...jawab(3), ['summary']]],
+      ['dna pareto', 'restart', {}, [...jawab(3), ['summary']]],
       ['lim', 'turns', JAWABAN, []],
     ])('%s · %s ditolak sebelum karyawannya setuju ulang, dan tidak ada yang terkirim ke AI', async (modul, langkah, body, sebelumnya) => {
       await hanyaDiSingapura(await mulai(modul, sebelumnya), langkah, body);
@@ -409,6 +422,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       ['tna', 'summary/confirm', 'Sesi belum dimulai atau sudah selesai'],
       ['cca karyawan', 'summary/confirm', 'Ringkasan belum dibuat atau wawancara sudah dikirim'],
       ['dna karyawan', 'summary/confirm', 'Ringkasan belum dibuat atau wawancara sudah dikirim'],
+      ['dna pareto', 'summary/confirm', 'Ringkasan belum dibuat atau wawancara sudah dikirim'],
       ['lim', 'turns', 'Wawancara ini tidak sedang berjalan'],
     ])('%s yang sudah terkirim dijawab seperti biasa, tanpa diminta setuju ulang', async (modul, langkah, pesan) => {
       const w = await mulai(modul, SAMPAI_TERKIRIM[modul]);
@@ -419,6 +433,19 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
   describe('hasil yang belum dinilai saat lokasi AI-nya berganti', () => {
     const tunggu = ({ locals }) => Promise.all([locals.analysis.drain(), locals.dnaInterview.drain()]);
     const sapu = async ({ locals }) => { await locals.analysis.sweep(); await locals.dnaInterview.sweep(); };
+    /** Developmental Needs: isi yang sama untuk kedua wawancara yang dinilai, dengan satu usulan skor per kompetensi. */
+    const hasilDna = (tier, jumlah) => ({
+      async lihat(w) {
+        const daftar = async (rute) => (await request(server.global).get(`/api/dna/interview/${rute}?jobRoleId=${jabatanDna(tier)}`).set(as(hr))).body.data;
+        const belum = (await daftar('assignments/unscored')).find((x) => x.id === w.id);
+        return { selesai: !belum, galat: belum?.scoringError ?? null, jumlah: (await daftar('score-proposals')).filter((x) => x.user.id === w.siapa).length };
+      },
+      ulang: (app, w) => kirim(app, w, 'score', {}, hr),
+      mundurkan: (w, lama) => sel('UPDATE dna_assignments SET updated_at = updated_at - CAST(:lama AS interval) WHERE id = :id RETURNING id', { id: w.id, lama }),
+      diulangRilisLama: (w) => sel("SELECT id FROM dna_assignments WHERE id = :id AND status = 'completed' AND scored_at IS NULL AND scoring_error IS NULL", { id: w.id }),
+      tertahan: { selesai: false, galat: 'CONSENT_LOCATION_CHANGED', jumlah: 0 },
+      dinilai: { selesai: true, galat: null, jumlah },
+    });
     /**
      * Pekerjaan AI sesudah wawancara tiap modul: yang dilihat HR, cara HR mengulangnya, memundurkan jam terakhirnya, dan
      * syarat pekerjaan yang diulang penyapu di rilis sebelum setuju ulang (4d0a9e07), kapan pun jamnya.
@@ -437,18 +464,8 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
         tertahan: { selesai: false, galat: 'CONSENT_LOCATION_CHANGED', percobaan: 0, jumlah: 0 },
         dinilai: { selesai: true, galat: null, percobaan: 1, jumlah: 1 },
       },
-      'dna karyawan': {
-        async lihat(w) {
-          const daftar = async (rute) => (await request(server.global).get(`/api/dna/interview/${rute}?jobRoleId=${jobRoleId}`).set(as(hr))).body.data;
-          const belum = (await daftar('assignments/unscored')).find((x) => x.id === w.id);
-          return { selesai: !belum, galat: belum?.scoringError ?? null, jumlah: (await daftar('score-proposals')).filter((x) => x.user.id === w.siapa).length };
-        },
-        ulang: (app, w) => kirim(app, w, 'score', {}, hr),
-        mundurkan: (w, lama) => sel('UPDATE dna_assignments SET updated_at = updated_at - CAST(:lama AS interval) WHERE id = :id RETURNING id', { id: w.id, lama }),
-        diulangRilisLama: (w) => sel("SELECT id FROM dna_assignments WHERE id = :id AND status = 'completed' AND scored_at IS NULL AND scoring_error IS NULL", { id: w.id }),
-        tertahan: { selesai: false, galat: 'CONSENT_LOCATION_CHANGED', jumlah: 0 },
-        dinilai: { selesai: true, galat: null, jumlah: 1 },
-      },
+      'dna karyawan': hasilDna('employee', 1),
+      'dna pareto': hasilDna('pareto', 3),
     };
     const kirimkan = async (modul, w) => expect((await kirim(server.singapura, w, ...SAMPAI_TERKIRIM[modul].at(-1))).status).toBeLessThan(300);
 
@@ -475,7 +492,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       return w;
     }
 
-    it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4']])('%s: menunggu persetujuan karyawannya, lalu dinilai sendiri setelah ia setuju', async (modul, code) => {
+    it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4'], ['dna pareto', 'dna-pareto-v1.4']])('%s: menunggu persetujuan karyawannya, lalu dinilai sendiri setelah ia setuju', async (modul, code) => {
       const w = await terkirimLaluPindah(modul);
       expect(panggilanAi).toEqual([]);
       expect(await HASIL[modul].lihat(w)).toEqual(HASIL[modul].tertahan);
@@ -496,7 +513,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(sesudah).not.toHaveProperty('reconsent');
     });
 
-    it.each(['tna', 'dna karyawan'])('%s: yang tertahan diperiksa lagi tiap jam tanpa mengurangi jatah percobaannya, dan dinilai sendiri bila lokasinya cocok lagi', async (modul) => {
+    it.each(['tna', 'dna karyawan', 'dna pareto'])('%s: yang tertahan diperiksa lagi tiap jam tanpa mengurangi jatah percobaannya, dan dinilai sendiri bila lokasinya cocok lagi', async (modul) => {
       const { lihat, mundurkan, tertahan, dinilai } = HASIL[modul];
       const w = await terkirimLaluPindah(modul);
       await mundurkan(w, '1 hour');
@@ -511,13 +528,13 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
     });
 
     // Kedua rilis memakai basis data yang sama. Rilis lama tidak memeriksa persetujuan, jadi yang tertahan tidak boleh tampak siap diulang.
-    it.each(['tna', 'dna karyawan'])('%s: yang tertahan tidak diulang rilis sebelum setuju ulang, bila rilis itu dipasang kembali', async (modul) => {
+    it.each(['tna', 'dna karyawan', 'dna pareto'])('%s: yang tertahan tidak diulang rilis sebelum setuju ulang, bila rilis itu dipasang kembali', async (modul) => {
       const { lihat, tertahan, diulangRilisLama } = HASIL[modul];
       const w = await terkirimLaluPindah(modul);
       expect([await lihat(w), await diulangRilisLama(w)]).toEqual([tertahan, []]);
     });
 
-    it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4']])('%s: yang gagal karena AI-nya terganggu, lalu lokasinya berganti, juga menunggu persetujuan karyawannya', async (modul, code) => {
+    it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4'], ['dna pareto', 'dna-pareto-v1.4']])('%s: yang gagal karena AI-nya terganggu, lalu lokasinya berganti, juga menunggu persetujuan karyawannya', async (modul, code) => {
       const { lihat, ulang, dinilai } = HASIL[modul];
       const w = await terkirimSaatAiMati(modul);
       expect(await lihat(w)).toMatchObject({ selesai: false, galat: 'AI_UNAVAILABLE' });
@@ -528,7 +545,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(await lihat(w)).toEqual(dinilai);
     });
 
-    it.each(['tna', 'dna karyawan'])('%s: hanya yang tertahan yang diperiksa tiap jam; yang gagal karena AI-nya terganggu menunggu HR mengulangnya', async (modul) => {
+    it.each(['tna', 'dna karyawan', 'dna pareto'])('%s: hanya yang tertahan yang diperiksa tiap jam; yang gagal karena AI-nya terganggu menunggu HR mengulangnya', async (modul) => {
       const { lihat, ulang, mundurkan, dinilai } = HASIL[modul];
       const w = await terkirimSaatAiMati(modul);
       panggilanAi.length = 0;
@@ -540,7 +557,7 @@ run('RV-1.4 setuju ulang (Postgres)', () => {
       expect(await lihat(w)).toEqual(dinilai);
     });
 
-    it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4']])('%s: API yang berhenti tepat setelah karyawannya setuju ulang: penyapu yang menilainya', async (modul, code) => {
+    it.each([['tna', 'tna-v1.4'], ['dna karyawan', 'dna-posisi-v1.4'], ['dna pareto', 'dna-pareto-v1.4']])('%s: API yang berhenti tepat setelah karyawannya setuju ulang: penyapu yang menilainya', async (modul, code) => {
       const { lihat, dinilai } = HASIL[modul];
       const w = await terkirimSaatAiMati(modul);
       const berhenti = ['analysis', 'dnaInterview'].map((latar) => jest.spyOn(server.global.locals[latar], 'kick').mockImplementation(() => {}));

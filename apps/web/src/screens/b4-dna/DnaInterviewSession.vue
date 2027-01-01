@@ -76,7 +76,9 @@ const proposedText = (p: SummaryProposal) => (p.kind === 'retire' ? 'Tidak dipak
     <p v-if="!s" class="el-muted">Memuat…</p>
 
     <div v-else-if="s.step === 'consent'" class="iv-consent" data-testid="dn-persetujuan">
-      <p>
+      <!-- MoM UAT butir 6: wawancara Pareto tidak menampilkan jumlah pertanyaan, juga tidak sebelum disetujui -->
+      <p v-if="isPareto">Jabatan: {{ s.assignment.jobRoleName }}. Wawancara ini sekitar {{ s.assignment.durationMinutes }} menit.</p>
+      <p v-else>
         Jabatan: {{ s.assignment.jobRoleName }}. Asisten AI mengajukan {{ s.questionCount }} pertanyaan, sekitar {{ s.assignment.durationMinutes }} menit.
         <template v-if="partial">{{ s.competencies.covered }} dari {{ s.competencies.total }} modul di kamus jabatan ini dibahas.</template>
       </p>
