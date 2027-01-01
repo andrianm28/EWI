@@ -246,6 +246,11 @@
       "nilai": false,
       "alasan": "Tampilan baru dipasang bersama uji ulang ketiga, bukan tahap ukur",
       "pemilik": "Pak Eji"
+    },
+    "dashboard.people_first": {
+      "nilai": false,
+      "alasan": "Angka per karyawan dipasang bersama uji ulang ketiga, bukan tahap ukur",
+      "pemilik": "Pak Eji"
     }
   }
 }

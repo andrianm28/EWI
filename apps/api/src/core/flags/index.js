@@ -93,6 +93,8 @@ const FLAGS = Object.freeze({
   TNA_NEW_MODULE_OPTIONS: 'tna.new_module_options',
   // Cadence 30 Des (docs/designs/ui-alur-modul.md): menu alur modul, modul terkunci tetap tampil, isi tengah ringkas. Hanya web
   UI_ALUR_MODUL: 'ui.alur_modul',
+  // UAT 23 Des butir 8 dan 9: dashboard dan Training Needs dimulai dari karyawan (total, punya gap, di atas target, wawancara)
+  DASHBOARD_PEOPLE_FIRST: 'dashboard.people_first',
 });
 
 const KNOWN = new Set(Object.values(FLAGS));
