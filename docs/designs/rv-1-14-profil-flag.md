@@ -145,17 +145,17 @@ yang dilampirkan di catatan rilis adalah bukti selesai paket.
 
 ## 7. Hasil wawancara ulang LIM di layar bukti promosi
 
-Teks persetujuan wawancara ulang `lim-consent-id-v1.0` (`apps/web/src/screens/b15-lim/ReinterviewSession.vue`) menulis
+Teks persetujuan wawancara ulang (`lim-consent-id-v1.0`, dan `lim-v1.x` di katalog sejak RV-1.4) menulis
 hasilnya "tidak dipakai untuk sanksi atau keputusan promosi", tetapi `career-routes.js` menampilkan verdict wawancara
 ulang terbaru ke HR di bukti promosi (C-8, LEG-3, DK-15).
 
-Perubahan: `core/consent` mendapat daftar `PROMOTION_USE_CONSENT_VERSIONS` (versi teks yang mengizinkan pemakaian untuk
-promosi) dan fungsi `consentPermitsPromotionUse(submodule, version)` (true bila versi ada di daftar). Untuk `lim`
+Perubahan: `core/consent` mendapat daftar `PROMOTION_USE_CONSENT_VERSIONS` (kode teks persetujuan yang mengizinkan
+pemakaian untuk promosi) dan fungsi `consentPermitsPromotionUse(submodule, version)` (true bila kodenya ada di daftar). Untuk `lim`
 daftarnya kosong. `career-routes.js` memanggilnya lewat objek modul (`consent.consentPermitsPromotionUse`) supaya test
 integrasi bisa menimpanya dengan `jest.spyOn`. `latestReinterviewScores` ikut mengembalikan `consentVersion` sesi, dan
-`reinterviewOf` mengembalikan `null` bila versi itu tidak ada di daftar. Layar tetap menampilkan baris yang sama
-("Belum ada"), jadi tampilan mockup tidak berubah. Teks persetujuan final yang mengizinkan (bila diputuskan) cukup
-menambah versinya ke daftar (RV-2.3, RV-3.21).
+`reinterviewOf` mengembalikan `null` bila kode itu tidak ada di daftar. Layar tetap menampilkan baris yang sama
+("Belum ada"), jadi tampilan mockup tidak berubah. Bila teks final mengizinkannya (RV-2.3, RV-3.21), kodenya
+didaftarkan satu per satu, satu untuk setiap kalimat lokasi AI, misalnya `lim-v2.1` dan `lim-v2.2`.
 
 Di kedua profil `module.lim` dan `lim.reinterview` mati, jadi perbaikan ini berdampak pada tenant di luar profil (seed
 demo, regresi, dan tenant yang flag-nya dinyalakan manual). Tetap dikerjakan karena janji teks persetujuan berlaku di

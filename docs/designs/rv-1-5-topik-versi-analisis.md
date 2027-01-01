@@ -35,7 +35,7 @@ topik ke analisis; rumus prioritas ada di RV-3.19), LK-15.
    - Kalimat topik kompetensi tidak mengklaim skor karyawan di bawah target, karena pilihan penugasan "Semua karyawan
      di jabatan" (BT-19, BT-29) ikut mengundang karyawan yang skornya sudah cukup atau belum dinilai (temuan review
      PR92-1). Kalimat ini ada di `triggerBlock`, jadi pewawancara (teks dan suara) ikut memakai kalimat yang benar.
-     Teks undangan di web (`apps/web/src/screens/b6-iv/topik.ts`) masih memuat klaim serupa; di luar PR ini.
+     Klaim serupa di teks undangan web (`apps/web/src/screens/b6-iv/topik.ts`) sudah dihapus di RV-1.4 PR 2.
    - Untuk topik kompetensi, prompt menyebut kode K kompetensi itu dan meminta temuan pada topik itu memakai kode
      tersebut. Kompetensi dicocokkan lewat `focus.competencyId` (kolom `focus_competency_id` sesi, diteruskan
      `aiContext`), dan lewat nama (tanpa beda huruf besar kecil) hanya bila ID tidak ada. Baris kode K ini hanya
