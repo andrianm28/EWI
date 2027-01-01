@@ -26,6 +26,10 @@ _Avoid_: undangan, jadwal TNA
 Wawancara AI dengan satu karyawan untuk mencari penyebab sebuah gap dan membedakan penyebab yang bisa diatasi pelatihan dari yang tidak.
 _Avoid_: interview TNA, asesmen
 
+**Wawancara ukur dampak**:
+Wawancara akar masalah yang diulang dengan karyawan asal temuan setelah tindakan perbaikannya selesai, untuk melihat apakah gapnya sudah berkurang.
+_Avoid_: wawancara dampak, wawancara ulang (di teks bebas boleh; sebagai nama, itu wawancara setelah pelatihan)
+
 **Ringkasan temuan**:
 Daftar temuan wawancara yang diperiksa karyawan sendiri sebelum dikirim ke HR; yang dikirim menjadi bahan tinjauan HR.
 _Avoid_: hasil analisis, laporan wawancara

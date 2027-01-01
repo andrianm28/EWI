@@ -4,7 +4,6 @@
 // Transkrip hanya untuk karyawan itu (T-6); HR membaca skor dan alasan. Pola sesi mengikuti B10 (modules/cca/interview.js).
 const { badRequest, notFound, HttpError, logAiFailure } = require('../../core/errors');
 const { AiError } = require('../../ai/errors');
-const { currentConsentVersion, isAcceptedConsentVersion } = require('../../core/consent');
 const { callAiOr502 } = require('../interviews/ai-calls');
 const rules = require('./reinterview-rules');
 
@@ -17,7 +16,7 @@ const plainTurns = (turns) => turns.map(({ role, kind, competencyId, text }) => 
 const forPrompt = (c) => ({ id: c.id, name: c.name, definition: c.definition, indicators: c.indicators });
 
 /** Rute karyawan (/me/...). Dipasang sebelum pembatas peran HR/atasan: semua peran boleh, data pemanggil sendiri saja. */
-function mountMine(r, { stores, ai, aiConfig = {}, audit, gate }) {
+function mountMine(r, { stores, ai, aiConfig = {}, audit, gate, consentTexts }) {
   const askAi = (req, fn) => callAiOr502({ stores, aiConfig, tenantId: req.tenantId, session: { projectId: null, id: null, intervieweeId: req.user.id, submodule: 'lim' } }, fn, 'wawancara ulang LIM');
 
   /** Rencana + keadaan wawancara milik pemanggil, atau 404 bila pemanggil tidak punya jadwal maupun wawancara di sana. */
@@ -96,9 +95,10 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate }) {
     const answers = answersOf(turns);
     const names = new Map(comps.map((c) => [c.id, c.name]));
     const upcoming = shown ? comps.map((c) => c.name) : rules.snapshot(pairs.map((p) => ({ competencyId: p.competencyId, name: p.name }))).map((c) => c.name);
+    const step = stepOf(current, pairs, answers);
     res.json({ data: {
-      step: stepOf(current, pairs, answers),
-      consentVersionRequired: currentConsentVersion('lim'),
+      step,
+      ...(step === 'consent' && { consentText: await consentTexts.current('lim') }),
       competencies: upcoming,
       turns: turns.map(publicTurn(names)),
       answerCount: answers,
@@ -109,17 +109,14 @@ function mountMine(r, { stores, ai, aiConfig = {}, audit, gate }) {
   r.post('/me/reinterviews/:planId/consent', gate, wrap(async (req, res) => {
     const { plan, pairs, current } = await mine(req);
     if ((current && current.status === 'in_progress') || !pairs.length) throw invalidState('Persetujuan sudah diberikan atau tidak ada kompetensi yang dijadwalkan');
-    const version = (req.body || {}).consentVersion;
-    if (!isAcceptedConsentVersion('lim', version)) {
-      throw new HttpError(400, 'CONSENT_VERSION_INVALID', 'Versi persetujuan tidak berlaku. Muat ulang halaman lalu setujui teks terbaru.');
-    }
+    const { code: consentVersion, textHash } = await consentTexts.agree('lim', (req.body || {}).consentVersion);
     // triase 12.7 #10: masih peserta rencana (karyawan aktif, periode + jabatan rencana)
     const parts = await stores.lim.participations(req.tenantId, plan.id);
     if (!parts.some((p) => p.userId === req.user.id)) throw notFound('Wawancara ulang tidak ditemukan');
     const snap = rules.snapshot(pairs.map((p) => ({ competencyId: p.competencyId, name: p.name })));
-    const ri = await stores.lim.startReinterview(req.tenantId, { planId: plan.id, userId: req.user.id, consentVersion: version, competencyIds: snap.map((c) => c.competencyId) });
+    const ri = await stores.lim.startReinterview(req.tenantId, { planId: plan.id, userId: req.user.id, consentVersion, competencyIds: snap.map((c) => c.competencyId) });
     if (!ri) throw invalidState('Persetujuan sudah diberikan');
-    await audit.record(req, 'create', 'lim.reinterview_consent', { planId: plan.id, reinterviewId: ri.id, consentVersion: version });
+    await audit.record(req, 'create', 'lim.reinterview_consent', { planId: plan.id, reinterviewId: ri.id, consentVersion, textHash });
     const comps = await stores.lim.competenciesByIds(req.tenantId, ri.competencyIds);
     // persetujuan sudah tersimpan; AI gagal atau kalah balapan -> layar meminta lagi lewat POST /turns tanpa text
     let question = null;

@@ -14,5 +14,5 @@ Wawancara akar masalah TNA perlu mode suara dua arah untuk demo 25 Nov dan pilot
 ## Konsekuensi
 
 - Satu proses API memegang sambungan WS panjang; nginx wajib meneruskan upgrade di `location /api/voice/` dengan timeout panjang. SIGTERM menyimpan giliran terbuka dan mencatat biaya sebelum keluar.
-- Lokasi Vertex dipilih saat deploy dari smoke (25 Nov: `asia-south1`; `asia-southeast1` dan `global` tidak menyediakan `gemini-3.8-live`). Audio diproses di luar Indonesia, jadi teks persetujuan suara terpisah dan flag `voice.realtime` mati untuk tenant sungguhan sampai teks v1.0 terbit.
+- Lokasi Vertex dipilih saat deploy dari smoke (25 Nov: `asia-south1`; `asia-southeast1` dan `global` tidak menyediakan `gemini-3.8-live`). Audio diproses di luar Indonesia, jadi teks persetujuan suara terpisah dan flag `voice.realtime` mati untuk tenant sungguhan sampai versi terbaru `tna-suara` di katalog teks persetujuan berstatus `final` ([ADR 0006](0006-katalog-teks-persetujuan.md); semula ditulis "sampai teks v1.0 terbit").
 - Proses yang mati mendadak (bukan SIGTERM) kehilangan baris biaya sambungan yang berjalan.

@@ -1,5 +1,7 @@
+import type { ConsentText } from '../../src/api/consent-texts'
 import { cocok, responsData as data, type Penangan, type ResponsApi, type Terkirim } from './api'
 import { akhirHariWib } from './tanggal'
+import { teksPersetujuan, tolakPersetujuan } from './teks-persetujuan'
 
 // B6 Wawancara akar masalah: mock berstate untuk sesi s1, dipakai iv.spec.ts dan alur/jalur-utama.spec.ts.
 // Data karangan tangan mengikuti kontrak di docs/designs/b6-wawancara-akar-masalah.md, bukan fixture tangkapan;
@@ -29,6 +31,10 @@ export interface OpsiSesiWawancara {
   tolakJawaban?: 'TURN_DUPLICATE' | 'TURN_STALE'
   /** Tinjauan PR #97 (PR97-2): konfirmasi ringkasan ditolak 409 karena sesi berubah di tempat lain. */
   tolakKonfirmasi?: boolean
+  /** Timpa bidang detail sesi s1, mis. fokus dan triggerRecordIds (catatan target yang meleset). */
+  detail?: Record<string, unknown>
+  /** RV-1.4: teks persetujuan yang berlaku saat itu (null = belum terbit). Bawaan: teks awal jenisnya, lokasi AI Singapura. */
+  teks?: () => ConsentText | null
 }
 
 const TEMUAN_RINGKASAN = [
@@ -52,26 +58,30 @@ export function sesiWawancara(o: OpsiSesiWawancara): { penangan: Penangan; terki
   const terkirim: Terkirim[] = []
   const s: StateSesi = { status: 'scheduled', summaryAt: null, restartCount: 0, summaryConfirmedAt: null, summaryDisputed: false, turns: [], ...o.state }
   const ringkasan = () => ({ findings: TEMUAN_RINGKASAN, createdAt: s.summaryAt, confirmedAt: null, state: 'pending' })
+  const teks = o.teks ?? (() => teksPersetujuan(o.ukurDampak ? 'tna-dampak' : 'tna'))
   const penangan: Penangan = (req) => {
     if (cocok(req, 'GET /tna/sessions')) return data([
       { id: 's1', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: s.status, triggerCount: 0, focusKind: 'competency', focusLabel: 'Analisis insiden', durationMinutes: 15, inviteExpiresAt: akhirHariWib(7) },
       { id: 's0', projectId: 'p1', intervieweeId: o.pemilik, intervieweeName: 'Dimas', status: 'completed', triggerCount: 1, focusKind: null, focusLabel: null, durationMinutes: null, inviteExpiresAt: '2026-11-10T16:59:59.000Z' },
     ])
     if (cocok(req, 'GET /tna/sessions/s1')) {
-      const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, step: stepOf(s), summaryState: summaryStateOf(s), focusKind: 'competency', focusLabel: o.ukurDampak ? 'Analisis insiden (ukur dampak)' : 'Analisis insiden', focusImpact: Boolean(o.ukurDampak), durationMinutes: 15 }
+      const base = { id: 's1abcdef-0000-4000-8000-000000000000', status: s.status, step: stepOf(s), summaryState: summaryStateOf(s), focusKind: 'competency', focusLabel: o.ukurDampak ? 'Analisis insiden (ukur dampak)' : 'Analisis insiden', focusImpact: Boolean(o.ukurDampak), triggerRecordIds: [], durationMinutes: 15, ...o.detail }
       if (o.interviewee === false) return data({ ...base, transcriptVisible: false })
       return data({
-        ...base, transcriptVisible: true, turns: s.turns, consentVersionRequired: 'tna-consent-id-v1.1',
+        ...base, transcriptVisible: true, turns: s.turns, ...(s.status === 'scheduled' && { consentText: teks(), voiceConsentText: null }),
         answerCount: s.turns.filter((t) => t.speaker === 'human').length, questionLimit: 5, restartCount: s.restartCount, restartsLeft: 2 - s.restartCount,
         summaryAt: s.summaryAt, summaryConfirmedAt: s.summaryConfirmedAt, aiLabel: 'bedrock · penyedia-model-uji', sessionCode: 'S1ABCDEF', consentWithdrawnAt: o.withdrawnAt ?? null,
       })
     }
     if (cocok(req, 'POST /tna/sessions/s1/consent')) {
       terkirim.push({ path: 'consent', body: req.body })
+      const { consentVersion } = req.body as { consentVersion?: string }
+      const ditolak = tolakPersetujuan(teks(), consentVersion)
+      if (ditolak) return ditolak
       s.status = 'in_progress'
       const q = { speaker: 'ai' as const, text: 'Ceritakan analisis insiden terakhir yang Anda kerjakan.', at: '', id: '101' }
       s.turns.push(q)
-      return data({ status: 'in_progress', consentVersion: 'tna-consent-id-v1.1', question: q })
+      return data({ status: 'in_progress', consentVersion, question: q })
     }
     if (cocok(req, 'POST /tna/sessions/s1/turns')) {
       const body = req.body as { text: string; afterTurnId?: string | null }

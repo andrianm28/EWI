@@ -1,0 +1,35 @@
+{
+  "kind": "cca-pimpinan",
+  "sequence": 1,
+  "legalStatus": "draft",
+  "text": {
+    "blocks": [
+      { "type": "heading", "text": "Sebelum mulai: tentang wawancara ini" },
+      { "type": "paragraph", "text": "Wawancara ini memetakan pemahaman Anda tentang visi, misi, dan nilai perusahaan. Wawancara ini **bukan penilaian kinerja** dan tidak dipakai untuk sanksi atau keputusan promosi." },
+      { "type": "subheading", "text": "Yang akan terjadi" },
+      { "type": "list", "items": [
+        "Anda bisa memilih jawaban yang disarankan atau menulis sendiri.",
+        "Setelah itu AI meringkas jawaban Anda per tema. Anda memeriksa ringkasan sebelum dikirim, dan bisa mengulang wawancara satu kali."
+      ] },
+      { "type": "subheading", "text": "Siapa melihat apa" },
+      { "type": "list", "items": [
+        "**Anda:** percakapan selama wawancara berlangsung, dan ringkasannya.",
+        "**HR:** status selesai atau belum, ringkasan per tema, dan angka kesepakatan para pimpinan, bukan percakapan lengkap.",
+        "**Atasan Anda:** hanya status selesai atau belum."
+      ] },
+      { "type": "ai_location" },
+      { "type": "paragraph", "text": "Percakapan disimpan terenkripsi dan tidak dipakai untuk melatih model AI." },
+      { "type": "list", "items": [
+        "Ikut wawancara ini sukarela. Menolak atau berhenti tidak berdampak pada penilaian atau status kerja Anda.",
+        "Mohon tidak menuliskan informasi kesehatan, keyakinan, atau data pribadi orang lain."
+      ] }
+    ],
+    "aiLocations": [
+      { "scopes": ["in-region:ap-southeast-1"], "text": "Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Singapura." },
+      { "scopes": ["in-region:ap-southeast-3"], "text": "Percakapan diproses oleh model AI Claude melalui Amazon Web Services di Jakarta, Indonesia." },
+      { "scopes": ["cross-region:apac"], "text": "Percakapan diproses oleh model AI Claude melalui Amazon Web Services. Pemrosesannya bisa terjadi di pusat data AWS di negara lain di Asia Pasifik." },
+      { "scopes": ["cross-region:global"], "text": "Percakapan diproses oleh model AI Claude melalui Amazon Web Services. Pemrosesannya bisa terjadi di pusat data AWS di negara lain, termasuk Amerika Serikat dan Eropa." }
+    ],
+    "statement": "Saya sudah membaca keterangan di atas dan setuju mengikuti wawancara."
+  }
+}

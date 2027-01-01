@@ -9,7 +9,8 @@ const { AI_ERRORS } = require('../../src/ai/errors');
 const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
-const CONSENT = 'cca-consent-id-v1.0';
+// RV-1.4: pimpinan dan karyawan menyetujui teks yang berbeda
+const TEKS = { leader: 'cca-pimpinan-v1.1', employee: 'cca-karyawan-v1.1' };
 
 run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
   let db; let app; let tenant; let other; const u = {}; const tok = {}; const req = {};
@@ -85,9 +86,9 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
     await db.close();
   });
 
-  /** Jalankan wawancara penuh sebagai `who` dengan empat jawaban; berhenti sebelum konfirmasi bila confirm false. */
+  /** Jalankan wawancara penuh karyawan `who` dengan empat jawaban; berhenti sebelum konfirmasi bila confirm false. */
   async function wawancara(who, assignmentId, answers, { confirm = true } = {}) {
-    expect((await send('post', `/assignments/${assignmentId}/consent`, { consentVersion: CONSENT }, who)).status).toBe(200);
+    expect((await send('post', `/assignments/${assignmentId}/consent`, { consentVersion: TEKS.employee }, who)).status).toBe(200);
     for (const text of answers) expect((await send('post', `/assignments/${assignmentId}/turns`, { text }, who)).status).toBe(200);
     expect((await send('post', `/assignments/${assignmentId}/summary`, {}, who)).status).toBe(201);
     if (confirm) expect((await send('post', `/assignments/${assignmentId}/summary/confirm`, {}, who)).status).toBe(200);
@@ -102,10 +103,15 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
       leaderId = (await milik('dir', 'leader')).id;
 
       let s = (await get(`/assignments/${leaderId}/session`, 'dir')).body.data;
-      expect(s).toMatchObject({ step: 'consent', consentVersionRequired: CONSENT, turns: [], answerCount: 0, questionCount: 4, summary: null });
+      expect(s).toMatchObject({ step: 'consent', consentText: { kind: 'cca-pimpinan', code: TEKS.leader }, turns: [], answerCount: 0, questionCount: 4, summary: null });
+      expect(s).not.toHaveProperty('consentVersionRequired');
+      const { textHash } = s.consentText;
 
-      const c = await send('post', `/assignments/${leaderId}/consent`, { consentVersion: CONSENT }, 'dir');
+      const c = await send('post', `/assignments/${leaderId}/consent`, { consentVersion: TEKS.leader }, 'dir');
       expect(c.status).toBe(200);
+      const [bukti] = await db.query(`SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'cca.interview_consent' AND meta->>'assignmentId' = :id`,
+        { replacements: { t: tenant.id, id: leaderId }, type: 'SELECT' });
+      expect(bukti.meta).toMatchObject({ consentVersion: TEKS.leader, textHash });
       expect(c.body.data.question).toMatchObject({ position: 1, theme: 'vision' });
       expect(c.body.data.question.text).toMatch(/Corporate Vision/);
       expect(c.body.data.question.options.length).toBeLessThanOrEqual(3);
@@ -122,6 +128,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
 
       s = (await get(`/assignments/${leaderId}/session`, 'dir')).body.data;
       expect(s).toMatchObject({ step: 'chat', answerCount: 4 });
+      expect(s).not.toHaveProperty('consentText');
       expect(s.turns).toHaveLength(8);
       expect(s.turns[1]).toMatchObject({ role: 'participant', theme: 'vision', text: jawaban[0] });
 
@@ -144,7 +151,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
       for (const who of ['spv', 'hr', 'k1', 'luar']) {
         expect((await get(`/assignments/${id}/session`, who)).status).toBe(404);
         for (const path of ['consent', 'turns', 'summary', 'summary/confirm', 'restart']) {
-          expect((await send('post', `/assignments/${id}/${path}`, { consentVersion: CONSENT, text: 'x' }, who)).status).toBe(404);
+          expect((await send('post', `/assignments/${id}/${path}`, { consentVersion: TEKS.leader, text: 'x' }, who)).status).toBe(404);
         }
       }
       expect((await get('/assignments/bukan-uuid/session', 'dir')).status).toBe(404);
@@ -160,7 +167,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
       await send('post', '/assignments', { assigneeIds: [u.spv], dueDate: future }, 'hr');
       const id = (await milik('spv', 'leader')).id;
       calls.length = 0;
-      expect((await send('post', `/assignments/${id}/consent`, { consentVersion: CONSENT }, 'spv')).status).toBe(200);
+      expect((await send('post', `/assignments/${id}/consent`, { consentVersion: TEKS.leader }, 'spv')).status).toBe(200);
       // pertanyaan diarahkan ke nama persyaratan potret (D-3), tanpa ID
       expect(calls[0].args.requirements).toEqual(expect.arrayContaining([{ name: 'Kolaborasi lintas tim' }, { name: 'Integritas data' }]));
       expect(calls[0].args.requirements).toHaveLength(3);
@@ -193,11 +200,14 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
     it('keadaan: versi persetujuan, AI gagal, jawaban paralel, ringkasan ada, ulangi sekali, konfirmasi ganda', async () => {
       const id = (await milik('spv', 'employee')).id;
       expect((await send('post', `/assignments/${id}/turns`, { text: 'x' }, 'spv')).status).toBe(409);
-      const bad = await send('post', `/assignments/${id}/consent`, { consentVersion: 'tna-consent-id-v1.1' }, 'spv');
-      expect([bad.status, bad.body.error.code]).toEqual([400, 'CONSENT_VERSION_INVALID']);
+      expect((await get(`/assignments/${id}/session`, 'spv')).body.data.consentText).toMatchObject({ kind: 'cca-karyawan', code: TEKS.employee });
+      for (const consentVersion of [TEKS.leader, 'cca-consent-id-v1.0']) {
+        const bad = await send('post', `/assignments/${id}/consent`, { consentVersion }, 'spv');
+        expect([bad.status, bad.body.error.code]).toEqual([409, 'CONSENT_VERSION_OUTDATED']);
+      }
 
       fail.question = true;
-      const c = await send('post', `/assignments/${id}/consent`, { consentVersion: CONSENT }, 'spv');
+      const c = await send('post', `/assignments/${id}/consent`, { consentVersion: TEKS.employee }, 'spv');
       expect(c.status).toBe(200);
       expect(c.body.data.question).toBeNull();
       expect((await get(`/assignments/${id}/session`, 'spv')).body.data).toMatchObject({ step: 'chat', turns: [] });
@@ -247,7 +257,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
       const confirms = await Promise.all([1, 2].map(() => send('post', `/assignments/${id}/summary/confirm`, {}, 'spv')));
       expect(confirms.map((x) => x.status).sort()).toEqual([200, 409]);
       expect((await send('post', `/assignments/${id}/turns`, { text: 'x' }, 'spv')).status).toBe(409);
-      expect((await send('post', `/assignments/${id}/consent`, { consentVersion: CONSENT }, 'spv')).status).toBe(409);
+      expect((await send('post', `/assignments/${id}/consent`, { consentVersion: TEKS.employee }, 'spv')).status).toBe(409);
       expect((await get(`/assignments/${id}/session`, 'spv')).body.data.step).toBe('done');
 
       const audits = await db.query(`SELECT action, resource FROM audit_logs WHERE tenant_id = :t AND meta->>'assignmentId' = :id`,
@@ -323,7 +333,7 @@ run('B10 tahap 2: wawancara dan sintesis Core Competencies (Postgres)', () => {
       expect((await send('patch', `/assignments/${id}`, { status: 'cancelled' }, 'hr')).status).toBe(200);
       expect((await get(`/assignments/${id}/session`, 'spv3')).body.data.step).toBe('cancelled');
       for (const path of ['consent', 'turns', 'summary', 'summary/confirm', 'restart']) {
-        expect((await send('post', `/assignments/${id}/${path}`, { consentVersion: CONSENT, text: 'x' }, 'spv3')).status).toBe(409);
+        expect((await send('post', `/assignments/${id}/${path}`, { consentVersion: TEKS.leader, text: 'x' }, 'spv3')).status).toBe(409);
       }
 
       await db.query("UPDATE feature_flags SET enabled = false WHERE tenant_id = :t AND key = 'cca.interview'", { replacements: { t: tenant.id } });

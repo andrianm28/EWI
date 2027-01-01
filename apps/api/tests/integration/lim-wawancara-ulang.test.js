@@ -10,7 +10,7 @@ const { makeConfig, sessionSigner } = require('../helpers');
 
 const run = process.env.DATABASE_URL ? describe : describe.skip;
 const day = (offset) => new Date(Date.now() + 7 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
-const CONSENT = 'lim-consent-id-v1.0';
+const CONSENT = 'lim-v1.1';
 
 run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
   let db; let app; let stores; let tenant; let role; let role2; let k1; let k2; let plan; const u = {}; const tok = {};
@@ -107,17 +107,20 @@ run('B15 tahap 3 wawancara ulang AI (Postgres)', () => {
     expect((await get(me('c', '/session'), 'c')).status).toBe(404);
   });
 
-  it('persetujuan: versi salah 400; versi benar membuat wawancara, mencatat audit, dan mengirim pertanyaan pertama', async () => {
-    const s0 = await get(me('a', '/session'), 'a');
-    expect(s0.body.data).toMatchObject({ step: 'consent', consentVersionRequired: CONSENT, questionCount: 5, answerCount: 0, turns: [] });
-    expect((await send('post', me('a', '/consent'), { consentVersion: 'cca-consent-id-v1.0' }, 'a')).status).toBe(400);
+  it('persetujuan: kode teks lain 409; teks yang berlaku membuat wawancara, mencatat audit, dan mengirim pertanyaan pertama', async () => {
+    const s0 = (await get(me('a', '/session'), 'a')).body.data;
+    expect(s0).toMatchObject({ step: 'consent', consentText: { kind: 'lim', code: CONSENT }, questionCount: 5, answerCount: 0, turns: [] });
+    expect(s0).not.toHaveProperty('consentVersionRequired');
+    const lama = await send('post', me('a', '/consent'), { consentVersion: 'lim-consent-id-v1.0' }, 'a');
+    expect([lama.status, lama.body.error.code]).toEqual([409, 'CONSENT_VERSION_OUTDATED']);
     const res = await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a');
     expect(res.status).toBe(200);
     expect(res.body.data.question).toMatchObject({ position: 1, kind: 'scenario', competency: 'Eskalasi Insiden' });
     expect(res.body.data.question.options).toHaveLength(3);
     expect((await send('post', me('a', '/consent'), { consentVersion: CONSENT }, 'a')).status).toBe(409);
-    const audit = await q("SELECT 1 FROM audit_logs WHERE tenant_id = :t AND resource = 'lim.reinterview_consent'", { t: tenant.id });
-    expect(audit).toHaveLength(1);
+    const audit = await q("SELECT meta FROM audit_logs WHERE tenant_id = :t AND resource = 'lim.reinterview_consent'", { t: tenant.id });
+    expect(audit).toEqual([{ meta: expect.objectContaining({ consentVersion: CONSENT, textHash: s0.consentText.textHash }) }]);
+    expect((await get(me('a', '/session'), 'a')).body.data).not.toHaveProperty('consentText');
   });
 
   it('jawaban: giliran terenkripsi, jawaban paralel kalah 409, jawaban terakhir menilai dan menutup', async () => {

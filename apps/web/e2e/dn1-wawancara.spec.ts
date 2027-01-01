@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
+import type { ConsentText } from '../src/api/consent-texts'
 import { loginSebagai } from './support/sesi'
 import { mockApi, cocok, type PermintaanApi } from './support/api'
+import { teksPersetujuan, tolakPersetujuan, ujiPersetujuan } from './support/teks-persetujuan'
 
 // DN-1 wawancara AI Developmental Needs (docs/designs/dn1-wawancara-ai-dna.md §9, §10). API di-mock; alur yang sama
 // terhadap API sungguhan: apps/api/tests/integration/dna-wawancara.test.js.
@@ -118,15 +120,16 @@ test('HR menugaskan atasan lewat dialog (fokus kembali), menilai ulang, lalu men
   expect(tulis[0]!.body).toMatchObject({ tier: 'leader', jobRoleId: 'jr1', assigneeIds: ['u-spv'] })
 })
 
-/** Mock atasan: satu jabatan, sesi validasi kamus dengan state. */
-async function mockAtasan(page: Page) {
+/** Mock peserta: satu jabatan, sesi wawancara dengan state. Bawaan: atasan, validasi kamus. */
+async function mockPeserta(page: Page, o: { tier?: 'leader' | 'employee'; teks?: () => ConsentText | null; competencies?: { covered: number; total: number } } = {}) {
+  const { tier = 'leader', teks = () => teksPersetujuan('dna-validasi'), competencies = { covered: 3, total: 3 } } = o
+  const persetujuan: unknown[] = []
   const st = { status: 'assigned', turns: [] as Record<string, unknown>[], summary: false, decided: false }
   const answers = () => st.turns.filter((t) => t.role === 'participant').length
   const session = () => ({
-    assignment: { ...asg({ status: st.status }), restartsLeft: 1 },
+    assignment: { ...asg({ status: st.status, tier }), restartsLeft: 1 },
     step: st.status === 'assigned' ? 'consent' : st.status === 'completed' ? 'done' : st.summary ? 'summary' : 'chat',
-    consentVersionRequired: 'dna-validasi-consent-id-v1.0', turns: st.turns, answerCount: answers(), questionCount: 4,
-    competencies: { covered: 3, total: 3 },
+    ...(st.status === 'assigned' && { consentText: teks() }), turns: st.turns, answerCount: answers(), questionCount: 4, competencies,
     summary: st.summary ? {
       themes: LEADER_THEMES.map((theme) => ({ theme, question: 'Q', answer: `Ringkasan ${theme}.` })),
       proposals: [{ kind: 'change', competencyName: 'Analisis log', current: { programTier: 'basic', requiredScore: 2 }, proposed: { requiredScore: 3 }, reason: 'Target perlu naik.' }],
@@ -146,7 +149,13 @@ async function mockAtasan(page: Page) {
       }] })
     }
     if (cocok(req, 'GET /dna/interview/assignments/:id/session')) return data(session())
-    if (cocok(req, 'POST /dna/interview/assignments/:id/consent')) { st.status = 'in_progress'; return data({ question: ask() }) }
+    if (cocok(req, 'POST /dna/interview/assignments/:id/consent')) {
+      persetujuan.push(req.body)
+      const ditolak = tolakPersetujuan(teks(), (req.body as { consentVersion?: string }).consentVersion)
+      if (ditolak) return ditolak
+      st.status = 'in_progress'
+      return data({ question: ask() })
+    }
     if (cocok(req, 'POST /dna/interview/assignments/:id/turns')) {
       const text = (req.body as { text?: string }).text
       if (text !== undefined) st.turns.push({ role: 'participant', theme: LEADER_THEMES[answers()], text, options: null })
@@ -156,10 +165,28 @@ async function mockAtasan(page: Page) {
     if (cocok(req, 'POST /dna/interview/assignments/:id/summary/confirm')) { st.status = 'completed'; return data({ status: 'completed', proposals: 1 }) }
     return undefined
   })
+  return persetujuan
+}
+
+for (const [tier, peran, jenis, competencies, fakta, khas] of [
+  ['leader', 'atasan', 'dna-validasi', { covered: 3, total: 3 }, 'Jabatan: Service Desk L1. Asisten AI mengajukan 4 pertanyaan, sekitar 10 menit.',
+    ['HR: status selesai atau belum, dan usulan perubahan kamus beserta alasan singkat yang diringkas AI dari jawaban Anda, bukan percakapan lengkap.']],
+  ['employee', 'karyawan', 'dna-posisi', { covered: 60, total: 72 }, 'Jabatan: Service Desk L1. Asisten AI mengajukan 4 pertanyaan, sekitar 10 menit. 60 dari 72 modul di kamus jabatan ini dibahas.',
+    ['HR: status selesai atau belum, usulan skor per kompetensi, dan alasan singkatnya, yang bisa memuat kutipan singkat dari jawaban Anda, bukan percakapan lengkap.',
+      'Atasan langsung: status selesai atau belum. Skor yang disetujui HR masuk rencana pengembangan Anda dan dapat dilihat atasan langsung.']],
+] as const) {
+  test(`RV-1.4: persetujuan ${jenis} datang dari API, ikut berganti, dan kodenya yang dikirim`, async ({ page }) => {
+    const berlaku: { teks: ConsentText | null } = { teks: null }
+    const persetujuan = await mockPeserta(page, { tier, competencies, teks: () => berlaku.teks })
+    await loginSebagai(page, peran, { flags: FLAGS })
+    await ujiPersetujuan(page, { jenis, berlaku, fakta, khas, layar: page.getByTestId('dn-persetujuan'), buka: async () => { await page.goto('/dna/wawancara/a-1') } })
+    await expect(page.getByTestId('dn-turn-ai')).toContainText('Pertanyaan 1?')
+    expect(persetujuan).toEqual([{ consentVersion: `${jenis}-v1.1` }, { consentVersion: `${jenis}-v1.2` }])
+  })
 }
 
 test('atasan menjalankan wawancara validasi kamus sampai terkirim, melihat usulan, dan tombol tugaskan tim nonaktif dengan alasan', async ({ page }) => {
-  await mockAtasan(page)
+  await mockPeserta(page)
   await loginSebagai(page, 'atasan', { flags: FLAGS })
   await page.goto('/dna/wawancara')
   await expect(page.getByTestId(`dn-aiv-blocked-${JR.id}`)).toHaveText('Selesaikan wawancara validasi kamus jabatan ini dulu.')
