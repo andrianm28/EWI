@@ -9,8 +9,9 @@
 //     -> { question: string | null, usage: UsageRecord[] }                 (null = wawancara selesai)
 //   assessCompetencies({ transcript, competencies })
 //     -> { results: [{ competencyId, score 0-4, confidence 0-1, evidence }], usage }
-//   analyzeTna({ transcript, triggers, competencies, focus? })  (focus: topik sesi gap; dipakai stub, Bedrock mengabaikan)
-//     -> { findings: [{ category training|non_training, title, detail, competencyId?, performanceRecordId?, confidence? }], usage }
+//   analyzeTna({ transcript, triggers, competencies, focus? })  (focus: { kind, label, competencyId?, impact? }, topik sesi gap; RV-1.5)
+//     -> { findings: [{ category training|non_training, title, detail, competencyId?, performanceRecordId?, confidence? }], usage,
+//          meta: { model, promptVersion, temperature|null, extraFields|null } }   (catatan per analisis, RV-1.5)
 //   assistantReply({ view, roleLabel, facts, pages: [{ key, label }], question })                     (B17)
 //     -> { answer: string | null, page: string | null, refused: boolean, usage }      (answer null = tidak tahu)
 //   ccaQuestion({ tier, theme, position, sources, requirements: [{ name }], turns })                                       (B10 tahap 2)

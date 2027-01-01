@@ -100,6 +100,11 @@ const GUARDS = {
   ]),
   '20261225010400-consent-texts.js': consentTextCheck,
   '20261225010410-consent-text-drafts.js': consentTextCheck,
+  // turun = catatan model dan versi prompt per analisis hilang (RV-1.5)
+  '20261225010500-rv-1-5-versi-analisis.js': rowsCheck([
+    ['ringkasan dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_interview_sessions WHERE summary_ai_meta IS NOT NULL'],
+    ['job dengan catatan versi analisis', 'SELECT count(*)::int AS n FROM lna_analysis_jobs WHERE ai_meta IS NOT NULL'],
+  ]),
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */
