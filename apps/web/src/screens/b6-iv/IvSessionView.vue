@@ -13,7 +13,7 @@ import PanelSuara from './PanelSuara.vue'
 import { TNA_CONSENT_VERSION } from '@/content/consent'
 import { CLASSIFICATION_LABEL } from '../b5-tna/labels'
 import { AI_PRODUCT_LABEL } from '@/api/ai'
-import { iv, stepOf, type AgreePayload, type Mode, type SessionView, type Step, type Summary, type Turn } from './api'
+import { afterTurnIdOf, iv, stepOf, type AgreePayload, type Mode, type SessionView, type Step, type Summary, type Turn } from './api'
 import { ivCrumbs } from './crumbs'
 import './iv.css'
 import '../b5-tna/tna.css'
@@ -147,12 +147,17 @@ onBeforeUnmount(releaseMic)
 function send(text: string, restore: (t: string) => void) {
   if (!s.value) return
   const list = s.value.turns ?? (s.value.turns = [])
+  const afterTurnId = afterTurnIdOf(list)
   list.push({ speaker: 'human', text, at: new Date().toISOString() })
   run(async () => {
     let r
-    try { r = (await iv.answer(id.value, text)).data } catch (e) {
-      // AI gagal: jawaban tidak tersimpan di server, kembalikan ke kotak teks untuk dikirim ulang
-      list.pop(); restore(text); throw e
+    try { r = (await iv.answer(id.value, text, afterTurnId)).data } catch (e) {
+      // AI gagal atau pertanyaan sudah berganti: jawaban tidak tersimpan, kembalikan ke kotak teks untuk dikirim ulang.
+      // RV-1.29: TURN_DUPLICATE berarti jawaban ini sudah tersimpan; jangan dikembalikan supaya tidak terkirim dua kali.
+      // Keduanya 409, jadi run() memuat ulang percakapan.
+      list.pop()
+      if (!(e instanceof ApiError && e.code === 'TURN_DUPLICATE')) restore(text)
+      throw e
     }
     if (r.question) list.push(r.question)
     aiDone.value = r.done
