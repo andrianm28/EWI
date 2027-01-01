@@ -229,13 +229,16 @@ async function classify(f: ReviewItem, key: string) {
 // UAT 11: wawancara ulang untuk temuan di bawah batas keyakinan; temuan ditahan (tetap draf) sampai hasil baru masuk
 async function reinterview(f: ReviewItem) {
   if (busy.value || pendingIds.value.has(f.id)) return
+  const at = { seq: loadSeq }
   errors.value = []; setPending(f.id, true)
   try {
     const out = (await lna.reinterviewFinding(f.id)).data.finding
+    if (stale(at)) return
     items.value = items.value.map((x) => (x.id === f.id ? out : x))
   } catch (e) {
+    if (stale(at)) return
     errors.value = [{ message: message(e, 'Wawancara ulang gagal diminta') }]
-  } finally { setPending(f.id, false) }
+  } finally { if (!stale(at)) setPending(f.id, false) }
 }
 
 // --- Solusi pelatihan (mockup `modRec`, `sendEM`) ---

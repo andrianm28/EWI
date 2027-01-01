@@ -19,7 +19,7 @@ export interface Temuan {
   id: string; userId: string; userName: string; title: string; category: Kategori; confidence: number
   reviewStatus: 'draft' | 'approved' | 'edited' | 'rejected'; held: boolean; handedOffAt: string | null
   /** UAT 11 (flag tna.finding_basis): dasar temuan dan batas keyakinan, ikut apa adanya ke respons */
-  basis?: unknown; confidenceMin?: number; belowConfidenceMin?: boolean
+  basis?: unknown; confidenceMin?: number; belowConfidenceMin?: boolean; reinterview?: unknown
 }
 
 function butir(t: Temuan) {
