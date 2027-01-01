@@ -110,6 +110,9 @@ const GUARDS = {
   '20261231000200-dna-sertifikat.js': rowsCheck([
     ['sertifikat karyawan', 'SELECT count(*)::int AS n FROM lna_certifications'],
   ]),
+  '20261231000900-uat11-dasar-temuan.js': rowsCheck([
+    ['temuan dengan dasar temuan', 'SELECT count(*)::int AS n FROM lna_findings WHERE conclusion IS NOT NULL OR confidence_reason IS NOT NULL OR source_refs IS NOT NULL'],
+  ]),
 };
 
 /** Migrasi yang akan diturunkan: satu terakhir, semua (all), atau sampai dan termasuk `to`. */
